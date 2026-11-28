@@ -145,6 +145,13 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         try save()
     }
 
+    /// Dismisses (or restores) one page-check warning the user has looked at.
+    func setIssueDismissed(_ dismissed: Bool, page id: UUID, issue index: Int) {
+        guard let p = pages.firstIndex(where: { $0.id == id }) else { return }
+        pages[p].check?.setDismissed(dismissed, at: index)
+        saveReportingErrors()
+    }
+
     func rename(to newName: String) throws {
         let clean = Library.folderName(for: newName)
         guard !clean.isEmpty, clean != folder.lastPathComponent else {

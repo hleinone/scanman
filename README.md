@@ -8,7 +8,9 @@ A macOS app for digitizing printed and handwritten documents with a flatbed scan
 - **Scan**: one page at a time from the flatbed. Each new page goes to the end of the set.
 - **Page check**: after every scan the app flags a page when text runs into an edge of the scan
   (part of the page is probably cut off), when ink touches an edge, when the page is tilted,
-  or when it looks blank. Flagged edges are marked in red or orange on the preview.
+  or when it looks blank. Flagged edges are marked in red or orange on the preview. Once you've
+  looked at a warning and it's fine, dismiss it with its ✓ button; dismissed warnings can be shown
+  and restored, and no longer count for the page's status or the export check.
 - **Page order**: drag pages in the list, or use the right-click menu. Rescan, rotate or remove pages.
 - **OCR**: Apple's Vision framework reads printed text and handwriting on your Mac. Nothing is
   uploaded. You can correct the text of each page by hand.
@@ -52,6 +54,15 @@ Anthropic's Claude to read the page:
    for every page that has no AI text yet. A sparkles mark in the page list shows which pages have it.
 3. Choose **Compare with AI** above the page text to see your text and Claude's side by side,
    then **Use AI Text** if Claude's is better. You can still edit it afterwards.
+4. Claude marks words it can't read as `[?]`. **Fill Gaps** steps through them one at a time,
+   showing the place on the scan (zoomable, or the whole page) and the line around the gap, with
+   a field for the missing word. Return moves to the next gap; **Leave as [?]** keeps a mark.
+   Done saves the filled text as the page's text; Cancel discards it.
+
+   The scan position comes from matching the line to the lines Apple's text recognition found
+   on the page, and the spot within the line is estimated from the character position, so it's
+   close but not exact. Lines that can't be matched (often the hardest ones) are placed between
+   their nearest matched neighbours and marked "Approximate location".
 
 The exported PDF and text file use the page's text as you've kept it, so Claude's text gets into
 the export only after you press **Use AI Text**.
@@ -85,9 +96,6 @@ hand keep your text. Sets made before this setting existed are treated as Finnis
 **App language.** The app itself is available in English and Finnish. Pick one under
 Settings > General > App language (or System Default to follow macOS). Scanman offers to restart
 so the change takes effect.
-
-Page-check messages are saved with each page, so pages checked before a language change keep
-their messages in the old language until you press **Read Again**.
 
 Translations are in `Resources/<language>.lproj/Localizable.strings`. The keys are the English
 text used in the code, and `swift test` checks that both files have the same keys and placeholders.

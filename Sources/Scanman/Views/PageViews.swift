@@ -50,6 +50,8 @@ struct StatusLabel: View {
             Label("Checking…", systemImage: "hourglass").foregroundStyle(.secondary).font(.caption)
         } else if let check = page.check {
             switch check.worst {
+            case .ok where check.dismissedCount > 0:
+                Label("Checked by you", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.caption)
             case .ok:
                 Label("Looks complete", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.caption)
             case .warning:
@@ -99,6 +101,8 @@ struct PageDetailView: View {
     @State private var draft = ""
     @State private var showTextBoxes = false
     @State private var textMode: TextMode = .yours
+    @State private var showDismissed = false
+    @State private var gapFilling: GapFillSession?
 
     private enum TextMode: Hashable { case yours, compare }
 
@@ -120,6 +124,14 @@ struct PageDetailView: View {
             // Keep typed text when the page is left without pressing Save Text: another page is
             // selected (also after a new scan or import), another set is opened, or the window closes.
             .onDisappear(perform: saveDraft)
+            .sheet(item: $gapFilling) { session in
+                GapFillerSheet(session: session) { filled in
+                    draft = filled
+                    if let page = self.set.page(pageID) {
+                        set.setEditedText(page.editedText(forDraft: filled), for: page.id)
+                    }
+                }
+            }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                 saveDraft()
             }
@@ -217,14 +229,25 @@ struct PageDetailView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Page \(number)").font(.headline)
                 StatusLabel(page: page, isAnalyzing: set.analyzing.contains(page.id))
-                if let issues = page.check?.issues, !issues.isEmpty {
+                if let check = page.check, !check.issues.isEmpty {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 6) {
-                            ForEach(issues, id: \.self) { issue in
-                                Label(issue.message, systemImage: issue.severity == .error ? "xmark.octagon" : "exclamationmark.triangle")
-                                    .foregroundStyle(issue.severity == .error ? Color.red : Color.orange)
+                            ForEach(Array(check.issues.enumerated()), id: \.offset) { index, issue in
+                                if !issue.dismissed || showDismissed {
+                                    issueRow(issue, index: index, page: page)
+                                }
+                            }
+                            if check.activeIssues.isEmpty {
+                                Text("No open warnings.")
                                     .font(.callout)
-                                    .fixedSize(horizontal: false, vertical: true)
+                                    .foregroundStyle(.secondary)
+                            }
+                            if check.dismissedCount > 0 {
+                                Button(showDismissed ? String(localized: "Hide dismissed warnings") : dismissedSummary(check.dismissedCount)) {
+                                    showDismissed.toggle()
+                                }
+                                .buttonStyle(.link)
+                                .font(.caption)
                             }
                         }
                     }
@@ -234,23 +257,33 @@ struct PageDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
-                HStack {
-                    Button("Rescan", action: onRescan)
-                    Button("Read Again", action: onReanalyze)
-                        .disabled(set.analyzing.contains(page.id))
-                }
-                Button(action: onImproveWithAI) {
-                    if set.improving.contains(page.id) {
-                        HStack(spacing: 6) {
-                            ProgressView().controlSize(.small)
-                            Text("Improving…")
-                        }
-                    } else {
-                        Label("Improve with AI", systemImage: "sparkles")
+                // One button per row, full width, so long labels (e.g. in Finnish) aren't cut.
+                VStack(alignment: .leading, spacing: 6) {
+                    Button(action: onRescan) {
+                        Label("Rescan", systemImage: "scanner")
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    Button(action: onReanalyze) {
+                        Label("Read Again", systemImage: "text.viewfinder")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .disabled(set.analyzing.contains(page.id))
+                    Button(action: onImproveWithAI) {
+                        Group {
+                            if set.improving.contains(page.id) {
+                                HStack(spacing: 6) {
+                                    ProgressView().controlSize(.small)
+                                    Text("Improving…")
+                                }
+                            } else {
+                                Label("Improve with AI", systemImage: "sparkles")
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .disabled(set.improving.contains(page.id) || set.analyzing.contains(page.id))
+                    .help("Send this page image to Claude to read the text, for example handwriting")
                 }
-                .disabled(set.improving.contains(page.id) || set.analyzing.contains(page.id))
-                .help("Send this page image to Claude to read the text, for example handwriting")
             }
             .padding(12)
             .frame(width: 260, alignment: .leading)
@@ -279,6 +312,37 @@ struct PageDetailView: View {
         }
     }
 
+    private func issueRow(_ issue: PageCheck.Issue, index: Int, page: Page) -> some View {
+        HStack(alignment: .top, spacing: 6) {
+            Label(issue.displayMessage, systemImage: issue.severity == .error ? "xmark.octagon" : "exclamationmark.triangle")
+                .foregroundStyle(issue.dismissed ? Color.secondary : (issue.severity == .error ? Color.red : Color.orange))
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if issue.dismissed {
+                Button {
+                    set.setIssueDismissed(false, page: page.id, issue: index)
+                } label: {
+                    Image(systemName: "arrow.uturn.backward.circle")
+                }
+                .buttonStyle(.borderless)
+                .help("Restore this warning")
+            } else {
+                Button {
+                    set.setIssueDismissed(true, page: page.id, issue: index)
+                } label: {
+                    Image(systemName: "checkmark.circle")
+                }
+                .buttonStyle(.borderless)
+                .help("Dismiss: I've checked this and it's fine")
+            }
+        }
+    }
+
+    private func dismissedSummary(_ count: Int) -> String {
+        count == 1 ? String(localized: "1 dismissed warning – Show") : String(localized: "\(count) dismissed warnings – Show")
+    }
+
     @ViewBuilder
     private func textEditor(_ page: Page) -> some View {
         HStack {
@@ -293,6 +357,14 @@ struct PageDetailView: View {
                     draft = page.recognizedText
                 }
                 .controlSize(.small)
+            }
+            let gaps = Gaps.count(in: draft)
+            if gaps > 0 {
+                Button("Fill Gaps (\(gaps))") {
+                    gapFilling = GapFillSession(text: draft, ocrLines: page.ocrLines ?? [], imageURL: set.url(for: page))
+                }
+                .controlSize(.small)
+                .help("Fill in the words marked [?], with the matching part of the scan shown")
             }
             Button("Save Text") {
                 set.setEditedText(page.editedText(forDraft: draft), for: page.id)
@@ -320,6 +392,17 @@ struct PageDetailView: View {
             .controlSize(.small)
             .disabled(page.finalText == aiText)
             .help("Replace this page's text with Claude's transcription. You can still edit it afterwards.")
+            let gaps = Gaps.count(in: aiText)
+            if gaps > 0 {
+                Button("Fill Gaps (\(gaps))") {
+                    set.setEditedText(aiText, for: page.id)
+                    draft = aiText
+                    textMode = .yours
+                    gapFilling = GapFillSession(text: aiText, ocrLines: page.ocrLines ?? [], imageURL: set.url(for: page))
+                }
+                .controlSize(.small)
+                .help("Use the AI text, then fill in the words it marked [?]")
+            }
         }
         HStack(alignment: .top, spacing: 8) {
             readOnlyText(title: page.editedText != nil ? String(localized: "Your text") : String(localized: "Recognized text"), text: page.finalText)
