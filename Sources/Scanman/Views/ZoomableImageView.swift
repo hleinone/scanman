@@ -86,9 +86,8 @@ struct ZoomableImageView: NSViewRepresentable {
         coordinator.resizeObserver = NotificationCenter.default.addObserver(
             forName: NSView.frameDidChangeNotification, object: scroll.contentView, queue: .main
         ) { [weak scroll, weak coordinator] _ in
-            guard let scroll, let coordinator, coordinator.started else { return }
-            Self.updateLimits(scroll)
-            Self.apply(coordinator.mode, to: scroll, animated: false, fromFit: false)
+            guard let scroll, let coordinator else { return }
+            Self.sizeChanged(scroll, coordinator)
         }
         return scroll
     }
@@ -116,13 +115,9 @@ struct ZoomableImageView: NSViewRepresentable {
         let command = command, focusToken = focusToken, preferredFit = $preferredFit
         // Sizes are known only after layout, so act on the next run loop turn.
         DispatchQueue.main.async {
+            // Before the first layout the view has no size yet; the first resize starts it.
+            guard Self.sizeChanged(scroll, coordinator) else { return }
             let fit = Self.fitMagnification(scroll)
-            guard fit > 0 else { return }
-            Self.updateLimits(scroll)
-            if !coordinator.started {
-                coordinator.started = true
-                Self.apply(coordinator.mode, to: scroll, animated: false, fromFit: true)
-            }
             if command.token != coordinator.commandToken {
                 coordinator.commandToken = command.token
                 switch command.kind {
@@ -148,6 +143,19 @@ struct ZoomableImageView: NSViewRepresentable {
                 Self.animate(scroll, to: max(fit * Self.gapZoom, scroll.magnification), center: point)
             }
         }
+    }
+
+    /// Keeps to the fit mode after the visible area got (or changed) its size. The first time
+    /// the area has a size, the page starts in the fit mode. Returns false while there's no
+    /// size yet.
+    @discardableResult
+    private static func sizeChanged(_ scroll: NSScrollView, _ coordinator: Coordinator) -> Bool {
+        guard fitMagnification(scroll) > 0 else { return false }
+        updateLimits(scroll)
+        let first = !coordinator.started
+        coordinator.started = true
+        apply(coordinator.mode, to: scroll, animated: false, fromFit: first)
+        return true
     }
 
     /// Zoom limits: from the whole page to `maxZoom` times that.
