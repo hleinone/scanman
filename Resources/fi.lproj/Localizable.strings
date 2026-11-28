@@ -107,15 +107,11 @@
 "Later" = "Myöhemmin";
 "Leave as [?]" = "Jätä [?]-merkiksi";
 "Library folder" = "Kirjaston kansio";
-"Line Down" = "Rivi alas";
-"Line Up" = "Rivi ylös";
 "Lines joined" = "Rivit yhdistetty";
 "Lines not joined yet" = "Rivejä ei ole vielä yhdistetty";
 "Looking for scanners…" = "Etsitään skannereita…";
 "Looks complete" = "Näyttää kokonaiselta";
 "Mark original page breaks" = "Merkitse alkuperäiset sivunvaihdot";
-"Mark the line above instead (⌥↑). You can also click a line on the page." = "Merkitse sen sijaan yläpuolinen rivi (⌥↑). Voit myös napsauttaa riviä sivulla.";
-"Mark the line below instead (⌥↓). You can also click a line on the page." = "Merkitse sen sijaan alapuolinen rivi (⌥↓). Voit myös napsauttaa riviä sivulla.";
 "Mark the row" = "Merkitse rivi";
 "May be cut off" = "Voi olla rajautunut";
 "Move to Bottom" = "Siirrä viimeiseksi";

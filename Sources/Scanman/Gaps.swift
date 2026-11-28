@@ -382,35 +382,6 @@ enum Gaps {
         return values.sorted()[values.count / 2]
     }
 
-    // MARK: Correcting the row by hand
-
-    /// The detected row just above (`step` < 0) or below (`step` > 0) `row`, or nil when there
-    /// is none. `row` needn't be one of `rows`: a row less than half a typical row height
-    /// away counts as the same line.
-    static func neighbourRow(of row: CGRect, step: Int, in rows: [CGRect]) -> CGRect? {
-        guard step != 0, !rows.isEmpty else { return nil }
-        let heights = rows.map(\.height).sorted()
-        let same = heights[heights.count / 2] / 2
-        if step < 0 {
-            return rows.filter { $0.midY > row.midY + same }.min { $0.midY < $1.midY }
-        } else {
-            return rows.filter { $0.midY < row.midY - same }.max { $0.midY < $1.midY }
-        }
-    }
-
-    /// The row for a click at height `y` (normalized, origin bottom-left): the detected row
-    /// there, or a band of typical size around `y` when no row is close.
-    static func row(at y: CGFloat, in rows: [CGRect]) -> CGRect {
-        guard !rows.isEmpty else { return CGRect(x: 0.05, y: y - 0.015, width: 0.9, height: 0.03) }
-        let heights = rows.map(\.height).sorted()
-        let typical = heights[heights.count / 2]
-        let nearest = rows.min { abs($0.midY - y) < abs($1.midY - y) }!
-        if abs(nearest.midY - y) <= max(nearest.height / 2, typical / 2) { return nearest }
-        let lefts = rows.map(\.minX).sorted(), widths = rows.map(\.width).sorted()
-        return CGRect(x: lefts[lefts.count / 2], y: y - typical / 2,
-                      width: widths[widths.count / 2], height: typical)
-    }
-
     /// The gap's character position in its line, measured along the row's ink.
     static func focus(in row: CGRect, gap: Gap) -> CGPoint {
         let length = max(gap.line.count, 1)

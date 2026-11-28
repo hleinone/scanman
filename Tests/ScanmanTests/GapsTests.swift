@@ -184,43 +184,6 @@ final class GapsTests: XCTestCase {
         XCTAssertEqual(location.row.midY, 0.675, accuracy: 0.01)
     }
 
-    // MARK: Correcting the row by hand
-
-    /// Ten evenly spaced rows, top first.
-    private let rows: [CGRect] = (0..<10).map { i in
-        CGRect(x: 0.1, y: 0.9 - CGFloat(i) * 0.08 - 0.03, width: 0.8, height: 0.03)
-    }
-
-    func testNeighbourRowStepsOneLine() {
-        XCTAssertEqual(Gaps.neighbourRow(of: rows[4], step: -1, in: rows), rows[3])
-        XCTAssertEqual(Gaps.neighbourRow(of: rows[4], step: 1, in: rows), rows[5])
-        XCTAssertNil(Gaps.neighbourRow(of: rows[0], step: -1, in: rows))
-        XCTAssertNil(Gaps.neighbourRow(of: rows[9], step: 1, in: rows))
-        // Order of the input doesn't matter.
-        XCTAssertEqual(Gaps.neighbourRow(of: rows[4], step: -1, in: rows.reversed()), rows[3])
-    }
-
-    func testNeighbourRowFromABandThatIsNotADetectedRow() {
-        // A band almost on row 4 (e.g. a recognized line's box) still counts as row 4.
-        let nearlyFour = rows[4].offsetBy(dx: 0, dy: 0.005)
-        XCTAssertEqual(Gaps.neighbourRow(of: nearlyFour, step: 1, in: rows), rows[5])
-        XCTAssertEqual(Gaps.neighbourRow(of: nearlyFour, step: -1, in: rows), rows[3])
-        // A band between rows 4 and 5 goes to whichever is in that direction.
-        let between = CGRect(x: 0.1, y: (rows[4].midY + rows[5].midY) / 2, width: 0.8, height: 0.001)
-        XCTAssertEqual(Gaps.neighbourRow(of: between, step: -1, in: rows), rows[4])
-        XCTAssertEqual(Gaps.neighbourRow(of: between, step: 1, in: rows), rows[5])
-        XCTAssertNil(Gaps.neighbourRow(of: rows[4], step: 1, in: []))
-    }
-
-    func testClickPicksTheRowThereOrABandAroundIt() {
-        XCTAssertEqual(Gaps.row(at: rows[6].midY + 0.01, in: rows), rows[6])
-        // Below the last row: a typical-size band around the click.
-        let band = Gaps.row(at: 0.05, in: rows)
-        XCTAssertEqual(band.midY, 0.05, accuracy: 1e-9)
-        XCTAssertEqual(band.height, rows[0].height, accuracy: 1e-9)
-        XCTAssertEqual(Gaps.row(at: 0.5, in: []).midY, 0.5, accuracy: 1e-9)
-    }
-
     func testFocusFollowsTheGapAlongTheRow() {
         let row = CGRect(x: 0.2, y: 0.5, width: 0.6, height: 0.03)
         let start = Gaps.focus(in: row, gap: Gaps.Gap(number: 0, lineIndex: 0, line: "[?] loppu tässä", column: 0))
