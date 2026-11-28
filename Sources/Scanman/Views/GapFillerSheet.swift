@@ -29,7 +29,6 @@ struct GapFillerSheet: View {
     @State private var location: Gaps.Location?
     @State private var focusToken = 0
     @State private var zoomCommand = ZoomableImageView.Command(kind: .none, token: 0)
-    @AppStorage("gapFillerShowsRow") private var showRow = true
 
     init(session: GapFillSession, onDone: @escaping (String) -> Void) {
         self.session = session
@@ -60,8 +59,6 @@ struct GapFillerSheet: View {
                 Button("Whole Page") { zoom(.fit) }
                 Button("Back to Gap") { focusToken += 1 }
                     .disabled(location == nil)
-                Toggle("Mark the row", isOn: $showRow)
-                    .toggleStyle(.checkbox)
                 Spacer()
                 if location?.isApproximate == true {
                     Label("Approximate location", systemImage: "questionmark.circle")
@@ -140,7 +137,6 @@ struct GapFillerSheet: View {
             if let image {
                 ZoomableImageView(
                     image: image,
-                    band: showRow ? location?.row : nil,
                     focus: location?.focus,
                     focusToken: focusToken,
                     command: zoomCommand
@@ -224,7 +220,6 @@ struct ZoomableImageView: NSViewRepresentable {
 
     let image: CGImage
     /// Normalized, origin bottom-left.
-    let band: CGRect?
     let focus: CGPoint?
     let focusToken: Int
     let command: Command
@@ -267,10 +262,6 @@ struct ZoomableImageView: NSViewRepresentable {
                 let target = focus.map { CGPoint(x: $0.x * page.bounds.width, y: (1 - $0.y) * page.bounds.height) } ?? point
                 Self.animate(scroll, to: fit * Self.gapZoom, center: target)
             }
-        }
-        if page.band != band {
-            page.band = band
-            page.needsDisplay = true
         }
         let coordinator = context.coordinator
         let command = command, focusToken = focusToken
@@ -342,10 +333,9 @@ struct ZoomableImageView: NSViewRepresentable {
         }
     }
 
-    /// Draws the page, top-left origin, with the optional row band. Dragging moves the page.
+    /// Draws the page, top-left origin. Dragging moves the page.
     final class PageView: NSView {
         let image: CGImage
-        var band: CGRect?
         /// Double-click at a point (document coordinates).
         var onDoubleClick: (CGPoint) -> Void = { _ in }
 
@@ -395,14 +385,6 @@ struct ZoomableImageView: NSViewRepresentable {
             ctx.interpolationQuality = .high
             ctx.draw(image, in: bounds)
             ctx.restoreGState()
-
-            if let band {
-                let rect = CGRect(x: 0, y: (1 - band.maxY) * bounds.height,
-                                  width: bounds.width, height: band.height * bounds.height)
-                    .insetBy(dx: 0, dy: -band.height * bounds.height * 0.25)
-                NSColor.controlAccentColor.withAlphaComponent(0.14).setFill()
-                rect.fill(using: .sourceOver)
-            }
         }
     }
 
