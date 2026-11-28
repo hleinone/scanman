@@ -1,0 +1,66 @@
+import Foundation
+import CoreGraphics
+
+/// One recognized line of text. `box` is normalized (0...1) with the origin at the
+/// bottom-left of the page, which is what Vision returns and what PDF drawing uses.
+struct TextLine: Codable, Hashable {
+    var text: String
+    var box: CGRect
+    var confidence: Float
+}
+
+/// Result of checking that a page was captured fully and cleanly.
+struct PageCheck: Codable, Hashable {
+    enum Severity: String, Codable, Comparable {
+        case ok, warning, error
+
+        private var rank: Int { self == .ok ? 0 : self == .warning ? 1 : 2 }
+        static func < (a: Severity, b: Severity) -> Bool { a.rank < b.rank }
+    }
+
+    enum Edge: String, Codable, CaseIterable {
+        case top, bottom, left, right
+    }
+
+    struct Issue: Codable, Hashable {
+        var severity: Severity
+        var message: String
+        var edge: Edge?
+    }
+
+    var issues: [Issue] = []
+    /// Paper outline found in the scan, normalized, bottom-left origin. Nil if not found.
+    var paperOutline: [CGPoint]?
+
+    var worst: Severity { issues.map(\.severity).max() ?? .ok }
+    var flaggedEdges: Set<Edge> { Set(issues.compactMap(\.edge)) }
+}
+
+struct Page: Codable, Identifiable, Hashable {
+    var id: UUID = UUID()
+    var fileName: String
+    var addedAt: Date = Date()
+    /// Bumped whenever the image file changes so cached thumbnails are refreshed.
+    var imageVersion: Int = 0
+    var check: PageCheck?
+    var ocrLines: [TextLine]?
+    /// Text the user corrected by hand. When set, it replaces the OCR text.
+    var editedText: String?
+
+    var isAnalyzed: Bool { check != nil }
+
+    var recognizedText: String {
+        ocrLines?.map(\.text).joined(separator: "\n") ?? ""
+    }
+
+    var finalText: String { editedText ?? recognizedText }
+}
+
+/// Saved as `scanman.json` inside each document set folder. The order of `pages`
+/// is the page order of the document.
+struct SetManifest: Codable {
+    var version: Int = 1
+    var name: String
+    var createdAt: Date = Date()
+    var pages: [Page] = []
+}

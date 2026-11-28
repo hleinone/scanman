@@ -1,0 +1,208 @@
+import Foundation
+import CoreGraphics
+
+/// A document set: one folder on disk holding page images in `pages/` and a
+/// `scanman.json` manifest that records page order, check results and OCR text.
+final class DocumentSet: ObservableObject, Identifiable, Hashable {
+    static let manifestName = "scanman.json"
+
+    let id = UUID()
+    @Published private(set) var folder: URL
+    @Published private(set) var name: String
+    @Published private(set) var pages: [Page]
+    @Published private(set) var analyzing: Set<UUID> = []
+    @Published var lastError: String?
+
+    private let createdAt: Date
+
+    var pagesFolder: URL { folder.appendingPathComponent("pages", isDirectory: true) }
+    var manifestURL: URL { folder.appendingPathComponent(Self.manifestName) }
+
+    static func == (a: DocumentSet, b: DocumentSet) -> Bool { a.id == b.id }
+    func hash(into h: inout Hasher) { h.combine(id) }
+
+    private init(folder: URL, manifest: SetManifest) {
+        self.folder = folder
+        self.name = manifest.name
+        self.pages = manifest.pages
+        self.createdAt = manifest.createdAt
+    }
+
+    /// Opens the set in `folder`, creating an empty manifest if there is none.
+    static func open(folder: URL) throws -> DocumentSet {
+        let url = folder.appendingPathComponent(manifestName)
+        var manifest: SetManifest
+        if FileManager.default.fileExists(atPath: url.path) {
+            manifest = try decoder.decode(SetManifest.self, from: Data(contentsOf: url))
+        } else {
+            manifest = SetManifest(name: folder.lastPathComponent)
+        }
+        let set = DocumentSet(folder: folder, manifest: manifest)
+        // Drop pages whose image was removed outside the app.
+        let before = set.pages.count
+        set.pages.removeAll { !FileManager.default.fileExists(atPath: set.url(for: $0).path) }
+        if set.pages.count != before || !FileManager.default.fileExists(atPath: url.path) {
+            try set.save()
+        }
+        return set
+    }
+
+    func url(for page: Page) -> URL { pagesFolder.appendingPathComponent(page.fileName) }
+
+    func page(_ id: UUID) -> Page? { pages.first { $0.id == id } }
+
+    // MARK: Saving
+
+    func save() throws {
+        try FileManager.default.createDirectory(at: pagesFolder, withIntermediateDirectories: true)
+        let manifest = SetManifest(name: name, createdAt: createdAt, pages: pages)
+        try Self.encoder.encode(manifest).write(to: manifestURL, options: .atomic)
+    }
+
+    private func saveReportingErrors() {
+        do { try save() } catch { lastError = "Couldn't save \(name): \(error.localizedDescription)" }
+    }
+
+    // MARK: Editing pages
+
+    /// Adds an image as the last page. Scans are moved in; imported files are copied.
+    @discardableResult
+    func addPage(imageAt source: URL, move: Bool) throws -> Page {
+        let fileName = try storeImage(source, move: move)
+        let page = Page(fileName: fileName)
+        pages.append(page)
+        try save()
+        return page
+    }
+
+    /// Replaces a page's image (a rescan) and clears its old check and text.
+    @discardableResult
+    func replaceImage(of id: UUID, with source: URL, move: Bool) throws -> Page {
+        guard let index = pages.firstIndex(where: { $0.id == id }) else { return try addPage(imageAt: source, move: move) }
+        let old = url(for: pages[index])
+        let fileName = try storeImage(source, move: move)
+        try? FileManager.default.removeItem(at: old)
+        pages[index].fileName = fileName
+        pages[index].imageVersion += 1
+        pages[index].check = nil
+        pages[index].ocrLines = nil
+        pages[index].editedText = nil
+        try save()
+        return pages[index]
+    }
+
+    func rotate(_ id: UUID, clockwise: Bool) throws {
+        guard let index = pages.firstIndex(where: { $0.id == id }) else { return }
+        let old = url(for: pages[index])
+        let image = try ImageFiles.load(old)
+        guard let rotated = ImageFiles.rotate(image, clockwise: clockwise) else { throw ImageFileError.unreadable(old) }
+        let fileName = UUID().uuidString + ".png"
+        try ImageFiles.writePNG(rotated, to: pagesFolder.appendingPathComponent(fileName), dpi: ImageFiles.dpi(of: old))
+        try? FileManager.default.removeItem(at: old)
+        pages[index].fileName = fileName
+        pages[index].imageVersion += 1
+        pages[index].check = nil
+        pages[index].ocrLines = nil
+        try save()
+    }
+
+    func move(fromOffsets: IndexSet, toOffset: Int) {
+        pages.move(fromOffsets: fromOffsets, toOffset: toOffset)
+        saveReportingErrors()
+    }
+
+    func remove(_ id: UUID) {
+        guard let index = pages.firstIndex(where: { $0.id == id }) else { return }
+        let page = pages.remove(at: index)
+        // Move to the Trash rather than deleting, so a mistake can be undone in Finder.
+        try? FileManager.default.trashItem(at: url(for: page), resultingItemURL: nil)
+        saveReportingErrors()
+    }
+
+    func setEditedText(_ text: String?, for id: UUID) {
+        guard let index = pages.firstIndex(where: { $0.id == id }) else { return }
+        pages[index].editedText = text
+        saveReportingErrors()
+    }
+
+    func rename(to newName: String) throws {
+        let clean = Library.folderName(for: newName)
+        guard !clean.isEmpty, clean != folder.lastPathComponent else {
+            name = newName
+            try save()
+            return
+        }
+        let target = folder.deletingLastPathComponent().appendingPathComponent(clean, isDirectory: true)
+        if FileManager.default.fileExists(atPath: target.path) {
+            throw NSError(domain: "Scanman", code: 1, userInfo: [NSLocalizedDescriptionKey: "A set named \(clean) already exists."])
+        }
+        try FileManager.default.moveItem(at: folder, to: target)
+        folder = target
+        name = newName
+        try save()
+    }
+
+    // MARK: Analysis (page check + OCR)
+
+    func analyze(_ id: UUID, language: String) {
+        guard let page = page(id), !analyzing.contains(id) else { return }
+        analyzing.insert(id)
+        let imageURL = url(for: page)
+        let version = page.imageVersion
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let result = Result { try PageAnalyzer.analyze(imageURL: imageURL, language: language) }
+            await self?.finishAnalysis(id: id, version: version, result: result)
+        }
+    }
+
+    @MainActor
+    private func finishAnalysis(id: UUID, version: Int, result: Result<PageAnalyzer.Analysis, Error>) {
+        analyzing.remove(id)
+        guard let index = pages.firstIndex(where: { $0.id == id }),
+              pages[index].imageVersion == version else { return }
+        switch result {
+        case .success(let analysis):
+            pages[index].check = analysis.check
+            pages[index].ocrLines = analysis.lines
+            saveReportingErrors()
+        case .failure(let error):
+            lastError = "Couldn't read page \(index + 1): \(error.localizedDescription)"
+        }
+    }
+
+    func analyzeAllPending(language: String) {
+        for page in pages where !page.isAnalyzed { analyze(page.id, language: language) }
+    }
+
+    func reanalyzeAll(language: String) {
+        for page in pages { analyze(page.id, language: language) }
+    }
+
+    // MARK: Helpers
+
+    private func storeImage(_ source: URL, move: Bool) throws -> String {
+        try FileManager.default.createDirectory(at: pagesFolder, withIntermediateDirectories: true)
+        let ext = source.pathExtension.isEmpty ? "png" : source.pathExtension.lowercased()
+        let fileName = UUID().uuidString + "." + ext
+        let target = pagesFolder.appendingPathComponent(fileName)
+        if move {
+            try FileManager.default.moveItem(at: source, to: target)
+        } else {
+            try FileManager.default.copyItem(at: source, to: target)
+        }
+        return fileName
+    }
+
+    private static let encoder: JSONEncoder = {
+        let e = JSONEncoder()
+        e.outputFormatting = [.prettyPrinted, .sortedKeys]
+        e.dateEncodingStrategy = .iso8601
+        return e
+    }()
+
+    private static let decoder: JSONDecoder = {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return d
+    }()
+}

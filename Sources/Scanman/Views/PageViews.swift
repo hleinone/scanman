@@ -1,0 +1,282 @@
+import SwiftUI
+import AppKit
+
+struct PageRow: View {
+    let number: Int
+    let page: Page
+    let imageURL: URL
+    let isAnalyzing: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text("\(number)")
+                .font(.title3.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 28, alignment: .trailing)
+            Thumbnail(url: imageURL, version: page.imageVersion, maxPixel: 160)
+                .frame(width: 56, height: 72)
+            VStack(alignment: .leading, spacing: 3) {
+                StatusLabel(page: page, isAnalyzing: isAnalyzing)
+                Text(snippet)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 3)
+    }
+
+    private var snippet: String {
+        let text = page.finalText.replacingOccurrences(of: "\n", with: " ")
+        return text.isEmpty ? " " : text
+    }
+}
+
+struct StatusLabel: View {
+    let page: Page
+    let isAnalyzing: Bool
+
+    var body: some View {
+        if isAnalyzing {
+            Label("Checking…", systemImage: "hourglass").foregroundStyle(.secondary).font(.caption)
+        } else if let check = page.check {
+            switch check.worst {
+            case .ok:
+                Label("Looks complete", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.caption)
+            case .warning:
+                Label("Check this page", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.caption)
+            case .error:
+                Label("May be cut off", systemImage: "xmark.octagon.fill").foregroundStyle(.red).font(.caption)
+            }
+        } else {
+            Label("Not checked", systemImage: "circle.dashed").foregroundStyle(.secondary).font(.caption)
+        }
+    }
+}
+
+struct Thumbnail: View {
+    let url: URL
+    let version: Int
+    let maxPixel: Int
+    @State private var image: NSImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .shadow(radius: 1)
+            } else {
+                Rectangle().fill(.quaternary)
+            }
+        }
+        .task(id: "\(url.path)#\(version)") {
+            let url = url, version = version, maxPixel = maxPixel
+            image = await Task.detached {
+                ThumbnailCache.shared.image(for: url, version: version, maxPixel: maxPixel)
+            }.value
+        }
+    }
+}
+
+struct PageDetailView: View {
+    @ObservedObject var set: DocumentSet
+    let pageID: UUID
+    let onRescan: () -> Void
+    let onReanalyze: () -> Void
+
+    @State private var draft = ""
+    @State private var showTextBoxes = false
+
+    private var page: Page? { self.set.page(pageID) }
+    private var number: Int { (self.set.pages.firstIndex { $0.id == pageID } ?? 0) + 1 }
+
+    var body: some View {
+        if let page {
+            VSplitView {
+                preview(page)
+                    .frame(minHeight: 280, maxHeight: .infinity)
+                bottomPanel(page)
+                    .frame(minHeight: 200, idealHeight: 260)
+            }
+            .onAppear { draft = page.finalText }
+            .onChange(of: page.finalText) { _, newValue in
+                draft = newValue
+            }
+        }
+    }
+
+    // MARK: Preview with check overlay
+
+    private func preview(_ page: Page) -> some View {
+        let url = set.url(for: page)
+        return ZStack {
+            Color(nsColor: .underPageBackgroundColor)
+            PreviewImage(url: url, version: page.imageVersion) { size in
+                overlay(page, size: size)
+            }
+            .padding(16)
+        }
+        .overlay(alignment: .topTrailing) {
+            HStack {
+                Toggle("Show text areas", isOn: $showTextBoxes)
+                    .toggleStyle(.checkbox)
+                    .disabled(page.ocrLines?.isEmpty ?? true)
+            }
+            .padding(8)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+            .padding(10)
+        }
+    }
+
+    @ViewBuilder
+    private func overlay(_ page: Page, size: CGSize) -> some View {
+        let edges = page.check?.flaggedEdges ?? []
+        let thickness: CGFloat = 6
+        ZStack(alignment: .topLeading) {
+            if showTextBoxes, let lines = page.ocrLines {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    let r = viewRect(line.box, in: size)
+                    Rectangle()
+                        .stroke(Color.accentColor.opacity(0.8), lineWidth: 1)
+                        .background(Color.accentColor.opacity(0.08))
+                        .frame(width: r.width, height: r.height)
+                        .offset(x: r.minX, y: r.minY)
+                }
+            }
+            if let outline = page.check?.paperOutline, outline.count == 4 {
+                Path { p in
+                    let pts = outline.map { CGPoint(x: $0.x * size.width, y: (1 - $0.y) * size.height) }
+                    p.addLines(pts)
+                    p.closeSubpath()
+                }
+                .stroke(Color.green.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+            }
+            let color = (page.check?.worst == .error ? Color.red : Color.orange).opacity(0.75)
+            if edges.contains(.top) {
+                color.frame(width: size.width, height: thickness)
+            }
+            if edges.contains(.bottom) {
+                color.frame(width: size.width, height: thickness).offset(y: size.height - thickness)
+            }
+            if edges.contains(.left) {
+                color.frame(width: thickness, height: size.height)
+            }
+            if edges.contains(.right) {
+                color.frame(width: thickness, height: size.height).offset(x: size.width - thickness)
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .allowsHitTesting(false)
+    }
+
+    /// Vision's normalized, bottom-left rect to a top-left rect in view points.
+    private func viewRect(_ box: CGRect, in size: CGSize) -> CGRect {
+        CGRect(x: box.minX * size.width,
+               y: (1 - box.maxY) * size.height,
+               width: box.width * size.width,
+               height: box.height * size.height)
+    }
+
+    // MARK: Check result and text
+
+    private func bottomPanel(_ page: Page) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Page \(number)").font(.headline)
+                StatusLabel(page: page, isAnalyzing: set.analyzing.contains(page.id))
+                if let issues = page.check?.issues, !issues.isEmpty {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(issues, id: \.self) { issue in
+                                Label(issue.message, systemImage: issue.severity == .error ? "xmark.octagon" : "exclamationmark.triangle")
+                                    .foregroundStyle(issue.severity == .error ? Color.red : Color.orange)
+                                    .font(.callout)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                } else if page.check != nil {
+                    Text("No text or ink touches the edges of the scan.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                HStack {
+                    Button("Rescan", action: onRescan)
+                    Button("Read Again", action: onReanalyze)
+                        .disabled(set.analyzing.contains(page.id))
+                }
+            }
+            .padding(12)
+            .frame(width: 260, alignment: .leading)
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Text").font(.headline)
+                    if page.editedText != nil {
+                        Text("edited by you").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if page.editedText != nil {
+                        Button("Use Recognized Text") {
+                            set.setEditedText(nil, for: page.id)
+                        }
+                        .controlSize(.small)
+                    }
+                    Button("Save Text") {
+                        set.setEditedText(draft == page.recognizedText ? nil : draft, for: page.id)
+                    }
+                    .controlSize(.small)
+                    .disabled(draft == page.finalText)
+                }
+                TextEditor(text: $draft)
+                    .font(.body)
+                    .scrollContentBackground(.hidden)
+                    .background(Color(nsColor: .textBackgroundColor))
+                    .border(Color(nsColor: .separatorColor))
+            }
+            .padding(12)
+        }
+    }
+}
+
+/// Shows the page image fitted to the space and hands the overlay the image's displayed size.
+private struct PreviewImage<Overlay: View>: View {
+    let url: URL
+    let version: Int
+    @ViewBuilder let overlay: (CGSize) -> Overlay
+    @State private var image: NSImage?
+
+    var body: some View {
+        GeometryReader { geo in
+            if let image {
+                let size = fittedSize(image.size, in: geo.size)
+                Image(nsImage: image)
+                    .resizable()
+                    .frame(width: size.width, height: size.height)
+                    .shadow(radius: 3)
+                    .overlay { overlay(size) }
+                    .frame(width: geo.size.width, height: geo.size.height)
+            } else {
+                ProgressView().frame(width: geo.size.width, height: geo.size.height)
+            }
+        }
+        .task(id: "\(url.path)#\(version)") {
+            let url = url, version = version
+            image = await Task.detached {
+                ThumbnailCache.shared.image(for: url, version: version, maxPixel: 2000)
+            }.value
+        }
+    }
+
+    private func fittedSize(_ image: CGSize, in box: CGSize) -> CGSize {
+        guard image.width > 0, image.height > 0 else { return .zero }
+        let scale = min(box.width / image.width, box.height / image.height)
+        return CGSize(width: image.width * scale, height: image.height * scale)
+    }
+}
