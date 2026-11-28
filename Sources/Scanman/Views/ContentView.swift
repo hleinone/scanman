@@ -107,7 +107,7 @@ struct ContentView: View {
     private var rereadTitle: String {
         let code = rereadSet?.textLanguage ?? ""
         if code.isEmpty { return String(localized: "Read all pages again with automatic language detection?") }
-        return String(localized: "Read all pages again in \(LanguageNames.name(for: code))?")
+        return String(localized: "Read all pages again in \(LanguageNames.name(for: code, capitalized: false))?")
     }
 
     private func trash(_ set: DocumentSet) {

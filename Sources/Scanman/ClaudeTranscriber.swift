@@ -134,10 +134,11 @@ enum ClaudeTranscriber {
         """
     }
 
-    /// English name for a Vision language code ("fi-FI" → "Finnish (Finland)"); "" means detect.
+    /// English name for a Vision language code ("fi-FI" → "Finnish", "zh-Hant" → "Chinese
+    /// (Traditional)"); "" means detect.
     static func languageName(_ code: String) -> String {
         guard !code.isEmpty else { return "detect it" }
-        return Locale(identifier: "en_US").localizedString(forIdentifier: code) ?? code
+        return LanguageNames.name(for: code, locale: Locale(identifier: "en_US"))
     }
 
     // MARK: Response
