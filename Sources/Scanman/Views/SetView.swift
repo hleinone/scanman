@@ -216,6 +216,7 @@ struct SetView: View {
         ToolbarItem(placement: .navigation) {
             ScannerStatus()
         }
+        // Workflow order, one group per stage: capture | text | export.
         ToolbarItemGroup {
             Button { scanPage() } label: {
                 Label("Scan Page", systemImage: "scanner")
@@ -228,7 +229,21 @@ struct SetView: View {
                 Label("Import Images", systemImage: "photo.badge.plus")
             }
             .help("Add existing image files as pages")
+        }
+        ToolbarItemGroup {
+            Button { startImproveAll() } label: {
+                Label("Improve All with AI", systemImage: "sparkles")
+            }
+            .disabled(set.pagesNeedingAI == 0)
+            .help("Send the pages that have no AI text yet to Claude")
 
+            Button { joiningDocument = true } label: {
+                Label("Join Lines…", systemImage: "text.justify.left")
+            }
+            .disabled(set.pages.isEmpty)
+            .help("When all pages are done: join the lines into paragraphs over the whole set")
+        }
+        ToolbarItemGroup {
             Menu {
                 Button("Export PDF with Scans") { startExport(.scans) }
                 Button("Export Text-only PDF…") { startTextExport() }
@@ -243,18 +258,6 @@ struct SetView: View {
             }
             .disabled(set.pages.isEmpty || exporting)
             .help("Click to export a searchable PDF of the scans. Hold for a text-only PDF.")
-
-            Button { joiningDocument = true } label: {
-                Label("Join Lines…", systemImage: "text.justify.left")
-            }
-            .disabled(set.pages.isEmpty)
-            .help("When all pages are done: join the lines into paragraphs over the whole set")
-
-            Button { startImproveAll() } label: {
-                Label("Improve All with AI", systemImage: "sparkles")
-            }
-            .disabled(set.pagesNeedingAI == 0)
-            .help("Send the pages that have no AI text yet to Claude")
         }
     }
 
