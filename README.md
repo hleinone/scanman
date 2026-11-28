@@ -37,8 +37,10 @@ Or open `Package.swift` in Xcode and press Run.
 
 Run the tests with `swift test`.
 
-The app icon's master is `Resources/AppIcon.svg`. After changing it, run
-`./scripts/make-icon.sh` to regenerate `Resources/AppIcon.icns`.
+The app icon's master is `design/icon-source-v7-1.jpg`. Run
+`./scripts/make-icon.sh` to regenerate `Resources/AppIcon-1024.png` and
+`Resources/AppIcon.icns` from it (it sets up a Pillow/numpy venv in
+`~/.cache/scanman-icon-venv` on first run).
 
 ## AI assist (optional)
 

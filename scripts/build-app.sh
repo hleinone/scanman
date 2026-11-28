@@ -11,7 +11,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/Scanman" "$APP/Contents/MacOS/Scanman"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
-# App icon (regenerate it from Resources/AppIcon.svg with scripts/make-icon.sh).
+# App icon (regenerate it from design/icon-source-v7-1.jpg with scripts/make-icon.sh).
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # Interface translations (Localizable.strings per language).
 for lproj in Resources/*.lproj; do
