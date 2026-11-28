@@ -169,6 +169,11 @@ struct Page: Codable, Identifiable, Hashable {
     /// Transcription from the optional Claude pass. Shown for comparison only; it reaches the
     /// export once the user picks Use AI Text (which copies it into `editedText`).
     var aiText: String?
+    /// The text before Join Lines, so it can be undone. Set while the text is joined into
+    /// paragraphs; gap filling needs the paper's line breaks, so it's off meanwhile.
+    var reflowedFrom: String?
+
+    var isReflowed: Bool { reflowedFrom != nil }
 
     var isAnalyzed: Bool { check != nil }
 

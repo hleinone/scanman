@@ -99,6 +99,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         pages[index].ocrLines = nil
         pages[index].editedText = nil
         pages[index].aiText = nil
+        pages[index].reflowedFrom = nil
         try save()
         return pages[index]
     }
@@ -116,6 +117,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         pages[index].check = nil
         pages[index].ocrLines = nil
         pages[index].aiText = nil
+        pages[index].reflowedFrom = nil
         try save()
     }
 
@@ -132,10 +134,52 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         saveReportingErrors()
     }
 
-    func setEditedText(_ text: String?, for id: UUID) {
+    /// Saves the page's text. `leavingJoinedLines` (and going back to the recognized text)
+    /// also ends the joined-lines state, for text that has the paper's line breaks again.
+    func setEditedText(_ text: String?, for id: UUID, leavingJoinedLines: Bool = false) {
         guard let index = pages.firstIndex(where: { $0.id == id }) else { return }
         pages[index].editedText = text
+        if text == nil || leavingJoinedLines { pages[index].reflowedFrom = nil }
         saveReportingErrors()
+    }
+
+    /// Saves joined-lines text, remembering `original` for Undo Join Lines.
+    func applyReflow(_ result: String, original: String, for id: UUID) {
+        guard let index = pages.firstIndex(where: { $0.id == id }) else { return }
+        if pages[index].reflowedFrom == nil { pages[index].reflowedFrom = original }
+        pages[index].editedText = pages[index].editedText(forDraft: result)
+        saveReportingErrors()
+    }
+
+    /// Restores the text from before Join Lines (edits made since then are dropped).
+    func undoReflow(for id: UUID) {
+        guard let index = pages.firstIndex(where: { $0.id == id }),
+              let original = pages[index].reflowedFrom else { return }
+        pages[index].reflowedFrom = nil
+        pages[index].editedText = pages[index].editedText(forDraft: original)
+        saveReportingErrors()
+    }
+
+    /// Joins lines on every page that has text, isn't joined yet and has no [?] gaps,
+    /// keeping the proposed hyphen choices. Returns how many pages were joined.
+    @discardableResult
+    func reflowAllPages() -> Int {
+        let preference = Reflow.spellCheckerPreference(language: ocrLanguage)
+        var count = 0
+        for index in pages.indices where Self.canReflowAutomatically(pages[index]) {
+            let original = pages[index].finalText
+            let result = Reflow.reflow(original, prefersHyphen: preference)
+            guard result != original else { continue }
+            pages[index].reflowedFrom = original
+            pages[index].editedText = pages[index].editedText(forDraft: result)
+            count += 1
+        }
+        if count > 0 { saveReportingErrors() }
+        return count
+    }
+
+    static func canReflowAutomatically(_ page: Page) -> Bool {
+        !page.isReflowed && !page.finalText.isEmpty && Gaps.count(in: page.finalText) == 0
     }
 
     /// Changes the set's text language. Pages already read keep their text until read again.
@@ -192,6 +236,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         case .success(let analysis):
             pages[index].check = analysis.check
             pages[index].ocrLines = analysis.lines
+            pages[index].reflowedFrom = nil
             saveReportingErrors()
         case .failure(let error):
             lastError = String(localized: "Couldn't read page \(index + 1): \(error.localizedDescription)")

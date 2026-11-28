@@ -45,7 +45,7 @@ enum PDFExporter {
             ctx.interpolationQuality = .high
             ctx.draw(image, in: box)
             if let edited = page.editedText {
-                drawInvisible(lines: layout(edited, in: box), in: box, ctx: ctx)
+                drawInvisibleFlowing(edited, in: box, ctx: ctx)
             } else {
                 drawInvisible(lines: page.lines, in: box, ctx: ctx)
             }
@@ -72,16 +72,32 @@ enum PDFExporter {
         return CGSize(width: w * scale, height: h * scale)
     }
 
-    /// For hand-corrected text there are no positions, so spread the lines down the page.
-    private static func layout(_ text: String, in box: CGRect) -> [TextLine] {
-        let rows = text.components(separatedBy: .newlines)
-        guard !rows.isEmpty else { return [] }
-        let lineHeight = min(1.0 / CGFloat(rows.count), 0.03)
-        return rows.enumerated().compactMap { i, row in
-            guard !row.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
-            let y = 1 - 0.05 - CGFloat(i + 1) * lineHeight
-            return TextLine(text: row, box: CGRect(x: 0.06, y: max(0, y), width: 0.88, height: lineHeight * 0.8), confidence: 1)
-        }
+    /// Hand-corrected (or joined) text has no positions on the scan, so it's wrapped inside
+    /// the page margins as one invisible text block, at the largest size (up to 12 pt) that
+    /// fits. Search and copy work; selection doesn't line up with the handwriting.
+    private static func drawInvisibleFlowing(_ text: String, in box: CGRect, ctx: CGContext) {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let area = box.insetBy(dx: box.width * 0.06, dy: box.height * 0.05)
+        var size: CGFloat = 12
+        var framesetter: CTFramesetter
+        repeat {
+            let attributed = NSAttributedString(string: text, attributes: [
+                .font: CTFontCreateWithName("Helvetica" as CFString, size, nil),
+            ])
+            framesetter = CTFramesetterCreateWithAttributedString(attributed)
+            let needed = CTFramesetterSuggestFrameSizeWithConstraints(
+                framesetter, CFRange(location: 0, length: 0), nil,
+                CGSize(width: area.width, height: .greatestFiniteMagnitude), nil)
+            if needed.height <= area.height || size <= 2 { break }
+            size *= 0.9
+        } while true
+        let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: 0, length: 0),
+                                             CGPath(rect: area, transform: nil), nil)
+        ctx.saveGState()
+        ctx.setTextDrawingMode(.invisible)
+        ctx.textMatrix = .identity
+        CTFrameDraw(frame, ctx)
+        ctx.restoreGState()
     }
 
     private static func drawInvisible(lines: [TextLine], in box: CGRect, ctx: CGContext) {
