@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="Resources/AppIcon-1024.png" width="128" alt="Scanman icon">
+</p>
+
 # Scanman
 
 A macOS app for digitizing printed and handwritten documents with a flatbed scanner
