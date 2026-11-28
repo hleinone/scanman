@@ -57,6 +57,18 @@ struct Page: Codable, Identifiable, Hashable {
     }
 
     var finalText: String { editedText ?? recognizedText }
+
+    /// What to store as `editedText` for a draft from the text editor: nothing if the draft
+    /// is just the recognized text, so later OCR runs keep updating it.
+    func editedText(forDraft draft: String) -> String? {
+        draft == recognizedText ? nil : draft
+    }
+
+    /// The editor's draft after the page's text changed underneath it (OCR or a rescan
+    /// finished). An untouched draft follows the new text; one the user has typed in is kept.
+    static func draft(_ draft: String, afterFinalTextChangedFrom oldText: String, to newText: String) -> String {
+        draft == oldText ? newText : draft
+    }
 }
 
 /// Saved as `scanman.json` inside each document set folder. The order of `pages`

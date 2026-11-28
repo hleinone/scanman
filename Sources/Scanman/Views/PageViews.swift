@@ -114,13 +114,28 @@ struct PageDetailView: View {
                     .frame(minHeight: 200, idealHeight: 260)
             }
             .onAppear { draft = page.finalText }
-            .onChange(of: page.finalText) { _, newValue in
-                draft = newValue
+            .onChange(of: page.finalText) { oldValue, newValue in
+                draft = Page.draft(draft, afterFinalTextChangedFrom: oldValue, to: newValue)
+            }
+            // Keep typed text when the page is left without pressing Save Text: another page is
+            // selected (also after a new scan or import), another set is opened, or the window closes.
+            .onDisappear(perform: saveDraft)
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                saveDraft()
             }
             .onChange(of: page.aiText) { _, newValue in
                 if newValue == nil { textMode = .yours }
             }
         }
+    }
+
+    /// Saves the draft if it differs from the page's current text. Same rule as Save Text.
+    private func saveDraft() {
+        guard let page = self.set.page(pageID), draft != page.finalText,
+              // The set may have just been moved to the Trash; don't recreate its folder.
+              FileManager.default.fileExists(atPath: self.set.manifestURL.path)
+        else { return }
+        set.setEditedText(page.editedText(forDraft: draft), for: page.id)
     }
 
     // MARK: Preview with check overlay
@@ -275,11 +290,12 @@ struct PageDetailView: View {
             if page.editedText != nil {
                 Button("Use Recognized Text") {
                     set.setEditedText(nil, for: page.id)
+                    draft = page.recognizedText
                 }
                 .controlSize(.small)
             }
             Button("Save Text") {
-                set.setEditedText(draft == page.recognizedText ? nil : draft, for: page.id)
+                set.setEditedText(page.editedText(forDraft: draft), for: page.id)
             }
             .controlSize(.small)
             .disabled(draft == page.finalText)
