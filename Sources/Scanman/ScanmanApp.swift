@@ -17,6 +17,10 @@ struct ScanmanApp: App {
     @StateObject private var library = Library()
     @StateObject private var scanner = ScannerService()
 
+    init() {
+        AppSettings.migrateLegacyDefaults()
+    }
+
     var body: some Scene {
         WindowGroup("Scanman") {
             ContentView()
@@ -51,4 +55,23 @@ enum AppSettings {
     static let defaultSetLanguageKey = "ocrLanguage"
     /// Finnish, both as that preselection and for sets saved without a language.
     static let defaultTextLanguage = "fi-FI"
+
+    /// The bundle id was `local.scanman.Scanman` before releases were signed as
+    /// `me.hleinone.Scanman`. Copies settings saved under the old id once, so the
+    /// library location, scan options and languages carry over. (The API key in the
+    /// Keychain doesn't: it has to be entered again.)
+    static func migrateLegacyDefaults() {
+        let legacyDomain = "local.scanman.Scanman"
+        let doneKey = "migratedLegacyDefaults"
+        let defaults = UserDefaults.standard
+        guard Bundle.main.bundleIdentifier != legacyDomain,
+              !defaults.bool(forKey: doneKey)
+        else { return }
+        if let legacy = defaults.persistentDomain(forName: legacyDomain) {
+            for (key, value) in legacy where defaults.object(forKey: key) == nil {
+                defaults.set(value, forKey: key)
+            }
+        }
+        defaults.set(true, forKey: doneKey)
+    }
 }

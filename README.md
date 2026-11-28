@@ -26,12 +26,19 @@ A macOS app for digitizing printed and handwritten documents with a flatbed scan
 - **Export**: one searchable PDF per set (the scans with an invisible text layer), plus a `.txt`
   with all the text, or a text-only PDF typeset on A4. All are saved inside the set's folder.
 
-## Requirements
+## Install
 
-- macOS 14 Sonoma or later
-- Xcode 15 or later (or the Xcode Command Line Tools)
+Scanman is distributed through the `hleinone/tap` Homebrew tap:
+
+```sh
+brew install --cask hleinone/tap/scanman
+```
+
+It needs macOS 14 Sonoma or later. Releases are signed with a Developer ID and notarized by Apple.
 
 ## Build and run
+
+Building needs Xcode 15 or later (or the Xcode Command Line Tools).
 
 ```sh
 ./scripts/build-app.sh
@@ -147,3 +154,30 @@ text used in the code, and `swift test` checks that both files have the same key
 - Put the page face down against the corner mark on the glass, and close the lid.
 - 300 dpi is right for most documents. Use 600 dpi for small or faint handwriting.
 - If a set mixes languages, choose Detect automatically as its text language.
+
+## Releasing
+
+1. Set `CFBundleShortVersionString` in `Resources/Info.plist` (for example `0.2.0`) and commit.
+2. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`. The tag must match the version.
+3. The Release workflow runs the tests, builds the app, signs it with the Developer ID,
+   notarizes and staples it, and uploads `Scanman-<version>.zip` to a GitHub release whose
+   notes give the cask's `version` and `sha256`.
+4. Put those values in `Casks/scanman.rb` in
+   [hleinone/homebrew-tap](https://github.com/hleinone/homebrew-tap), then check with
+   `brew audit --cask hleinone/tap/scanman` and `brew install --cask hleinone/tap/scanman`.
+
+`./scripts/package-release.sh` builds the same zip locally (unsigned unless `CODESIGN_IDENTITY`
+and the notary variables are set; see the script).
+
+The workflow needs these GitHub Actions secrets:
+
+- `DEVELOPER_ID_CERTIFICATE_BASE64`: the Developer ID Application certificate and its private
+  key, exported from Keychain Access as a `.p12` and base64-encoded.
+- `DEVELOPER_ID_CERTIFICATE_PASSWORD`: the password of that `.p12`.
+- `APPLE_NOTARY_KEY_BASE64`: an App Store Connect API key (`AuthKey_<id>.p8`), base64-encoded.
+- `APPLE_NOTARY_KEY_ID`: that key's ID.
+- `APPLE_NOTARY_ISSUER_ID`: the App Store Connect issuer ID.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

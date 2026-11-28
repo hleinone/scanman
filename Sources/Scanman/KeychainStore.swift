@@ -4,7 +4,7 @@ import Security
 /// Keeps the Anthropic API key in the user's macOS Keychain as a generic password.
 /// The key is never written to UserDefaults, the set manifests or logs.
 enum KeychainStore {
-    static let service = "local.scanman.Scanman"
+    static let service = "me.hleinone.Scanman"
     static let apiKeyAccount = "anthropic-api-key"
 
     enum KeychainError: LocalizedError {
