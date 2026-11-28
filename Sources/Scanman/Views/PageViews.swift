@@ -102,7 +102,6 @@ struct PageDetailView: View {
     var onGapFillRequestHandled: () -> Void = {}
 
     @State private var draft = ""
-    @State private var showTextBoxes = false
     @State private var textMode: TextMode = .yours
     @State private var showDismissed = false
     @State private var gapFilling: GapFillSession?
@@ -170,16 +169,6 @@ struct PageDetailView: View {
             }
             .padding(16)
         }
-        .overlay(alignment: .topTrailing) {
-            HStack {
-                Toggle("Show text areas", isOn: $showTextBoxes)
-                    .toggleStyle(.checkbox)
-                    .disabled(page.ocrLines?.isEmpty ?? true)
-            }
-            .padding(8)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
-            .padding(10)
-        }
     }
 
     @ViewBuilder
@@ -187,16 +176,6 @@ struct PageDetailView: View {
         let edges = page.check?.flaggedEdges ?? []
         let thickness: CGFloat = 6
         ZStack(alignment: .topLeading) {
-            if showTextBoxes, let lines = page.ocrLines {
-                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    let r = viewRect(line.box, in: size)
-                    Rectangle()
-                        .stroke(Color.accentColor.opacity(0.8), lineWidth: 1)
-                        .background(Color.accentColor.opacity(0.08))
-                        .frame(width: r.width, height: r.height)
-                        .offset(x: r.minX, y: r.minY)
-                }
-            }
             if let outline = page.check?.paperOutline, outline.count == 4 {
                 Path { p in
                     let pts = outline.map { CGPoint(x: $0.x * size.width, y: (1 - $0.y) * size.height) }
@@ -221,14 +200,6 @@ struct PageDetailView: View {
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .allowsHitTesting(false)
-    }
-
-    /// Vision's normalized, bottom-left rect to a top-left rect in view points.
-    private func viewRect(_ box: CGRect, in size: CGSize) -> CGRect {
-        CGRect(x: box.minX * size.width,
-               y: (1 - box.maxY) * size.height,
-               width: box.width * size.width,
-               height: box.height * size.height)
     }
 
     // MARK: Check result and text

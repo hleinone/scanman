@@ -188,7 +188,6 @@
 "Send this page image to Claude to read the text, for example handwriting" = "Lähetä sivun kuva Claudelle luettavaksi, esimerkiksi käsin kirjoitettu teksti";
 "Sends one tiny request to Claude to check the key. This costs a tiny amount." = "Lähettää Claudelle yhden hyvin pienen pyynnön avaimen tarkistamiseksi. Tämä maksaa hyvin vähän.";
 "Show in Finder" = "Näytä Finderissa";
-"Show text areas" = "Näytä tekstialueet";
 "sk-ant-…" = "sk-ant-…";
 "Some pages need attention" = "Jotkin sivut vaativat huomiota";
 "Some pages still have [?] gaps:" = "Joillakin sivuilla on vielä [?]-aukkoja:";

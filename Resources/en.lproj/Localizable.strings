@@ -188,7 +188,6 @@
 "Send this page image to Claude to read the text, for example handwriting" = "Send this page image to Claude to read the text, for example handwriting";
 "Sends one tiny request to Claude to check the key. This costs a tiny amount." = "Sends one tiny request to Claude to check the key. This costs a tiny amount.";
 "Show in Finder" = "Show in Finder";
-"Show text areas" = "Show text areas";
 "sk-ant-…" = "sk-ant-…";
 "Some pages need attention" = "Some pages need attention";
 "Some pages still have [?] gaps:" = "Some pages still have [?] gaps:";
