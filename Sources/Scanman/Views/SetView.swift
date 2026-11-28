@@ -210,7 +210,7 @@ struct SetView: View {
                 ContentUnavailableView {
                     Label("No pages yet", systemImage: "doc.viewfinder")
                 } description: {
-                    Text("Place a page face down in the scanner's corner and press Scan. You can also drop image files here.")
+                    Text("Place a page face down in the scanner's corner and click Scan Page. You can also drag image files here.")
                 } actions: {
                     Button("Scan First Page") { scanPage() }
                         .disabled(!scanner.isReady)

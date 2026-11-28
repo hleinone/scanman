@@ -13,9 +13,9 @@
 "1. Sign in or create an account at the [Claude Console](https://platform.claude.com/)." = "1. Sign in or create an account at the [Claude Console](https://platform.claude.com/).";
 "150 dpi (fast)" = "150 dpi (fast)";
 "2. Add credit under [Billing](https://platform.claude.com/settings/billing). The API is pay as you go and separate from a Claude.ai subscription." = "2. Add credit under [Billing](https://platform.claude.com/settings/billing). The API is pay as you go and separate from a Claude.ai subscription.";
-"3. Open [API Keys](https://platform.claude.com/settings/keys), press Create key and name it, for example, Scanman." = "3. Open [API Keys](https://platform.claude.com/settings/keys), press Create key and name it, for example, Scanman.";
+"3. Open [API keys](https://platform.claude.com/settings/keys), click Create key and name it, for example Scanman." = "3. Open [API keys](https://platform.claude.com/settings/keys), click Create key and name it, for example Scanman.";
 "300 dpi (recommended)" = "300 dpi (recommended)";
-"4. Copy the key (it starts with sk-ant- and is shown only once), paste it below and press Save." = "4. Copy the key (it starts with sk-ant- and is shown only once), paste it below and press Save.";
+"4. Copy the key (it starts with sk-ant- and is shown only once), paste it below and click Save." = "4. Copy the key (it starts with sk-ant- and is shown only once), paste it below and click Save.";
 "600 dpi (small or faint writing)" = "600 dpi (small or faint writing)";
 "A scan is already in progress." = "A scan is already in progress.";
 "A set named %@ already exists." = "A set named %@ already exists.";
@@ -63,7 +63,7 @@
 "Drag pages to change their order." = "Drag pages to change their order.";
 "Drag to move the page. Scroll or pinch to zoom. Double-click to switch between the whole page and the gap." = "Drag to move the page. Scroll or pinch to zoom. Double-click to switch between the whole page and the gap.";
 "Drag to move the page. Scroll or pinch to zoom. Double-click to zoom in or back out." = "Drag to move the page. Scroll or pinch to zoom. Double-click to zoom in or back out.";
-"Each document set has its own text language, chosen when you create the set. To change it later, right-click the set and choose Edit Set…." = "Each document set has its own text language, chosen when you create the set. To change it later, right-click the set and choose Edit Set….";
+"Each document set has its own text language, chosen when you create the set. To change it later, Control-click the set and choose Edit Set…." = "Each document set has its own text language, chosen when you create the set. To change it later, Control-click the set and choose Edit Set….";
 "Each set gets its own folder and becomes one PDF." = "Each set gets its own folder and becomes one PDF.";
 "Edit Document Set" = "Edit Document Set";
 "Edit Set…" = "Edit Set…";
@@ -106,7 +106,7 @@
 "Join Lines…" = "Join Lines…";
 "Joining again makes the document text anew from the pages. Edits made here will be lost." = "Joining again makes the document text anew from the pages. Edits made here will be lost.";
 "Keep the [?] mark for this gap and go to the next one" = "Keep the [?] mark for this gap and go to the next one";
-"Key saved" = "Key saved";
+"Key saved in your Keychain" = "Key saved in your Keychain";
 "Key works" = "Key works";
 "Keychain: %@" = "Keychain: %@";
 "language detected automatically" = "language detected automatically";
@@ -146,14 +146,14 @@
 "Page %lld may be cut off." = "Page %lld may be cut off.";
 "Page %lld: %lld gaps" = "Page %lld: %lld gaps";
 "Page %lld: 1 gap" = "Page %lld: 1 gap";
-"Page images are sent to Anthropic's Claude API only when you press Improve with AI, and each page costs a small amount. Test Key sends one tiny request, which costs a tiny amount." = "Page images are sent to Anthropic's Claude API only when you press Improve with AI, and each page costs a small amount. Test Key sends one tiny request, which costs a tiny amount.";
+"Page images are sent to Anthropic's Claude API only when you click Improve with AI, and each page costs a small amount. Test Key sends one tiny request, which costs a tiny amount." = "Page images are sent to Anthropic's Claude API only when you click Improve with AI, and each page costs a small amount. Test Key sends one tiny request, which costs a tiny amount.";
 "pages %lld–%lld" = "pages %lld–%lld";
 "Pages have changed since lines were joined, so the document text is out of date. Join again, or export each page's lines as on the paper." = "Pages have changed since lines were joined, so the document text is out of date. Join again, or export each page's lines as on the paper.";
 "Pages have changed since lines were joined. Join again?" = "Pages have changed since lines were joined. Join again?";
 "Pages keep their line-by-line text; the joined text is saved as the set's document text." = "Pages keep their line-by-line text; the joined text is saved as the set's document text.";
 "Pages you've corrected by hand keep your text." = "Pages you've corrected by hand keep your text.";
 "Pick a set on the left, or create a new one." = "Pick a set on the left, or create a new one.";
-"Place a page face down in the scanner's corner and press Scan. You can also drop image files here." = "Place a page face down in the scanner's corner and press Scan. You can also drop image files here.";
+"Place a page face down in the scanner's corner and click Scan Page. You can also drag image files here." = "Place a page face down in the scanner's corner and click Scan Page. You can also drag image files here.";
 "Previous" = "Previous";
 "Read Again" = "Read Again";
 "Read all pages again in %@?" = "Read all pages again in %@?";
@@ -177,7 +177,6 @@
 "Rotate Right" = "Rotate Right";
 "Save" = "Save";
 "Save Text" = "Save Text";
-"Saved in your Keychain" = "Saved in your Keychain";
 "Scan a page and add it to the end (⇧⌘S)" = "Scan a page and add it to the end (⇧⌘S)";
 "Scan First Page" = "Scan First Page";
 "Scan Page" = "Scan Page";
@@ -195,7 +194,6 @@
 "Sends one tiny request to Claude to check the key. This costs a tiny amount." = "Sends one tiny request to Claude to check the key. This costs a tiny amount.";
 "Show in Finder" = "Show in Finder";
 "Show the whole page" = "Show the whole page";
-"sk-ant-…" = "sk-ant-…";
 "Some pages need attention" = "Some pages need attention";
 "Some pages still have [?] gaps:" = "Some pages still have [?] gaps:";
 "Something went wrong" = "Something went wrong";

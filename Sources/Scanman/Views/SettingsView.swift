@@ -44,9 +44,11 @@ struct SettingsView: View {
             } header: {
                 Text("Text recognition")
             } footer: {
-                Text("Each document set has its own text language, chosen when you create the set. To change it later, right-click the set and choose Edit Set….")
+                Text("Each document set has its own text language, chosen when you create the set. To change it later, Control-click the set and choose Edit Set….")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             aiSection
@@ -64,16 +66,23 @@ struct SettingsView: View {
                 Text("To get an API key:").font(.callout.weight(.semibold))
                 Text("1. Sign in or create an account at the [Claude Console](https://platform.claude.com/).")
                 Text("2. Add credit under [Billing](https://platform.claude.com/settings/billing). The API is pay as you go and separate from a Claude.ai subscription.")
-                Text("3. Open [API Keys](https://platform.claude.com/settings/keys), press Create key and name it, for example, Scanman.")
-                Text("4. Copy the key (it starts with sk-ant- and is shown only once), paste it below and press Save.")
+                Text("3. Open [API keys](https://platform.claude.com/settings/keys), click Create key and name it, for example Scanman.")
+                Text("4. Copy the key (it starts with sk-ant- and is shown only once), paste it below and click Save.")
             }
             .font(.callout)
             .fixedSize(horizontal: false, vertical: true)
 
-            SecureField("API key", text: $apiKeyDraft, prompt: Text(hasAPIKey ? "Saved in your Keychain" : "sk-ant-…"))
+            // A bordered field, so the key and its placeholder start at the left like an
+            // ordinary text field instead of hugging the right edge as grouped-form fields do.
+            LabeledContent("API key") {
+                SecureField("API key", text: $apiKeyDraft, prompt: Text(verbatim: "sk-ant-…"))
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.leading)
+            }
             HStack {
                 if hasAPIKey {
-                    Label("Key saved", systemImage: "checkmark.circle.fill")
+                    Label("Key saved in your Keychain", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)
                 } else {
                     Text("No key saved").foregroundStyle(.secondary)
@@ -100,7 +109,10 @@ struct SettingsView: View {
                 case .works:
                     Label("Key works", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 case .error(let message):
-                    Text(message).foregroundStyle(.red).font(.caption).fixedSize(horizontal: false, vertical: true)
+                    Text(message).foregroundStyle(.red).font(.caption)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 case nil:
                     EmptyView()
                 }
@@ -108,9 +120,11 @@ struct SettingsView: View {
         } header: {
             Text("AI assist")
         } footer: {
-            Text("Page images are sent to Anthropic's Claude API only when you press Improve with AI, and each page costs a small amount. Test Key sends one tiny request, which costs a tiny amount.")
+            Text("Page images are sent to Anthropic's Claude API only when you click Improve with AI, and each page costs a small amount. Test Key sends one tiny request, which costs a tiny amount.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

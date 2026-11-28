@@ -52,13 +52,13 @@ Anthropic's Claude to read the page:
    1. Sign in or create an account at the [Claude Console](https://platform.claude.com/).
    2. Add credit under [Billing](https://platform.claude.com/settings/billing). The API is pay as
       you go and separate from a Claude.ai subscription.
-   3. Open [API keys](https://platform.claude.com/settings/keys), press **Create key** and name it,
+   3. Open [API keys](https://platform.claude.com/settings/keys), click **Create key** and name it,
       for example Scanman.
    4. Copy the key (it starts with `sk-ant-` and is shown only once), paste it into Settings and
-      press **Save**. **Test Key** checks it with one tiny request, which costs a tiny amount.
+      click **Save**. **Test Key** checks it with one tiny request, which costs a tiny amount.
 
    The key is stored in your macOS Keychain, nowhere else.
-2. Select a page and press **Improve with AI**, or use **Improve All with AI** in the toolbar
+2. Select a page and click **Improve with AI**, or use **Improve All with AI** in the toolbar
    for every page that has no AI text yet. A sparkles mark in the page list shows which pages have it.
 3. Choose **Compare with AI** above the page text to see your text and Claude's side by side,
    then **Use AI Text** if Claude's is better. You can still edit it afterwards.
