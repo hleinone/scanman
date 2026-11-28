@@ -18,9 +18,25 @@ enum ImageFileError: LocalizedError {
 enum ImageFiles {
     static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "tif", "tiff", "heic", "bmp"]
 
+    /// The image upright: a file with an EXIF orientation (photos, some imported scans) is
+    /// turned the way the previews and the AI upload show it, so OCR boxes, page checks, gap
+    /// locations and the PDF all match what the user sees.
     static func load(_ url: URL) throws -> CGImage {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { throw ImageFileError.unreadable(url) }
+        let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let orientation = (props?[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+        if orientation != 1,
+           let w = (props?[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+           let h = (props?[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue {
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: max(w, h),
+                kCGImageSourceShouldCacheImmediately: true,
+            ]
+            if let upright = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) { return upright }
+        }
+        guard let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
         else { throw ImageFileError.unreadable(url) }
         return image
     }

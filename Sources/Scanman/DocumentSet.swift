@@ -62,9 +62,13 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         }
         let set = DocumentSet(folder: folder, manifest: manifest)
         let migrated = set.migratePerPageJoining()
-        // Drop pages whose image was removed outside the app.
+        // Drop pages whose image was removed outside the app, and pages whose file name
+        // isn't a plain name in `pages/` (a manifest from elsewhere could point at any file,
+        // which Remove, Rescan or Rotate would then trash or delete).
         let before = set.pages.count
-        set.pages.removeAll { !FileManager.default.fileExists(atPath: set.url(for: $0).path) }
+        set.pages.removeAll {
+            !isPlainFileName($0.fileName) || !FileManager.default.fileExists(atPath: set.url(for: $0).path)
+        }
         if migrated || set.pages.count != before || !FileManager.default.fileExists(atPath: url.path) {
             try set.save()
         }
@@ -72,6 +76,11 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     }
 
     func url(for page: Page) -> URL { pagesFolder.appendingPathComponent(page.fileName) }
+
+    /// True for a file name with no folder parts, so it stays inside `pages/`.
+    static func isPlainFileName(_ name: String) -> Bool {
+        !name.isEmpty && name != "." && name != ".." && !name.contains("/") && !name.contains("\0")
+    }
 
     func page(_ id: UUID) -> Page? { pages.first { $0.id == id } }
 
