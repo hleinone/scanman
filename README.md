@@ -12,6 +12,7 @@ A macOS app for digitizing printed and handwritten documents with a flatbed scan
   looked at a warning and it's fine, dismiss it with its ✓ button; dismissed warnings can be shown
   and restored, and no longer count for the page's status or the export check.
 - **Page order**: drag pages in the list, or use the right-click menu. Rescan, rotate or remove pages.
+  Rescanning a page you've corrected (or that has AI text) asks first, since the new scan is read from scratch.
 - **OCR**: Apple's Vision framework reads printed text and handwriting on your Mac. Nothing is
   uploaded. You can correct the text of each page by hand.
 - **AI assist (optional)**: for hard pages, such as handwriting, Claude can read the page too.
@@ -118,7 +119,9 @@ into paragraphs over the whole set, as one document:
     Tax return 2025 (text).pdf   created by Export Text-only PDF
 ```
 
-Removed pages and sets are moved to the Trash, so they can be recovered in Finder.
+Removed pages and sets are moved to the Trash, so they can be recovered in Finder. If a page's image file goes missing (for
+example the drive with the library isn't connected), the page and its text are kept and the page
+is marked **Image missing** until the file is back.
 
 ## Languages
 

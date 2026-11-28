@@ -50,5 +50,5 @@ enum AppSettings {
     /// for automatic detection. (The key name is from when this was one global setting.)
     static let defaultSetLanguageKey = "ocrLanguage"
     /// Finnish, both as that preselection and for sets saved without a language.
-    static let defaultOCRLanguage = "fi-FI"
+    static let defaultTextLanguage = "fi-FI"
 }

@@ -5,7 +5,7 @@ struct PageRow: View {
     let number: Int
     let page: Page
     let imageURL: URL
-    let isAnalyzing: Bool
+    let isReading: Bool
     var isImageMissing = false
 
     var body: some View {
@@ -25,7 +25,7 @@ struct PageRow: View {
             .frame(width: 56, height: 72)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
-                    StatusLabel(page: page, isAnalyzing: isAnalyzing, isImageMissing: isImageMissing)
+                    StatusLabel(page: page, isReading: isReading, isImageMissing: isImageMissing)
                     if page.aiText != nil {
                         Image(systemName: "sparkles")
                             .font(.caption)
@@ -51,14 +51,14 @@ struct PageRow: View {
 
 struct StatusLabel: View {
     let page: Page
-    let isAnalyzing: Bool
+    let isReading: Bool
     var isImageMissing = false
 
     var body: some View {
         if isImageMissing {
             Label("Image missing", systemImage: "photo.badge.exclamationmark").foregroundStyle(.red).font(.caption)
-        } else if isAnalyzing {
-            Label("Checking…", systemImage: "hourglass").foregroundStyle(.secondary).font(.caption)
+        } else if isReading {
+            Label("Reading…", systemImage: "hourglass").foregroundStyle(.secondary).font(.caption)
         } else if let check = page.check {
             switch check.worst {
             case .ok where check.dismissedCount > 0:
@@ -71,7 +71,7 @@ struct StatusLabel: View {
                 Label("May be cut off", systemImage: "xmark.octagon.fill").foregroundStyle(.red).font(.caption)
             }
         } else {
-            Label("Not checked", systemImage: "circle.dashed").foregroundStyle(.secondary).font(.caption)
+            Label("Not read yet", systemImage: "circle.dashed").foregroundStyle(.secondary).font(.caption)
         }
     }
 }
@@ -106,7 +106,7 @@ struct PageDetailView: View {
     @ObservedObject var set: DocumentSet
     let pageID: UUID
     let onRescan: () -> Void
-    let onReanalyze: () -> Void
+    let onReadAgain: () -> Void
     let onImproveWithAI: () -> Void
     /// Set by the set view to open the gap filler for this page (from Join Lines…).
     var gapFillRequested = false
@@ -195,7 +195,7 @@ struct PageDetailView: View {
         HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Page \(number)").font(.headline)
-                StatusLabel(page: page, isAnalyzing: set.analyzing.contains(page.id),
+                StatusLabel(page: page, isReading: set.reading.contains(page.id),
                             isImageMissing: set.isImageMissing(page.id))
                 if let check = page.check, !check.issues.isEmpty {
                     ScrollView {
@@ -231,11 +231,11 @@ struct PageDetailView: View {
                         Label("Rescan", systemImage: "scanner")
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    Button(action: onReanalyze) {
+                    Button(action: onReadAgain) {
                         Label("Read Again", systemImage: "text.viewfinder")
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .disabled(set.analyzing.contains(page.id) || set.isImageMissing(page.id))
+                    .disabled(set.reading.contains(page.id) || set.isImageMissing(page.id))
                     Button(action: onImproveWithAI) {
                         Group {
                             if set.improving.contains(page.id) {
@@ -249,7 +249,7 @@ struct PageDetailView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .disabled(set.improving.contains(page.id) || set.analyzing.contains(page.id) || set.isImageMissing(page.id))
+                    .disabled(set.improving.contains(page.id) || set.reading.contains(page.id) || set.isImageMissing(page.id))
                     .help("Send this page image to Claude to read the text, for example handwriting")
                 }
             }

@@ -10,10 +10,10 @@ struct DocumentJoinSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var proceed = false
-    @State private var plan: Reflow.Plan?
+    @State private var plan: LineJoining.Plan?
 
     private var gapPages: [(number: Int, gaps: Int)] { self.set.pagesWithGaps }
-    private var reading: Int { self.set.analyzing.count }
+    private var reading: Int { self.set.reading.count }
     private var needsCheck: Bool { !proceed && (!gapPages.isEmpty || reading > 0) }
 
     var body: some View {
@@ -34,7 +34,7 @@ struct DocumentJoinSheet: View {
 
     private func makePlan() {
         // The spell checker decides which hyphens are part of the word ("linja-auto").
-        plan = Reflow.plan(set.combinedPageText, prefersHyphen: Reflow.spellCheckerPreference(language: set.ocrLanguage))
+        plan = LineJoining.plan(set.combinedPageText, prefersHyphen: LineJoining.spellCheckerPreference(language: set.textLanguage))
     }
 
     // MARK: Before joining
@@ -90,7 +90,7 @@ struct DocumentJoinSheet: View {
 
     // MARK: Preview
 
-    private func preview(_ plan: Reflow.Plan) -> some View {
+    private func preview(_ plan: LineJoining.Plan) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             ScrollView {
                 Text(verbatim: DocumentEditor.display(plan.result).replacingOccurrences(of: String(DocumentText.markerPrefix), with: ""))
@@ -153,7 +153,7 @@ struct DocumentJoinSheet: View {
         }
     }
 
-    private func pageLabel(_ hyphen: Reflow.HyphenJoin) -> String {
+    private func pageLabel(_ hyphen: LineJoining.HyphenJoin) -> String {
         hyphen.fromPage == hyphen.toPage
             ? String(localized: "page \(hyphen.fromPage)")
             : String(localized: "pages \(hyphen.fromPage)–\(hyphen.toPage)")

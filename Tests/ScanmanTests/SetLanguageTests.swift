@@ -18,16 +18,18 @@ final class SetLanguageTests: XCTestCase {
         let old = #"{"version":1,"name":"Kirjeet","createdAt":"2026-11-01T10:00:00Z","pages":[]}"#
         try Data(old.utf8).write(to: folder.appendingPathComponent(DocumentSet.manifestName))
         let set = try DocumentSet.open(folder: folder)
-        XCTAssertEqual(set.ocrLanguage, "fi-FI")
+        XCTAssertEqual(set.textLanguage, "fi-FI")
         XCTAssertEqual(set.name, "Kirjeet")
     }
 
     func testLanguageIsSavedWithTheSet() throws {
         let set = try DocumentSet.open(folder: folder)
         try set.setLanguage("sv-SE")
-        XCTAssertEqual(try DocumentSet.open(folder: folder).ocrLanguage, "sv-SE")
+        XCTAssertEqual(try DocumentSet.open(folder: folder).textLanguage, "sv-SE")
+        let json = try String(contentsOf: folder.appendingPathComponent(DocumentSet.manifestName), encoding: .utf8)
+        XCTAssertTrue(json.contains(#""ocrLanguage" : "sv-SE""#), "saved under the original key, so older versions still read it")
         try set.setLanguage("")
-        XCTAssertEqual(try DocumentSet.open(folder: folder).ocrLanguage, "", "detect automatically is kept, not replaced by the default")
+        XCTAssertEqual(try DocumentSet.open(folder: folder).textLanguage, "", "detect automatically is kept, not replaced by the default")
     }
 
     func testKeyTestRequestIsMinimal() throws {

@@ -35,7 +35,6 @@
 "Check this page" = "Check this page";
 "Checked by you" = "Checked by you";
 "Checked: the hyphen is removed. Uncheck words that are really written with a hyphen, like linja-auto." = "Checked: the hyphen is removed. Uncheck words that are really written with a hyphen, like linja-auto.";
-"Checking…" = "Checking…";
 "Claude declined to read this page." = "Claude declined to read this page.";
 "Claude is busy, try again in a moment." = "Claude is busy, try again in a moment.";
 "Claude rate limited the request, try again shortly." = "Claude rate limited the request, try again shortly.";
@@ -132,12 +131,12 @@
 "No open warnings." = "No open warnings.";
 "No page selected" = "No page selected";
 "No pages yet" = "No pages yet";
-"No scanner found. Check that the Canon TS3300 is on and connected." = "No scanner found. Check that the Canon TS3300 is on and connected.";
+"No scanner found. Check that the scanner is on and connected." = "No scanner found. Check that the scanner is on and connected.";
 "No scanners found" = "No scanners found";
 "No text or ink touches the edges of the scan." = "No text or ink touches the edges of the scan.";
 "No text was found on this page." = "No text was found on this page.";
-"Not checked" = "Not checked";
 "Not Now" = "Not Now";
+"Not read yet" = "Not read yet";
 "OK" = "OK";
 "Open Settings" = "Open Settings";
 "Out of date" = "Out of date";
@@ -159,7 +158,8 @@
 "Read Again" = "Read Again";
 "Read all pages again in %@?" = "Read all pages again in %@?";
 "Read all pages again with automatic language detection?" = "Read all pages again with automatic language detection?";
-"reading text…" = "reading text…";
+"reading pages…" = "reading pages…";
+"Reading…" = "Reading…";
 "Recognized text" = "Recognized text";
 "Remove" = "Remove";
 "Remove Page" = "Remove Page";

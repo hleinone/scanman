@@ -1,7 +1,7 @@
 import XCTest
 @testable import Scanman
 
-final class ReflowTests: XCTestCase {
+final class LineJoiningTests: XCTestCase {
     func testJoinsLinesAndKeepsBlankLineParagraphs() {
         let text = """
         Hyvä Matti,
@@ -13,7 +13,7 @@ final class ReflowTests: XCTestCase {
         Terveisin
         Liisa
         """
-        XCTAssertEqual(Reflow.reflow(text), """
+        XCTAssertEqual(LineJoining.join(text), """
         Hyvä Matti,
 
         kiitos pitkästä kirjeestäsi, joka tuli perille eilen. Täällä on ollut kylmää koko viikon.
@@ -23,33 +23,33 @@ final class ReflowTests: XCTestCase {
     }
 
     func testRemovesHyphenationBeforeLowercase() {
-        XCTAssertEqual(Reflow.reflow("Me kävimme kirjas-\ntossa ja jäätelö-\nkioskilla."),
+        XCTAssertEqual(LineJoining.join("Me kävimme kirjas-\ntossa ja jäätelö-\nkioskilla."),
                        "Me kävimme kirjastossa ja jäätelökioskilla.")
         // ¬ and soft hyphen work the same way.
-        XCTAssertEqual(Reflow.reflow("kirjas¬\ntossa"), "kirjastossa")
-        XCTAssertEqual(Reflow.reflow("kirjas\u{00AD}\ntossa"), "kirjastossa")
+        XCTAssertEqual(LineJoining.join("kirjas¬\ntossa"), "kirjastossa")
+        XCTAssertEqual(LineJoining.join("kirjas\u{00AD}\ntossa"), "kirjastossa")
     }
 
     func testKeepsRealHyphens() {
         // Next line starts uppercase.
-        XCTAssertEqual(Reflow.reflow("matka Etelä-\nSuomeen"), "matka Etelä-Suomeen")
+        XCTAssertEqual(LineJoining.join("matka Etelä-\nSuomeen"), "matka Etelä-Suomeen")
         // Abbreviation before the hyphen.
-        XCTAssertEqual(Reflow.reflow("kaikki EU-\nmaat"), "kaikki EU-maat")
-        XCTAssertEqual(Reflow.reflow("kaikki EU¬\nmaat"), "kaikki EU-maat")
+        XCTAssertEqual(LineJoining.join("kaikki EU-\nmaat"), "kaikki EU-maat")
+        XCTAssertEqual(LineJoining.join("kaikki EU¬\nmaat"), "kaikki EU-maat")
         // A dash after a space is punctuation, not hyphenation.
-        XCTAssertEqual(Reflow.reflow("sana -\ntoinen"), "sana - toinen")
+        XCTAssertEqual(LineJoining.join("sana -\ntoinen"), "sana - toinen")
     }
 
     func testAmbiguousHyphensAreListedAndDecidable() {
         let spelling: (String, String) -> Bool? = { hyphenated, _ in hyphenated == "linja-auto" ? true : false }
-        var plan = Reflow.plan("Menimme linja-\nautolla ja kirjoit-\nimme.", prefersHyphen: spelling)
+        var plan = LineJoining.plan("Menimme linja-\nautolla ja kirjoit-\nimme.", prefersHyphen: spelling)
         XCTAssertEqual(plan.hyphens.map(\.hyphenated), ["linja-autolla", "kirjoit-imme"])
         // The checker knows "linja-auto" but not "linja-autolla"; the default is to remove.
         XCTAssertEqual(plan.hyphens.map(\.removeHyphen), [true, true])
         plan.hyphens[0].removeHyphen = false
         XCTAssertEqual(plan.result, "Menimme linja-autolla ja kirjoitimme.")
 
-        let known = Reflow.plan("Menimme linja-\nauto", prefersHyphen: spelling)
+        let known = LineJoining.plan("Menimme linja-\nauto", prefersHyphen: spelling)
         XCTAssertEqual(known.hyphens.first?.joined, "linjaauto")
         XCTAssertEqual(known.hyphens.first?.removeHyphen, false)
         XCTAssertEqual(known.result, "Menimme linja-auto")
@@ -63,7 +63,7 @@ final class ReflowTests: XCTestCase {
         Uusi kappale alkaa isolla kirjaimella ja
         jatkuu tässä.
         """
-        XCTAssertEqual(Reflow.reflow(text), """
+        XCTAssertEqual(LineJoining.join(text), """
         Tämä on ensimmäinen kappale, joka jatkuu usealle riville ja päättyy tähän. Lyhyt.
 
         Uusi kappale alkaa isolla kirjaimella ja jatkuu tässä.
@@ -71,7 +71,7 @@ final class ReflowTests: XCTestCase {
     }
 
     func testFullLengthSentenceEndDoesNotBreak() {
-        XCTAssertEqual(Reflow.reflow("Ensimmäinen lause päättyy tähän pisteeseen.\nToinen lause jatkuu samassa kappaleessa."),
+        XCTAssertEqual(LineJoining.join("Ensimmäinen lause päättyy tähän pisteeseen.\nToinen lause jatkuu samassa kappaleessa."),
                        "Ensimmäinen lause päättyy tähän pisteeseen. Toinen lause jatkuu samassa kappaleessa.")
     }
 
@@ -85,7 +85,7 @@ final class ReflowTests: XCTestCase {
         • lopuksi
         ja tämä jatkuu
         """
-        XCTAssertEqual(Reflow.reflow(text), """
+        XCTAssertEqual(LineJoining.join(text), """
         Ostoslista:
 
         - maitoa
@@ -97,15 +97,15 @@ final class ReflowTests: XCTestCase {
     }
 
     func testKeepsGapsAndTrimsSpaces() {
-        XCTAssertEqual(Reflow.reflow("  kiitos [?]  \n   kirjeestä  "), "kiitos [?] kirjeestä")
-        XCTAssertEqual(Reflow.reflow(""), "")
-        XCTAssertEqual(Reflow.reflow("yksi rivi"), "yksi rivi")
-        XCTAssertEqual(Reflow.reflow("\n\nyksi\n\n\n\nkaksi\n"), "yksi\n\nkaksi")
+        XCTAssertEqual(LineJoining.join("  kiitos [?]  \n   kirjeestä  "), "kiitos [?] kirjeestä")
+        XCTAssertEqual(LineJoining.join(""), "")
+        XCTAssertEqual(LineJoining.join("yksi rivi"), "yksi rivi")
+        XCTAssertEqual(LineJoining.join("\n\nyksi\n\n\n\nkaksi\n"), "yksi\n\nkaksi")
     }
 
-    func testReflowingTwiceChangesNothing() {
-        let once = Reflow.reflow("Rivi yksi jatkuu\ntoiselle riville.\n\nUusi kappa-\nle tässä.")
-        XCTAssertEqual(Reflow.reflow(once), once)
+    func testJoiningTwiceChangesNothing() {
+        let once = LineJoining.join("Rivi yksi jatkuu\ntoiselle riville.\n\nUusi kappa-\nle tässä.")
+        XCTAssertEqual(LineJoining.join(once), once)
     }
 
     // MARK: Across pages
@@ -118,7 +118,7 @@ final class ReflowTests: XCTestCase {
             "tossa ja loppuu tähän.\n\nKolmas kappale.",
         ])
         XCTAssertEqual(text, "Ensimmäinen kappale.\n\nToinen kappale jatkuu kirjas-\n\(m(2))\ntossa ja loppuu tähän.\n\nKolmas kappale.")
-        let plan = Reflow.plan(text)
+        let plan = LineJoining.plan(text)
         XCTAssertEqual(plan.hyphens.count, 1)
         XCTAssertEqual(plan.hyphens[0].fromPage, 1)
         XCTAssertEqual(plan.hyphens[0].toPage, 2)
@@ -127,25 +127,25 @@ final class ReflowTests: XCTestCase {
 
     func testParagraphAcrossPagesWithoutHyphen() {
         let text = DocumentText.combine(pages: ["Kappale jatkuu", "seuraavalla sivulla."])
-        XCTAssertEqual(Reflow.reflow(text), "Kappale jatkuu seuraavalla sivulla.\n\n\(m(2))")
+        XCTAssertEqual(LineJoining.join(text), "Kappale jatkuu seuraavalla sivulla.\n\n\(m(2))")
     }
 
     func testMarkerBetweenParagraphsStaysThere() {
         let text = DocumentText.combine(pages: ["Sivu yksi päättyy.\n", "Sivu kaksi alkaa."])
-        XCTAssertEqual(Reflow.reflow(text), "Sivu yksi päättyy.\n\n\(m(2))\n\nSivu kaksi alkaa.")
+        XCTAssertEqual(LineJoining.join(text), "Sivu yksi päättyy.\n\n\(m(2))\n\nSivu kaksi alkaa.")
     }
 
     func testEmptyPagesKeepTheirMarkers() {
         let text = DocumentText.combine(pages: ["Teksti", "", "Lisää tekstiä", ""])
         // An empty page in between ends the paragraph.
-        XCTAssertEqual(Reflow.reflow(text), "Teksti\n\n\(m(2))\n\n\(m(3))\n\nLisää tekstiä\n\n\(m(4))")
-        XCTAssertEqual(Reflow.reflow(DocumentText.combine(pages: ["", "Vain toisella sivulla."])),
+        XCTAssertEqual(LineJoining.join(text), "Teksti\n\n\(m(2))\n\n\(m(3))\n\nLisää tekstiä\n\n\(m(4))")
+        XCTAssertEqual(LineJoining.join(DocumentText.combine(pages: ["", "Vain toisella sivulla."])),
                        "\(m(2))\n\nVain toisella sivulla.")
     }
 
     func testListAcrossPages() {
         let text = DocumentText.combine(pages: ["Lista:\n- yksi", "- kaksi"])
-        XCTAssertEqual(Reflow.reflow(text), "Lista:\n\n- yksi\n\n\(m(2))\n\n- kaksi")
+        XCTAssertEqual(LineJoining.join(text), "Lista:\n\n- yksi\n\n\(m(2))\n\n- kaksi")
     }
 
     // MARK: Document text

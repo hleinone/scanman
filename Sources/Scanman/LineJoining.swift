@@ -6,7 +6,7 @@ import Foundation
 /// (`DocumentText.markerLine`) are looked through, so words and paragraphs that continue on
 /// the next page are joined too; the marker then moves to the end of that paragraph.
 /// Pure, unit tested.
-enum Reflow {
+enum LineJoining {
     /// A line that ended in a hyphen and was joined with the next one.
     struct HyphenJoin: Identifiable, Equatable {
         let id: Int
@@ -43,7 +43,7 @@ enum Reflow {
         var joints: [Joint]
         var hyphens: [HyphenJoin]
 
-        /// The reflowed text with the hyphen choices in `hyphens`. Paragraphs are separated by
+        /// The joined text with the hyphen choices in `hyphens`. Paragraphs are separated by
         /// blank lines; page markers stand on their own between paragraphs.
         var result: String {
             var out = ""
@@ -152,7 +152,7 @@ enum Reflow {
         return plan
     }
 
-    static func reflow(_ text: String, prefersHyphen: (String, String) -> Bool? = { _, _ in nil }) -> String {
+    static func join(_ text: String, prefersHyphen: (String, String) -> Bool? = { _, _ in nil }) -> String {
         plan(text, prefersHyphen: prefersHyphen).result
     }
 

@@ -2,7 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject private var scanner: ScannerService
-    @AppStorage(AppSettings.defaultSetLanguageKey) private var defaultSetLanguage = AppSettings.defaultOCRLanguage
+    @AppStorage(AppSettings.defaultSetLanguageKey) private var defaultSetLanguage = AppSettings.defaultTextLanguage
     @AppStorage(AppLanguage.storageKey) private var appLanguage = AppLanguage.system.rawValue
 
     @State private var apiKeyDraft = ""

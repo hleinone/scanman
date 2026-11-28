@@ -35,7 +35,6 @@
 "Check this page" = "Tarkista tämä sivu";
 "Checked by you" = "Tarkistettu";
 "Checked: the hyphen is removed. Uncheck words that are really written with a hyphen, like linja-auto." = "Valittuna: tavuviiva poistetaan. Poista valinta sanoista, jotka todella kirjoitetaan yhdysmerkillä, kuten linja-auto.";
-"Checking…" = "Tarkistetaan…";
 "Claude declined to read this page." = "Claude kieltäytyi lukemasta tätä sivua.";
 "Claude is busy, try again in a moment." = "Claude on ruuhkautunut. Yritä hetken kuluttua uudelleen.";
 "Claude rate limited the request, try again shortly." = "Claude rajoitti pyyntöjen määrää. Yritä pian uudelleen.";
@@ -132,12 +131,12 @@
 "No open warnings." = "Ei avoimia varoituksia.";
 "No page selected" = "Ei valittua sivua";
 "No pages yet" = "Ei vielä sivuja";
-"No scanner found. Check that the Canon TS3300 is on and connected." = "Skanneria ei löytynyt. Tarkista, että Canon TS3300 on päällä ja yhdistetty.";
+"No scanner found. Check that the scanner is on and connected." = "Skanneria ei löytynyt. Tarkista, että skanneri on päällä ja yhdistetty.";
 "No scanners found" = "Skannereita ei löytynyt";
 "No text or ink touches the edges of the scan." = "Teksti tai muste ei ulotu skannauksen reunoihin.";
 "No text was found on this page." = "Sivulta ei löytynyt tekstiä.";
-"Not checked" = "Ei tarkistettu";
 "Not Now" = "Ei nyt";
+"Not read yet" = "Ei vielä luettu";
 "OK" = "OK";
 "Open Settings" = "Avaa asetukset";
 "Out of date" = "Vanhentunut";
@@ -159,7 +158,8 @@
 "Read Again" = "Lue uudelleen";
 "Read all pages again in %@?" = "Luetaanko kaikki sivut uudelleen kielellä %@?";
 "Read all pages again with automatic language detection?" = "Luetaanko kaikki sivut uudelleen tunnistaen kieli automaattisesti?";
-"reading text…" = "luetaan tekstiä…";
+"reading pages…" = "luetaan sivuja…";
+"Reading…" = "Luetaan…";
 "Recognized text" = "Tunnistettu teksti";
 "Remove" = "Poista";
 "Remove Page" = "Poista sivu";

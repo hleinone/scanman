@@ -20,10 +20,10 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     @Published private(set) var name: String
     @Published private(set) var pages: [Page]
     /// Language the pages are written in (Vision code, "" = detect). Used for OCR and AI.
-    @Published private(set) var ocrLanguage: String
+    @Published private(set) var textLanguage: String
     /// The set's text with lines joined over all pages (Join Lines…), if made.
     @Published private(set) var document: JoinedDocument?
-    @Published private(set) var analyzing: Set<UUID> = []
+    @Published private(set) var reading: Set<UUID> = []
     /// Pages whose image file isn't in `pages/` (removed outside the app, or on a drive that's
     /// out of reach). Their text is kept; `checkImages()` looks again.
     @Published private(set) var missingImages: Set<UUID> = []
@@ -49,7 +49,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         self.folder = folder
         self.name = manifest.name
         self.pages = manifest.pages
-        self.ocrLanguage = manifest.ocrLanguage ?? AppSettings.defaultOCRLanguage
+        self.textLanguage = manifest.textLanguage ?? AppSettings.defaultTextLanguage
         self.document = manifest.document
         self.createdAt = manifest.createdAt
     }
@@ -106,7 +106,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     func save() throws {
         try FileManager.default.createDirectory(at: pagesFolder, withIntermediateDirectories: true)
-        let manifest = SetManifest(name: name, createdAt: createdAt, ocrLanguage: ocrLanguage,
+        let manifest = SetManifest(name: name, createdAt: createdAt, textLanguage: textLanguage,
                                    pages: pages, document: document)
         try Self.encoder.encode(manifest).write(to: manifestURL, options: .atomic)
     }
@@ -243,8 +243,8 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     /// Changes the set's text language. Pages already read keep their text until read again.
     func setLanguage(_ language: String) throws {
-        guard language != ocrLanguage else { return }
-        ocrLanguage = language
+        guard language != textLanguage else { return }
+        textLanguage = language
         try save()
     }
 
@@ -272,23 +272,23 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         try save()
     }
 
-    // MARK: Analysis (page check + OCR)
+    // MARK: Reading (page check + OCR)
 
-    func analyze(_ id: UUID) {
-        guard let page = page(id), !analyzing.contains(id), imageExists(page) else { return }
-        analyzing.insert(id)
+    func read(_ id: UUID) {
+        guard let page = page(id), !reading.contains(id), imageExists(page) else { return }
+        reading.insert(id)
         let imageURL = url(for: page)
         let version = page.imageVersion
-        let language = ocrLanguage
+        let language = textLanguage
         Task.detached(priority: .userInitiated) { [weak self] in
             let result = Result { try PageAnalyzer.analyze(imageURL: imageURL, language: language) }
-            await self?.finishAnalysis(id: id, version: version, result: result)
+            await self?.finishReading(id: id, version: version, result: result)
         }
     }
 
     @MainActor
-    private func finishAnalysis(id: UUID, version: Int, result: Result<PageAnalyzer.Analysis, Error>) {
-        analyzing.remove(id)
+    private func finishReading(id: UUID, version: Int, result: Result<PageAnalyzer.Analysis, Error>) {
+        reading.remove(id)
         guard let index = pages.firstIndex(where: { $0.id == id }),
               pages[index].imageVersion == version else { return }
         switch result {
@@ -301,12 +301,12 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         }
     }
 
-    func analyzeAllPending() {
-        for page in pages where !page.isAnalyzed { analyze(page.id) }
+    func readUnreadPages() {
+        for page in pages where !page.hasBeenRead { read(page.id) }
     }
 
-    func reanalyzeAll() {
-        for page in pages { analyze(page.id) }
+    func readAllAgain() {
+        for page in pages { read(page.id) }
     }
 
     // MARK: AI transcription (optional, Claude API)
@@ -353,7 +353,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         let imageURL = url(for: page)
         let version = page.imageVersion
         let draft = page.finalText
-        let language = ocrLanguage
+        let language = textLanguage
         Task.detached(priority: .userInitiated) { [weak self] in
             let result: Result<String, Error>
             do {

@@ -11,7 +11,7 @@ enum ScanError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noScanner: return String(localized: "No scanner found. Check that the Canon TS3300 is on and connected.")
+        case .noScanner: return String(localized: "No scanner found. Check that the scanner is on and connected.")
         case .notReady: return String(localized: "The scanner isn't ready yet. Wait a moment and try again.")
         case .busy: return String(localized: "A scan is already in progress.")
         case .failed(let reason): return String(localized: "The scan failed: \(reason)")

@@ -35,7 +35,7 @@ struct SetView: View {
             .onAppear {
                 if selectedPage == nil { selectedPage = set.pages.first?.id }
                 set.checkImages()
-                set.analyzeAllPending()
+                set.readUnreadPages()
             }
             // A missing image may have been put back in Finder meanwhile.
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -67,7 +67,7 @@ struct SetView: View {
                 set: set,
                 pageID: id,
                 onRescan: { requestRescan(id) },
-                onReanalyze: { set.analyze(id) },
+                onReadAgain: { set.read(id) },
                 onImproveWithAI: { improveWithAI(id) },
                 gapFillRequested: gapFillRequest == id,
                 onGapFillRequestHandled: { gapFillRequest = nil }
@@ -180,7 +180,7 @@ struct SetView: View {
                     number: index + 1,
                     page: page,
                     imageURL: set.url(for: page),
-                    isAnalyzing: set.analyzing.contains(page.id),
+                    isReading: set.reading.contains(page.id),
                     isImageMissing: set.isImageMissing(page.id)
                 )
                 .tag(page.id)
@@ -287,10 +287,10 @@ struct SetView: View {
     private var subtitle: String {
         let count = set.pages.count
         let flagged = set.pages.filter { ($0.check?.worst ?? .ok) != .ok || set.isImageMissing($0.id) }.count
-        var parts = [LanguageNames.subtitleName(for: set.ocrLanguage),
+        var parts = [LanguageNames.subtitleName(for: set.textLanguage),
                      count == 1 ? String(localized: "1 page") : String(localized: "\(count) pages")]
         if flagged > 0 { parts.append(flagged == 1 ? String(localized: "1 needs attention") : String(localized: "\(flagged) need attention")) }
-        if !set.analyzing.isEmpty { parts.append(String(localized: "reading text…")) }
+        if !set.reading.isEmpty { parts.append(String(localized: "reading pages…")) }
         return parts.joined(separator: ", ")
     }
 
@@ -318,7 +318,7 @@ struct SetView: View {
                     page = try set.addPage(imageAt: url, move: true)
                 }
                 selectedPage = DocumentSet.selection(afterAdding: page.id, current: selectedPage, hadPages: hadPages)
-                set.analyze(page.id)
+                set.read(page.id)
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -359,7 +359,7 @@ struct SetView: View {
             do {
                 let hadPages = !set.pages.isEmpty
                 let page = try set.addPage(imageAt: url, move: false)
-                set.analyze(page.id)
+                set.read(page.id)
                 selectedPage = DocumentSet.selection(afterAdding: page.id, current: selectedPage, hadPages: hadPages)
             } catch {
                 errorMessage = error.localizedDescription
@@ -370,7 +370,7 @@ struct SetView: View {
     private func rotate(_ id: UUID, clockwise: Bool) {
         do {
             try set.rotate(id, clockwise: clockwise)
-            set.analyze(id)
+            set.read(id)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -406,7 +406,7 @@ struct SetView: View {
     private func exportWarning(_ kind: ExportKind) -> String {
         let problems = set.pages.enumerated().compactMap { index, page -> String? in
             if kind == .scans, set.isImageMissing(page.id) { return String(localized: "The image of page \(index + 1) is missing, so the PDF with scans leaves it out.") }
-            if set.analyzing.contains(page.id) { return String(localized: "Page \(index + 1) is still being read.") }
+            if set.reading.contains(page.id) { return String(localized: "Page \(index + 1) is still being read.") }
             if page.check?.worst == .error { return String(localized: "Page \(index + 1) may be cut off.") }
             return nil
         }

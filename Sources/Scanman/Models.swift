@@ -173,7 +173,7 @@ struct Page: Codable, Identifiable, Hashable {
     /// migrated back to that text when a set is opened (`DocumentSet.open`); never set now.
     var reflowedFrom: String?
 
-    var isAnalyzed: Bool { check != nil }
+    var hasBeenRead: Bool { check != nil }
 
     var recognizedText: String {
         ocrLines?.map(\.text).joined(separator: "\n") ?? ""
@@ -202,8 +202,14 @@ struct SetManifest: Codable {
     var createdAt: Date = Date()
     /// Vision language code the set's pages are written in, or "" to detect it.
     /// Missing in manifests from before languages were per set; those mean Finnish.
-    var ocrLanguage: String?
+    var textLanguage: String?
     var pages: [Page] = []
     /// The whole set's text with lines joined into paragraphs, if made.
     var document: JoinedDocument?
+
+    /// `textLanguage` keeps its original key, so existing sets open unchanged.
+    enum CodingKeys: String, CodingKey {
+        case version, name, createdAt, pages, document
+        case textLanguage = "ocrLanguage"
+    }
 }

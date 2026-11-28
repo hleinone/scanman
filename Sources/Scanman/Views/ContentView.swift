@@ -72,7 +72,7 @@ struct ContentView: View {
                         try set.rename(to: name)
                         library.sortSets()
                     }
-                    if language != set.ocrLanguage {
+                    if language != set.textLanguage {
                         try set.setLanguage(language)
                         if !set.pages.isEmpty { pendingReread = set }
                     }
@@ -83,7 +83,7 @@ struct ContentView: View {
             rereadTitle,
             isPresented: Binding(get: { rereadSet != nil }, set: { if !$0 { rereadSet = nil } })
         ) {
-            Button("Read Again") { rereadSet?.reanalyzeAll(); rereadSet = nil }
+            Button("Read Again") { rereadSet?.readAllAgain(); rereadSet = nil }
             Button("Not Now", role: .cancel) { rereadSet = nil }
         } message: {
             Text("Pages you've corrected by hand keep your text.")
@@ -105,7 +105,7 @@ struct ContentView: View {
     }
 
     private var rereadTitle: String {
-        let code = rereadSet?.ocrLanguage ?? ""
+        let code = rereadSet?.textLanguage ?? ""
         if code.isEmpty { return String(localized: "Read all pages again with automatic language detection?") }
         return String(localized: "Read all pages again in \(LanguageNames.name(for: code))?")
     }
@@ -183,9 +183,9 @@ struct SetSheet: View {
     let mode: Mode
     let onSave: (_ name: String, _ language: String) throws -> Void
     @Environment(\.dismiss) private var dismiss
-    @AppStorage(AppSettings.defaultSetLanguageKey) private var defaultLanguage = AppSettings.defaultOCRLanguage
+    @AppStorage(AppSettings.defaultSetLanguageKey) private var defaultLanguage = AppSettings.defaultTextLanguage
     @State private var name = ""
-    @State private var language = AppSettings.defaultOCRLanguage
+    @State private var language = AppSettings.defaultTextLanguage
     @State private var error: String?
 
     var body: some View {
@@ -222,7 +222,7 @@ struct SetSheet: View {
                 language = defaultLanguage
             case .edit(let set):
                 name = set.name
-                language = set.ocrLanguage
+                language = set.textLanguage
             }
         }
     }
