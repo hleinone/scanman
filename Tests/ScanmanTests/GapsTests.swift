@@ -35,53 +35,135 @@ final class GapsTests: XCTestCase {
         XCTAssertNil(Gaps.bestMatch(for: "täysin eri rivi tässä", among: ocr))
     }
 
-    func testCropRectGrowsByALineAndStaysOnThePage() {
-        let box = CGRect(x: 0.1, y: 0.5, width: 0.6, height: 0.04)
-        let crop = Gaps.cropRect(around: box)
-        XCTAssertEqual(crop.minY, 0.46, accuracy: 1e-9)
-        XCTAssertEqual(crop.maxY, 0.58, accuracy: 1e-9)
-        XCTAssertEqual(crop.minX, 0.07, accuracy: 1e-9)
-        XCTAssertEqual(crop.maxX, 0.73, accuracy: 1e-9)
-        let edge = Gaps.cropRect(around: CGRect(x: 0, y: 0.97, width: 1, height: 0.03))
-        XCTAssertEqual(edge, edge.intersection(CGRect(x: 0, y: 0, width: 1, height: 1)))
-        XCTAssertLessThanOrEqual(edge.maxY, 1)
+    // MARK: Editing
+
+    func testNextAndPreviousGap() {
+        let gaps = Gaps.find(in: text)
+        let first = Gaps.position(of: gaps[0])
+        XCTAssertEqual(Gaps.gap(after: first, in: text), gaps[1])
+        XCTAssertNil(Gaps.gap(before: first, in: text))
+        XCTAssertEqual(Gaps.gap(before: Gaps.position(of: gaps[2]), in: text), gaps[1])
+        // After the first gap is filled, "next" from its old position is still the second one.
+        let filled = Gaps.fill(text, with: ["pitkästä"])
+        XCTAssertEqual(Gaps.gap(after: first, in: filled)?.column, 29)
     }
 
-    func testHighlightFollowsTheGapsPositionInTheLine() {
-        let box = CGRect(x: 0, y: 0.5, width: 1, height: 0.04)
-        let start = Gaps.highlight(in: box, gap: Gaps.Gap(number: 0, lineIndex: 0, line: "[?] loppu tässä", column: 0))
-        let end = Gaps.highlight(in: box, gap: Gaps.Gap(number: 0, lineIndex: 0, line: "alku tässä [?]", column: 11))
-        XCTAssertEqual(start.minX, 0, accuracy: 1e-9)
-        XCTAssertLessThan(start.maxX, 0.5)
-        XCTAssertGreaterThan(end.minX, 0.5)
-        XCTAssertEqual(end.maxX, 1, accuracy: 1e-9)
-        XCTAssertEqual(start.minY, box.minY)
-        XCTAssertEqual(start.height, box.height)
+    func testContextRangeAndReplace() {
+        XCTAssertEqual(Gaps.contextRange(around: 0, lineCount: 3), 0..<2)
+        XCTAssertEqual(Gaps.contextRange(around: 1, lineCount: 3), 0..<3)
+        XCTAssertEqual(Gaps.contextRange(around: 2, lineCount: 3), 1..<3)
+        let lines = Gaps.lines(of: text)
+        let (edited, range) = Gaps.replace(1..<3, of: lines, with: "kiitos pitkästä kirjeestä ja [?].\nTerveisin\nLiisa")
+        XCTAssertEqual(edited, ["Hyvä Matti,", "kiitos pitkästä kirjeestä ja [?].", "Terveisin", "Liisa"])
+        XCTAssertEqual(range, 1..<4)
     }
 
-    func testLocateUsesTheMatchedLineOrFallsBackToAnEstimate() {
+    func testSelectionPointsAtTheMarker() {
+        let lines = ["Ääkköset ensin", "kiitos [?] kirjeestä"]
+        let gap = Gaps.find(in: lines.joined(separator: "\n"))[0]
+        let range = Gaps.selection(of: gap, lines: lines, contextStart: 0)!
+        let context = lines.joined(separator: "\n") as NSString
+        XCTAssertEqual(context.substring(with: range), "[?]")
+        XCTAssertEqual(Gaps.selection(of: gap, lines: lines, contextStart: 1), NSRange(location: 7, length: 3))
+    }
+
+    // MARK: Rows in the image
+
+    /// White page with dark bars at the given pixel rows and columns.
+    private func page(width: Int = 400, height: Int = 600, bars: [(ClosedRange<Int>, ClosedRange<Int>)], border: Bool = false) -> [UInt8] {
+        var pixels = [UInt8](repeating: 245, count: width * height)
+        for (ys, xs) in bars {
+            for y in ys { for x in xs where (x + y) % 3 != 0 { pixels[y * width + x] = 20 } }
+        }
+        if border {
+            for y in 0..<height { for x in 0..<4 { pixels[y * width + x] = 0; pixels[y * width + width - 1 - x] = 0 } }
+        }
+        return pixels
+    }
+
+    func testDetectsRowsTopFirstWithTheirInkExtent() {
+        let pixels = page(bars: [(100...119, 40...360), (160...179, 40...300), (220...239, 80...360)], border: true)
+        let rows = Gaps.detectRows(pixels: pixels, width: 400, height: 600)
+        XCTAssertEqual(rows.count, 3)
+        XCTAssertEqual(rows[0].midY, 1 - 110.0 / 600, accuracy: 0.01)
+        XCTAssertEqual(rows[2].midY, 1 - 230.0 / 600, accuracy: 0.01)
+        XCTAssertEqual(rows[1].minX, 40.0 / 400, accuracy: 0.02)
+        XCTAssertEqual(rows[1].maxX, 301.0 / 400, accuracy: 0.02)
+        XCTAssertEqual(rows[2].minX, 80.0 / 400, accuracy: 0.02)
+    }
+
+    func testMergesFragmentsSplitsTouchingRowsAndDropsSpecks() {
+        let pixels = page(bars: [
+            (100...119, 40...360),
+            (122...123, 100...110),          // dots just under the first row: same row
+            (160...179, 40...360), (180...199, 40...360), // two rows touching: one tall band
+            (240...259, 40...360),
+            (400...400, 200...203),          // speck
+        ])
+        let rows = Gaps.detectRows(pixels: pixels, width: 400, height: 600)
+        XCTAssertEqual(rows.count, 4)
+        XCTAssertEqual(rows[1].midY, 1 - 170.0 / 600, accuracy: 0.015)
+        XCTAssertEqual(rows[2].midY, 1 - 190.0 / 600, accuracy: 0.015)
+    }
+
+    func testBlankPageHasNoRows() {
+        XCTAssertEqual(Gaps.detectRows(pixels: page(bars: []), width: 400, height: 600), [])
+    }
+
+    // MARK: Mapping lines to rows
+
+    /// Ten evenly spaced rows, top first.
+    private let rows: [CGRect] = (0..<10).map { i in
+        CGRect(x: 0.1, y: 0.9 - CGFloat(i) * 0.08 - 0.03, width: 0.8, height: 0.03)
+    }
+
+    func testAnchoredLineIsExact() {
+        let textLines = ["Otsikko", "kiitos pitkästä kirjeestä", "rivi kolme [?]"]
+        let ocr: [(text: String, box: CGRect)] = [("kiitos pitkasta kirjeesta", rows[4])]
+        let r = Gaps.rowIndex(for: 1, textLines: textLines, ocrLines: ocr, rows: rows)
+        XCTAssertEqual(r.index, 4)
+        XCTAssertTrue(r.exact)
+        // The line after an anchor goes to the next row.
+        XCTAssertEqual(Gaps.rowIndex(for: 2, textLines: textLines, ocrLines: ocr, rows: rows).index, 5)
+        XCTAssertFalse(Gaps.rowIndex(for: 2, textLines: textLines, ocrLines: ocr, rows: rows).exact)
+        // The line before it goes to the row before.
+        XCTAssertEqual(Gaps.rowIndex(for: 0, textLines: textLines, ocrLines: ocr, rows: rows).index, 3)
+    }
+
+    func testInterpolatesBetweenAnchorsAndSkipsBlankLines() {
+        let textLines = ["alku rivi tässä", "", "[?] toinen", "kolmas [?]", "loppu rivi tässä"]
+        let ocr: [(text: String, box: CGRect)] = [("alku rivi tassa", rows[1]), ("loppu rivi tassa", rows[7])]
+        // Written lines: 0, 2, 3, 4 → anchors at written positions 0 (row 1) and 3 (row 7).
+        XCTAssertEqual(Gaps.rowIndex(for: 2, textLines: textLines, ocrLines: ocr, rows: rows).index, 3)
+        XCTAssertEqual(Gaps.rowIndex(for: 3, textLines: textLines, ocrLines: ocr, rows: rows).index, 5)
+    }
+
+    func testWithoutAnchorsLinesSpreadOverTheRows() {
+        let textLines = (0..<5).map { "rivi \($0) [?]" }
+        XCTAssertEqual(Gaps.rowIndex(for: 0, textLines: textLines, ocrLines: [], rows: rows).index, 0)
+        XCTAssertEqual(Gaps.rowIndex(for: 2, textLines: textLines, ocrLines: [], rows: rows).index, 4)
+        XCTAssertEqual(Gaps.rowIndex(for: 4, textLines: textLines, ocrLines: [], rows: rows).index, 8)
+    }
+
+    func testFocusFollowsTheGapAlongTheRow() {
+        let row = CGRect(x: 0.2, y: 0.5, width: 0.6, height: 0.03)
+        let start = Gaps.focus(in: row, gap: Gaps.Gap(number: 0, lineIndex: 0, line: "[?] loppu tässä", column: 0))
+        let end = Gaps.focus(in: row, gap: Gaps.Gap(number: 0, lineIndex: 0, line: "alku tässä [?]", column: 11))
+        XCTAssertLessThan(start.x, 0.35)
+        XCTAssertGreaterThan(end.x, 0.7)
+        XCTAssertEqual(start.y, row.midY, accuracy: 1e-9)
+    }
+
+    func testLocateFallsBackToRecognizedLinesWithoutRows() {
         let ocr: [(text: String, box: CGRect)] = [
             ("Hyvä Matti,", CGRect(x: 0.1, y: 0.8, width: 0.3, height: 0.03)),
             ("kiitos pitkästä kirjeestä ja kuvista.", CGRect(x: 0.1, y: 0.7, width: 0.7, height: 0.03)),
         ]
-        let gaps = Gaps.find(in: text)
-        let lines = Gaps.lines(of: text)
-        let found = Gaps.locate(gaps[0], textLines: lines, ocrLines: ocr)
-        XCTAssertFalse(found.isApproximate)
-        XCTAssertTrue(found.crop.contains(found.highlight))
-        XCTAssertEqual(found.highlight.minY, 0.7, accuracy: 1e-9)
-
-        // The last line isn't on the scan's recognized text: it's estimated one line spacing
-        // below the second line, which was found.
-        let guessedLines = ["Hyvä Matti,", "kiitos [?] kirjeestä ja [?].", "zzzz [?] qqqq"]
-        let guessed = Gaps.locate(Gaps.Gap(number: 0, lineIndex: 2, line: "zzzz [?] qqqq", column: 5), textLines: guessedLines, ocrLines: ocr)
-        XCTAssertTrue(guessed.isApproximate)
-        XCTAssertEqual(guessed.highlight.midY, 0.615, accuracy: 1e-6)
-        XCTAssertTrue(guessed.crop.contains(guessed.highlight))
-
-        // Between two found lines: halfway.
-        let between = ["Hyvä Matti,", "zzzz [?] qqqq", "kiitos pitkästä kirjeestä ja kuvista."]
-        let mid = Gaps.locate(Gaps.Gap(number: 0, lineIndex: 1, line: "zzzz [?] qqqq", column: 5), textLines: between, ocrLines: ocr)
-        XCTAssertEqual(mid.highlight.midY, 0.765, accuracy: 1e-6)
+        let gap = Gaps.find(in: text)[0]
+        let location = Gaps.locate(gap, textLines: Gaps.lines(of: text), ocrLines: ocr, rows: [])
+        XCTAssertFalse(location.isApproximate)
+        XCTAssertEqual(location.row, ocr[1].box)
+        let blank = Gaps.locate(gap, textLines: Gaps.lines(of: text), ocrLines: [], rows: [])
+        XCTAssertTrue(blank.isApproximate)
     }
 }

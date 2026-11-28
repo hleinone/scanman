@@ -21,9 +21,11 @@
 "AI assist" = "Tekoälyapu";
 "AI text" = "Tekoälyn teksti";
 "AI transcription available" = "Tekoälyn litterointi saatavilla";
+"All gaps filled" = "Kaikki aukot täytetty";
 "API key" = "API-avain";
 "App language" = "Sovelluksen kieli";
 "Approximate location" = "Arvioitu kohta";
+"Back to Gap" = "Takaisin aukkoon";
 "Cancel" = "Kumoa";
 "Cancel Scan" = "Keskeytä skannaus";
 "Change…" = "Muuta…";
@@ -86,8 +88,8 @@
 "Library folder" = "Kirjaston kansio";
 "Looking for scanners…" = "Etsitään skannereita…";
 "Looks complete" = "Näyttää kokonaiselta";
+"Mark the row" = "Merkitse rivi";
 "May be cut off" = "Voi olla rajautunut";
-"Missing text" = "Puuttuva teksti";
 "Move to Bottom" = "Siirrä viimeiseksi";
 "Move to Top" = "Siirrä ensimmäiseksi";
 "Move to Trash" = "Siirrä roskakoriin";
@@ -130,6 +132,7 @@
 "Restart Now" = "Käynnistä uudelleen nyt";
 "Restart Scanman to change the language" = "Vaihda kieli käynnistämällä Scanman uudelleen";
 "Restore this warning" = "Palauta tämä varoitus";
+"Return goes to the next gap. Shift-Return starts a new line." = "Rivinvaihto siirtää seuraavaan aukkoon. Vaihto-rivinvaihto aloittaa uuden rivin.";
 "Rotate Left" = "Käännä vasemmalle";
 "Rotate Right" = "Käännä oikealle";
 "Save" = "Tallenna";
@@ -158,6 +161,7 @@
 "System Default" = "Järjestelmän oletus";
 "Test Key" = "Testaa avain";
 "Text" = "Teksti";
+"Text around the gap. The [?] is selected: type to replace it, and correct other words too if needed." = "Aukon ympärillä oleva teksti. [?] on valittuna: kirjoita sen tilalle, ja korjaa tarvittaessa muitakin sanoja.";
 "Text language" = "Tekstin kieli";
 "Text recognition" = "Tekstintunnistus";
 "Text runs into the bottom edge, so part of the page is probably cut off. Move the page and rescan." = "Teksti ulottuu alareunaan asti, joten osa sivusta on luultavasti rajautunut pois. Siirrä sivua ja skannaa uudelleen.";
@@ -173,6 +177,7 @@
 "The page is tilted by about %lld°. Straighten it against the scanner's corner mark and rescan." = "Sivu on noin %lld° vinossa. Suorista se skannerin kulmamerkkiä vasten ja skannaa uudelleen.";
 "The page is too long to transcribe in one go." = "Sivu on liian pitkä litteroitavaksi kerralla.";
 "The page looks blank. Check it was placed face down." = "Sivu näyttää tyhjältä. Tarkista, että se on asetettu tekstipuoli alaspäin.";
+"The place is estimated from the rows of writing on the scan. Pan and zoom to find the exact spot." = "Kohta on arvioitu skannauksen tekstirivien perusteella. Etsi tarkka kohta siirtämällä ja zoomaamalla.";
 "The scan failed: %@" = "Skannaus epäonnistui: %@";
 "The scanner finished but didn't return an image." = "Skanneri lopetti, mutta ei palauttanut kuvaa.";
 "The scanner isn't ready yet. Wait a moment and try again." = "Skanneri ei ole vielä valmis. Odota hetki ja yritä uudelleen.";
@@ -183,14 +188,13 @@
 "There is ink right at the left edge. Check that nothing is cut off there." = "Aivan vasemmassa reunassa on mustetta. Tarkista, ettei sieltä ole rajautunut mitään pois.";
 "There is ink right at the right edge. Check that nothing is cut off there." = "Aivan oikeassa reunassa on mustetta. Tarkista, ettei sieltä ole rajautunut mitään pois.";
 "There is ink right at the top edge. Check that nothing is cut off there." = "Aivan yläreunassa on mustetta. Tarkista, ettei sieltä ole rajautunut mitään pois.";
-"This line couldn't be matched to the recognized text on the scan, so its place is estimated." = "Riviä ei löytynyt skannauksesta tunnistetusta tekstistä, joten sen paikka on arvioitu.";
 "To get an API key:" = "API-avaimen hankkiminen:";
-"Type what the scan says" = "Kirjoita, mitä skannauksessa lukee";
 "Untitled" = "Nimetön";
 "Use AI Text" = "Käytä tekoälyn tekstiä";
 "Use Recognized Text" = "Käytä tunnistettua tekstiä";
 "Use the AI text, then fill in the words it marked [?]" = "Ota tekoälyn teksti käyttöön ja täytä sitten sen [?]-merkitsemät sanat";
 "Use This Folder" = "Käytä tätä kansiota";
-"Whole page" = "Koko sivu";
+"Whole Page" = "Koko sivu";
 "Your text" = "Oma teksti";
-"Zoom" = "Zoomaus";
+"Zoom In" = "Lähennä";
+"Zoom Out" = "Loitonna";

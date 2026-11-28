@@ -21,9 +21,11 @@
 "AI assist" = "AI assist";
 "AI text" = "AI text";
 "AI transcription available" = "AI transcription available";
+"All gaps filled" = "All gaps filled";
 "API key" = "API key";
 "App language" = "App language";
 "Approximate location" = "Approximate location";
+"Back to Gap" = "Back to Gap";
 "Cancel" = "Cancel";
 "Cancel Scan" = "Cancel Scan";
 "Change…" = "Change…";
@@ -86,8 +88,8 @@
 "Library folder" = "Library folder";
 "Looking for scanners…" = "Looking for scanners…";
 "Looks complete" = "Looks complete";
+"Mark the row" = "Mark the row";
 "May be cut off" = "May be cut off";
-"Missing text" = "Missing text";
 "Move to Bottom" = "Move to Bottom";
 "Move to Top" = "Move to Top";
 "Move to Trash" = "Move to Trash";
@@ -130,6 +132,7 @@
 "Restart Now" = "Restart Now";
 "Restart Scanman to change the language" = "Restart Scanman to change the language";
 "Restore this warning" = "Restore this warning";
+"Return goes to the next gap. Shift-Return starts a new line." = "Return goes to the next gap. Shift-Return starts a new line.";
 "Rotate Left" = "Rotate Left";
 "Rotate Right" = "Rotate Right";
 "Save" = "Save";
@@ -158,6 +161,7 @@
 "System Default" = "System Default";
 "Test Key" = "Test Key";
 "Text" = "Text";
+"Text around the gap. The [?] is selected: type to replace it, and correct other words too if needed." = "Text around the gap. The [?] is selected: type to replace it, and correct other words too if needed.";
 "Text language" = "Text language";
 "Text recognition" = "Text recognition";
 "Text runs into the bottom edge, so part of the page is probably cut off. Move the page and rescan." = "Text runs into the bottom edge, so part of the page is probably cut off. Move the page and rescan.";
@@ -173,6 +177,7 @@
 "The page is tilted by about %lld°. Straighten it against the scanner's corner mark and rescan." = "The page is tilted by about %lld°. Straighten it against the scanner's corner mark and rescan.";
 "The page is too long to transcribe in one go." = "The page is too long to transcribe in one go.";
 "The page looks blank. Check it was placed face down." = "The page looks blank. Check it was placed face down.";
+"The place is estimated from the rows of writing on the scan. Pan and zoom to find the exact spot." = "The place is estimated from the rows of writing on the scan. Pan and zoom to find the exact spot.";
 "The scan failed: %@" = "The scan failed: %@";
 "The scanner finished but didn't return an image." = "The scanner finished but didn't return an image.";
 "The scanner isn't ready yet. Wait a moment and try again." = "The scanner isn't ready yet. Wait a moment and try again.";
@@ -183,14 +188,13 @@
 "There is ink right at the left edge. Check that nothing is cut off there." = "There is ink right at the left edge. Check that nothing is cut off there.";
 "There is ink right at the right edge. Check that nothing is cut off there." = "There is ink right at the right edge. Check that nothing is cut off there.";
 "There is ink right at the top edge. Check that nothing is cut off there." = "There is ink right at the top edge. Check that nothing is cut off there.";
-"This line couldn't be matched to the recognized text on the scan, so its place is estimated." = "This line couldn't be matched to the recognized text on the scan, so its place is estimated.";
 "To get an API key:" = "To get an API key:";
-"Type what the scan says" = "Type what the scan says";
 "Untitled" = "Untitled";
 "Use AI Text" = "Use AI Text";
 "Use Recognized Text" = "Use Recognized Text";
 "Use the AI text, then fill in the words it marked [?]" = "Use the AI text, then fill in the words it marked [?]";
 "Use This Folder" = "Use This Folder";
-"Whole page" = "Whole page";
+"Whole Page" = "Whole Page";
 "Your text" = "Your text";
-"Zoom" = "Zoom";
+"Zoom In" = "Zoom In";
+"Zoom Out" = "Zoom Out";

@@ -54,23 +54,18 @@ Anthropic's Claude to read the page:
    for every page that has no AI text yet. A sparkles mark in the page list shows which pages have it.
 3. Choose **Compare with AI** above the page text to see your text and Claude's side by side,
    then **Use AI Text** if Claude's is better. You can still edit it afterwards.
-4. Claude marks words it can't read as `[?]`. **Fill Gaps** steps through them one at a time,
-   showing the place on the scan (zoomable, or the whole page) and the line around the gap, with
-   a field for the missing word. Return moves to the next gap; **Leave as [?]** keeps a mark.
-   Done saves the filled text as the page's text; Cancel discards it.
+4. Claude marks words it can't read as `[?]`. **Fill Gaps** steps through them. It shows the
+   whole page, zoomed in on where the gap probably is (pinch, scroll or drag to look around;
+   **Whole Page** and **Back to Gap** reset the view), and the gap's line with the lines before
+   and after it in an editor. The `[?]` is selected, so you can just type the word, and you can
+   correct other words there too. Return goes to the next gap (Shift-Return adds a line);
+   **Leave as [?]** keeps a mark. **Done** (⌘S) saves the text as the page's text; **Cancel**
+   discards the whole session.
 
-   The scan position comes from matching the line to the lines Apple's text recognition found
-   on the page, and the spot within the line is estimated from the character position, so it's
-   close but not exact. Lines that can't be matched (often the hardest ones) are placed between
-   their nearest matched neighbours and marked "Approximate location".
-
-The exported PDF and text file use the page's text as you've kept it, so Claude's text gets into
-the export only after you press **Use AI Text**.
-
-Privacy and cost: a page image (scaled to 2000 px), together with its OCR text, is sent to
-Anthropic only when you press one of the buttons. Each page is billed to your API account,
-usually a few cents. Claude is told to transcribe exactly, without translating or correcting,
-and to mark words it can't read as `[?]`.
+   Where to zoom is estimated, not exact: Scanman finds the rows of writing in the scan image,
+   uses lines that Apple's text recognition also read as anchors, and counts rows between them
+   to place the gap's line. Across the row it follows the gap's position in the line. A light
+   band marks the estimated row (**Mark the row** turns it off).
 
 ## How it's organized on disk
 

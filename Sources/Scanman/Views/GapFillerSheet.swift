@@ -5,236 +5,420 @@ import AppKit
 struct GapFillSession: Identifiable {
     let id = UUID()
     let text: String
-    let gaps: [Gaps.Gap]
-    let locations: [Gaps.Location]
+    let ocrLines: [TextLine]
     let imageURL: URL
-
-    init(text: String, ocrLines: [TextLine], imageURL: URL) {
-        self.text = text
-        self.imageURL = imageURL
-        gaps = Gaps.find(in: text)
-        let textLines = Gaps.lines(of: text)
-        let ocr = ocrLines.map { (text: $0.text, box: $0.box) }
-        locations = gaps.map { Gaps.locate($0, textLines: textLines, ocrLines: ocr) }
-    }
 }
 
-/// Steps through the gaps one at a time: the place on the scan, the line with the gap,
-/// and a field for the missing word. Done returns the filled text; Cancel discards it.
+/// Steps through the gaps: the whole page, zoomed to where the gap's row probably is, and the
+/// lines around the gap for editing, with the "[?]" selected so typing replaces it.
+/// Done returns the edited text; Cancel discards the whole session.
 struct GapFillerSheet: View {
     let session: GapFillSession
     let onDone: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var current = 0
-    @State private var answers: [String]
-    @State private var page: CGImage?
-    @State private var zoom: CGFloat = 1
-    @State private var pinchStart: CGFloat?
-    @State private var wholePage = false
-    @FocusState private var fieldFocused: Bool
+    @State private var lines: [String]
+    @State private var current: Gaps.Position?
+    @State private var context: Range<Int> = 0..<0
+    @State private var editorText = ""
+    @State private var selection: NSRange?
+    @State private var selectionToken = 0
+
+    @State private var image: CGImage?
+    @State private var rows: [CGRect]?
+    @State private var location: Gaps.Location?
+    @State private var focusToken = 0
+    @State private var zoomCommand = ZoomableImageView.Command(kind: .none, token: 0)
+    @AppStorage("gapFillerShowsRow") private var showRow = true
 
     init(session: GapFillSession, onDone: @escaping (String) -> Void) {
         self.session = session
         self.onDone = onDone
-        _answers = State(initialValue: Array(repeating: "", count: session.gaps.count))
+        _lines = State(initialValue: Gaps.lines(of: session.text))
     }
 
-    private var gap: Gaps.Gap { session.gaps[current] }
-    private var location: Gaps.Location { session.locations[current] }
-    private var isLast: Bool { current == session.gaps.count - 1 }
+    private var text: String { lines.joined(separator: "\n") }
+    private var gaps: [Gaps.Gap] { Gaps.find(in: text) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Fill Gaps").font(.headline)
                 Spacer()
-                Text("Gap \(current + 1) of \(session.gaps.count)")
+                Text(counter)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
 
             imageArea
 
-            HStack {
-                if location.isApproximate {
+            HStack(spacing: 8) {
+                Button { zoom(.zoomOut) } label: { Image(systemName: "minus.magnifyingglass") }
+                    .help("Zoom Out")
+                Button { zoom(.zoomIn) } label: { Image(systemName: "plus.magnifyingglass") }
+                    .help("Zoom In")
+                Button("Whole Page") { zoom(.fit) }
+                Button("Back to Gap") { focusToken += 1 }
+                    .disabled(location == nil)
+                Toggle("Mark the row", isOn: $showRow)
+                    .toggleStyle(.checkbox)
+                Spacer()
+                if location?.isApproximate == true {
                     Label("Approximate location", systemImage: "questionmark.circle")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .help("This line couldn't be matched to the recognized text on the scan, so its place is estimated.")
+                        .help("The place is estimated from the rows of writing on the scan. Pan and zoom to find the exact spot.")
                 }
-                Spacer()
-                Toggle("Whole page", isOn: $wholePage)
-                    .toggleStyle(.checkbox)
-                Image(systemName: "minus.magnifyingglass").foregroundStyle(.secondary)
-                Slider(value: $zoom, in: 1...4)
-                    .frame(width: 140)
-                    .help("Zoom")
-                Image(systemName: "plus.magnifyingglass").foregroundStyle(.secondary)
             }
+            .controlSize(.small)
 
-            context
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            TextField("Missing text", text: $answers[current], prompt: Text("Type what the scan says"))
-                .textFieldStyle(.roundedBorder)
-                .focused($fieldFocused)
-                .onSubmit(next)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Text around the gap. The [?] is selected: type to replace it, and correct other words too if needed.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                ContextEditor(
+                    text: $editorText,
+                    selection: selection,
+                    selectionToken: selectionToken,
+                    onReturn: next
+                )
+                .frame(height: 74)
+                .border(Color(nsColor: .separatorColor))
+                .onChange(of: editorText) { _, edited in apply(edited) }
+                Text("Return goes to the next gap. Shift-Return starts a new line.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
 
             HStack {
                 Button {
-                    go(to: current - 1)
+                    previous()
                 } label: {
                     Label("Previous", systemImage: "chevron.left")
                 }
-                .disabled(current == 0)
-                Button("Leave as [?]") {
-                    answers[current] = ""
-                    next()
-                }
-                .help("Keep the [?] mark for this gap and go to the next one")
+                .disabled(current.map { Gaps.gap(before: $0, in: text) == nil } ?? true)
+                Button("Leave as [?]") { next() }
+                    .help("Keep the [?] mark for this gap and go to the next one")
                 Button {
-                    go(to: current + 1)
+                    next()
                 } label: {
                     Label("Next", systemImage: "chevron.right")
                 }
-                .disabled(isLast)
+                .disabled(nextGap == nil)
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button("Done") {
-                    onDone(Gaps.fill(session.text, with: answers))
+                    onDone(text)
                     dismiss()
                 }
-                .keyboardShortcut(.defaultAction)
+                .keyboardShortcut("s", modifiers: .command)
             }
         }
         .padding(20)
-        .frame(width: 720)
+        .frame(width: 760)
+        .onAppear {
+            if let first = gaps.first { go(to: first) }
+        }
         .task {
             let url = session.imageURL
-            page = await Task.detached { try? ImageFiles.load(url) }.value
+            let result = await Task.detached { () -> (CGImage, [CGRect])? in
+                guard let image = try? ImageFiles.load(url) else { return nil }
+                guard let gray = ImageFiles.grayscalePixels(image, maxSide: 1400) else { return (image, []) }
+                return (image, Gaps.detectRows(pixels: gray.pixels, width: gray.width, height: gray.height))
+            }.value
+            image = result?.0
+            rows = result?.1 ?? []
+            updateLocation()
         }
-        .onAppear { fieldFocused = true }
     }
 
     // MARK: Image
 
     private var imageArea: some View {
-        GeometryReader { geo in
-            ScrollView([.horizontal, .vertical]) {
-                if let page {
-                    let region = wholePage ? CGRect(x: 0, y: 0, width: 1, height: 1) : location.crop
-                    if let cropped = Self.crop(page, to: region) {
-                        let base = Self.fit(CGSize(width: cropped.width, height: cropped.height), in: geo.size)
-                        let size = CGSize(width: base.width * zoom, height: base.height * zoom)
-                        Image(nsImage: NSImage(cgImage: cropped, size: .zero))
-                            .resizable()
-                            .frame(width: size.width, height: size.height)
-                            .overlay(alignment: .topLeading) {
-                                highlight(in: region, size: size)
-                            }
-                            .frame(minWidth: geo.size.width, minHeight: geo.size.height)
-                    }
-                } else {
-                    ProgressView().frame(width: geo.size.width, height: geo.size.height)
-                }
+        Group {
+            if let image {
+                ZoomableImageView(
+                    image: image,
+                    band: showRow ? location?.row : nil,
+                    focus: location?.focus,
+                    focusToken: focusToken,
+                    command: zoomCommand
+                )
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .background(Color(nsColor: .underPageBackgroundColor))
-            .gesture(
-                MagnifyGesture()
-                    .onChanged { value in
-                        if pinchStart == nil { pinchStart = zoom }
-                        zoom = min(4, max(1, (pinchStart ?? 1) * value.magnification))
-                    }
-                    .onEnded { _ in pinchStart = nil }
-            )
         }
-        .frame(height: 300)
+        .frame(height: 380)
+        .background(Color(nsColor: .underPageBackgroundColor))
         .border(Color(nsColor: .separatorColor))
     }
 
-    /// The estimated gap spot, in the coordinates of the shown region.
-    private func highlight(in region: CGRect, size: CGSize) -> some View {
-        let h = location.highlight
-        let x = (h.minX - region.minX) / region.width * size.width
-        let y = (region.maxY - h.maxY) / region.height * size.height
-        return RoundedRectangle(cornerRadius: 3)
-            .stroke(Color.accentColor, lineWidth: 2)
-            .background(Color.accentColor.opacity(0.15))
-            .frame(width: max(h.width / region.width * size.width, 8),
-                   height: max(h.height / region.height * size.height, 8))
-            .offset(x: x, y: y)
-            .allowsHitTesting(false)
+    private func zoom(_ kind: ZoomableImageView.Command.Kind) {
+        zoomCommand = .init(kind: kind, token: zoomCommand.token + 1)
     }
 
-    /// Crops a normalized, bottom-left-origin region out of the image.
-    static func crop(_ image: CGImage, to region: CGRect) -> CGImage? {
-        let w = CGFloat(image.width), h = CGFloat(image.height)
-        let rect = CGRect(x: region.minX * w, y: (1 - region.maxY) * h,
-                          width: region.width * w, height: region.height * h).integral
-        return image.cropping(to: rect)
+    // MARK: Gaps
+
+    private var counter: String {
+        let all = gaps
+        guard !all.isEmpty else { return String(localized: "All gaps filled") }
+        let before = current.map { pos in all.filter { Gaps.position(of: $0) < pos }.count } ?? 0
+        return String(localized: "Gap \(min(before + 1, all.count)) of \(all.count)")
     }
 
-    private static func fit(_ image: CGSize, in box: CGSize) -> CGSize {
-        guard image.width > 0, image.height > 0, box.width > 0, box.height > 0 else { return .zero }
-        let scale = min(box.width / image.width, box.height / image.height)
-        return CGSize(width: image.width * scale, height: image.height * scale)
+    private var nextGap: Gaps.Gap? {
+        guard let current else { return gaps.first }
+        return Gaps.gap(after: current, in: text) ?? gaps.first { Gaps.position(of: $0) != current }
     }
-
-    // MARK: Text around the gap
-
-    private var context: some View {
-        let lines = Gaps.lines(of: session.text)
-        let before = gap.lineIndex > 0 ? lines[gap.lineIndex - 1] : nil
-        let after = gap.lineIndex + 1 < lines.count ? lines[gap.lineIndex + 1] : nil
-        return VStack(alignment: .leading, spacing: 2) {
-            if let before, !before.isEmpty {
-                Text(verbatim: before).foregroundStyle(.secondary)
-            }
-            Text(highlightedLine)
-            if let after, !after.isEmpty {
-                Text(verbatim: after).foregroundStyle(.secondary)
-            }
-        }
-        .font(.body)
-        .lineLimit(2)
-        .textSelection(.enabled)
-        .padding(8)
-        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
-    }
-
-    /// The gap's line with this gap marked, and earlier answers on the same line filled in.
-    private var highlightedLine: AttributedString {
-        let sameLine = session.gaps.filter { $0.lineIndex == gap.lineIndex }
-        let parts = gap.line.components(separatedBy: Gaps.marker)
-        var result = AttributedString(parts[0])
-        for (i, part) in parts.dropFirst().enumerated() {
-            let g = sameLine[i]
-            let typed = answers[g.number].trimmingCharacters(in: .whitespaces)
-            var piece = AttributedString(typed.isEmpty ? Gaps.marker : typed)
-            if g.number == current {
-                piece.backgroundColor = .accentColor.opacity(0.3)
-                piece.font = .body.bold()
-            }
-            result += piece + AttributedString(part)
-        }
-        return result
-    }
-
-    // MARK: Navigation
 
     private func next() {
-        if isLast {
-            fieldFocused = true
-        } else {
-            go(to: current + 1)
+        if let gap = nextGap { go(to: gap) }
+    }
+
+    private func previous() {
+        guard let current, let gap = Gaps.gap(before: current, in: text) else { return }
+        go(to: gap)
+    }
+
+    private func go(to gap: Gaps.Gap) {
+        current = Gaps.position(of: gap)
+        context = Gaps.contextRange(around: gap.lineIndex, lineCount: lines.count)
+        editorText = lines[context].joined(separator: "\n")
+        selection = Gaps.selection(of: gap, lines: lines, contextStart: context.lowerBound)
+        selectionToken += 1
+        updateLocation()
+    }
+
+    /// Writes the edited context lines back into the text.
+    private func apply(_ edited: String) {
+        guard edited != lines[context].joined(separator: "\n") else { return }
+        (lines, context) = Gaps.replace(context, of: lines, with: edited)
+    }
+
+    private func updateLocation() {
+        guard let rows, let current else { return }
+        let gap = gaps.first { Gaps.position(of: $0) == current }
+            ?? Gaps.Gap(number: 0, lineIndex: current.line,
+                        line: lines.indices.contains(current.line) ? lines[current.line] : "",
+                        column: current.column)
+        location = Gaps.locate(gap, textLines: lines,
+                               ocrLines: session.ocrLines.map { (text: $0.text, box: $0.box) },
+                               rows: rows)
+        focusToken += 1
+    }
+}
+
+// MARK: - Zoomable page
+
+/// The whole page in a native scroll view: pinch, scroll and drag to move around, with
+/// commands to zoom and to centre on a point.
+struct ZoomableImageView: NSViewRepresentable {
+    struct Command: Equatable {
+        enum Kind { case none, zoomIn, zoomOut, fit }
+        var kind: Kind
+        var token: Int
+    }
+
+    let image: CGImage
+    /// Normalized, origin bottom-left.
+    let band: CGRect?
+    let focus: CGPoint?
+    let focusToken: Int
+    let command: Command
+
+    static let gapZoom: CGFloat = 2.75
+
+    final class Coordinator {
+        var focusToken = -1
+        var commandToken = 0
+        var fitted = false
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSScrollView()
+        scroll.contentView = CenteringClipView()
+        scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = true
+        scroll.allowsMagnification = true
+        scroll.drawsBackground = false
+        let page = PageView(image: image)
+        page.frame = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        scroll.documentView = page
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        guard let page = scroll.documentView as? PageView else { return }
+        if page.band != band {
+            page.band = band
+            page.needsDisplay = true
+        }
+        let coordinator = context.coordinator
+        let command = command, focus = focus, focusToken = focusToken
+        // Sizes are known only after layout, so act on the next run loop turn.
+        DispatchQueue.main.async {
+            let fit = Self.fitMagnification(scroll)
+            guard fit > 0 else { return }
+            scroll.minMagnification = fit * 0.8
+            scroll.maxMagnification = fit * 10
+            if !coordinator.fitted {
+                coordinator.fitted = true
+                scroll.magnification = fit
+            }
+            if command.token != coordinator.commandToken {
+                coordinator.commandToken = command.token
+                switch command.kind {
+                case .zoomIn: Self.animate(scroll, to: scroll.magnification * 1.5, center: nil)
+                case .zoomOut: Self.animate(scroll, to: max(scroll.magnification / 1.5, fit), center: nil)
+                case .fit: Self.animate(scroll, to: fit, center: CGPoint(x: page.bounds.midX, y: page.bounds.midY))
+                case .none: break
+                }
+            }
+            if focusToken != coordinator.focusToken, let focus {
+                coordinator.focusToken = focusToken
+                let point = CGPoint(x: focus.x * page.bounds.width, y: (1 - focus.y) * page.bounds.height)
+                Self.animate(scroll, to: max(fit * Self.gapZoom, scroll.magnification), center: point)
+            }
         }
     }
 
-    private func go(to index: Int) {
-        guard session.gaps.indices.contains(index) else { return }
-        current = index
-        fieldFocused = true
+    private static func fitMagnification(_ scroll: NSScrollView) -> CGFloat {
+        guard let doc = scroll.documentView, doc.bounds.width > 0, doc.bounds.height > 0 else { return 0 }
+        let visible = scroll.contentSize
+        return min(visible.width / doc.bounds.width, visible.height / doc.bounds.height)
+    }
+
+    /// Zooms to `magnification`, keeping `center` (document coordinates) in the middle.
+    private static func animate(_ scroll: NSScrollView, to magnification: CGFloat, center: CGPoint?) {
+        let m = min(max(magnification, scroll.minMagnification), scroll.maxMagnification)
+        let clip = scroll.contentView
+        let target = center ?? CGPoint(x: clip.bounds.midX, y: clip.bounds.midY)
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.3
+            ctx.allowsImplicitAnimation = true
+            scroll.animator().magnification = m
+            let size = CGSize(width: clip.frame.width / m, height: clip.frame.height / m)
+            var origin = CGPoint(x: target.x - size.width / 2, y: target.y - size.height / 2)
+            if let doc = scroll.documentView?.bounds {
+                origin.x = min(max(origin.x, 0), max(doc.width - size.width, 0))
+                origin.y = min(max(origin.y, 0), max(doc.height - size.height, 0))
+            }
+            clip.animator().setBoundsOrigin(origin)
+        }
+        scroll.reflectScrolledClipView(clip)
+    }
+
+    /// Draws the page, top-left origin, with the optional row band.
+    final class PageView: NSView {
+        let image: CGImage
+        var band: CGRect?
+
+        init(image: CGImage) {
+            self.image = image
+            super.init(frame: .zero)
+        }
+
+        required init?(coder: NSCoder) { fatalError("not used") }
+
+        override var isFlipped: Bool { true }
+
+        override func draw(_ dirtyRect: NSRect) {
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+            ctx.saveGState()
+            // CGContext draws images bottom-up; flip back for this flipped view.
+            ctx.translateBy(x: 0, y: bounds.height)
+            ctx.scaleBy(x: 1, y: -1)
+            ctx.interpolationQuality = .high
+            ctx.draw(image, in: bounds)
+            ctx.restoreGState()
+
+            if let band {
+                let rect = CGRect(x: 0, y: (1 - band.maxY) * bounds.height,
+                                  width: bounds.width, height: band.height * bounds.height)
+                    .insetBy(dx: 0, dy: -band.height * bounds.height * 0.25)
+                NSColor.controlAccentColor.withAlphaComponent(0.14).setFill()
+                rect.fill(using: .sourceOver)
+            }
+        }
+    }
+
+    /// Keeps the page centred when it's smaller than the view.
+    final class CenteringClipView: NSClipView {
+        override func constrainBoundsRect(_ proposed: NSRect) -> NSRect {
+            var rect = super.constrainBoundsRect(proposed)
+            guard let doc = documentView else { return rect }
+            if rect.width > doc.frame.width { rect.origin.x = (doc.frame.width - rect.width) / 2 }
+            if rect.height > doc.frame.height { rect.origin.y = (doc.frame.height - rect.height) / 2 }
+            return rect
+        }
+    }
+}
+
+// MARK: - Context editor
+
+/// Multi-line plain-text editor that can select a range on request. Return calls `onReturn`;
+/// Shift-Return inserts a new line.
+struct ContextEditor: NSViewRepresentable {
+    @Binding var text: String
+    let selection: NSRange?
+    let selectionToken: Int
+    let onReturn: () -> Void
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var parent: ContextEditor
+        var selectionToken = -1
+
+        init(_ parent: ContextEditor) { self.parent = parent }
+
+        func textDidChange(_ notification: Notification) {
+            guard let view = notification.object as? NSTextView else { return }
+            parent.text = view.string
+        }
+
+        func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
+            if NSApp.currentEvent?.modifierFlags.contains(.shift) == true { return false }
+            parent.onReturn()
+            return true
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSTextView.scrollableTextView()
+        scroll.hasVerticalScroller = true
+        if let view = scroll.documentView as? NSTextView {
+            view.delegate = context.coordinator
+            view.isRichText = false
+            view.allowsUndo = true
+            view.font = .preferredFont(forTextStyle: .body)
+            view.isAutomaticSpellingCorrectionEnabled = false
+            view.isAutomaticTextReplacementEnabled = false
+            view.isAutomaticQuoteSubstitutionEnabled = false
+            view.textContainerInset = NSSize(width: 4, height: 4)
+        }
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        context.coordinator.parent = self
+        guard let view = scroll.documentView as? NSTextView else { return }
+        if view.string != text { view.string = text }
+        if selectionToken != context.coordinator.selectionToken {
+            context.coordinator.selectionToken = selectionToken
+            let selection = selection
+            DispatchQueue.main.async {
+                view.window?.makeFirstResponder(view)
+                let length = (view.string as NSString).length
+                if let selection, NSMaxRange(selection) <= length {
+                    view.setSelectedRange(selection)
+                    view.scrollRangeToVisible(selection)
+                }
+            }
+        }
     }
 }
