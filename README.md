@@ -37,6 +37,9 @@ Or open `Package.swift` in Xcode and press Run.
 
 Run the tests with `swift test`.
 
+The app icon's master is `Resources/AppIcon.svg`. After changing it, run
+`./scripts/make-icon.sh` to regenerate `Resources/AppIcon.icns`.
+
 ## AI assist (optional)
 
 Vision handles print well, but it often misreads handwriting. For those pages you can ask

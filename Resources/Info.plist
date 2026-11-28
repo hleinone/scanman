@@ -13,6 +13,8 @@
     <string>Scanman</string>
     <key>CFBundleExecutable</key>
     <string>Scanman</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>local.scanman.Scanman</string>
     <key>CFBundleName</key>
