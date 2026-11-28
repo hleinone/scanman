@@ -47,6 +47,7 @@
 "Couldn't create %@." = "Tiedostoa %@ ei voitu luoda.";
 "Couldn't improve page %lld with AI: %@" = "Sivua %lld ei voitu parantaa tekoälyllä: %@";
 "Couldn't open the library folder: %@" = "Kirjaston kansiota ei voitu avata: %@";
+"Couldn't open these sets: %@. Their files are untouched." = "Näitä kokoelmia ei voitu avata: %@. Niiden tiedostoihin ei koskettu.";
 "Couldn't read page %lld: %@" = "Sivua %lld ei voitu lukea: %@";
 "Couldn't read the image %@." = "Kuvaa %@ ei voitu lukea.";
 "Couldn't save %@: %@" = "Kokoelmaa %@ ei voitu tallentaa: %@";

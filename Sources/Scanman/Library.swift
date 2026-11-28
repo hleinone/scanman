@@ -30,8 +30,17 @@ final class Library: ObservableObject {
                 at: root, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]
             )
             let folders = items.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
-            sets = folders.compactMap { try? DocumentSet.open(folder: $0) }
+            var unreadable: [String] = []
+            sets = folders.compactMap { folder in
+                do { return try DocumentSet.open(folder: folder) } catch {
+                    unreadable.append(folder.lastPathComponent)
+                    return nil
+                }
+            }
             sortSets()
+            if !unreadable.isEmpty {
+                lastError = String(localized: "Couldn't open these sets: \(unreadable.joined(separator: ", ")). Their files are untouched.")
+            }
         } catch {
             lastError = String(localized: "Couldn't open the library folder: \(error.localizedDescription)")
             sets = []

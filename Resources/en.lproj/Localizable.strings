@@ -47,6 +47,7 @@
 "Couldn't create %@." = "Couldn't create %@.";
 "Couldn't improve page %lld with AI: %@" = "Couldn't improve page %lld with AI: %@";
 "Couldn't open the library folder: %@" = "Couldn't open the library folder: %@";
+"Couldn't open these sets: %@. Their files are untouched." = "Couldn't open these sets: %@. Their files are untouched.";
 "Couldn't read page %lld: %@" = "Couldn't read page %lld: %@";
 "Couldn't read the image %@." = "Couldn't read the image %@.";
 "Couldn't save %@: %@" = "Couldn't save %@: %@";

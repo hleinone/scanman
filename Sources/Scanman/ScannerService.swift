@@ -89,6 +89,8 @@ final class ScannerService: NSObject, ObservableObject {
         if let current = selected, current.hasOpenSession {
             current.requestCloseSession()
         }
+        // A scan still waiting on the old scanner would otherwise never finish.
+        finish(.failure(ScanError.failed(String(localized: "the scanner was disconnected"))))
         selected = scanner
         scanner.delegate = self
         state = .opening
@@ -181,7 +183,10 @@ extension ScannerService: ICScannerDeviceDelegate {
     }
 
     func device(_ device: ICDevice, didCloseSessionWithError error: Error?) {
-        if device === selected { state = .searching }
+        if device === selected {
+            state = .searching
+            finish(.failure(ScanError.failed(String(localized: "the scanner was disconnected"))))
+        }
     }
 
     func scannerDevice(_ scanner: ICScannerDevice, didScanTo url: URL) {
