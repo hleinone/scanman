@@ -29,6 +29,7 @@ struct GapFillerSheet: View {
     @State private var location: Gaps.Location?
     @State private var focusToken = 0
     @State private var zoomCommand = ZoomableImageView.Command(kind: .none, token: 0)
+    @AppStorage("gapFillerFit") private var fit = ZoomableImageView.FitMode.page
 
     init(session: GapFillSession, onDone: @escaping (String) -> Void) {
         self.session = session
@@ -138,7 +139,8 @@ struct GapFillerSheet: View {
                     image: image,
                     focus: location?.focus,
                     focusToken: focusToken,
-                    command: zoomCommand
+                    command: zoomCommand,
+                    preferredFit: $fit
                 )
                 .overlay(alignment: .topTrailing) { ZoomFitButtons(command: $zoomCommand) }
             } else {

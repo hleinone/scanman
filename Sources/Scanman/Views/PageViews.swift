@@ -182,7 +182,7 @@ struct PageDetailView: View {
                 }
             } else {
                 PagePreview(url: set.url(for: page), version: page.imageVersion, marks: PageMarks(check: page.check))
-                    // A new page (or a new image) starts at the whole page.
+                    // A new page (or a new image) starts at the last chosen fit.
                     .id("\(page.id)#\(page.imageVersion)")
                     .padding(16)
             }
@@ -408,12 +408,13 @@ private struct PagePreview: View {
     let marks: PageMarks
     @State private var image: CGImage?
     @State private var command = ZoomableImageView.Command(kind: .none, token: 0)
+    @AppStorage("pageViewFit") private var fit = ZoomableImageView.FitMode.page
 
     var body: some View {
         Group {
             if let image {
                 ZoomableImageView(image: image, focus: nil, focusToken: 0, command: command,
-                                  marks: marks, doubleClickZoom: 2.5)
+                                  marks: marks, doubleClickZoom: 2.5, preferredFit: $fit)
                     .overlay(alignment: .topTrailing) { ZoomFitButtons(command: $command) }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -20,6 +20,12 @@ struct PageMarks: Equatable {
 /// pointer, double-click to switch between the whole page and the gap, and commands to zoom
 /// and to centre on a point.
 struct ZoomableImageView: NSViewRepresentable {
+    /// How the page is sized in the view. While it's `.page` or `.width` the view keeps to it
+    /// as it resizes; zooming by hand switches to `.none` until a Fit button is used again.
+    enum FitMode: String {
+        case page, width, none
+    }
+
     struct Command: Equatable {
         enum Kind { case none, zoomIn, zoomOut, fit, fitWidth }
         var kind: Kind
@@ -35,6 +41,9 @@ struct ZoomableImageView: NSViewRepresentable {
     var marks: PageMarks? = nil
     /// Zoom (relative to fitting the page) a double-click goes to.
     var doubleClickZoom: CGFloat = gapZoom
+    /// The last fit chosen with the Fit buttons (`.page` or `.width`); a new view starts with
+    /// it. Set when a Fit button is used.
+    @Binding var preferredFit: FitMode
 
     static let gapZoom: CGFloat = 2.75
     /// Most zoom, relative to fitting the whole page.
@@ -43,10 +52,20 @@ struct ZoomableImageView: NSViewRepresentable {
     final class Coordinator {
         var focusToken = -1
         var commandToken = 0
-        var fitted = false
+        var started = false
+        var mode: FitMode = .page
+        var resizeObserver: NSObjectProtocol?
+
+        deinit {
+            if let resizeObserver { NotificationCenter.default.removeObserver(resizeObserver) }
+        }
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeCoordinator() -> Coordinator {
+        let coordinator = Coordinator()
+        coordinator.mode = preferredFit == .none ? .page : preferredFit
+        return coordinator
+    }
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = ZoomScrollView()
@@ -58,6 +77,19 @@ struct ZoomableImageView: NSViewRepresentable {
         let page = PageView(image: image)
         page.frame = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         scroll.documentView = page
+
+        let coordinator = context.coordinator
+        scroll.onManualZoom = { [weak coordinator] in coordinator?.mode = .none }
+        // Keep to the fit mode whenever the visible area's size changes: the view resizing,
+        // or scroll bars appearing (with a mouse) and taking some of it.
+        scroll.contentView.postsFrameChangedNotifications = true
+        coordinator.resizeObserver = NotificationCenter.default.addObserver(
+            forName: NSView.frameDidChangeNotification, object: scroll.contentView, queue: .main
+        ) { [weak scroll, weak coordinator] _ in
+            guard let scroll, let coordinator, coordinator.started else { return }
+            Self.updateLimits(scroll)
+            Self.apply(coordinator.mode, to: scroll, animated: false, fromFit: false)
+        }
         return scroll
     }
 
@@ -68,8 +100,10 @@ struct ZoomableImageView: NSViewRepresentable {
             page.marks = marks
             page.needsDisplay = true
         }
-        page.onDoubleClick = { [weak scroll] point in
+        let coordinator = context.coordinator
+        page.onDoubleClick = { [weak scroll, weak coordinator] point in
             guard let scroll, let page = scroll.documentView else { return }
+            coordinator?.mode = .none
             let fit = Self.fitMagnification(scroll)
             guard fit > 0 else { return }
             if scroll.magnification > fit * 1.05 {
@@ -79,39 +113,70 @@ struct ZoomableImageView: NSViewRepresentable {
                 Self.animate(scroll, to: fit * zoomTo, center: target)
             }
         }
-        let coordinator = context.coordinator
-        let command = command, focusToken = focusToken
+        let command = command, focusToken = focusToken, preferredFit = $preferredFit
         // Sizes are known only after layout, so act on the next run loop turn.
         DispatchQueue.main.async {
             let fit = Self.fitMagnification(scroll)
             guard fit > 0 else { return }
-            scroll.minMagnification = fit
-            scroll.maxMagnification = fit * Self.maxZoom
-            if !coordinator.fitted {
-                coordinator.fitted = true
-                scroll.magnification = fit
+            Self.updateLimits(scroll)
+            if !coordinator.started {
+                coordinator.started = true
+                Self.apply(coordinator.mode, to: scroll, animated: false, fromFit: true)
             }
             if command.token != coordinator.commandToken {
                 coordinator.commandToken = command.token
                 switch command.kind {
-                case .zoomIn: Self.animate(scroll, to: scroll.magnification * 1.5, center: nil)
-                case .zoomOut: Self.animate(scroll, to: max(scroll.magnification / 1.5, fit), center: nil)
-                case .fit: Self.animate(scroll, to: fit, center: CGPoint(x: page.bounds.midX, y: page.bounds.midY))
-                case .fitWidth:
-                    let m = scroll.contentSize.width / page.bounds.width
-                    // From the whole page, start at the top; otherwise stay at the same height.
-                    let clip = scroll.contentView.bounds
-                    let y = scroll.magnification <= fit * 1.02
-                        ? scroll.contentSize.height / m / 2 : clip.midY
-                    Self.animate(scroll, to: m, center: CGPoint(x: page.bounds.midX, y: y))
+                case .zoomIn:
+                    coordinator.mode = .none
+                    Self.animate(scroll, to: scroll.magnification * 1.5, center: nil)
+                case .zoomOut:
+                    coordinator.mode = .none
+                    Self.animate(scroll, to: max(scroll.magnification / 1.5, fit), center: nil)
+                case .fit, .fitWidth:
+                    let mode: FitMode = command.kind == .fit ? .page : .width
+                    let fromFit = coordinator.mode == .page
+                    coordinator.mode = mode
+                    preferredFit.wrappedValue = mode
+                    Self.apply(mode, to: scroll, animated: true, fromFit: fromFit)
                 case .none: break
                 }
             }
             if focusToken != coordinator.focusToken, let focus {
                 coordinator.focusToken = focusToken
+                coordinator.mode = .none
                 let point = CGPoint(x: focus.x * page.bounds.width, y: (1 - focus.y) * page.bounds.height)
                 Self.animate(scroll, to: max(fit * Self.gapZoom, scroll.magnification), center: point)
             }
+        }
+    }
+
+    /// Zoom limits: from the whole page to `maxZoom` times that.
+    private static func updateLimits(_ scroll: NSScrollView) {
+        let fit = fitMagnification(scroll)
+        guard fit > 0 else { return }
+        scroll.minMagnification = fit
+        scroll.maxMagnification = fit * maxZoom
+    }
+
+    /// Sizes the page for `mode`. Fit width keeps the current height on the page, or starts
+    /// at the top when coming from the whole page (`fromFit`).
+    private static func apply(_ mode: FitMode, to scroll: NSScrollView, animated: Bool, fromFit: Bool) {
+        guard let page = scroll.documentView, page.bounds.width > 0 else { return }
+        let target: (CGFloat, CGPoint)
+        switch mode {
+        case .none:
+            return
+        case .page:
+            target = (fitMagnification(scroll), CGPoint(x: page.bounds.midX, y: page.bounds.midY))
+        case .width:
+            let m = scroll.contentSize.width / page.bounds.width
+            let y = fromFit ? scroll.contentSize.height / m / 2 : scroll.contentView.bounds.midY
+            target = (m, CGPoint(x: page.bounds.midX, y: y))
+        }
+        if animated {
+            animate(scroll, to: target.0, center: target.1)
+        } else {
+            place(scroll, magnification: target.0, center: target.1)
         }
     }
 
@@ -122,6 +187,20 @@ struct ZoomableImageView: NSViewRepresentable {
     }
 
     /// Zooms to `magnification`, keeping `center` (document coordinates) in the middle.
+    private static func place(_ scroll: NSScrollView, magnification: CGFloat, center: CGPoint) {
+        let m = min(max(magnification, scroll.minMagnification), scroll.maxMagnification)
+        scroll.magnification = m
+        let clip = scroll.contentView
+        let size = CGSize(width: clip.frame.width / m, height: clip.frame.height / m)
+        var origin = CGPoint(x: center.x - size.width / 2, y: center.y - size.height / 2)
+        if let doc = scroll.documentView?.bounds {
+            origin.x = min(max(origin.x, 0), max(doc.width - size.width, 0))
+            origin.y = min(max(origin.y, 0), max(doc.height - size.height, 0))
+        }
+        clip.setBoundsOrigin(clip.constrainBoundsRect(CGRect(origin: origin, size: size)).origin)
+        scroll.reflectScrolledClipView(clip)
+    }
+
     private static func animate(_ scroll: NSScrollView, to magnification: CGFloat, center: CGPoint?) {
         let m = min(max(magnification, scroll.minMagnification), scroll.maxMagnification)
         let clip = scroll.contentView
@@ -144,6 +223,9 @@ struct ZoomableImageView: NSViewRepresentable {
     /// Scroll wheel and two-finger scroll zoom around the pointer instead of scrolling.
     /// (Pinch already does, through `allowsMagnification`.)
     final class ZoomScrollView: NSScrollView {
+        /// Called when the user zooms with the scroll wheel or a pinch.
+        var onManualZoom: () -> Void = {}
+
         // Marks keep their on-screen size, so redraw them after zooming.
         override var magnification: CGFloat {
             didSet { documentView?.needsDisplay = true }
@@ -155,6 +237,7 @@ struct ZoomableImageView: NSViewRepresentable {
         }
 
         override func magnify(with event: NSEvent) {
+            onManualZoom()
             super.magnify(with: event)
             if event.phase == .ended || event.phase == .cancelled { documentView?.needsDisplay = true }
         }
@@ -167,6 +250,7 @@ struct ZoomableImageView: NSViewRepresentable {
             let rate: CGFloat = event.hasPreciseScrollingDeltas ? 0.01 : 0.12
             let m = min(max(magnification * exp(dy * rate), minMagnification), maxMagnification)
             guard m != magnification else { return }
+            onManualZoom()
             setMagnification(m, centeredAt: contentView.convert(event.locationInWindow, from: nil))
         }
     }
