@@ -107,11 +107,15 @@
 "Later" = "Later";
 "Leave as [?]" = "Leave as [?]";
 "Library folder" = "Library folder";
+"Line Down" = "Line Down";
+"Line Up" = "Line Up";
 "Lines joined" = "Lines joined";
 "Lines not joined yet" = "Lines not joined yet";
 "Looking for scanners…" = "Looking for scanners…";
 "Looks complete" = "Looks complete";
 "Mark original page breaks" = "Mark original page breaks";
+"Mark the line above instead (⌥↑). You can also click a line on the page." = "Mark the line above instead (⌥↑). You can also click a line on the page.";
+"Mark the line below instead (⌥↓). You can also click a line on the page." = "Mark the line below instead (⌥↓). You can also click a line on the page.";
 "Mark the row" = "Mark the row";
 "May be cut off" = "May be cut off";
 "Move to Bottom" = "Move to Bottom";

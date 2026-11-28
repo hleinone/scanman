@@ -27,6 +27,9 @@ struct GapFillerSheet: View {
     @State private var image: CGImage?
     @State private var rows: [CGRect]?
     @State private var location: Gaps.Location?
+    /// A row picked by hand for the current gap (Line Up/Down or a click), and the clicked spot.
+    @State private var manualRow: CGRect?
+    @State private var manualFocus: CGPoint?
     @State private var focusToken = 0
     @State private var zoomCommand = ZoomableImageView.Command(kind: .none, token: 0)
     @AppStorage("gapFillerShowsRow") private var showRow = true
@@ -60,6 +63,14 @@ struct GapFillerSheet: View {
                 Button("Whole Page") { zoom(.fit) }
                 Button("Back to Gap") { focusToken += 1 }
                     .disabled(location == nil)
+                Button { moveLine(-1) } label: { Label("Line Up", systemImage: "arrow.up") }
+                    .keyboardShortcut(.upArrow, modifiers: .option)
+                    .disabled(neighbour(-1) == nil)
+                    .help("Mark the line above instead (⌥↑). You can also click a line on the page.")
+                Button { moveLine(1) } label: { Label("Line Down", systemImage: "arrow.down") }
+                    .keyboardShortcut(.downArrow, modifiers: .option)
+                    .disabled(neighbour(1) == nil)
+                    .help("Mark the line below instead (⌥↓). You can also click a line on the page.")
                 Toggle("Mark the row", isOn: $showRow)
                     .toggleStyle(.checkbox)
                 Spacer()
@@ -143,7 +154,9 @@ struct GapFillerSheet: View {
                     band: showRow ? location?.row : nil,
                     focus: location?.focus,
                     focusToken: focusToken,
-                    command: zoomCommand
+                    command: zoomCommand,
+                    onClick: pick,
+                    onStep: moveLine
                 )
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -152,6 +165,29 @@ struct GapFillerSheet: View {
         .frame(height: 380)
         .background(Color(nsColor: .underPageBackgroundColor))
         .border(Color(nsColor: .separatorColor))
+    }
+
+    private func neighbour(_ step: Int) -> CGRect? {
+        guard let rows, let row = location?.row else { return nil }
+        return Gaps.neighbourRow(of: row, step: step, in: rows)
+    }
+
+    /// Marks the line above or below and zooms to it.
+    private func moveLine(_ step: Int) {
+        guard let row = neighbour(step) else { return }
+        manualRow = row
+        manualFocus = nil
+        updateLocation()
+    }
+
+    /// Marks the line clicked on the page, with the gap where the click was. Doesn't move
+    /// the view: the click is already where the user is looking.
+    private func pick(_ point: CGPoint) {
+        guard let rows else { return }
+        let row = Gaps.row(at: point.y, in: rows)
+        manualRow = row
+        manualFocus = CGPoint(x: point.x, y: row.midY)
+        location = Gaps.Location(row: row, focus: manualFocus!, isApproximate: false)
     }
 
     private func zoom(_ kind: ZoomableImageView.Command.Kind) {
@@ -183,6 +219,8 @@ struct GapFillerSheet: View {
 
     private func go(to gap: Gaps.Gap) {
         current = Gaps.position(of: gap)
+        manualRow = nil
+        manualFocus = nil
         context = Gaps.contextRange(around: gap.lineIndex, lineCount: lines.count)
         editorText = lines[context].joined(separator: "\n")
         selection = Gaps.selection(of: gap, lines: lines, contextStart: context.lowerBound)
@@ -202,9 +240,14 @@ struct GapFillerSheet: View {
             ?? Gaps.Gap(number: 0, lineIndex: current.line,
                         line: lines.indices.contains(current.line) ? lines[current.line] : "",
                         column: current.column)
-        location = Gaps.locate(gap, textLines: lines,
-                               ocrLines: session.ocrLines.map { (text: $0.text, box: $0.box) },
-                               rows: rows)
+        if let manualRow {
+            location = Gaps.Location(row: manualRow, focus: manualFocus ?? Gaps.focus(in: manualRow, gap: gap),
+                                     isApproximate: false)
+        } else {
+            location = Gaps.locate(gap, textLines: lines,
+                                   ocrLines: session.ocrLines.map { (text: $0.text, box: $0.box) },
+                                   rows: rows)
+        }
         focusToken += 1
     }
 }
@@ -226,6 +269,10 @@ struct ZoomableImageView: NSViewRepresentable {
     let focus: CGPoint?
     let focusToken: Int
     let command: Command
+    /// A click on the page (normalized, origin bottom-left).
+    var onClick: (CGPoint) -> Void = { _ in }
+    /// ↑ (-1) or ↓ (+1) pressed while the page has keyboard focus.
+    var onStep: (Int) -> Void = { _ in }
 
     static let gapZoom: CGFloat = 2.75
 
@@ -252,6 +299,8 @@ struct ZoomableImageView: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let page = scroll.documentView as? PageView else { return }
+        page.onClick = onClick
+        page.onStep = onStep
         if page.band != band {
             page.band = band
             page.needsDisplay = true
@@ -315,6 +364,9 @@ struct ZoomableImageView: NSViewRepresentable {
     final class PageView: NSView {
         let image: CGImage
         var band: CGRect?
+        var onClick: (CGPoint) -> Void = { _ in }
+        var onStep: (Int) -> Void = { _ in }
+        private var downAt: CGPoint?
 
         init(image: CGImage) {
             self.image = image
@@ -324,6 +376,29 @@ struct ZoomableImageView: NSViewRepresentable {
         required init?(coder: NSCoder) { fatalError("not used") }
 
         override var isFlipped: Bool { true }
+        override var acceptsFirstResponder: Bool { true }
+
+        override func mouseDown(with event: NSEvent) {
+            window?.makeFirstResponder(self)
+            downAt = convert(event.locationInWindow, from: nil)
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            let up = convert(event.locationInWindow, from: nil)
+            defer { downAt = nil }
+            // A click, not a drag.
+            guard let downAt, hypot(up.x - downAt.x, up.y - downAt.y) < 6,
+                  bounds.width > 0, bounds.height > 0 else { return }
+            onClick(CGPoint(x: up.x / bounds.width, y: 1 - up.y / bounds.height))
+        }
+
+        override func keyDown(with event: NSEvent) {
+            switch event.specialKey {
+            case .upArrow?: onStep(-1)
+            case .downArrow?: onStep(1)
+            default: super.keyDown(with: event)
+            }
+        }
 
         override func draw(_ dirtyRect: NSRect) {
             guard let ctx = NSGraphicsContext.current?.cgContext else { return }
