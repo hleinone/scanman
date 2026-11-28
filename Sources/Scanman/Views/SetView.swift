@@ -257,7 +257,7 @@ struct SetView: View {
                 startExport(.scans)
             }
             .disabled(set.pages.isEmpty || exporting)
-            .help("Click to export a searchable PDF of the scans. Hold for a text-only PDF.")
+            .help("Export a searchable PDF of the scans. Use the arrow next to the button to export a text-only PDF instead.")
         }
     }
 

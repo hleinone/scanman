@@ -40,7 +40,6 @@
 "Claude is busy, try again in a moment." = "Claude is busy, try again in a moment.";
 "Claude rate limited the request, try again shortly." = "Claude rate limited the request, try again shortly.";
 "Claude's reply couldn't be read." = "Claude's reply couldn't be read.";
-"Click to export a searchable PDF of the scans. Hold for a text-only PDF." = "Click to export a searchable PDF of the scans. Hold for a text-only PDF.";
 "Color" = "Color";
 "Compare with AI" = "Compare with AI";
 "Connecting to scanner…" = "Connecting to scanner…";
@@ -69,6 +68,7 @@
 "Edit Set…" = "Edit Set…";
 "edited by you" = "edited by you";
 "Export" = "Export";
+"Export a searchable PDF of the scans. Use the arrow next to the button to export a text-only PDF instead." = "Export a searchable PDF of the scans. Use the arrow next to the button to export a text-only PDF instead.";
 "Export Anyway" = "Export Anyway";
 "Export failed: %@" = "Export failed: %@";
 "Export Line by Line" = "Export Line by Line";

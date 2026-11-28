@@ -40,7 +40,6 @@
 "Claude is busy, try again in a moment." = "Claude on ruuhkautunut. Yritä hetken kuluttua uudelleen.";
 "Claude rate limited the request, try again shortly." = "Claude rajoitti pyyntöjen määrää. Yritä pian uudelleen.";
 "Claude's reply couldn't be read." = "Clauden vastausta ei voitu lukea.";
-"Click to export a searchable PDF of the scans. Hold for a text-only PDF." = "Napsauta viedäksesi haettavan PDF:n skannauksista. Pidä painettuna, niin voit viedä pelkän tekstin PDF:n.";
 "Color" = "Väri";
 "Compare with AI" = "Vertaa tekoälyyn";
 "Connecting to scanner…" = "Yhdistetään skanneriin…";
@@ -69,6 +68,7 @@
 "Edit Set…" = "Muokkaa kokoelmaa…";
 "edited by you" = "muokattu käsin";
 "Export" = "Vie";
+"Export a searchable PDF of the scans. Use the arrow next to the button to export a text-only PDF instead." = "Vie skannauksista haettava PDF. Napin vieressä olevasta nuolesta voit viedä sen sijaan pelkän tekstin PDF:n.";
 "Export Anyway" = "Vie silti";
 "Export failed: %@" = "Vienti epäonnistui: %@";
 "Export Line by Line" = "Vie rivi riviltä";

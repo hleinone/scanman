@@ -98,10 +98,10 @@ into paragraphs over the whole set, as one document:
 
 ## Export
 
-- **Export PDF** (click) or **Export PDF with Scans**: the scans with an invisible text layer from
+- **Export PDF** (the button) or **Export PDF with Scans**: the scans with an invisible text layer from
   each page's text, so the PDF can be searched and copied, plus a `.txt` file (the document text
   if it's up to date, otherwise page by page).
-- **Export Text-only PDF…** (hold the button): the document text typeset on A4, with the set
+- **Export Text-only PDF…** (the arrow next to the button): the document text typeset on A4, with the set
   name as the title and page numbers. Option: mark where each scanned page starts. If the lines
   haven't been joined, or the document text is out of date, Scanman asks whether to join them
   first or export the pages line by line. Saved as "<set name> (text).pdf" ("(teksti)" in Finnish).
