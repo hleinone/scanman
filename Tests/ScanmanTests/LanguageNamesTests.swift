@@ -33,7 +33,8 @@ final class LanguageNamesTests: XCTestCase {
 
     func testCommonLanguagesComeFirst() {
         let groups = LanguageNames.pickerGroups(keeping: "fi-FI", locale: fi)
-        XCTAssertEqual(groups.common, ["fi-FI", "sv-SE", "en-US"].filter(LanguageNames.supported.contains))
+        // The kept selection counts even where Vision lacks it (as on some CI runners).
+        XCTAssertEqual(groups.common, ["fi-FI", "sv-SE", "en-US"].filter { $0 == "fi-FI" || LanguageNames.supported.contains($0) })
         XCTAssertTrue(Set(groups.common).isDisjoint(with: groups.others))
         let names = groups.others.map { LanguageNames.name(for: $0, locale: fi) }
         XCTAssertEqual(names, names.sorted { $0.compare($1, locale: fi) == .orderedAscending })
