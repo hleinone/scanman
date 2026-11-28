@@ -34,7 +34,12 @@ struct SetView: View {
         dialogs(content)
             .onAppear {
                 if selectedPage == nil { selectedPage = set.pages.first?.id }
+                set.checkImages()
                 set.analyzeAllPending()
+            }
+            // A missing image may have been put back in Finder meanwhile.
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                set.checkImages()
             }
     }
 
@@ -132,7 +137,7 @@ struct SetView: View {
                 Button("Export Anyway") { export(pendingExport) }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text(exportWarning)
+                Text(exportWarning(pendingExport))
             }
             .confirmationDialog("Join lines first?", isPresented: $askJoinBeforeTextExport) {
                 Button("Join Lines…") { joiningDocument = true }
@@ -175,13 +180,17 @@ struct SetView: View {
                     number: index + 1,
                     page: page,
                     imageURL: set.url(for: page),
-                    isAnalyzing: set.analyzing.contains(page.id)
+                    isAnalyzing: set.analyzing.contains(page.id),
+                    isImageMissing: set.isImageMissing(page.id)
                 )
                 .tag(page.id)
                 .contextMenu {
                     Button("Rescan This Page") { requestRescan(page.id) }
-                    Button("Rotate Left") { rotate(page.id, clockwise: false) }
-                    Button("Rotate Right") { rotate(page.id, clockwise: true) }
+                    Group {
+                        Button("Rotate Left") { rotate(page.id, clockwise: false) }
+                        Button("Rotate Right") { rotate(page.id, clockwise: true) }
+                    }
+                    .disabled(set.isImageMissing(page.id))
                     Divider()
                     Button("Move to Top") { set.move(fromOffsets: [index], toOffset: 0) }
                     Button("Move to Bottom") { set.move(fromOffsets: [index], toOffset: set.pages.count) }
@@ -277,7 +286,7 @@ struct SetView: View {
 
     private var subtitle: String {
         let count = set.pages.count
-        let flagged = set.pages.filter { ($0.check?.worst ?? .ok) != .ok }.count
+        let flagged = set.pages.filter { ($0.check?.worst ?? .ok) != .ok || set.isImageMissing($0.id) }.count
         var parts = [LanguageNames.subtitleName(for: set.ocrLanguage),
                      count == 1 ? String(localized: "1 page") : String(localized: "\(count) pages")]
         if flagged > 0 { parts.append(flagged == 1 ? String(localized: "1 needs attention") : String(localized: "\(flagged) need attention")) }
@@ -394,8 +403,9 @@ struct SetView: View {
         }
     }
 
-    private var exportWarning: String {
+    private func exportWarning(_ kind: ExportKind) -> String {
         let problems = set.pages.enumerated().compactMap { index, page -> String? in
+            if kind == .scans, set.isImageMissing(page.id) { return String(localized: "The image of page \(index + 1) is missing, so the PDF with scans leaves it out.") }
             if set.analyzing.contains(page.id) { return String(localized: "Page \(index + 1) is still being read.") }
             if page.check?.worst == .error { return String(localized: "Page \(index + 1) may be cut off.") }
             return nil
@@ -421,7 +431,8 @@ struct SetView: View {
 
     private func startExport(_ kind: ExportKind) {
         pendingExport = kind
-        if exportWarning.isEmpty { export(kind) } else { confirmExport = true }
+        set.checkImages()
+        if exportWarning(kind).isEmpty { export(kind) } else { confirmExport = true }
     }
 
     private func export(_ kind: ExportKind) {
@@ -450,7 +461,7 @@ struct SetView: View {
     }
 
     private func exportScans() {
-        let inputs = set.pages.map {
+        let inputs = set.pages.filter { !set.isImageMissing($0.id) }.map {
             PDFExporter.PageInput(imageURL: set.url(for: $0), lines: $0.ocrLines ?? [], editedText: $0.editedText)
         }
         let base = Library.folderName(for: set.name)
@@ -458,7 +469,7 @@ struct SetView: View {
         let textURL = set.folder.appendingPathComponent(base + ".txt")
         // The .txt follows the joined document text when it's up to date.
         let plain = set.document.flatMap { set.documentIsStale ? nil : DocumentText.plainText($0.text) }
-            ?? PDFExporter.plainText(pages: inputs)
+            ?? DocumentText.plainText(set.combinedPageText)
         let title = set.name
         exporting = true
         Task.detached(priority: .userInitiated) {

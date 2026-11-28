@@ -6,6 +6,7 @@ struct PageRow: View {
     let page: Page
     let imageURL: URL
     let isAnalyzing: Bool
+    var isImageMissing = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -13,11 +14,18 @@ struct PageRow: View {
                 .font(.title3.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(width: 28, alignment: .trailing)
-            Thumbnail(url: imageURL, version: page.imageVersion, maxPixel: 160)
-                .frame(width: 56, height: 72)
+            Group {
+                if isImageMissing {
+                    Rectangle().fill(.quaternary)
+                        .overlay { Image(systemName: "photo.badge.exclamationmark").foregroundStyle(.secondary) }
+                } else {
+                    Thumbnail(url: imageURL, version: page.imageVersion, maxPixel: 160)
+                }
+            }
+            .frame(width: 56, height: 72)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
-                    StatusLabel(page: page, isAnalyzing: isAnalyzing)
+                    StatusLabel(page: page, isAnalyzing: isAnalyzing, isImageMissing: isImageMissing)
                     if page.aiText != nil {
                         Image(systemName: "sparkles")
                             .font(.caption)
@@ -44,9 +52,12 @@ struct PageRow: View {
 struct StatusLabel: View {
     let page: Page
     let isAnalyzing: Bool
+    var isImageMissing = false
 
     var body: some View {
-        if isAnalyzing {
+        if isImageMissing {
+            Label("Image missing", systemImage: "photo.badge.exclamationmark").foregroundStyle(.red).font(.caption)
+        } else if isAnalyzing {
             Label("Checking…", systemImage: "hourglass").foregroundStyle(.secondary).font(.caption)
         } else if let check = page.check {
             switch check.worst {
@@ -163,10 +174,18 @@ struct PageDetailView: View {
     private func preview(_ page: Page) -> some View {
         ZStack {
             Color(nsColor: .underPageBackgroundColor)
-            PagePreview(url: set.url(for: page), version: page.imageVersion, marks: PageMarks(check: page.check))
-                // A new page (or a new image) starts at the whole page.
-                .id("\(page.id)#\(page.imageVersion)")
-                .padding(16)
+            if set.isImageMissing(page.id) {
+                ContentUnavailableView {
+                    Label("Image missing", systemImage: "photo.badge.exclamationmark")
+                } description: {
+                    Text("The image file \(page.fileName) isn't in the set's pages folder. The page and its text are kept. Put the file back, or rescan the page.")
+                }
+            } else {
+                PagePreview(url: set.url(for: page), version: page.imageVersion, marks: PageMarks(check: page.check))
+                    // A new page (or a new image) starts at the whole page.
+                    .id("\(page.id)#\(page.imageVersion)")
+                    .padding(16)
+            }
         }
     }
 
@@ -176,7 +195,8 @@ struct PageDetailView: View {
         HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Page \(number)").font(.headline)
-                StatusLabel(page: page, isAnalyzing: set.analyzing.contains(page.id))
+                StatusLabel(page: page, isAnalyzing: set.analyzing.contains(page.id),
+                            isImageMissing: set.isImageMissing(page.id))
                 if let check = page.check, !check.issues.isEmpty {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 6) {
@@ -215,7 +235,7 @@ struct PageDetailView: View {
                         Label("Read Again", systemImage: "text.viewfinder")
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .disabled(set.analyzing.contains(page.id))
+                    .disabled(set.analyzing.contains(page.id) || set.isImageMissing(page.id))
                     Button(action: onImproveWithAI) {
                         Group {
                             if set.improving.contains(page.id) {
@@ -229,7 +249,7 @@ struct PageDetailView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .disabled(set.improving.contains(page.id) || set.analyzing.contains(page.id))
+                    .disabled(set.improving.contains(page.id) || set.analyzing.contains(page.id) || set.isImageMissing(page.id))
                     .help("Send this page image to Claude to read the text, for example handwriting")
                 }
             }

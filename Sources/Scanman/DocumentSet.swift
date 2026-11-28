@@ -24,6 +24,9 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     /// The set's text with lines joined over all pages (Join Lines…), if made.
     @Published private(set) var document: JoinedDocument?
     @Published private(set) var analyzing: Set<UUID> = []
+    /// Pages whose image file isn't in `pages/` (removed outside the app, or on a drive that's
+    /// out of reach). Their text is kept; `checkImages()` looks again.
+    @Published private(set) var missingImages: Set<UUID> = []
     /// Pages being sent to (or waiting for) the Claude API.
     @Published private(set) var improving: Set<UUID> = []
     @Published var lastError: String?
@@ -62,13 +65,13 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         }
         let set = DocumentSet(folder: folder, manifest: manifest)
         let migrated = set.migratePerPageJoining()
-        // Drop pages whose image was removed outside the app, and pages whose file name
-        // isn't a plain name in `pages/` (a manifest from elsewhere could point at any file,
-        // which Remove, Rescan or Rotate would then trash or delete).
+        // Drop pages whose file name isn't a plain name in `pages/`: a manifest from elsewhere
+        // could point at any file, which Remove, Rescan or Rotate would then trash or delete.
+        // Pages whose image is just missing are kept (with their text) and marked instead, since
+        // the folder may only be out of reach for a moment.
         let before = set.pages.count
-        set.pages.removeAll {
-            !isPlainFileName($0.fileName) || !FileManager.default.fileExists(atPath: set.url(for: $0).path)
-        }
+        set.pages.removeAll { !isPlainFileName($0.fileName) }
+        set.checkImages()
         if migrated || set.pages.count != before || !FileManager.default.fileExists(atPath: url.path) {
             try set.save()
         }
@@ -83,6 +86,21 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     }
 
     func page(_ id: UUID) -> Page? { pages.first { $0.id == id } }
+
+    func isImageMissing(_ id: UUID) -> Bool { missingImages.contains(id) }
+
+    /// Looks again for every page's image file, e.g. when the set is shown.
+    func checkImages() {
+        let missing = Set(pages.filter { !FileManager.default.fileExists(atPath: url(for: $0).path) }.map(\.id))
+        if missing != missingImages { missingImages = missing }
+    }
+
+    /// Checks one page's image file and updates `missingImages`. True if it's there.
+    private func imageExists(_ page: Page) -> Bool {
+        let exists = FileManager.default.fileExists(atPath: url(for: page).path)
+        if exists { missingImages.remove(page.id) } else { missingImages.insert(page.id) }
+        return exists
+    }
 
     // MARK: Saving
 
@@ -124,6 +142,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         try? FileManager.default.removeItem(at: old)
         pages[index].fileName = fileName
         pages[index].imageVersion += 1
+        missingImages.remove(id)
         pages[index].check = nil
         pages[index].ocrLines = nil
         pages[index].editedText = nil
@@ -156,6 +175,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     func remove(_ id: UUID) {
         guard let index = pages.firstIndex(where: { $0.id == id }) else { return }
         let page = pages.remove(at: index)
+        missingImages.remove(id)
         // Move to the Trash rather than deleting, so a mistake can be undone in Finder.
         try? FileManager.default.trashItem(at: url(for: page), resultingItemURL: nil)
         saveReportingErrors()
@@ -255,7 +275,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     // MARK: Analysis (page check + OCR)
 
     func analyze(_ id: UUID) {
-        guard let page = page(id), !analyzing.contains(id) else { return }
+        guard let page = page(id), !analyzing.contains(id), imageExists(page) else { return }
         analyzing.insert(id)
         let imageURL = url(for: page)
         let version = page.imageVersion
@@ -299,7 +319,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     /// Sends every page that has no AI text yet, at most two at a time.
     func improveAllWithAI(apiKey: String) {
-        let ids = pages.filter { $0.aiText == nil && !improving.contains($0.id) }.map(\.id)
+        let ids = pages.filter { $0.aiText == nil && !improving.contains($0.id) && !missingImages.contains($0.id) }.map(\.id)
         guard !ids.isEmpty else { return }
         aiQueueKey = apiKey
         aiQueue.append(contentsOf: ids)
@@ -309,7 +329,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     /// Pages that Improve All with AI would send.
     var pagesNeedingAI: Int {
-        pages.filter { $0.aiText == nil && !improving.contains($0.id) }.count
+        pages.filter { $0.aiText == nil && !improving.contains($0.id) && !missingImages.contains($0.id) }.count
     }
 
     private func pumpAIQueue() {

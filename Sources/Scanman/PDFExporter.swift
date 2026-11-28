@@ -54,14 +54,6 @@ enum PDFExporter {
         ctx.closePDF()
     }
 
-    /// Plain-text version of the set, with a marker before each page.
-    static func plainText(pages: [PageInput]) -> String {
-        pages.enumerated().map { index, page in
-            let text = page.editedText ?? page.lines.map(\.text).joined(separator: "\n")
-            return String(localized: "--- Page \(index + 1) ---") + "\n\(text)"
-        }.joined(separator: "\n\n") + "\n"
-    }
-
     /// Page size in points. Uses the scan's DPI when present; otherwise fits an A4 height.
     static func pageSize(for image: CGImage, dpi: CGFloat?) -> CGSize {
         let w = CGFloat(image.width), h = CGFloat(image.height)

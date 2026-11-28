@@ -93,6 +93,7 @@
 "Grey “— Page —” lines mark where each scanned page starts. They're used for the page marks in the text-only PDF." = "Grey “— Page —” lines mark where each scanned page starts. They're used for the page marks in the text-only PDF.";
 "Hide dismissed warnings" = "Hide dismissed warnings";
 "Hyphens at line ends" = "Hyphens at line ends";
+"Image missing" = "Image missing";
 "Import Images" = "Import Images";
 "Improve All with AI" = "Improve All with AI";
 "Improve with AI" = "Improve with AI";
@@ -210,6 +211,8 @@
 "Text runs into the top edge, so part of the page is probably cut off. Move the page and rescan." = "Text runs into the top edge, so part of the page is probably cut off. Move the page and rescan.";
 "The API key was rejected. Check it in Scanman > Settings." = "The API key was rejected. Check it in Scanman > Settings.";
 "The Claude API returned an error (HTTP %lld)." = "The Claude API returned an error (HTTP %lld).";
+"The image file %@ isn't in the set's pages folder. The page and its text are kept. Put the file back, or rescan the page." = "The image file %@ isn't in the set's pages folder. The page and its text are kept. Put the file back, or rescan the page.";
+"The image of page %lld is missing, so the PDF with scans leaves it out." = "The image of page %lld is missing, so the PDF with scans leaves it out.";
 "The images go to Anthropic's Claude API and each page costs a small amount. Pages that already have AI text are skipped." = "The images go to Anthropic's Claude API and each page costs a small amount. Pages that already have AI text are skipped.";
 "The language the pages are written in. Text recognition and Improve with AI use it." = "The language the pages are written in. Text recognition and Improve with AI use it.";
 "The new language is used the next time Scanman starts." = "The new language is used the next time Scanman starts.";

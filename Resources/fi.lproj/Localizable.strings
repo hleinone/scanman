@@ -93,6 +93,7 @@
 "Grey “— Page —” lines mark where each scanned page starts. They're used for the page marks in the text-only PDF." = "Harmaat ”— Sivu —” -rivit merkitsevät, mistä kukin skannattu sivu alkaa. Niistä tulevat sivumerkinnät pelkän tekstin PDF:ään.";
 "Hide dismissed warnings" = "Piilota kuitatut varoitukset";
 "Hyphens at line ends" = "Tavuviivat rivien lopussa";
+"Image missing" = "Kuva puuttuu";
 "Import Images" = "Tuo kuvia";
 "Improve All with AI" = "Paranna kaikki tekoälyllä";
 "Improve with AI" = "Paranna tekoälyllä";
@@ -210,6 +211,8 @@
 "Text runs into the top edge, so part of the page is probably cut off. Move the page and rescan." = "Teksti ulottuu yläreunaan asti, joten osa sivusta on luultavasti rajautunut pois. Siirrä sivua ja skannaa uudelleen.";
 "The API key was rejected. Check it in Scanman > Settings." = "API-avain hylättiin. Tarkista se kohdassa Scanman > Asetukset.";
 "The Claude API returned an error (HTTP %lld)." = "Claude-rajapinta palautti virheen (HTTP %lld).";
+"The image file %@ isn't in the set's pages folder. The page and its text are kept. Put the file back, or rescan the page." = "Kuvatiedostoa %@ ei ole kokoelman pages-kansiossa. Sivu ja sen teksti säilyvät. Palauta tiedosto tai skannaa sivu uudelleen.";
+"The image of page %lld is missing, so the PDF with scans leaves it out." = "Sivun %lld kuva puuttuu, joten se jää pois kuvallisesta PDF:stä.";
 "The images go to Anthropic's Claude API and each page costs a small amount. Pages that already have AI text are skipped." = "Kuvat lähetetään Anthropicin Claude-rajapintaan, ja jokainen sivu maksaa pienen summan. Sivut, joilla on jo tekoälyn teksti, ohitetaan.";
 "The language the pages are written in. Text recognition and Improve with AI use it." = "Kieli, jolla sivut on kirjoitettu. Tekstintunnistus ja tekoälyparannus käyttävät sitä.";
 "The new language is used the next time Scanman starts." = "Uutta kieltä käytetään, kun Scanman käynnistyy seuraavan kerran.";
