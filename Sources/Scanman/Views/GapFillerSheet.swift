@@ -150,6 +150,7 @@ struct GapFillerSheet: View {
             }
         }
         .frame(height: 380)
+        .help("Drag to move the page. Scroll or pinch to zoom. Double-click to switch between the whole page and the gap.")
         .background(Color(nsColor: .underPageBackgroundColor))
         .border(Color(nsColor: .separatorColor))
     }
@@ -211,8 +212,9 @@ struct GapFillerSheet: View {
 
 // MARK: - Zoomable page
 
-/// The whole page in a native scroll view: pinch, scroll and drag to move around, with
-/// commands to zoom and to centre on a point.
+/// The whole page in a native scroll view: drag to move, scroll or pinch to zoom around the
+/// pointer, double-click to switch between the whole page and the gap, and commands to zoom
+/// and to centre on a point.
 struct ZoomableImageView: NSViewRepresentable {
     struct Command: Equatable {
         enum Kind { case none, zoomIn, zoomOut, fit }
@@ -228,6 +230,8 @@ struct ZoomableImageView: NSViewRepresentable {
     let command: Command
 
     static let gapZoom: CGFloat = 2.75
+    /// Most zoom, relative to fitting the whole page.
+    static let maxZoom: CGFloat = 8
 
     final class Coordinator {
         var focusToken = -1
@@ -238,7 +242,7 @@ struct ZoomableImageView: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSScrollView()
+        let scroll = ZoomScrollView()
         scroll.contentView = CenteringClipView()
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = true
@@ -252,18 +256,30 @@ struct ZoomableImageView: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let page = scroll.documentView as? PageView else { return }
+        let focus = focus
+        page.onDoubleClick = { [weak scroll] point in
+            guard let scroll, let page = scroll.documentView else { return }
+            let fit = Self.fitMagnification(scroll)
+            guard fit > 0 else { return }
+            if scroll.magnification > fit * 1.05 {
+                Self.animate(scroll, to: fit, center: CGPoint(x: page.bounds.midX, y: page.bounds.midY))
+            } else {
+                let target = focus.map { CGPoint(x: $0.x * page.bounds.width, y: (1 - $0.y) * page.bounds.height) } ?? point
+                Self.animate(scroll, to: fit * Self.gapZoom, center: target)
+            }
+        }
         if page.band != band {
             page.band = band
             page.needsDisplay = true
         }
         let coordinator = context.coordinator
-        let command = command, focus = focus, focusToken = focusToken
+        let command = command, focusToken = focusToken
         // Sizes are known only after layout, so act on the next run loop turn.
         DispatchQueue.main.async {
             let fit = Self.fitMagnification(scroll)
             guard fit > 0 else { return }
-            scroll.minMagnification = fit * 0.8
-            scroll.maxMagnification = fit * 10
+            scroll.minMagnification = fit
+            scroll.maxMagnification = fit * Self.maxZoom
             if !coordinator.fitted {
                 coordinator.fitted = true
                 scroll.magnification = fit
@@ -311,10 +327,27 @@ struct ZoomableImageView: NSViewRepresentable {
         scroll.reflectScrolledClipView(clip)
     }
 
-    /// Draws the page, top-left origin, with the optional row band.
+    /// Scroll wheel and two-finger scroll zoom around the pointer instead of scrolling.
+    /// (Pinch already does, through `allowsMagnification`.)
+    final class ZoomScrollView: NSScrollView {
+        override func scrollWheel(with event: NSEvent) {
+            var dy = event.scrollingDeltaY
+            if event.isDirectionInvertedFromDevice { dy = -dy }
+            guard dy != 0 else { return }
+            // Trackpads send many small pixel deltas, mouse wheels a few line steps.
+            let rate: CGFloat = event.hasPreciseScrollingDeltas ? 0.01 : 0.12
+            let m = min(max(magnification * exp(dy * rate), minMagnification), maxMagnification)
+            guard m != magnification else { return }
+            setMagnification(m, centeredAt: contentView.convert(event.locationInWindow, from: nil))
+        }
+    }
+
+    /// Draws the page, top-left origin, with the optional row band. Dragging moves the page.
     final class PageView: NSView {
         let image: CGImage
         var band: CGRect?
+        /// Double-click at a point (document coordinates).
+        var onDoubleClick: (CGPoint) -> Void = { _ in }
 
         init(image: CGImage) {
             self.image = image
@@ -324,6 +357,34 @@ struct ZoomableImageView: NSViewRepresentable {
         required init?(coder: NSCoder) { fatalError("not used") }
 
         override var isFlipped: Bool { true }
+
+        override func resetCursorRects() {
+            addCursorRect(visibleRect, cursor: .openHand)
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            if event.clickCount == 2 {
+                onDoubleClick(convert(event.locationInWindow, from: nil))
+                return
+            }
+            NSCursor.closedHand.push()
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard let scroll = enclosingScrollView else { return }
+            let clip = scroll.contentView
+            let m = max(scroll.magnification, 0.0001)
+            // The page follows the pointer. This view is flipped, so down is +y.
+            var bounds = clip.bounds
+            bounds.origin.x -= event.deltaX / m
+            bounds.origin.y -= event.deltaY / m
+            clip.setBoundsOrigin(clip.constrainBoundsRect(bounds).origin)
+            scroll.reflectScrolledClipView(clip)
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            if event.clickCount < 2 { NSCursor.pop() }
+        }
 
         override func draw(_ dirtyRect: NSRect) {
             guard let ctx = NSGraphicsContext.current?.cgContext else { return }
