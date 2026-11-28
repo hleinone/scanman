@@ -110,42 +110,86 @@ final class GapsTests: XCTestCase {
         XCTAssertEqual(Gaps.detectRows(pixels: page(bars: []), width: 400, height: 600), [])
     }
 
-    // MARK: Mapping lines to rows
+    // MARK: Mapping lines to the page
+
+    /// Ten evenly spaced lines of writing, top first: centre y of line k.
+    private func lineCenter(_ k: Int) -> CGFloat { 0.875 - CGFloat(k) * 0.08 }
+    private func lineRow(_ k: Int) -> CGRect {
+        CGRect(x: 0.1, y: lineCenter(k) - 0.025, width: 0.8, height: 0.05)
+    }
+    private let tenLines = (0..<10).map { "rivi numero \($0) tässä [?]" }
+
+    func testLinesFollowTheSpacingDespiteMergedAndSplitRows() {
+        // Row detection merged lines 3 and 4 into one band and split line 7 in two.
+        let merged = lineRow(3).union(lineRow(4))
+        let split = [CGRect(x: 0.1, y: lineCenter(7), width: 0.8, height: 0.025),
+                     CGRect(x: 0.1, y: lineCenter(7) - 0.025, width: 0.8, height: 0.025)]
+        let rows = [0, 1, 2].map(lineRow) + [merged] + [5, 6].map(lineRow) + split + [8, 9].map(lineRow)
+        for k in 0..<10 {
+            let gap = Gaps.find(in: tenLines.joined(separator: "\n"))[k]
+            let location = Gaps.locate(gap, textLines: tenLines, ocrLines: [], rows: rows)
+            XCTAssertEqual(location.row.midY, lineCenter(k), accuracy: 0.02, "line \(k)")
+            XCTAssertTrue(location.isApproximate)
+        }
+    }
+
+    func testBlankLinesDontCount() {
+        let textLines = ["alku [?]", "", "toinen [?]", "", "", "kolmas [?]"]
+        let rows = [0, 1, 2].map(lineRow)
+        let gaps = Gaps.find(in: textLines.joined(separator: "\n"))
+        for (k, gap) in gaps.enumerated() {
+            let location = Gaps.locate(gap, textLines: textLines, ocrLines: [], rows: rows)
+            XCTAssertEqual(location.row.midY, lineCenter(k), accuracy: 0.01)
+        }
+    }
+
+    func testAnchorsCorrectUnevenSpacing() {
+        // Lines 0–4 written tightly in the top part, 5–9 more widely spaced below.
+        let centers: [CGFloat] = [0.90, 0.85, 0.80, 0.75, 0.70, 0.59, 0.48, 0.37, 0.26, 0.15]
+        let rows = centers.map { CGRect(x: 0.1, y: $0 - 0.0175, width: 0.8, height: 0.035) }
+        let textLines = (0..<10).map { $0 == 4 ? "viides rivi on tämä tässä" : "rivi \($0) [?]" }
+        let ocr: [(text: String, box: CGRect)] = [("viides rivi on tama tassa", rows[4])]
+        let gaps = Gaps.find(in: textLines.joined(separator: "\n"))
+        for gap in gaps {
+            let k = gap.lineIndex
+            let location = Gaps.locate(gap, textLines: textLines, ocrLines: ocr, rows: rows)
+            // On the right line: closer to it than half the local line spacing.
+            XCTAssertEqual(location.row.midY, centers[k], accuracy: k < 5 ? 0.024 : 0.054, "line \(k)")
+        }
+        // Without the anchor, the even spacing lands on the wrong line among the tight ones.
+        let plain = Gaps.locate(gaps[2], textLines: textLines, ocrLines: [], rows: rows)
+        XCTAssertGreaterThan(abs(plain.row.midY - centers[2]), 0.025)
+    }
+
+    func testAnchorWithImplausibleSpacingIsIgnored() {
+        let rows = (0..<10).map(lineRow)
+        let textLines = (0..<10).map { $0 == 1 ? "toinen rivi on tämä tässä" : "rivi \($0) [?]" }
+        // Line 1 "matched" to a box near the bottom of the page: far off the spacing.
+        let ocr: [(text: String, box: CGRect)] = [("toinen rivi on tama tassa", lineRow(8))]
+        let layout = Gaps.layout(textLines: textLines, ocrLines: ocr, extent: rows)!
+        XCTAssertTrue(layout.anchors.isEmpty)
+    }
+
+    func testShortLineIsNotStretchedWithoutInk() {
+        // No ink rows and no recognized lines near the estimate: a gap at the end of a short
+        // line lands about where its characters reach on a typical line, not at the far right.
+        let textLines = ["tämä on tavallisen pitkä rivi tekstiä", "lyhyt [?]", "tämä on tavallisen pitkä rivi tekstiä"]
+        let ocr: [(text: String, box: CGRect)] = [
+            ("xxxxxxxxxxxxxxxxxxxxxxxxxxx", CGRect(x: 0.1, y: 0.8, width: 0.8, height: 0.05)),
+            ("yyyyyyyyyyyyyyyyyyyyyyyyyyy", CGRect(x: 0.1, y: 0.5, width: 0.8, height: 0.05)),
+        ]
+        let gap = Gaps.find(in: textLines.joined(separator: "\n"))[0]
+        let location = Gaps.locate(gap, textLines: textLines, ocrLines: ocr, rows: [])
+        XCTAssertLessThan(location.focus.x, 0.45)
+        XCTAssertEqual(location.row.midY, 0.675, accuracy: 0.01)
+    }
+
+    // MARK: Correcting the row by hand
 
     /// Ten evenly spaced rows, top first.
     private let rows: [CGRect] = (0..<10).map { i in
         CGRect(x: 0.1, y: 0.9 - CGFloat(i) * 0.08 - 0.03, width: 0.8, height: 0.03)
     }
-
-    func testAnchoredLineIsExact() {
-        let textLines = ["Otsikko", "kiitos pitkästä kirjeestä", "rivi kolme [?]"]
-        let ocr: [(text: String, box: CGRect)] = [("kiitos pitkasta kirjeesta", rows[4])]
-        let r = Gaps.rowIndex(for: 1, textLines: textLines, ocrLines: ocr, rows: rows)
-        XCTAssertEqual(r.index, 4)
-        XCTAssertTrue(r.exact)
-        // The line after an anchor goes to the next row.
-        XCTAssertEqual(Gaps.rowIndex(for: 2, textLines: textLines, ocrLines: ocr, rows: rows).index, 5)
-        XCTAssertFalse(Gaps.rowIndex(for: 2, textLines: textLines, ocrLines: ocr, rows: rows).exact)
-        // The line before it goes to the row before.
-        XCTAssertEqual(Gaps.rowIndex(for: 0, textLines: textLines, ocrLines: ocr, rows: rows).index, 3)
-    }
-
-    func testInterpolatesBetweenAnchorsAndSkipsBlankLines() {
-        let textLines = ["alku rivi tässä", "", "[?] toinen", "kolmas [?]", "loppu rivi tässä"]
-        let ocr: [(text: String, box: CGRect)] = [("alku rivi tassa", rows[1]), ("loppu rivi tassa", rows[7])]
-        // Written lines: 0, 2, 3, 4 → anchors at written positions 0 (row 1) and 3 (row 7).
-        XCTAssertEqual(Gaps.rowIndex(for: 2, textLines: textLines, ocrLines: ocr, rows: rows).index, 3)
-        XCTAssertEqual(Gaps.rowIndex(for: 3, textLines: textLines, ocrLines: ocr, rows: rows).index, 5)
-    }
-
-    func testWithoutAnchorsLinesSpreadOverTheRows() {
-        let textLines = (0..<5).map { "rivi \($0) [?]" }
-        XCTAssertEqual(Gaps.rowIndex(for: 0, textLines: textLines, ocrLines: [], rows: rows).index, 0)
-        XCTAssertEqual(Gaps.rowIndex(for: 2, textLines: textLines, ocrLines: [], rows: rows).index, 4)
-        XCTAssertEqual(Gaps.rowIndex(for: 4, textLines: textLines, ocrLines: [], rows: rows).index, 8)
-    }
-
-    // MARK: Correcting the row by hand
 
     func testNeighbourRowStepsOneLine() {
         XCTAssertEqual(Gaps.neighbourRow(of: rows[4], step: -1, in: rows), rows[3])

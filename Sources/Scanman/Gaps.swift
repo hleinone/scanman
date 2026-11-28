@@ -254,63 +254,132 @@ enum Gaps {
 
     // MARK: Location on the page
 
+    /// Where the written lines are on the page. The text's line breaks follow the paper, so
+    /// written line `k` (counting only non-blank lines) sits about `k + 0.5` line pitches below
+    /// the top of the writing. Lines matched to recognized text pin the mapping locally.
+    struct LineLayout {
+        /// Half a line above the first row's centre and below the last's (normalized, origin
+        /// bottom-left), so that `count` lines fill the span evenly.
+        var top: Double
+        var bottom: Double
+        /// Number of written (non-blank) lines.
+        var count: Int
+        /// Written-line positions pinned to a recognized line's box, in reading order.
+        var anchors: [(position: Int, box: CGRect)] = []
+
+        var pitch: Double { (top - bottom) / Double(max(count, 1)) }
+
+        /// Estimated vertical centre of written line `position`: linear between the top and
+        /// bottom of the writing, corrected piecewise between anchors.
+        func centerY(of position: Int) -> Double {
+            let points = [(x: -0.5, y: top)]
+                + anchors.map { (x: Double($0.position), y: Double($0.box.midY)) }
+                + [(x: Double(count) - 0.5, y: bottom)]
+            let x = Double(position)
+            for k in 1..<points.count where x <= points[k].x {
+                let a = points[k - 1], b = points[k]
+                return a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x)
+            }
+            // Past the last line: keep going at the last segment's spacing.
+            let a = points[points.count - 2], b = points[points.count - 1]
+            return b.y + (b.y - a.y) * (x - b.x) / (b.x - a.x)
+        }
+    }
+
+    /// Lines of the text with writing on them (indices into `textLines`).
+    static func writtenLines(_ textLines: [String]) -> [Int] {
+        textLines.indices.filter { !textLines[$0].trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+
+    /// The layout of the writing: its vertical span from the first and last rows of `extent`
+    /// (the ink rows, or failing that the recognized lines), and anchors where a written line matches recognized text
+    /// and, with `checkSpacing`, its box falls where the even spacing roughly expects it.
+    static func layout(textLines: [String], ocrLines: [(text: String, box: CGRect)], extent: [CGRect],
+                       checkSpacing: Bool = true) -> LineLayout? {
+        let written = writtenLines(textLines)
+        guard !written.isEmpty, let firstY = extent.map(\.midY).max(), let lastY = extent.map(\.midY).min() else { return nil }
+        // Centres of the first and last rows, not the ink's outer edges: a tall first line
+        // (a signature, a heading) or a small page number would otherwise shift every line.
+        let n = Double(written.count)
+        let pitch = n > 1 ? Double(firstY - lastY) / (n - 1)
+            : Double(extent.map(\.maxY).max()! - extent.map(\.minY).min()!)
+        guard pitch > 0 else { return nil }
+        var layout = LineLayout(top: Double(firstY) + pitch / 2, bottom: Double(lastY) - pitch / 2, count: written.count)
+        let ocrTexts = ocrLines.map(\.text)
+        var last = (x: -0.5, y: layout.top)
+        for (p, i) in written.enumerated() {
+            guard let m = bestMatch(for: textLines[i], among: ocrTexts) else { continue }
+            let y = Double(ocrLines[m].box.midY)
+            // In reading order, inside the writing, and spaced like lines of writing (a match
+            // whose spacing from the previous anchor is far off is probably the wrong line).
+            let spacing = (last.y - y) / (Double(p) - last.x)
+            guard y > layout.bottom, y < layout.top,
+                  !checkSpacing || (spacing > pitch * 0.5 && spacing < pitch * 2) else { continue }
+            layout.anchors.append((p, ocrLines[m].box))
+            last = (Double(p), y)
+        }
+        return layout
+    }
+
     /// Where a gap is on the page.
     /// - Parameters:
-    ///   - textLines: lines of the text the gap is in.
+    ///   - textLines: lines of the text the gap is in; their breaks follow the paper.
     ///   - ocrLines: the page's recognized lines with their boxes.
-    ///   - rows: text rows detected in the image (`detectRows`), top first. If empty, the
-    ///     recognized lines' boxes are used as the rows.
-    static func locate(_ gap: Gap, textLines: [String], ocrLines: [(text: String, box: CGRect)], rows detected: [CGRect]) -> Location {
-        let rows = !detected.isEmpty ? detected
-            : ocrLines.map(\.box).sorted { $0.midY > $1.midY }
-        guard !rows.isEmpty else {
+    ///   - rows: text rows detected in the image (`detectRows`), top first. They give the
+    ///     extent of the writing, and an estimate snaps to one that is close enough.
+    static func locate(_ gap: Gap, textLines: [String], ocrLines: [(text: String, box: CGRect)], rows: [CGRect]) -> Location {
+        let written = writtenLines(textLines)
+        let extent = !rows.isEmpty ? rows : ocrLines.map(\.box)
+        // Without ink rows the extent comes from recognized lines, which may miss some, so
+        // the spacing can't be used to doubt an anchor.
+        guard let layout = layout(textLines: textLines, ocrLines: ocrLines, extent: extent,
+                                  checkSpacing: !rows.isEmpty) else {
             let page = CGRect(x: 0.05, y: 0.05, width: 0.9, height: 0.9)
             let fromTop = (CGFloat(gap.lineIndex) + 0.5) / CGFloat(max(textLines.count, 1))
             let y = page.maxY - fromTop * page.height
             let row = CGRect(x: page.minX, y: y - 0.02, width: page.width, height: 0.04)
             return Location(row: row, focus: focus(in: row, gap: gap), isApproximate: true)
         }
-        let (index, exact) = rowIndex(for: gap.lineIndex, textLines: textLines, ocrLines: ocrLines, rows: rows)
-        let row = rows[index]
-        return Location(row: row, focus: focus(in: row, gap: gap), isApproximate: !exact)
+        let position = written.firstIndex(of: gap.lineIndex)
+            ?? written.firstIndex { $0 > gap.lineIndex } ?? written.count - 1
+        let pitch = layout.pitch
+        let anchor = layout.anchors.first { $0.position == position }
+        let estimate = layout.centerY(of: position)
+
+        // Snap to a detected row whose centre is close to the estimate.
+        let nearest = rows.min { abs(Double($0.midY) - estimate) < abs(Double($1.midY) - estimate) }
+        let snapped = nearest.flatMap { abs(Double($0.midY) - estimate) <= pitch * 0.35 ? $0 : nil }
+
+        // Horizontal span: the snapped row's ink, else the page's typical line.
+        let typicalLeft = median(extent.map { Double($0.minX) })
+        let typicalWidth = median(extent.map { Double($0.width) })
+        let row: CGRect
+        if let snapped {
+            row = CGRect(x: snapped.minX, y: snapped.midY - pitch / 2, width: snapped.width, height: pitch)
+        } else if let anchor {
+            row = anchor.box
+        } else {
+            row = CGRect(x: typicalLeft, y: estimate - pitch / 2, width: typicalWidth, height: pitch)
+        }
+
+        let focusPoint: CGPoint
+        if snapped != nil || anchor != nil {
+            // The row's ink is this line's writing: measure along it.
+            focusPoint = focus(in: row, gap: gap)
+        } else {
+            // No ink to measure: place the gap by characters at the page's typical letter
+            // width, so a short line isn't stretched over the full width.
+            let typicalChars = median(written.map { Double(textLines[$0].count) })
+            let before = Double(gap.column) + Double(marker.count) / 2
+            let x = typicalLeft + typicalWidth * min(before / max(typicalChars, Double(gap.line.count), 1), 1)
+            focusPoint = CGPoint(x: x, y: row.midY)
+        }
+        return Location(row: row, focus: focusPoint, isApproximate: anchor == nil)
     }
 
-    /// Which row (index into `rows`, top first) a text line is on, and whether that came from
-    /// matching the line itself to recognized text.
-    static func rowIndex(for line: Int, textLines: [String], ocrLines: [(text: String, box: CGRect)], rows: [CGRect]) -> (index: Int, exact: Bool) {
-        // Blank lines have no row on the page; count only lines with text.
-        let written = textLines.indices.filter { !textLines[$0].trimmingCharacters(in: .whitespaces).isEmpty }
-        let position = written.firstIndex(of: line) ?? written.firstIndex { $0 > line } ?? max(written.count - 1, 0)
-
-        // Anchors: written lines matched to recognized text, and the row their box is on.
-        let ocrTexts = ocrLines.map(\.text)
-        var anchors: [(position: Int, row: Int)] = []
-        for (p, i) in written.enumerated() {
-            guard let m = bestMatch(for: textLines[i], among: ocrTexts) else { continue }
-            let y = ocrLines[m].box.midY
-            let row = rows.indices.min { abs(rows[$0].midY - y) < abs(rows[$1].midY - y) }!
-            // Keep anchors in reading order; a match out of order is probably wrong.
-            if let last = anchors.last, row <= last.row { continue }
-            anchors.append((p, row))
-        }
-
-        let clamp = { (r: Int) in min(max(r, 0), rows.count - 1) }
-        if let a = anchors.first(where: { $0.position == position }) { return (a.row, true) }
-        let above = anchors.last { $0.position < position }
-        let below = anchors.first { $0.position > position }
-        switch (above, below) {
-        case let (a?, b?):
-            // The k-th line between two anchors goes to the k-th row between their rows.
-            let t = Double(position - a.position) / Double(b.position - a.position)
-            return (clamp(a.row + Int((Double(b.row - a.row) * t).rounded())), false)
-        case let (a?, nil):
-            return (clamp(a.row + position - a.position), false)
-        case let (nil, b?):
-            return (clamp(b.row - (b.position - position)), false)
-        case (nil, nil):
-            let n = max(written.count, 1)
-            return (clamp(Int((Double(position) * Double(rows.count) / Double(n)).rounded(.down))), false)
-        }
+    private static func median(_ values: [Double]) -> Double {
+        guard !values.isEmpty else { return 0 }
+        return values.sorted()[values.count / 2]
     }
 
     // MARK: Correcting the row by hand
