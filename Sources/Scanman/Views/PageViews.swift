@@ -158,48 +158,16 @@ struct PageDetailView: View {
         set.setEditedText(page.editedText(forDraft: draft), for: page.id)
     }
 
-    // MARK: Preview with check overlay
+    // MARK: Preview with check marks
 
     private func preview(_ page: Page) -> some View {
-        let url = set.url(for: page)
-        return ZStack {
+        ZStack {
             Color(nsColor: .underPageBackgroundColor)
-            PreviewImage(url: url, version: page.imageVersion) { size in
-                overlay(page, size: size)
-            }
-            .padding(16)
+            PagePreview(url: set.url(for: page), version: page.imageVersion, marks: PageMarks(check: page.check))
+                // A new page (or a new image) starts at the whole page.
+                .id("\(page.id)#\(page.imageVersion)")
+                .padding(16)
         }
-    }
-
-    @ViewBuilder
-    private func overlay(_ page: Page, size: CGSize) -> some View {
-        let edges = page.check?.flaggedEdges ?? []
-        let thickness: CGFloat = 6
-        ZStack(alignment: .topLeading) {
-            if let outline = page.check?.paperOutline, outline.count == 4 {
-                Path { p in
-                    let pts = outline.map { CGPoint(x: $0.x * size.width, y: (1 - $0.y) * size.height) }
-                    p.addLines(pts)
-                    p.closeSubpath()
-                }
-                .stroke(Color.green.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
-            }
-            let color = (page.check?.worst == .error ? Color.red : Color.orange).opacity(0.75)
-            if edges.contains(.top) {
-                color.frame(width: size.width, height: thickness)
-            }
-            if edges.contains(.bottom) {
-                color.frame(width: size.width, height: thickness).offset(y: size.height - thickness)
-            }
-            if edges.contains(.left) {
-                color.frame(width: thickness, height: size.height)
-            }
-            if edges.contains(.right) {
-                color.frame(width: thickness, height: size.height).offset(x: size.width - thickness)
-            }
-        }
-        .frame(width: size.width, height: size.height, alignment: .topLeading)
-        .allowsHitTesting(false)
     }
 
     // MARK: Check result and text
@@ -412,37 +380,31 @@ struct PageDetailView: View {
 }
 
 /// Shows the page image fitted to the space and hands the overlay the image's displayed size.
-private struct PreviewImage<Overlay: View>: View {
+/// The page image, zoomable: drag to move, scroll or pinch to zoom, double-click to zoom in
+/// or back out. Never takes keyboard focus from the text.
+private struct PagePreview: View {
     let url: URL
     let version: Int
-    @ViewBuilder let overlay: (CGSize) -> Overlay
-    @State private var image: NSImage?
+    let marks: PageMarks
+    @State private var image: CGImage?
 
     var body: some View {
-        GeometryReader { geo in
+        Group {
             if let image {
-                let size = fittedSize(image.size, in: geo.size)
-                Image(nsImage: image)
-                    .resizable()
-                    .frame(width: size.width, height: size.height)
-                    .shadow(radius: 3)
-                    .overlay { overlay(size) }
-                    .frame(width: geo.size.width, height: geo.size.height)
+                ZoomableImageView(image: image, focus: nil, focusToken: 0,
+                                  command: .init(kind: .none, token: 0),
+                                  marks: marks, doubleClickZoom: 2.5)
             } else {
-                ProgressView().frame(width: geo.size.width, height: geo.size.height)
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .help("Drag to move the page. Scroll or pinch to zoom. Double-click to zoom in or back out.")
         .task(id: "\(url.path)#\(version)") {
             let url = url, version = version
             image = await Task.detached {
-                ThumbnailCache.shared.image(for: url, version: version, maxPixel: 2000)
+                ThumbnailCache.shared.image(for: url, version: version, maxPixel: 2000)?
+                    .cgImage(forProposedRect: nil, context: nil, hints: nil)
             }.value
         }
-    }
-
-    private func fittedSize(_ image: CGSize, in box: CGSize) -> CGSize {
-        guard image.width > 0, image.height > 0 else { return .zero }
-        let scale = min(box.width / image.width, box.height / image.height)
-        return CGSize(width: image.width * scale, height: image.height * scale)
     }
 }
