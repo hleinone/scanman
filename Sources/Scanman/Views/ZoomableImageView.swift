@@ -21,7 +21,7 @@ struct PageMarks: Equatable {
 /// and to centre on a point.
 struct ZoomableImageView: NSViewRepresentable {
     struct Command: Equatable {
-        enum Kind { case none, zoomIn, zoomOut, fit }
+        enum Kind { case none, zoomIn, zoomOut, fit, fitWidth }
         var kind: Kind
         var token: Int
     }
@@ -97,6 +97,13 @@ struct ZoomableImageView: NSViewRepresentable {
                 case .zoomIn: Self.animate(scroll, to: scroll.magnification * 1.5, center: nil)
                 case .zoomOut: Self.animate(scroll, to: max(scroll.magnification / 1.5, fit), center: nil)
                 case .fit: Self.animate(scroll, to: fit, center: CGPoint(x: page.bounds.midX, y: page.bounds.midY))
+                case .fitWidth:
+                    let m = scroll.contentSize.width / page.bounds.width
+                    // From the whole page, start at the top; otherwise stay at the same height.
+                    let clip = scroll.contentView.bounds
+                    let y = scroll.magnification <= fit * 1.02
+                        ? scroll.contentSize.height / m / 2 : clip.midY
+                    Self.animate(scroll, to: m, center: CGPoint(x: page.bounds.midX, y: y))
                 case .none: break
                 }
             }
@@ -180,8 +187,25 @@ struct ZoomableImageView: NSViewRepresentable {
 
         override var isFlipped: Bool { true }
 
-        override func resetCursorRects() {
-            addCursorRect(visibleRect, cursor: .openHand)
+        // Open hand over the page, closed while dragging, arrow outside it.
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(NSTrackingArea(
+                rect: .zero, options: [.cursorUpdate, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                owner: self))
+        }
+
+        override func cursorUpdate(with event: NSEvent) {
+            NSCursor.openHand.set()
+        }
+
+        override func mouseEntered(with event: NSEvent) {
+            NSCursor.openHand.set()
+        }
+
+        override func mouseExited(with event: NSEvent) {
+            NSCursor.arrow.set()
         }
 
         override func mouseDown(with event: NSEvent) {
@@ -189,7 +213,7 @@ struct ZoomableImageView: NSViewRepresentable {
                 onDoubleClick(convert(event.locationInWindow, from: nil))
                 return
             }
-            NSCursor.closedHand.push()
+            NSCursor.closedHand.set()
         }
 
         override func mouseDragged(with event: NSEvent) {
@@ -202,10 +226,11 @@ struct ZoomableImageView: NSViewRepresentable {
             bounds.origin.y -= event.deltaY / m
             clip.setBoundsOrigin(clip.constrainBoundsRect(bounds).origin)
             scroll.reflectScrolledClipView(clip)
+            NSCursor.closedHand.set()
         }
 
         override func mouseUp(with event: NSEvent) {
-            if event.clickCount < 2 { NSCursor.pop() }
+            NSCursor.openHand.set()
         }
 
         override func draw(_ dirtyRect: NSRect) {
@@ -258,5 +283,39 @@ struct ZoomableImageView: NSViewRepresentable {
             if rect.height > doc.frame.height { rect.origin.y = (doc.frame.height - rect.height) / 2 }
             return rect
         }
+    }
+}
+
+/// Fit Page and Fit Width, as a small overlay in a corner of a zoomable page. The pointer is
+/// an arrow over them, and the open hand again when it moves back onto the page.
+struct ZoomFitButtons: View {
+    @Binding var command: ZoomableImageView.Command
+
+    var body: some View {
+        HStack(spacing: 2) {
+            button("Fit Page", systemImage: "arrow.down.right.and.arrow.up.left", .fit,
+                   help: "Show the whole page")
+            button("Fit Width", systemImage: "arrow.left.and.right", .fitWidth,
+                   help: "Fill the width with the page")
+        }
+        .padding(3)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+        .padding(8)
+        .onHover { inside in (inside ? NSCursor.arrow : NSCursor.openHand).set() }
+    }
+
+    private func button(_ title: LocalizedStringKey, systemImage: String,
+                        _ kind: ZoomableImageView.Command.Kind, help: LocalizedStringKey) -> some View {
+        Button {
+            command = .init(kind: kind, token: command.token + 1)
+        } label: {
+            Label(title, systemImage: systemImage)
+                .labelStyle(.iconOnly)
+                .frame(width: 22, height: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .focusable(false)
+        .help(help)
     }
 }

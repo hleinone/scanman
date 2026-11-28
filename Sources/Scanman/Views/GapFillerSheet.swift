@@ -56,7 +56,6 @@ struct GapFillerSheet: View {
                     .help("Zoom Out")
                 Button { zoom(.zoomIn) } label: { Image(systemName: "plus.magnifyingglass") }
                     .help("Zoom In")
-                Button("Whole Page") { zoom(.fit) }
                 Button("Back to Gap") { focusToken += 1 }
                     .disabled(location == nil)
                 Spacer()
@@ -141,6 +140,7 @@ struct GapFillerSheet: View {
                     focusToken: focusToken,
                     command: zoomCommand
                 )
+                .overlay(alignment: .topTrailing) { ZoomFitButtons(command: $zoomCommand) }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }

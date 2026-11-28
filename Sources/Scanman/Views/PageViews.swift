@@ -387,13 +387,14 @@ private struct PagePreview: View {
     let version: Int
     let marks: PageMarks
     @State private var image: CGImage?
+    @State private var command = ZoomableImageView.Command(kind: .none, token: 0)
 
     var body: some View {
         Group {
             if let image {
-                ZoomableImageView(image: image, focus: nil, focusToken: 0,
-                                  command: .init(kind: .none, token: 0),
+                ZoomableImageView(image: image, focus: nil, focusToken: 0, command: command,
                                   marks: marks, doubleClickZoom: 2.5)
+                    .overlay(alignment: .topTrailing) { ZoomFitButtons(command: $command) }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }

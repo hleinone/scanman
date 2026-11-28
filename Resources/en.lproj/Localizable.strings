@@ -81,6 +81,9 @@
 "Fill Gaps (%lld)" = "Fill Gaps (%lld)";
 "Fill Gaps First" = "Fill Gaps First";
 "Fill in the words marked [?], with the matching part of the scan shown" = "Fill in the words marked [?], with the matching part of the scan shown";
+"Fill the width with the page" = "Fill the width with the page";
+"Fit Page" = "Fit Page";
+"Fit Width" = "Fit Width";
 "For example Tax return 2025" = "For example Tax return 2025";
 "Gap %lld of %lld" = "Gap %lld of %lld";
 "Gaps are easiest to fill on the pages, where each one is shown on the scan." = "Gaps are easiest to fill on the pages, where each one is shown on the scan.";
@@ -189,6 +192,7 @@
 "Send this page image to Claude to read the text, for example handwriting" = "Send this page image to Claude to read the text, for example handwriting";
 "Sends one tiny request to Claude to check the key. This costs a tiny amount." = "Sends one tiny request to Claude to check the key. This costs a tiny amount.";
 "Show in Finder" = "Show in Finder";
+"Show the whole page" = "Show the whole page";
 "sk-ant-…" = "sk-ant-…";
 "Some pages need attention" = "Some pages need attention";
 "Some pages still have [?] gaps:" = "Some pages still have [?] gaps:";
@@ -235,7 +239,6 @@
 "Use This Folder" = "Use This Folder";
 "When all pages are done: join the lines into paragraphs over the whole set" = "When all pages are done: join the lines into paragraphs over the whole set";
 "Once all pages are scanned and the missing parts filled in, join the lines of the whole document into paragraphs. Hyphenated words and paragraphs that continue on the next page are joined too." = "Once all pages are scanned and the missing parts filled in, join the lines of the whole document into paragraphs. Hyphenated words and paragraphs that continue on the next page are joined too.";
-"Whole Page" = "Whole Page";
 "Your text" = "Your text";
 "Zoom In" = "Zoom In";
 "Zoom Out" = "Zoom Out";

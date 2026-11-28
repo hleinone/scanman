@@ -62,8 +62,8 @@ Anthropic's Claude to read the page:
 3. Choose **Compare with AI** above the page text to see your text and Claude's side by side,
    then **Use AI Text** if Claude's is better. You can still edit it afterwards.
 4. Claude marks words it can't read as `[?]`. **Fill Gaps** steps through them. It shows the
-   whole page, zoomed in on where the gap probably is (pinch, scroll or drag to look around;
-   **Whole Page** and **Back to Gap** reset the view), and the gap's line with the lines before
+   whole page, zoomed in on where the gap probably is (drag to move, scroll or pinch to zoom;
+   **Fit Page**, **Fit Width** and **Back to Gap** reset the view), and the gap's line with the lines before
    and after it in an editor. The `[?]` is selected, so you can just type the word, and you can
    correct other words there too. Return goes to the next gap (Shift-Return adds a line);
    **Leave as [?]** keeps a mark. **Done** (⌘S) saves the text as the page's text; **Cancel**

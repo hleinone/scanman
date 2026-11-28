@@ -81,6 +81,9 @@
 "Fill Gaps (%lld)" = "Täytä aukot (%lld)";
 "Fill Gaps First" = "Täytä aukot ensin";
 "Fill in the words marked [?], with the matching part of the scan shown" = "Täytä [?]-merkityt sanat; skannauksesta näytetään vastaava kohta";
+"Fill the width with the page" = "Sovita sivu alueen levyiseksi";
+"Fit Page" = "Sovita sivu";
+"Fit Width" = "Sovita leveys";
 "For example Tax return 2025" = "Esimerkiksi Veroilmoitus 2025";
 "Gap %lld of %lld" = "Aukko %lld/%lld";
 "Gaps are easiest to fill on the pages, where each one is shown on the scan." = "Aukot on helpointa täyttää sivuilla, joilla jokainen näytetään skannauksessa.";
@@ -189,6 +192,7 @@
 "Send this page image to Claude to read the text, for example handwriting" = "Lähetä sivun kuva Claudelle luettavaksi, esimerkiksi käsin kirjoitettu teksti";
 "Sends one tiny request to Claude to check the key. This costs a tiny amount." = "Lähettää Claudelle yhden hyvin pienen pyynnön avaimen tarkistamiseksi. Tämä maksaa hyvin vähän.";
 "Show in Finder" = "Näytä Finderissa";
+"Show the whole page" = "Näytä koko sivu";
 "sk-ant-…" = "sk-ant-…";
 "Some pages need attention" = "Jotkin sivut vaativat huomiota";
 "Some pages still have [?] gaps:" = "Joillakin sivuilla on vielä [?]-aukkoja:";
@@ -235,7 +239,6 @@
 "Use This Folder" = "Käytä tätä kansiota";
 "When all pages are done: join the lines into paragraphs over the whole set" = "Kun kaikki sivut ovat valmiita: yhdistä rivit kappaleiksi koko kokoelman yli";
 "Once all pages are scanned and the missing parts filled in, join the lines of the whole document into paragraphs. Hyphenated words and paragraphs that continue on the next page are joined too." = "Kun kaikki sivut on skannattu ja puuttuvat kohdat täydennetty, yhdistä koko asiakirjan rivit kappaleiksi. Samalla yhdistetään tavutetut sanat ja seuraavalle sivulle jatkuvat kappaleet.";
-"Whole Page" = "Koko sivu";
 "Your text" = "Oma teksti";
 "Zoom In" = "Lähennä";
 "Zoom Out" = "Loitonna";
