@@ -7,6 +7,19 @@
 A macOS app for digitizing printed and handwritten documents with a flatbed scanner
 (built for a Canon TS3300 Series, but any scanner macOS's Image Capture can use will work).
 
+## Install
+
+Install Scanman with [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask hleinone/tap/scanman
+```
+
+It needs macOS 14 Sonoma or later on an Apple silicon Mac. Releases are signed with a Developer ID
+and notarized by Apple. Update with `brew upgrade --cask scanman`.
+
+## Features
+
 - **Document sets**: each set is its own folder in the library (default `~/Documents/Scanman`),
   with its own text language (Finnish unless you pick another when you create the set).
 - **Scan**: one page at a time from the flatbed. Each new page goes to the end of the set.
@@ -25,16 +38,6 @@ A macOS app for digitizing printed and handwritten documents with a flatbed scan
   whole set, removing hyphenation at line ends, also across pages.
 - **Export**: one searchable PDF per set (the scans with an invisible text layer), plus a `.txt`
   with all the text, or a text-only PDF typeset on A4. All are saved inside the set's folder.
-
-## Install
-
-Scanman is distributed through the `hleinone/tap` Homebrew tap:
-
-```sh
-brew install --cask hleinone/tap/scanman
-```
-
-It needs macOS 14 Sonoma or later. Releases are signed with a Developer ID and notarized by Apple.
 
 ## Build and run
 
