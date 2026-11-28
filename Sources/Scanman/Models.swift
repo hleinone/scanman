@@ -77,5 +77,8 @@ struct SetManifest: Codable {
     var version: Int = 1
     var name: String
     var createdAt: Date = Date()
+    /// Vision language code the set's pages are written in, or "" to detect it.
+    /// Missing in manifests from before languages were per set; those mean Finnish.
+    var ocrLanguage: String?
     var pages: [Page] = []
 }

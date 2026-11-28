@@ -31,7 +31,6 @@ struct ScanmanApp: App {
                 }
                 .keyboardShortcut("n")
             }
-            LanguageCommands()
         }
 
         Settings {
@@ -47,8 +46,9 @@ extension Notification.Name {
 }
 
 enum AppSettings {
-    /// Vision language code for OCR, or "" for automatic detection.
-    static let ocrLanguageKey = "ocrLanguage"
-    /// Default OCR language: Finnish.
+    /// Text language preselected for new document sets: a Vision language code, or ""
+    /// for automatic detection. (The key name is from when this was one global setting.)
+    static let defaultSetLanguageKey = "ocrLanguage"
+    /// Finnish, both as that preselection and for sets saved without a language.
     static let defaultOCRLanguage = "fi-FI"
 }

@@ -2,14 +2,32 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject private var scanner: ScannerService
-    @AppStorage(AppSettings.ocrLanguageKey) private var ocrLanguage = AppSettings.defaultOCRLanguage
-    @State private var languages: [String] = []
+    @AppStorage(AppSettings.defaultSetLanguageKey) private var defaultSetLanguage = AppSettings.defaultOCRLanguage
+    @AppStorage(AppLanguage.storageKey) private var appLanguage = AppLanguage.system.rawValue
+
     @State private var apiKeyDraft = ""
     @State private var hasAPIKey = false
-    @State private var keyError: String?
+    @State private var keyStatus: KeyStatus?
+    @State private var testingKey = false
+
+    private enum KeyStatus {
+        case works
+        case error(String)
+    }
 
     var body: some View {
         Form {
+            Section("General") {
+                Picker("App language", selection: Binding(
+                    get: { appLanguage },
+                    set: { AppLanguage.choose(AppLanguage(rawValue: $0) ?? .system) }
+                )) {
+                    ForEach(AppLanguage.allCases) { language in
+                        Text(verbatim: language.menuTitle).tag(language.rawValue)
+                    }
+                }
+            }
+
             Section("Scanning") {
                 Picker("Resolution", selection: $scanner.resolution) {
                     Text("150 dpi (fast)").tag(150)
@@ -20,63 +38,94 @@ struct SettingsView: View {
                     ForEach(ScannerService.ColorMode.allCases) { Text($0.label).tag($0) }
                 }
             }
+
             Section {
-                Picker("Language", selection: $ocrLanguage) {
-                    Text("Detect automatically").tag("")
-                    ForEach(languages, id: \.self) { code in
-                        Text(displayName(code)).tag(code)
-                    }
-                }
+                DocumentLanguagePicker(title: "Default language for new sets", selection: $defaultSetLanguage)
             } header: {
                 Text("Text recognition")
             } footer: {
-                Text("Pick the language your documents are written in for the best results. Changes apply to pages read from now on; use Read Again to redo a page.")
+                Text("Each document set has its own text language, chosen when you create the set. To change it later, right-click the set and choose Edit Set….")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Section {
-                SecureField("API key", text: $apiKeyDraft, prompt: Text(hasAPIKey ? "Saved in your Keychain" : "sk-ant-…"))
-                HStack {
-                    if hasAPIKey {
-                        Label("Key saved", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                    } else {
-                        Text("No key saved").foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Remove", role: .destructive) { removeKey() }
-                        .disabled(!hasAPIKey)
-                    Button("Save") { saveKey() }
-                        .disabled(apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                if let keyError {
-                    Text(keyError).foregroundStyle(.red).font(.caption)
-                }
-            } header: {
-                Text("AI assist")
-            } footer: {
-                Text("Page images are sent to Anthropic's Claude API only when you press Improve with AI. You need your own API key from console.anthropic.com; each page costs a small amount.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+
+            aiSection
         }
         .formStyle(.grouped)
-        .frame(width: 460)
-        .onAppear {
-            languages = PageAnalyzer.supportedLanguages()
-            hasAPIKey = KeychainStore.hasAPIKey
+        .frame(width: 500)
+        .onAppear { hasAPIKey = KeychainStore.hasAPIKey }
+    }
+
+    // MARK: AI assist
+
+    private var aiSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("To get an API key:").font(.callout.weight(.semibold))
+                Text("1. Sign in or create an account at the [Claude Console](https://platform.claude.com/).")
+                Text("2. Add credit under [Billing](https://platform.claude.com/settings/billing). The API is pay as you go and separate from a Claude.ai subscription.")
+                Text("3. Open [API Keys](https://platform.claude.com/settings/keys), press Create key and name it, for example, Scanman.")
+                Text("4. Copy the key (it starts with sk-ant- and is shown only once), paste it below and press Save.")
+            }
+            .font(.callout)
+            .fixedSize(horizontal: false, vertical: true)
+
+            SecureField("API key", text: $apiKeyDraft, prompt: Text(hasAPIKey ? "Saved in your Keychain" : "sk-ant-…"))
+            HStack {
+                if hasAPIKey {
+                    Label("Key saved", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                } else {
+                    Text("No key saved").foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Remove", role: .destructive) { removeKey() }
+                    .disabled(!hasAPIKey)
+                Button("Save") { saveKey() }
+                    .disabled(trimmedDraft.isEmpty)
+            }
+            HStack {
+                Button {
+                    testKey()
+                } label: {
+                    if testingKey {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Text("Test Key")
+                    }
+                }
+                .disabled(testingKey || (trimmedDraft.isEmpty && !hasAPIKey))
+                .help("Sends one tiny request to Claude to check the key. This costs a tiny amount.")
+                switch keyStatus {
+                case .works:
+                    Label("Key works", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                case .error(let message):
+                    Text(message).foregroundStyle(.red).font(.caption).fixedSize(horizontal: false, vertical: true)
+                case nil:
+                    EmptyView()
+                }
+            }
+        } header: {
+            Text("AI assist")
+        } footer: {
+            Text("Page images are sent to Anthropic's Claude API only when you press Improve with AI, and each page costs a small amount. Test Key sends one tiny request, which costs a tiny amount.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 
+    private var trimmedDraft: String {
+        apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private func saveKey() {
-        let key = apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
-            try KeychainStore.saveAPIKey(key)
+            try KeychainStore.saveAPIKey(trimmedDraft)
             apiKeyDraft = ""
             hasAPIKey = true
-            keyError = nil
+            keyStatus = nil
         } catch {
-            keyError = error.localizedDescription
+            keyStatus = .error(error.localizedDescription)
         }
     }
 
@@ -84,16 +133,25 @@ struct SettingsView: View {
         do {
             try KeychainStore.deleteAPIKey()
             hasAPIKey = false
-            keyError = nil
+            keyStatus = nil
         } catch {
-            keyError = error.localizedDescription
+            keyStatus = .error(error.localizedDescription)
         }
     }
 
-    private func displayName(_ code: String) -> String {
-        // Name languages in the language the app is shown in.
-        let uiLocale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
-        let name = uiLocale.localizedString(forIdentifier: code) ?? code
-        return "\(name) (\(code))"
+    /// Tests the key in the field, or the saved key if the field is empty.
+    private func testKey() {
+        guard let key = trimmedDraft.isEmpty ? KeychainStore.readAPIKey() : trimmedDraft else { return }
+        testingKey = true
+        keyStatus = nil
+        Task { @MainActor in
+            do {
+                try await ClaudeTranscriber.testKey(key)
+                keyStatus = .works
+            } catch {
+                keyStatus = .error(error.localizedDescription)
+            }
+            testingKey = false
+        }
     }
 }

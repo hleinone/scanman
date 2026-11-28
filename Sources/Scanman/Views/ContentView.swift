@@ -4,7 +4,10 @@ import AppKit
 struct ContentView: View {
     @EnvironmentObject private var library: Library
     @State private var selection: DocumentSet?
-    @State private var nameSheet: NameSheet.Mode?
+    @State private var setSheet: SetSheet.Mode?
+    /// Set whose language just changed, waiting for "Read all pages again?".
+    @State private var rereadSet: DocumentSet?
+    @State private var pendingReread: DocumentSet?
 
     var body: some View {
         NavigationSplitView {
@@ -13,7 +16,7 @@ struct ContentView: View {
                     SetRow(set: set)
                         .tag(set)
                         .contextMenu {
-                            Button("Rename…") { nameSheet = .rename(set) }
+                            Button("Edit Set…") { setSheet = .edit(set) }
                             Button("Show in Finder") {
                                 NSWorkspace.shared.activateFileViewerSelecting([set.folder])
                             }
@@ -26,7 +29,7 @@ struct ContentView: View {
             .navigationTitle("Document Sets")
             .toolbar {
                 ToolbarItem {
-                    Button { nameSheet = .create } label: {
+                    Button { setSheet = .create } label: {
                         Label("New Set", systemImage: "folder.badge.plus")
                     }
                     .help("Create a new document set")
@@ -42,7 +45,7 @@ struct ContentView: View {
                     } description: {
                         Text("Each set gets its own folder and becomes one PDF.")
                     } actions: {
-                        Button("New Set") { nameSheet = .create }
+                        Button("New Set") { setSheet = .create }
                     }
                 }
             }
@@ -55,19 +58,38 @@ struct ContentView: View {
                                        description: Text("Pick a set on the left, or create a new one."))
             }
         }
-        .sheet(item: $nameSheet) { mode in
-            NameSheet(mode: mode) { name in
+        .sheet(item: $setSheet, onDismiss: {
+            // Ask only once the sheet is gone; a dialog opened during the dismissal can be lost.
+            rereadSet = pendingReread
+            pendingReread = nil
+        }) { mode in
+            SetSheet(mode: mode) { name, language in
                 switch mode {
                 case .create:
-                    selection = try library.createSet(named: name)
-                case .rename(let set):
-                    try set.rename(to: name)
-                    library.sortSets()
+                    selection = try library.createSet(named: name, language: language)
+                case .edit(let set):
+                    if name != set.name {
+                        try set.rename(to: name)
+                        library.sortSets()
+                    }
+                    if language != set.ocrLanguage {
+                        try set.setLanguage(language)
+                        if !set.pages.isEmpty { pendingReread = set }
+                    }
                 }
             }
         }
+        .confirmationDialog(
+            rereadTitle,
+            isPresented: Binding(get: { rereadSet != nil }, set: { if !$0 { rereadSet = nil } })
+        ) {
+            Button("Read Again") { rereadSet?.reanalyzeAll(); rereadSet = nil }
+            Button("Not Now", role: .cancel) { rereadSet = nil }
+        } message: {
+            Text("Pages you've corrected by hand keep your text.")
+        }
         .onReceive(NotificationCenter.default.publisher(for: .newDocumentSet)) { _ in
-            nameSheet = .create
+            setSheet = .create
         }
         .onChange(of: library.root) {
             selection = nil
@@ -80,6 +102,12 @@ struct ContentView: View {
         } message: {
             Text(library.lastError ?? "")
         }
+    }
+
+    private var rereadTitle: String {
+        let code = rereadSet?.ocrLanguage ?? ""
+        if code.isEmpty { return String(localized: "Read all pages again with automatic language detection?") }
+        return String(localized: "Read all pages again in \(LanguageNames.name(for: code))?")
     }
 
     private func trash(_ set: DocumentSet) {
@@ -138,33 +166,43 @@ private struct LibraryFooter: View {
     }
 }
 
-struct NameSheet: View {
+/// Name and text language of a document set, for creating or editing one.
+struct SetSheet: View {
     enum Mode: Identifiable {
         case create
-        case rename(DocumentSet)
+        case edit(DocumentSet)
 
         var id: String {
             switch self {
             case .create: return "create"
-            case .rename(let set): return "rename-\(set.id)"
+            case .edit(let set): return "edit-\(set.id)"
             }
         }
     }
 
     let mode: Mode
-    let onSave: (String) throws -> Void
+    let onSave: (_ name: String, _ language: String) throws -> Void
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(AppSettings.defaultSetLanguageKey) private var defaultLanguage = AppSettings.defaultOCRLanguage
     @State private var name = ""
+    @State private var language = AppSettings.defaultOCRLanguage
     @State private var error: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(isCreate ? String(localized: "New Document Set") : String(localized: "Rename Document Set"))
+            Text(isCreate ? String(localized: "New Document Set") : String(localized: "Edit Document Set"))
                 .font(.headline)
-            TextField("Name, for example Tax return 2025", text: $name)
-                .textFieldStyle(.roundedBorder)
-                .frame(width: 320)
-                .onSubmit(save)
+            Form {
+                TextField("Name", text: $name, prompt: Text("For example Tax return 2025"))
+                    .onSubmit(save)
+                DocumentLanguagePicker(title: "Text language", selection: $language)
+            }
+            .frame(width: 380)
+            Text("The language the pages are written in. Text recognition and Improve with AI use it.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: 380, alignment: .leading)
             if let error {
                 Text(error).foregroundStyle(.red).font(.caption)
             }
@@ -172,14 +210,20 @@ struct NameSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button(isCreate ? String(localized: "Create") : String(localized: "Rename"), action: save)
+                Button(isCreate ? String(localized: "Create") : String(localized: "Save"), action: save)
                     .keyboardShortcut(.defaultAction)
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
         .padding(20)
         .onAppear {
-            if case .rename(let set) = mode { name = set.name }
+            switch mode {
+            case .create:
+                language = defaultLanguage
+            case .edit(let set):
+                name = set.name
+                language = set.ocrLanguage
+            }
         }
     }
 
@@ -192,7 +236,7 @@ struct NameSheet: View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return }
         do {
-            try onSave(trimmed)
+            try onSave(trimmed, language)
             dismiss()
         } catch {
             self.error = error.localizedDescription

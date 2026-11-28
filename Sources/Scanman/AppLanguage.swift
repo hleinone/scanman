@@ -59,29 +59,11 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     }
 }
 
-/// The Language menu in the menu bar.
-struct LanguageCommands: Commands {
-    @AppStorage(AppLanguage.storageKey) private var selection = AppLanguage.system.rawValue
-
-    var body: some Commands {
-        CommandMenu("Language") {
-            Picker("Language", selection: Binding(
-                get: { selection },
-                set: { choose(AppLanguage(rawValue: $0) ?? .system) }
-            )) {
-                ForEach(AppLanguage.allCases) { language in
-                    Text(verbatim: language.menuTitle).tag(language.rawValue)
-                }
-            }
-            .pickerStyle(.inline)
-            .labelsHidden()
-        }
-    }
-
-    private func choose(_ language: AppLanguage) {
-        guard language.rawValue != selection else { return }
+extension AppLanguage {
+    /// Saves a new interface language and offers to restart, asking in the new language.
+    static func choose(_ language: AppLanguage) {
+        guard language != current else { return }
         language.apply()
-        selection = language.rawValue
 
         let alert = NSAlert()
         alert.messageText = language.string("Restart Scanman to change the language")
@@ -89,7 +71,7 @@ struct LanguageCommands: Commands {
         alert.addButton(withTitle: language.string("Restart Now"))
         alert.addButton(withTitle: language.string("Later"))
         if alert.runModal() == .alertFirstButtonReturn {
-            Self.relaunch()
+            relaunch()
         }
     }
 
@@ -101,8 +83,7 @@ struct LanguageCommands: Commands {
         NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { _, error in
             DispatchQueue.main.async {
                 if let error {
-                    let alert = NSAlert(error: error)
-                    alert.runModal()
+                    NSAlert(error: error).runModal()
                 } else {
                     NSApp.terminate(nil)
                 }

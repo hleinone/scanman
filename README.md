@@ -3,7 +3,8 @@
 A macOS app for digitizing printed and handwritten documents with a flatbed scanner
 (built for a Canon TS3300 Series, but any scanner macOS's Image Capture can use will work).
 
-- **Document sets**: each set is its own folder in the library (default `~/Documents/Scanman`).
+- **Document sets**: each set is its own folder in the library (default `~/Documents/Scanman`),
+  with its own text language (Finnish unless you pick another when you create the set).
 - **Scan**: one page at a time from the flatbed. Each new page goes to the end of the set.
 - **Page check**: after every scan the app flags a page when text runs into an edge of the scan
   (part of the page is probably cut off), when ink touches an edge, when the page is tilted,
@@ -37,8 +38,16 @@ Run the tests with `swift test`.
 Vision handles print well, but it often misreads handwriting. For those pages you can ask
 Anthropic's Claude to read the page:
 
-1. Get an API key at [console.anthropic.com](https://console.anthropic.com) and paste it under
-   Scanman > Settings > AI assist. The key is stored in your macOS Keychain, nowhere else.
+1. Get an API key. Settings > AI assist walks you through it, with links:
+   1. Sign in or create an account at the [Claude Console](https://platform.claude.com/).
+   2. Add credit under [Billing](https://platform.claude.com/settings/billing). The API is pay as
+      you go and separate from a Claude.ai subscription.
+   3. Open [API keys](https://platform.claude.com/settings/keys), press **Create key** and name it,
+      for example Scanman.
+   4. Copy the key (it starts with `sk-ant-` and is shown only once), paste it into Settings and
+      press **Save**. **Test Key** checks it with one tiny request, which costs a tiny amount.
+
+   The key is stored in your macOS Keychain, nowhere else.
 2. Select a page and press **Improve with AI**, or use **Improve All with AI** in the toolbar
    for every page that has no AI text yet. A sparkles mark in the page list shows which pages have it.
 3. Choose **Compare with AI** above the page text to see your text and Claude's side by side,
@@ -65,10 +74,17 @@ and to mark words it can't read as `[?]`.
 
 Removed pages and sets are moved to the Trash, so they can be recovered in Finder.
 
-## Language
+## Languages
 
-The app is available in English and Finnish. Pick one from the **Language** menu (or
-System Default to follow macOS); Scanman offers to restart so the change takes effect.
+**Text language.** Each document set has its own language for text recognition and Improve
+with AI. You pick it when you create the set (preselected from Settings > Text recognition >
+Default language for new sets, Finnish to start with) and can change it with **Edit Set…** in the
+set's right-click menu. Scanman then offers to read all pages again; pages you've corrected by
+hand keep your text. Sets made before this setting existed are treated as Finnish.
+
+**App language.** The app itself is available in English and Finnish. Pick one under
+Settings > General > App language (or System Default to follow macOS). Scanman offers to restart
+so the change takes effect.
 
 Page-check messages are saved with each page, so pages checked before a language change keep
 their messages in the old language until you press **Read Again**.
@@ -80,4 +96,4 @@ text used in the code, and `swift test` checks that both files have the same key
 
 - Put the page face down against the corner mark on the glass, and close the lid.
 - 300 dpi is right for most documents. Use 600 dpi for small or faint handwriting.
-- Text recognition defaults to Finnish. To change the language, or to detect it automatically, go to Scanman > Settings.
+- If a set mixes languages, choose Detect automatically as its text language.

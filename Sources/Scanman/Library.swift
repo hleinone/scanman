@@ -45,7 +45,7 @@ final class Library: ObservableObject {
     }
 
     @discardableResult
-    func createSet(named name: String) throws -> DocumentSet {
+    func createSet(named name: String, language: String) throws -> DocumentSet {
         var base = Self.folderName(for: name)
         if base.isEmpty { base = String(localized: "Untitled") }
         var folder = root.appendingPathComponent(base, isDirectory: true)
@@ -56,6 +56,7 @@ final class Library: ObservableObject {
         }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let set = try DocumentSet.open(folder: folder)
+        try set.setLanguage(language)
         // Keep the typed name unless the folder had to get a number to be unique.
         let uniquified = folder.lastPathComponent != base
         try set.rename(to: (name.isEmpty || uniquified) ? folder.lastPathComponent : name)

@@ -66,13 +66,37 @@ enum ClaudeTranscriber {
         return try parseResponse(data, statusCode: status)
     }
 
-    static func makeRequest(imageJPEG: Data, draft: String, language: String, apiKey: String) throws -> URLRequest {
-        var request = URLRequest(url: endpoint, timeoutInterval: 180)
+    /// Checks that a key is accepted with the smallest possible request (a few tokens,
+    /// a tiny cost). Only called when the user presses Test Key.
+    static func testKey(_ apiKey: String) async throws {
+        let request = try makeTestRequest(apiKey: apiKey)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try throwIfHTTPError(data, statusCode: (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+
+    static func makeTestRequest(apiKey: String) throws -> URLRequest {
+        var request = baseRequest(apiKey: apiKey, timeout: 60)
+        let body: [String: Any] = [
+            "model": model,
+            "max_tokens": 16,
+            "messages": [["role": "user", "content": "ping"]],
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        return request
+    }
+
+    private static func baseRequest(apiKey: String, timeout: TimeInterval) -> URLRequest {
+        var request = URLRequest(url: endpoint, timeoutInterval: timeout)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
         request.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
         request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
+        return request
+    }
+
+    static func makeRequest(imageJPEG: Data, draft: String, language: String, apiKey: String) throws -> URLRequest {
+        var request = baseRequest(apiKey: apiKey, timeout: 180)
 
         let body: [String: Any] = [
             "model": model,
@@ -121,18 +145,10 @@ enum ClaudeTranscriber {
     /// Turns the HTTP status and body into the transcription, or a TranscriptionError.
     /// Pure, so it can be unit tested without the network.
     static func parseResponse(_ data: Data, statusCode: Int) throws -> String {
-        let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-
-        guard (200..<300).contains(statusCode) else {
-            let message = (json?["error"] as? [String: Any])?["message"] as? String
-            switch statusCode {
-            case 401: throw TranscriptionError.invalidKey(message)
-            case 429: throw TranscriptionError.rateLimited(message)
-            case 500...599: throw TranscriptionError.busy(message)
-            default: throw TranscriptionError.api(status: statusCode, message: message)
-            }
+        try throwIfHTTPError(data, statusCode: statusCode)
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw TranscriptionError.badResponse
         }
-        guard let json else { throw TranscriptionError.badResponse }
 
         // Check why the model stopped before reading any content.
         switch json["stop_reason"] as? String {
@@ -147,6 +163,19 @@ enum ClaudeTranscriber {
             .compactMap { $0["text"] as? String }
             .joined()
         return extractTranscription(text)
+    }
+
+    /// Throws a TranscriptionError for a non-2xx status, carrying the API's error message.
+    static func throwIfHTTPError(_ data: Data, statusCode: Int) throws {
+        guard !(200..<300).contains(statusCode) else { return }
+        let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let message = (json?["error"] as? [String: Any])?["message"] as? String
+        switch statusCode {
+        case 401: throw TranscriptionError.invalidKey(message)
+        case 429: throw TranscriptionError.rateLimited(message)
+        case 500...599: throw TranscriptionError.busy(message)
+        default: throw TranscriptionError.api(status: statusCode, message: message)
+        }
     }
 
     /// The text between <transcription> tags, or the whole text if there are none. Trimmed.

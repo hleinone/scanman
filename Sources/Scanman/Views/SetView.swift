@@ -6,7 +6,6 @@ import UniformTypeIdentifiers
 struct SetView: View {
     @ObservedObject var set: DocumentSet
     @EnvironmentObject private var scanner: ScannerService
-    @AppStorage(AppSettings.ocrLanguageKey) private var ocrLanguage = AppSettings.defaultOCRLanguage
 
     @State private var selectedPage: UUID?
     @State private var importing = false
@@ -28,7 +27,7 @@ struct SetView: View {
                         set: set,
                         pageID: id,
                         onRescan: { scanPage(replacing: id) },
-                        onReanalyze: { set.analyze(id, language: ocrLanguage) },
+                        onReanalyze: { set.analyze(id) },
                         onImproveWithAI: { improveWithAI(id) }
                     )
                     .id(id)
@@ -75,7 +74,7 @@ struct SetView: View {
         }
         .onAppear {
             if selectedPage == nil { selectedPage = set.pages.first?.id }
-            set.analyzeAllPending(language: ocrLanguage)
+            set.analyzeAllPending()
         }
     }
 
@@ -176,7 +175,8 @@ struct SetView: View {
     private var subtitle: String {
         let count = set.pages.count
         let flagged = set.pages.filter { ($0.check?.worst ?? .ok) != .ok }.count
-        var parts = [count == 1 ? String(localized: "1 page") : String(localized: "\(count) pages")]
+        var parts = [LanguageNames.subtitleName(for: set.ocrLanguage),
+                     count == 1 ? String(localized: "1 page") : String(localized: "\(count) pages")]
         if flagged > 0 { parts.append(flagged == 1 ? String(localized: "1 needs attention") : String(localized: "\(flagged) need attention")) }
         if !set.analyzing.isEmpty { parts.append(String(localized: "reading text…")) }
         return parts.joined(separator: ", ")
@@ -195,7 +195,7 @@ struct SetView: View {
                     page = try set.addPage(imageAt: url, move: true)
                 }
                 selectedPage = page.id
-                set.analyze(page.id, language: ocrLanguage)
+                set.analyze(page.id)
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -235,7 +235,7 @@ struct SetView: View {
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             do {
                 let page = try set.addPage(imageAt: url, move: false)
-                set.analyze(page.id, language: ocrLanguage)
+                set.analyze(page.id)
                 if selectedPage == nil { selectedPage = page.id }
             } catch {
                 errorMessage = error.localizedDescription
@@ -246,7 +246,7 @@ struct SetView: View {
     private func rotate(_ id: UUID, clockwise: Bool) {
         do {
             try set.rotate(id, clockwise: clockwise)
-            set.analyze(id, language: ocrLanguage)
+            set.analyze(id)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -254,7 +254,7 @@ struct SetView: View {
 
     private func improveWithAI(_ id: UUID) {
         guard let key = KeychainStore.readAPIKey() else { showNoAPIKey = true; return }
-        set.improveWithAI(id, language: ocrLanguage, apiKey: key)
+        set.improveWithAI(id, apiKey: key)
     }
 
     private func startImproveAll() {
@@ -264,7 +264,7 @@ struct SetView: View {
 
     private func improveAllWithAI() {
         guard let key = KeychainStore.readAPIKey() else { showNoAPIKey = true; return }
-        set.improveAllWithAI(language: ocrLanguage, apiKey: key)
+        set.improveAllWithAI(apiKey: key)
     }
 
     private func remove(_ id: UUID) {

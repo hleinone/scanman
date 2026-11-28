@@ -10,6 +10,8 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     @Published private(set) var folder: URL
     @Published private(set) var name: String
     @Published private(set) var pages: [Page]
+    /// Language the pages are written in (Vision code, "" = detect). Used for OCR and AI.
+    @Published private(set) var ocrLanguage: String
     @Published private(set) var analyzing: Set<UUID> = []
     /// Pages being sent to (or waiting for) the Claude API.
     @Published private(set) var improving: Set<UUID> = []
@@ -20,7 +22,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     /// Pages from Improve All with AI that haven't been sent yet, and how many are in flight.
     private var aiQueue: [UUID] = []
     private var aiQueueRunning = 0
-    private var aiQueueSettings: (language: String, apiKey: String)?
+    private var aiQueueKey: String?
     private static let aiQueueLimit = 2
 
     var pagesFolder: URL { folder.appendingPathComponent("pages", isDirectory: true) }
@@ -33,6 +35,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         self.folder = folder
         self.name = manifest.name
         self.pages = manifest.pages
+        self.ocrLanguage = manifest.ocrLanguage ?? AppSettings.defaultOCRLanguage
         self.createdAt = manifest.createdAt
     }
 
@@ -63,7 +66,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     func save() throws {
         try FileManager.default.createDirectory(at: pagesFolder, withIntermediateDirectories: true)
-        let manifest = SetManifest(name: name, createdAt: createdAt, pages: pages)
+        let manifest = SetManifest(name: name, createdAt: createdAt, ocrLanguage: ocrLanguage, pages: pages)
         try Self.encoder.encode(manifest).write(to: manifestURL, options: .atomic)
     }
 
@@ -135,6 +138,13 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         saveReportingErrors()
     }
 
+    /// Changes the set's text language. Pages already read keep their text until read again.
+    func setLanguage(_ language: String) throws {
+        guard language != ocrLanguage else { return }
+        ocrLanguage = language
+        try save()
+    }
+
     func rename(to newName: String) throws {
         let clean = Library.folderName(for: newName)
         guard !clean.isEmpty, clean != folder.lastPathComponent else {
@@ -154,11 +164,12 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     // MARK: Analysis (page check + OCR)
 
-    func analyze(_ id: UUID, language: String) {
+    func analyze(_ id: UUID) {
         guard let page = page(id), !analyzing.contains(id) else { return }
         analyzing.insert(id)
         let imageURL = url(for: page)
         let version = page.imageVersion
+        let language = ocrLanguage
         Task.detached(priority: .userInitiated) { [weak self] in
             let result = Result { try PageAnalyzer.analyze(imageURL: imageURL, language: language) }
             await self?.finishAnalysis(id: id, version: version, result: result)
@@ -180,27 +191,27 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         }
     }
 
-    func analyzeAllPending(language: String) {
-        for page in pages where !page.isAnalyzed { analyze(page.id, language: language) }
+    func analyzeAllPending() {
+        for page in pages where !page.isAnalyzed { analyze(page.id) }
     }
 
-    func reanalyzeAll(language: String) {
-        for page in pages { analyze(page.id, language: language) }
+    func reanalyzeAll() {
+        for page in pages { analyze(page.id) }
     }
 
     // MARK: AI transcription (optional, Claude API)
 
     /// Sends one page to Claude. The OCR (or edited) text goes along as a hint.
-    func improveWithAI(_ id: UUID, language: String, apiKey: String) {
+    func improveWithAI(_ id: UUID, apiKey: String) {
         guard !improving.contains(id) else { return }
-        startAI(id, language: language, apiKey: apiKey, fromQueue: false)
+        startAI(id, apiKey: apiKey, fromQueue: false)
     }
 
     /// Sends every page that has no AI text yet, at most two at a time.
-    func improveAllWithAI(language: String, apiKey: String) {
+    func improveAllWithAI(apiKey: String) {
         let ids = pages.filter { $0.aiText == nil && !improving.contains($0.id) }.map(\.id)
         guard !ids.isEmpty else { return }
-        aiQueueSettings = (language, apiKey)
+        aiQueueKey = apiKey
         aiQueue.append(contentsOf: ids)
         improving.formUnion(ids)
         pumpAIQueue()
@@ -212,17 +223,17 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     }
 
     private func pumpAIQueue() {
-        guard let settings = aiQueueSettings else { return }
+        guard let apiKey = aiQueueKey else { return }
         while aiQueueRunning < Self.aiQueueLimit, !aiQueue.isEmpty {
             let id = aiQueue.removeFirst()
             guard page(id) != nil else { improving.remove(id); continue }
             aiQueueRunning += 1
-            startAI(id, language: settings.language, apiKey: settings.apiKey, fromQueue: true)
+            startAI(id, apiKey: apiKey, fromQueue: true)
         }
-        if aiQueue.isEmpty && aiQueueRunning == 0 { aiQueueSettings = nil }
+        if aiQueue.isEmpty && aiQueueRunning == 0 { aiQueueKey = nil }
     }
 
-    private func startAI(_ id: UUID, language: String, apiKey: String, fromQueue: Bool) {
+    private func startAI(_ id: UUID, apiKey: String, fromQueue: Bool) {
         guard let page = page(id) else {
             improving.remove(id)
             if fromQueue { aiQueueRunning -= 1; pumpAIQueue() }
@@ -232,6 +243,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         let imageURL = url(for: page)
         let version = page.imageVersion
         let draft = page.finalText
+        let language = ocrLanguage
         Task.detached(priority: .userInitiated) { [weak self] in
             let result: Result<String, Error>
             do {
