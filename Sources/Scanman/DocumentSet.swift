@@ -68,7 +68,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     }
 
     private func saveReportingErrors() {
-        do { try save() } catch { lastError = "Couldn't save \(name): \(error.localizedDescription)" }
+        do { try save() } catch { lastError = String(localized: "Couldn't save \(name): \(error.localizedDescription)") }
     }
 
     // MARK: Editing pages
@@ -144,7 +144,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         }
         let target = folder.deletingLastPathComponent().appendingPathComponent(clean, isDirectory: true)
         if FileManager.default.fileExists(atPath: target.path) {
-            throw NSError(domain: "Scanman", code: 1, userInfo: [NSLocalizedDescriptionKey: "A set named \(clean) already exists."])
+            throw NSError(domain: "Scanman", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "A set named \(clean) already exists.")])
         }
         try FileManager.default.moveItem(at: folder, to: target)
         folder = target
@@ -176,7 +176,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
             pages[index].ocrLines = analysis.lines
             saveReportingErrors()
         case .failure(let error):
-            lastError = "Couldn't read page \(index + 1): \(error.localizedDescription)"
+            lastError = String(localized: "Couldn't read page \(index + 1): \(error.localizedDescription)")
         }
     }
 
@@ -258,7 +258,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
             pages[index].aiText = text
             saveReportingErrors()
         case .failure(let error):
-            lastError = "Couldn't improve page \(index + 1) with AI: \(error.localizedDescription)"
+            lastError = String(localized: "Couldn't improve page \(index + 1) with AI: \(error.localizedDescription)")
         }
     }
 

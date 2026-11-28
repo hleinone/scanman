@@ -17,7 +17,7 @@ struct SettingsView: View {
                     Text("600 dpi (small or faint writing)").tag(600)
                 }
                 Picker("Color", selection: $scanner.colorMode) {
-                    ForEach(ScannerService.ColorMode.allCases) { Text($0.rawValue).tag($0) }
+                    ForEach(ScannerService.ColorMode.allCases) { Text($0.label).tag($0) }
                 }
             }
             Section {
@@ -91,7 +91,9 @@ struct SettingsView: View {
     }
 
     private func displayName(_ code: String) -> String {
-        let name = Locale.current.localizedString(forIdentifier: code) ?? code
+        // Name languages in the language the app is shown in.
+        let uiLocale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
+        let name = uiLocale.localizedString(forIdentifier: code) ?? code
         return "\(name) (\(code))"
     }
 }

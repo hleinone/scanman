@@ -9,8 +9,8 @@ enum ImageFileError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .unreadable(let url): return "Couldn't read the image \(url.lastPathComponent)."
-        case .unwritable(let url): return "Couldn't write the image \(url.lastPathComponent)."
+        case .unreadable(let url): return String(localized: "Couldn't read the image \(url.lastPathComponent).")
+        case .unwritable(let url): return String(localized: "Couldn't write the image \(url.lastPathComponent).")
         }
     }
 }

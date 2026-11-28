@@ -118,7 +118,7 @@ enum PageAnalyzer {
         for edge in PageCheck.Edge.allCases where textEdges.contains(edge) {
             check.issues.append(.init(
                 severity: .error,
-                message: "Text runs into the \(edge.rawValue) edge, so part of the page is probably cut off. Move the page and rescan.",
+                message: textAtEdgeMessage(edge),
                 edge: edge
             ))
         }
@@ -128,7 +128,7 @@ enum PageAnalyzer {
             if let share = m.edgeInk[edge], share > edgeInkThreshold {
                 check.issues.append(.init(
                     severity: .warning,
-                    message: "There is ink right at the \(edge.rawValue) edge. Check that nothing is cut off there.",
+                    message: inkAtEdgeMessage(edge),
                     edge: edge
                 ))
             }
@@ -138,7 +138,7 @@ enum PageAnalyzer {
         if let skew = m.skewDegrees, abs(skew) > 2 {
             check.issues.append(.init(
                 severity: .warning,
-                message: String(format: "The page is tilted by about %.0f°. Straighten it against the scanner's corner mark and rescan.", abs(skew)),
+                message: String(localized: "The page is tilted by about \(Int(abs(skew).rounded()))°. Straighten it against the scanner's corner mark and rescan."),
                 edge: nil
             ))
         }
@@ -146,18 +146,37 @@ enum PageAnalyzer {
         // 4. Blank or unreadable page.
         if m.textBoxes.isEmpty {
             if m.darkRatio < 0.0005 {
-                check.issues.append(.init(severity: .warning, message: "The page looks blank. Check it was placed face down.", edge: nil))
+                check.issues.append(.init(severity: .warning, message: String(localized: "The page looks blank. Check it was placed face down."), edge: nil))
             } else {
-                check.issues.append(.init(severity: .warning, message: "No text was found on this page.", edge: nil))
+                check.issues.append(.init(severity: .warning, message: String(localized: "No text was found on this page."), edge: nil))
             }
         } else if let conf = m.meanConfidence, conf < 0.5, m.textBoxes.count >= 3 {
             check.issues.append(.init(
                 severity: .warning,
-                message: "The text was hard to read, which is common for handwriting. Check and correct the text below.",
+                message: String(localized: "The text was hard to read, which is common for handwriting. Check and correct the text below."),
                 edge: nil
             ))
         }
         return check
+    }
+
+    // Whole sentences per edge, so each language can phrase the edge naturally.
+    private static func textAtEdgeMessage(_ edge: PageCheck.Edge) -> String {
+        switch edge {
+        case .top: return String(localized: "Text runs into the top edge, so part of the page is probably cut off. Move the page and rescan.")
+        case .bottom: return String(localized: "Text runs into the bottom edge, so part of the page is probably cut off. Move the page and rescan.")
+        case .left: return String(localized: "Text runs into the left edge, so part of the page is probably cut off. Move the page and rescan.")
+        case .right: return String(localized: "Text runs into the right edge, so part of the page is probably cut off. Move the page and rescan.")
+        }
+    }
+
+    private static func inkAtEdgeMessage(_ edge: PageCheck.Edge) -> String {
+        switch edge {
+        case .top: return String(localized: "There is ink right at the top edge. Check that nothing is cut off there.")
+        case .bottom: return String(localized: "There is ink right at the bottom edge. Check that nothing is cut off there.")
+        case .left: return String(localized: "There is ink right at the left edge. Check that nothing is cut off there.")
+        case .right: return String(localized: "There is ink right at the right edge. Check that nothing is cut off there.")
+        }
     }
 
     static func supportedLanguages() -> [String] {

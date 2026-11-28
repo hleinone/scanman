@@ -30,21 +30,21 @@ enum ClaudeTranscriber {
         var errorDescription: String? {
             switch self {
             case .imageUnreadable:
-                return "The page image couldn't be prepared for sending."
+                return String(localized: "The page image couldn't be prepared for sending.")
             case .invalidKey(let m):
-                return Self.join("The API key was rejected. Check it in Scanman > Settings.", m)
+                return Self.join(String(localized: "The API key was rejected. Check it in Scanman > Settings."), m)
             case .rateLimited(let m):
-                return Self.join("Claude rate limited the request, try again shortly.", m)
+                return Self.join(String(localized: "Claude rate limited the request, try again shortly."), m)
             case .busy(let m):
-                return Self.join("Claude is busy, try again in a moment.", m)
+                return Self.join(String(localized: "Claude is busy, try again in a moment."), m)
             case .api(let status, let m):
-                return Self.join("The Claude API returned an error (HTTP \(status)).", m)
+                return Self.join(String(localized: "The Claude API returned an error (HTTP \(status))."), m)
             case .refused:
-                return "Claude declined to read this page."
+                return String(localized: "Claude declined to read this page.")
             case .tooLong:
-                return "The page is too long to transcribe in one go."
+                return String(localized: "The page is too long to transcribe in one go.")
             case .badResponse:
-                return "Claude's reply couldn't be read."
+                return String(localized: "Claude's reply couldn't be read.")
             }
         }
 

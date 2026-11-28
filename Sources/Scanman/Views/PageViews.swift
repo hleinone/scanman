@@ -306,8 +306,8 @@ struct PageDetailView: View {
             .help("Replace this page's text with Claude's transcription. You can still edit it afterwards.")
         }
         HStack(alignment: .top, spacing: 8) {
-            readOnlyText(title: page.editedText != nil ? "Your text" : "Recognized text", text: page.finalText)
-            readOnlyText(title: "AI text", text: aiText)
+            readOnlyText(title: page.editedText != nil ? String(localized: "Your text") : String(localized: "Recognized text"), text: page.finalText)
+            readOnlyText(title: String(localized: "AI text"), text: aiText)
         }
     }
 

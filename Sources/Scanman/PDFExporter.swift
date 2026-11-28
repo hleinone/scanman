@@ -17,8 +17,8 @@ enum PDFExporter {
 
         var errorDescription: String? {
             switch self {
-            case .cannotCreate(let url): return "Couldn't create \(url.lastPathComponent)."
-            case .noPages: return "The set has no pages to export."
+            case .cannotCreate(let url): return String(localized: "Couldn't create \(url.lastPathComponent).")
+            case .noPages: return String(localized: "The set has no pages to export.")
             }
         }
     }
@@ -58,7 +58,7 @@ enum PDFExporter {
     static func plainText(pages: [PageInput]) -> String {
         pages.enumerated().map { index, page in
             let text = page.editedText ?? page.lines.map(\.text).joined(separator: "\n")
-            return "--- Page \(index + 1) ---\n\(text)"
+            return String(localized: "--- Page \(index + 1) ---") + "\n\(text)"
         }.joined(separator: "\n\n") + "\n"
     }
 

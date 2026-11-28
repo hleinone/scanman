@@ -176,10 +176,10 @@ struct SetView: View {
     private var subtitle: String {
         let count = set.pages.count
         let flagged = set.pages.filter { ($0.check?.worst ?? .ok) != .ok }.count
-        var text = count == 1 ? "1 page" : "\(count) pages"
-        if flagged > 0 { text += ", \(flagged) need attention" }
-        if !set.analyzing.isEmpty { text += ", reading text…" }
-        return text
+        var parts = [count == 1 ? String(localized: "1 page") : String(localized: "\(count) pages")]
+        if flagged > 0 { parts.append(flagged == 1 ? String(localized: "1 needs attention") : String(localized: "\(flagged) need attention")) }
+        if !set.analyzing.isEmpty { parts.append(String(localized: "reading text…")) }
+        return parts.joined(separator: ", ")
     }
 
     // MARK: Actions
@@ -281,8 +281,8 @@ struct SetView: View {
 
     private var exportWarning: String {
         let problems = set.pages.enumerated().compactMap { index, page -> String? in
-            if set.analyzing.contains(page.id) { return "Page \(index + 1) is still being read." }
-            if page.check?.worst == .error { return "Page \(index + 1) may be cut off." }
+            if set.analyzing.contains(page.id) { return String(localized: "Page \(index + 1) is still being read.") }
+            if page.check?.worst == .error { return String(localized: "Page \(index + 1) may be cut off.") }
             return nil
         }
         return problems.joined(separator: "\n")
@@ -312,7 +312,7 @@ struct SetView: View {
                 case .success:
                     NSWorkspace.shared.activateFileViewerSelecting([pdfURL])
                 case .failure(let error):
-                    errorMessage = "Export failed: \(error.localizedDescription)"
+                    errorMessage = String(localized: "Export failed: \(error.localizedDescription)")
                 }
             }
         }
@@ -332,9 +332,9 @@ private struct ScannerStatus: View {
                     scanner.select(device)
                 } label: {
                     if device === scanner.selected {
-                        Label(device.name ?? "Scanner", systemImage: "checkmark")
+                        Label(device.name ?? String(localized: "Scanner"), systemImage: "checkmark")
                     } else {
-                        Text(device.name ?? "Scanner")
+                        Text(device.name ?? String(localized: "Scanner"))
                     }
                 }
             }

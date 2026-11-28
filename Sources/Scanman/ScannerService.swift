@@ -11,11 +11,11 @@ enum ScanError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noScanner: return "No scanner found. Check that the Canon TS3300 is on and connected."
-        case .notReady: return "The scanner isn't ready yet. Wait a moment and try again."
-        case .busy: return "A scan is already in progress."
-        case .failed(let reason): return "The scan failed: \(reason)"
-        case .noImage: return "The scanner finished but didn't return an image."
+        case .noScanner: return String(localized: "No scanner found. Check that the Canon TS3300 is on and connected.")
+        case .notReady: return String(localized: "The scanner isn't ready yet. Wait a moment and try again.")
+        case .busy: return String(localized: "A scan is already in progress.")
+        case .failed(let reason): return String(localized: "The scan failed: \(reason)")
+        case .noImage: return String(localized: "The scanner finished but didn't return an image.")
         }
     }
 }
@@ -28,10 +28,10 @@ final class ScannerService: NSObject, ObservableObject {
 
         var label: String {
             switch self {
-            case .searching: return "Looking for scanners…"
-            case .opening: return "Connecting to scanner…"
-            case .ready: return "Scanner ready"
-            case .scanning: return "Scanning…"
+            case .searching: return String(localized: "Looking for scanners…")
+            case .opening: return String(localized: "Connecting to scanner…")
+            case .ready: return String(localized: "Scanner ready")
+            case .scanning: return String(localized: "Scanning…")
             case .failed(let message): return message
             }
         }
@@ -41,6 +41,13 @@ final class ScannerService: NSObject, ObservableObject {
         case color = "Color"
         case gray = "Grayscale"
         var id: String { rawValue }
+        /// Shown in Settings. The raw value is what's saved in UserDefaults.
+        var label: String {
+            switch self {
+            case .color: return String(localized: "Color")
+            case .gray: return String(localized: "Grayscale")
+            }
+        }
     }
 
     @Published private(set) var scanners: [ICScannerDevice] = []
@@ -139,7 +146,7 @@ extension ScannerService: ICDeviceBrowserDelegate {
         if device === selected {
             selected = nil
             state = .searching
-            finish(.failure(ScanError.failed("the scanner was disconnected")))
+            finish(.failure(ScanError.failed(String(localized: "the scanner was disconnected"))))
             if let next = scanners.first { select(next) }
         }
     }
@@ -150,7 +157,7 @@ extension ScannerService: ICScannerDeviceDelegate {
 
     func device(_ device: ICDevice, didOpenSessionWithError error: Error?) {
         if let error {
-            state = .failed("Couldn't connect to the scanner: \(error.localizedDescription)")
+            state = .failed(String(localized: "Couldn't connect to the scanner: \(error.localizedDescription)"))
         }
     }
 
@@ -167,7 +174,7 @@ extension ScannerService: ICScannerDeviceDelegate {
 
     func scannerDevice(_ scanner: ICScannerDevice, didSelect functionalUnit: ICScannerFunctionalUnit, error: Error?) {
         if let error {
-            state = .failed("Couldn't use the flatbed: \(error.localizedDescription)")
+            state = .failed(String(localized: "Couldn't use the flatbed: \(error.localizedDescription)"))
         } else {
             state = .ready
         }

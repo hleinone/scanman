@@ -65,6 +65,17 @@ and to mark words it can't read as `[?]`.
 
 Removed pages and sets are moved to the Trash, so they can be recovered in Finder.
 
+## Language
+
+The app is available in English and Finnish. Pick one from the **Language** menu (or
+System Default to follow macOS); Scanman offers to restart so the change takes effect.
+
+Page-check messages are saved with each page, so pages checked before a language change keep
+their messages in the old language until you press **Read Again**.
+
+Translations are in `Resources/<language>.lproj/Localizable.strings`. The keys are the English
+text used in the code, and `swift test` checks that both files have the same keys and placeholders.
+
 ## Tips
 
 - Put the page face down against the corner mark on the glass, and close the lid.

@@ -33,7 +33,7 @@ final class Library: ObservableObject {
             sets = folders.compactMap { try? DocumentSet.open(folder: $0) }
             sortSets()
         } catch {
-            lastError = "Couldn't open the library folder: \(error.localizedDescription)"
+            lastError = String(localized: "Couldn't open the library folder: \(error.localizedDescription)")
             sets = []
         }
     }
@@ -47,7 +47,7 @@ final class Library: ObservableObject {
     @discardableResult
     func createSet(named name: String) throws -> DocumentSet {
         var base = Self.folderName(for: name)
-        if base.isEmpty { base = "Untitled" }
+        if base.isEmpty { base = String(localized: "Untitled") }
         var folder = root.appendingPathComponent(base, isDirectory: true)
         var n = 2
         while FileManager.default.fileExists(atPath: folder.path) {

@@ -31,6 +31,7 @@ struct ScanmanApp: App {
                 }
                 .keyboardShortcut("n")
             }
+            LanguageCommands()
         }
 
         Settings {

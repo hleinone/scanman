@@ -130,7 +130,7 @@ private struct LibraryFooter: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        panel.prompt = "Use This Folder"
+        panel.prompt = String(localized: "Use This Folder")
         panel.directoryURL = library.root
         if panel.runModal() == .OK, let url = panel.url {
             library.setRoot(url)
@@ -159,7 +159,7 @@ struct NameSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(isCreate ? "New Document Set" : "Rename Document Set")
+            Text(isCreate ? String(localized: "New Document Set") : String(localized: "Rename Document Set"))
                 .font(.headline)
             TextField("Name, for example Tax return 2025", text: $name)
                 .textFieldStyle(.roundedBorder)
@@ -172,7 +172,7 @@ struct NameSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button(isCreate ? "Create" : "Rename", action: save)
+                Button(isCreate ? String(localized: "Create") : String(localized: "Rename"), action: save)
                     .keyboardShortcut(.defaultAction)
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             }

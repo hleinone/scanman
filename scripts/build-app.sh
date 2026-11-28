@@ -11,6 +11,10 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/Scanman" "$APP/Contents/MacOS/Scanman"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+# Interface translations (Localizable.strings per language).
+for lproj in Resources/*.lproj; do
+    cp -R "$lproj" "$APP/Contents/Resources/"
+done
 
 # Ad-hoc signature so macOS will run it locally.
 codesign --force --sign - "$APP"
