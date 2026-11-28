@@ -164,6 +164,7 @@
 "Remove Page" = "Remove Page";
 "Replace Document Text" = "Replace Document Text";
 "Replace this page's text with Claude's transcription. You can still edit it afterwards." = "Replace this page's text with Claude's transcription. You can still edit it afterwards.";
+"Rescan page %lld?" = "Rescan page %lld?";
 "Rescan" = "Rescan";
 "Rescan This Page" = "Rescan This Page";
 "Resolution" = "Resolution";
@@ -212,6 +213,7 @@
 "The images go to Anthropic's Claude API and each page costs a small amount. Pages that already have AI text are skipped." = "The images go to Anthropic's Claude API and each page costs a small amount. Pages that already have AI text are skipped.";
 "The language the pages are written in. Text recognition and Improve with AI use it." = "The language the pages are written in. Text recognition and Improve with AI use it.";
 "The new language is used the next time Scanman starts." = "The new language is used the next time Scanman starts.";
+"The new scan is read again from scratch, so the text you corrected and the AI text on this page will be lost." = "The new scan is read again from scratch, so the text you corrected and the AI text on this page will be lost.";
 "The page image couldn't be prepared for sending." = "The page image couldn't be prepared for sending.";
 "The page is tilted by about %lld°. Straighten it against the scanner's corner mark and rescan." = "The page is tilted by about %lld°. Straighten it against the scanner's corner mark and rescan.";
 "The page is too long to transcribe in one go." = "The page is too long to transcribe in one go.";

@@ -164,6 +164,7 @@
 "Remove Page" = "Poista sivu";
 "Replace Document Text" = "Korvaa asiakirjan teksti";
 "Replace this page's text with Claude's transcription. You can still edit it afterwards." = "Korvaa sivun teksti Clauden litteroinnilla. Voit muokata sitä vielä jälkikäteen.";
+"Rescan page %lld?" = "Skannataanko sivu %lld uudelleen?";
 "Rescan" = "Skannaa uudelleen";
 "Rescan This Page" = "Skannaa tämä sivu uudelleen";
 "Resolution" = "Tarkkuus";
@@ -212,6 +213,7 @@
 "The images go to Anthropic's Claude API and each page costs a small amount. Pages that already have AI text are skipped." = "Kuvat lähetetään Anthropicin Claude-rajapintaan, ja jokainen sivu maksaa pienen summan. Sivut, joilla on jo tekoälyn teksti, ohitetaan.";
 "The language the pages are written in. Text recognition and Improve with AI use it." = "Kieli, jolla sivut on kirjoitettu. Tekstintunnistus ja tekoälyparannus käyttävät sitä.";
 "The new language is used the next time Scanman starts." = "Uutta kieltä käytetään, kun Scanman käynnistyy seuraavan kerran.";
+"The new scan is read again from scratch, so the text you corrected and the AI text on this page will be lost." = "Uusi skannaus luetaan alusta, joten tälle sivulle korjaamasi teksti ja tekoälyn teksti menetetään.";
 "The page image couldn't be prepared for sending." = "Sivun kuvaa ei voitu valmistella lähetettäväksi.";
 "The page is tilted by about %lld°. Straighten it against the scanner's corner mark and rescan." = "Sivu on noin %lld° vinossa. Suorista se skannerin kulmamerkkiä vasten ja skannaa uudelleen.";
 "The page is too long to transcribe in one go." = "Sivu on liian pitkä litteroitavaksi kerralla.";

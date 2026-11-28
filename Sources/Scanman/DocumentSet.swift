@@ -109,6 +109,12 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         return page
     }
 
+    /// True when rescanning the page would discard text the user corrected or got from AI.
+    static func rescanLosesText(_ page: Page?) -> Bool {
+        guard let page else { return false }
+        return page.editedText != nil || page.aiText != nil
+    }
+
     /// Replaces a page's image (a rescan) and clears its old check and text.
     @discardableResult
     func replaceImage(of id: UUID, with source: URL, move: Bool) throws -> Page {

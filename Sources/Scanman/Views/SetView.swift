@@ -26,6 +26,8 @@ struct SetView: View {
     @State private var errorMessage: String?
     @State private var showNoAPIKey = false
     @State private var confirmImproveAll = false
+    /// Page waiting for "Rescan this page?" because rescanning would discard its corrected or AI text.
+    @State private var confirmRescan: UUID?
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
@@ -59,7 +61,7 @@ struct SetView: View {
             PageDetailView(
                 set: set,
                 pageID: id,
-                onRescan: { scanPage(replacing: id) },
+                onRescan: { requestRescan(id) },
                 onReanalyze: { set.analyze(id) },
                 onImproveWithAI: { improveWithAI(id) },
                 gapFillRequested: gapFillRequest == id,
@@ -95,6 +97,18 @@ struct SetView: View {
                 } onJoined: {
                     selectedPage = DocumentSet.documentRowID
                 }
+            }
+            .confirmationDialog(
+                rescanTitle,
+                isPresented: Binding(get: { confirmRescan != nil }, set: { if !$0 { confirmRescan = nil } })
+            ) {
+                Button("Rescan", role: .destructive) {
+                    if let id = confirmRescan { scanPage(replacing: id) }
+                    confirmRescan = nil
+                }
+                Button("Cancel", role: .cancel) { confirmRescan = nil }
+            } message: {
+                Text("The new scan is read again from scratch, so the text you corrected and the AI text on this page will be lost.")
             }
             .alert("Add an API key first", isPresented: $showNoAPIKey) {
                 Button("Open Settings") { openSettings() }
@@ -165,7 +179,7 @@ struct SetView: View {
                 )
                 .tag(page.id)
                 .contextMenu {
-                    Button("Rescan This Page") { scanPage(replacing: page.id) }
+                    Button("Rescan This Page") { requestRescan(page.id) }
                     Button("Rotate Left") { rotate(page.id, clockwise: false) }
                     Button("Rotate Right") { rotate(page.id, clockwise: true) }
                     Divider()
@@ -272,6 +286,16 @@ struct SetView: View {
     }
 
     // MARK: Actions
+
+    /// Rescans a page, asking first if that would throw away text the user corrected or chose.
+    private func requestRescan(_ id: UUID) {
+        if DocumentSet.rescanLosesText(set.page(id)) { confirmRescan = id } else { scanPage(replacing: id) }
+    }
+
+    private var rescanTitle: String {
+        let number = (set.pages.firstIndex { $0.id == confirmRescan } ?? 0) + 1
+        return String(localized: "Rescan page \(number)?")
+    }
 
     private func scanPage(replacing id: UUID? = nil) {
         Task { @MainActor in
