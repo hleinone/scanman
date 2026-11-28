@@ -46,6 +46,9 @@ struct Page: Codable, Identifiable, Hashable {
     var ocrLines: [TextLine]?
     /// Text the user corrected by hand. When set, it replaces the OCR text.
     var editedText: String?
+    /// Transcription from the optional Claude pass. Shown for comparison only; it reaches the
+    /// export once the user picks Use AI Text (which copies it into `editedText`).
+    var aiText: String?
 
     var isAnalyzed: Bool { check != nil }
 

@@ -55,6 +55,19 @@ enum ImageFiles {
         return data as Data
     }
 
+    /// JPEG of the image at `url`, scaled down so its longest side is at most `maxSide` pixels
+    /// (never scaled up). Used for sending a page to the Claude API.
+    static func downscaledJPEG(_ url: URL, maxSide: Int, quality: CGFloat) -> Data? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxSide,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return jpegData(image, quality: quality)
+    }
+
     /// Rotates by 90 degrees.
     static func rotate(_ image: CGImage, clockwise: Bool) -> CGImage? {
         let w = image.width, h = image.height

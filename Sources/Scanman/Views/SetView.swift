@@ -14,6 +14,9 @@ struct SetView: View {
     @State private var confirmExport = false
     @State private var exportedURL: URL?
     @State private var errorMessage: String?
+    @State private var showNoAPIKey = false
+    @State private var confirmImproveAll = false
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         HSplitView {
@@ -25,7 +28,8 @@ struct SetView: View {
                         set: set,
                         pageID: id,
                         onRescan: { scanPage(replacing: id) },
-                        onReanalyze: { set.analyze(id, language: ocrLanguage) }
+                        onReanalyze: { set.analyze(id, language: ocrLanguage) },
+                        onImproveWithAI: { improveWithAI(id) }
                     )
                     .id(id)
                 } else {
@@ -45,6 +49,21 @@ struct SetView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(exportWarning)
+        }
+        .confirmationDialog(
+            "Send \(set.pagesNeedingAI) page images to Claude for transcription?",
+            isPresented: $confirmImproveAll
+        ) {
+            Button("Send") { improveAllWithAI() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The images go to Anthropic's Claude API and each page costs a small amount. Pages that already have AI text are skipped.")
+        }
+        .alert("Add an API key first", isPresented: $showNoAPIKey) {
+            Button("Open Settings") { openSettings() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Improve with AI uses Anthropic's Claude API. Add your API key under Scanman > Settings > AI assist.")
         }
         .alert("Something went wrong", isPresented: Binding(
             get: { errorMessage != nil || set.lastError != nil },
@@ -145,6 +164,12 @@ struct SetView: View {
             }
             .disabled(set.pages.isEmpty || exporting)
             .help("Combine all pages into one searchable PDF")
+
+            Button { startImproveAll() } label: {
+                Label("Improve All with AI", systemImage: "sparkles")
+            }
+            .disabled(set.pagesNeedingAI == 0)
+            .help("Send the pages that have no AI text yet to Claude")
         }
     }
 
@@ -225,6 +250,21 @@ struct SetView: View {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func improveWithAI(_ id: UUID) {
+        guard let key = KeychainStore.readAPIKey() else { showNoAPIKey = true; return }
+        set.improveWithAI(id, language: ocrLanguage, apiKey: key)
+    }
+
+    private func startImproveAll() {
+        guard KeychainStore.hasAPIKey else { showNoAPIKey = true; return }
+        if set.pagesNeedingAI > 1 { confirmImproveAll = true } else { improveAllWithAI() }
+    }
+
+    private func improveAllWithAI() {
+        guard let key = KeychainStore.readAPIKey() else { showNoAPIKey = true; return }
+        set.improveAllWithAI(language: ocrLanguage, apiKey: key)
     }
 
     private func remove(_ id: UUID) {

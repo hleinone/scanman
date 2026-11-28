@@ -11,6 +11,8 @@ A macOS app for digitizing printed and handwritten documents with a flatbed scan
 - **Page order**: drag pages in the list, or use the right-click menu. Rescan, rotate or remove pages.
 - **OCR**: Apple's Vision framework reads printed text and handwriting on your Mac. Nothing is
   uploaded. You can correct the text of each page by hand.
+- **AI assist (optional)**: for hard pages, such as handwriting, Claude can read the page too.
+  You compare its text with yours and choose which to keep.
 - **Export**: one searchable PDF per set (the scans with an invisible text layer), plus a `.txt`
   with all the text. Both are saved inside the set's folder.
 
@@ -30,12 +32,32 @@ Or open `Package.swift` in Xcode and press Run.
 
 Run the tests with `swift test`.
 
+## AI assist (optional)
+
+Vision handles print well, but it often misreads handwriting. For those pages you can ask
+Anthropic's Claude to read the page:
+
+1. Get an API key at [console.anthropic.com](https://console.anthropic.com) and paste it under
+   Scanman > Settings > AI assist. The key is stored in your macOS Keychain, nowhere else.
+2. Select a page and press **Improve with AI**, or use **Improve All with AI** in the toolbar
+   for every page that has no AI text yet. A sparkles mark in the page list shows which pages have it.
+3. Choose **Compare with AI** above the page text to see your text and Claude's side by side,
+   then **Use AI Text** if Claude's is better. You can still edit it afterwards.
+
+The exported PDF and text file use the page's text as you've kept it, so Claude's text gets into
+the export only after you press **Use AI Text**.
+
+Privacy and cost: a page image (scaled to 2000 px), together with its OCR text, is sent to
+Anthropic only when you press one of the buttons. Each page is billed to your API account,
+usually a few cents. Claude is told to transcribe exactly, without translating or correcting,
+and to mark words it can't read as `[?]`.
+
 ## How it's organized on disk
 
 ```
 ~/Documents/Scanman/
   Tax return 2025/
-    scanman.json          page order, check results and text for every page
+    scanman.json          page order, check results, OCR, AI and edited text for every page
     pages/                one image per page
     Tax return 2025.pdf   created by Export PDF
     Tax return 2025.txt

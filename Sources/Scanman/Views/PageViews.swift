@@ -16,7 +16,15 @@ struct PageRow: View {
             Thumbnail(url: imageURL, version: page.imageVersion, maxPixel: 160)
                 .frame(width: 56, height: 72)
             VStack(alignment: .leading, spacing: 3) {
-                StatusLabel(page: page, isAnalyzing: isAnalyzing)
+                HStack(spacing: 4) {
+                    StatusLabel(page: page, isAnalyzing: isAnalyzing)
+                    if page.aiText != nil {
+                        Image(systemName: "sparkles")
+                            .font(.caption)
+                            .foregroundStyle(.purple)
+                            .help("AI transcription available")
+                    }
+                }
                 Text(snippet)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -86,9 +94,13 @@ struct PageDetailView: View {
     let pageID: UUID
     let onRescan: () -> Void
     let onReanalyze: () -> Void
+    let onImproveWithAI: () -> Void
 
     @State private var draft = ""
     @State private var showTextBoxes = false
+    @State private var textMode: TextMode = .yours
+
+    private enum TextMode: Hashable { case yours, compare }
 
     private var page: Page? { self.set.page(pageID) }
     private var number: Int { (self.set.pages.firstIndex { $0.id == pageID } ?? 0) + 1 }
@@ -104,6 +116,9 @@ struct PageDetailView: View {
             .onAppear { draft = page.finalText }
             .onChange(of: page.finalText) { _, newValue in
                 draft = newValue
+            }
+            .onChange(of: page.aiText) { _, newValue in
+                if newValue == nil { textMode = .yours }
             }
         }
     }
@@ -209,6 +224,18 @@ struct PageDetailView: View {
                     Button("Read Again", action: onReanalyze)
                         .disabled(set.analyzing.contains(page.id))
                 }
+                Button(action: onImproveWithAI) {
+                    if set.improving.contains(page.id) {
+                        HStack(spacing: 6) {
+                            ProgressView().controlSize(.small)
+                            Text("Improving…")
+                        }
+                    } else {
+                        Label("Improve with AI", systemImage: "sparkles")
+                    }
+                }
+                .disabled(set.improving.contains(page.id) || set.analyzing.contains(page.id))
+                .help("Send this page image to Claude to read the text, for example handwriting")
             }
             .padding(12)
             .frame(width: 260, alignment: .leading)
@@ -216,32 +243,88 @@ struct PageDetailView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("Text").font(.headline)
-                    if page.editedText != nil {
-                        Text("edited by you").font(.caption).foregroundStyle(.secondary)
+                if let aiText = page.aiText {
+                    Picker("", selection: $textMode) {
+                        Text("Your text").tag(TextMode.yours)
+                        Text("Compare with AI").tag(TextMode.compare)
                     }
-                    Spacer()
-                    if page.editedText != nil {
-                        Button("Use Recognized Text") {
-                            set.setEditedText(nil, for: page.id)
-                        }
-                        .controlSize(.small)
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    if textMode == .compare {
+                        compareView(page, aiText: aiText)
+                    } else {
+                        textEditor(page)
                     }
-                    Button("Save Text") {
-                        set.setEditedText(draft == page.recognizedText ? nil : draft, for: page.id)
-                    }
-                    .controlSize(.small)
-                    .disabled(draft == page.finalText)
+                } else {
+                    textEditor(page)
                 }
-                TextEditor(text: $draft)
-                    .font(.body)
-                    .scrollContentBackground(.hidden)
-                    .background(Color(nsColor: .textBackgroundColor))
-                    .border(Color(nsColor: .separatorColor))
             }
             .padding(12)
         }
+    }
+
+    @ViewBuilder
+    private func textEditor(_ page: Page) -> some View {
+        HStack {
+            Text("Text").font(.headline)
+            if page.editedText != nil {
+                Text("edited by you").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if page.editedText != nil {
+                Button("Use Recognized Text") {
+                    set.setEditedText(nil, for: page.id)
+                }
+                .controlSize(.small)
+            }
+            Button("Save Text") {
+                set.setEditedText(draft == page.recognizedText ? nil : draft, for: page.id)
+            }
+            .controlSize(.small)
+            .disabled(draft == page.finalText)
+        }
+        TextEditor(text: $draft)
+            .font(.body)
+            .scrollContentBackground(.hidden)
+            .background(Color(nsColor: .textBackgroundColor))
+            .border(Color(nsColor: .separatorColor))
+    }
+
+    /// Current text and Claude's text side by side, read-only. The user decides which to keep.
+    @ViewBuilder
+    private func compareView(_ page: Page, aiText: String) -> some View {
+        HStack {
+            Spacer()
+            Button("Use AI Text") {
+                set.setEditedText(aiText, for: page.id)
+                draft = aiText
+                textMode = .yours
+            }
+            .controlSize(.small)
+            .disabled(page.finalText == aiText)
+            .help("Replace this page's text with Claude's transcription. You can still edit it afterwards.")
+        }
+        HStack(alignment: .top, spacing: 8) {
+            readOnlyText(title: page.editedText != nil ? "Your text" : "Recognized text", text: page.finalText)
+            readOnlyText(title: "AI text", text: aiText)
+        }
+    }
+
+    private func readOnlyText(title: String, text: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            ScrollView {
+                Text(text.isEmpty ? " " : text)
+                    .font(.body)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .padding(6)
+            }
+            .background(Color(nsColor: .textBackgroundColor))
+            .border(Color(nsColor: .separatorColor))
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 

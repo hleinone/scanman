@@ -11,9 +11,17 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     @Published private(set) var name: String
     @Published private(set) var pages: [Page]
     @Published private(set) var analyzing: Set<UUID> = []
+    /// Pages being sent to (or waiting for) the Claude API.
+    @Published private(set) var improving: Set<UUID> = []
     @Published var lastError: String?
 
     private let createdAt: Date
+
+    /// Pages from Improve All with AI that haven't been sent yet, and how many are in flight.
+    private var aiQueue: [UUID] = []
+    private var aiQueueRunning = 0
+    private var aiQueueSettings: (language: String, apiKey: String)?
+    private static let aiQueueLimit = 2
 
     var pagesFolder: URL { folder.appendingPathComponent("pages", isDirectory: true) }
     var manifestURL: URL { folder.appendingPathComponent(Self.manifestName) }
@@ -87,6 +95,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         pages[index].check = nil
         pages[index].ocrLines = nil
         pages[index].editedText = nil
+        pages[index].aiText = nil
         try save()
         return pages[index]
     }
@@ -103,6 +112,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         pages[index].imageVersion += 1
         pages[index].check = nil
         pages[index].ocrLines = nil
+        pages[index].aiText = nil
         try save()
     }
 
@@ -176,6 +186,80 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     func reanalyzeAll(language: String) {
         for page in pages { analyze(page.id, language: language) }
+    }
+
+    // MARK: AI transcription (optional, Claude API)
+
+    /// Sends one page to Claude. The OCR (or edited) text goes along as a hint.
+    func improveWithAI(_ id: UUID, language: String, apiKey: String) {
+        guard !improving.contains(id) else { return }
+        startAI(id, language: language, apiKey: apiKey, fromQueue: false)
+    }
+
+    /// Sends every page that has no AI text yet, at most two at a time.
+    func improveAllWithAI(language: String, apiKey: String) {
+        let ids = pages.filter { $0.aiText == nil && !improving.contains($0.id) }.map(\.id)
+        guard !ids.isEmpty else { return }
+        aiQueueSettings = (language, apiKey)
+        aiQueue.append(contentsOf: ids)
+        improving.formUnion(ids)
+        pumpAIQueue()
+    }
+
+    /// Pages that Improve All with AI would send.
+    var pagesNeedingAI: Int {
+        pages.filter { $0.aiText == nil && !improving.contains($0.id) }.count
+    }
+
+    private func pumpAIQueue() {
+        guard let settings = aiQueueSettings else { return }
+        while aiQueueRunning < Self.aiQueueLimit, !aiQueue.isEmpty {
+            let id = aiQueue.removeFirst()
+            guard page(id) != nil else { improving.remove(id); continue }
+            aiQueueRunning += 1
+            startAI(id, language: settings.language, apiKey: settings.apiKey, fromQueue: true)
+        }
+        if aiQueue.isEmpty && aiQueueRunning == 0 { aiQueueSettings = nil }
+    }
+
+    private func startAI(_ id: UUID, language: String, apiKey: String, fromQueue: Bool) {
+        guard let page = page(id) else {
+            improving.remove(id)
+            if fromQueue { aiQueueRunning -= 1; pumpAIQueue() }
+            return
+        }
+        improving.insert(id)
+        let imageURL = url(for: page)
+        let version = page.imageVersion
+        let draft = page.finalText
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let result: Result<String, Error>
+            do {
+                result = .success(try await ClaudeTranscriber.transcribe(
+                    imageURL: imageURL, draft: draft, language: language, apiKey: apiKey))
+            } catch {
+                result = .failure(error)
+            }
+            await self?.finishAI(id: id, version: version, result: result, fromQueue: fromQueue)
+        }
+    }
+
+    @MainActor
+    private func finishAI(id: UUID, version: Int, result: Result<String, Error>, fromQueue: Bool) {
+        improving.remove(id)
+        if fromQueue {
+            aiQueueRunning -= 1
+            pumpAIQueue()
+        }
+        guard let index = pages.firstIndex(where: { $0.id == id }),
+              pages[index].imageVersion == version else { return }
+        switch result {
+        case .success(let text):
+            pages[index].aiText = text
+            saveReportingErrors()
+        case .failure(let error):
+            lastError = "Couldn't improve page \(index + 1) with AI: \(error.localizedDescription)"
+        }
     }
 
     // MARK: Helpers
