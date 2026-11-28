@@ -14,9 +14,12 @@ struct SetView: View {
     @State private var pendingExport: ExportKind = .scans
     @State private var textExportOptions = false
     @State private var textExportRequested = false
-    @State private var confirmJoinAll = false
+    @State private var joiningDocument = false
+    @State private var gapFillAfterJoinSheet: UUID?
+    @State private var gapFillRequest: UUID?
+    @State private var askJoinBeforeTextExport = false
+    @State private var textExportLineByLine = false
     @AppStorage("textExportMarksPageBreaks") private var markPageBreaks = true
-    @AppStorage("textExportJoinsAcrossPages") private var joinAcrossPages = true
 
     private enum ExportKind { case scans, textOnly }
     @State private var exportedURL: URL?
@@ -26,24 +29,19 @@ struct SetView: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
+        dialogs(content)
+            .onAppear {
+                if selectedPage == nil { selectedPage = set.pages.first?.id }
+                set.analyzeAllPending()
+            }
+    }
+
+    private var content: some View {
         HSplitView {
             pageList
                 .frame(minWidth: 230, idealWidth: 270, maxWidth: 380)
-            Group {
-                if let id = selectedPage, set.page(id) != nil {
-                    PageDetailView(
-                        set: set,
-                        pageID: id,
-                        onRescan: { scanPage(replacing: id) },
-                        onReanalyze: { set.analyze(id) },
-                        onImproveWithAI: { improveWithAI(id) }
-                    )
-                    .id(id)
-                } else {
-                    emptyDetail
-                }
-            }
-            .frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
+            detail
+                .frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationTitle(set.name)
         .navigationSubtitle(subtitle)
@@ -51,62 +49,113 @@ struct SetView: View {
         .fileImporter(isPresented: $importing, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
             importImages(result)
         }
-        .confirmationDialog("Some pages need attention", isPresented: $confirmExport) {
-            Button("Export Anyway") { export(pendingExport) }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(exportWarning)
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        if selectedPage == DocumentSet.documentRowID {
+            DocumentTextView(set: set) { joiningDocument = true }
+        } else if let id = selectedPage, set.page(id) != nil {
+            PageDetailView(
+                set: set,
+                pageID: id,
+                onRescan: { scanPage(replacing: id) },
+                onReanalyze: { set.analyze(id) },
+                onImproveWithAI: { improveWithAI(id) },
+                gapFillRequested: gapFillRequest == id,
+                onGapFillRequestHandled: { gapFillRequest = nil }
+            )
+            .id(id)
+        } else {
+            emptyDetail
         }
-        .confirmationDialog(
-            "Send \(set.pagesNeedingAI) page images to Claude for transcription?",
-            isPresented: $confirmImproveAll
-        ) {
-            Button("Send") { improveAllWithAI() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("The images go to Anthropic's Claude API and each page costs a small amount. Pages that already have AI text are skipped.")
-        }
-        .confirmationDialog(joinAllTitle, isPresented: $confirmJoinAll) {
-            Button("Join Lines") { set.reflowAllPages() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(joinAllMessage)
-        }
-        .sheet(isPresented: $textExportOptions, onDismiss: {
-            // Start once the sheet is gone, so a warning dialog can appear.
-            if textExportRequested {
-                textExportRequested = false
-                startExport(.textOnly)
+    }
+
+    private func dialogs<V: View>(_ view: V) -> some View {
+        exportDialogs(view)
+            .confirmationDialog(
+                "Send \(set.pagesNeedingAI) page images to Claude for transcription?",
+                isPresented: $confirmImproveAll
+            ) {
+                Button("Send") { improveAllWithAI() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The images go to Anthropic's Claude API and each page costs a small amount. Pages that already have AI text are skipped.")
             }
-        }) {
-            TextExportSheet(markPageBreaks: $markPageBreaks, joinAcrossPages: $joinAcrossPages) {
-                textExportRequested = true
+            .sheet(isPresented: $joiningDocument, onDismiss: {
+                // Open the gap filler once the sheet has gone.
+                if let id = gapFillAfterJoinSheet {
+                    gapFillAfterJoinSheet = nil
+                    gapFillRequest = id
+                    selectedPage = id
+                }
+            }) {
+                DocumentJoinSheet(set: set) { pageID in
+                    gapFillAfterJoinSheet = pageID
+                } onJoined: {
+                    selectedPage = DocumentSet.documentRowID
+                }
             }
-        }
-        .alert("Add an API key first", isPresented: $showNoAPIKey) {
-            Button("Open Settings") { openSettings() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Improve with AI uses Anthropic's Claude API. Add your API key under Scanman > Settings > AI assist.")
-        }
-        .alert("Something went wrong", isPresented: Binding(
-            get: { errorMessage != nil || set.lastError != nil },
-            set: { if !$0 { errorMessage = nil; set.lastError = nil } }
-        )) {
-            Button("OK") { errorMessage = nil; set.lastError = nil }
-        } message: {
-            Text(errorMessage ?? set.lastError ?? "")
-        }
-        .onAppear {
-            if selectedPage == nil { selectedPage = set.pages.first?.id }
-            set.analyzeAllPending()
-        }
+            .alert("Add an API key first", isPresented: $showNoAPIKey) {
+                Button("Open Settings") { openSettings() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Improve with AI uses Anthropic's Claude API. Add your API key under Scanman > Settings > AI assist.")
+            }
+            .alert("Something went wrong", isPresented: Binding(
+                get: { errorMessage != nil || set.lastError != nil },
+                set: { if !$0 { errorMessage = nil; set.lastError = nil } }
+            )) {
+                Button("OK") { errorMessage = nil; set.lastError = nil }
+            } message: {
+                Text(errorMessage ?? set.lastError ?? "")
+            }
+    }
+
+    private func exportDialogs<V: View>(_ view: V) -> some View {
+        view
+            .confirmationDialog("Some pages need attention", isPresented: $confirmExport) {
+                Button("Export Anyway") { export(pendingExport) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(exportWarning)
+            }
+            .confirmationDialog("Join lines first?", isPresented: $askJoinBeforeTextExport) {
+                Button("Join Lines…") { joiningDocument = true }
+                Button("Export Line by Line") {
+                    textExportLineByLine = true
+                    textExportOptions = true
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(set.document == nil
+                     ? String(localized: "The text-only PDF reads best with the lines joined into paragraphs over the whole set. Without it, each page's lines are kept as on the paper.")
+                     : String(localized: "Pages have changed since lines were joined, so the document text is out of date. Join again, or export each page's lines as on the paper."))
+            }
+            .sheet(isPresented: $textExportOptions, onDismiss: {
+                // Start once the sheet is gone, so a warning dialog can appear.
+                if textExportRequested {
+                    textExportRequested = false
+                    startExport(.textOnly)
+                }
+            }) {
+                TextExportSheet(markPageBreaks: $markPageBreaks, lineByLine: textExportLineByLine) {
+                    textExportRequested = true
+                }
+            }
     }
 
     // MARK: Page list
 
     private var pageList: some View {
         List(selection: $selectedPage) {
+            if !set.pages.isEmpty {
+                Section {
+                    DocumentRow(set: set)
+                        .tag(DocumentSet.documentRowID)
+                }
+            }
+            Section {
             ForEach(Array(set.pages.enumerated()), id: \.element.id) { index, page in
                 PageRow(
                     number: index + 1,
@@ -127,9 +176,10 @@ struct SetView: View {
                 }
             }
             .onMove { set.move(fromOffsets: $0, toOffset: $1) }
+            }
         }
         .onDeleteCommand {
-            if let id = selectedPage { remove(id) }
+            if let id = selectedPage, id != DocumentSet.documentRowID { remove(id) }
         }
         .onDrop(of: [.fileURL], isTargeted: nil, perform: dropFiles)
         .overlay {
@@ -181,7 +231,7 @@ struct SetView: View {
 
             Menu {
                 Button("Export PDF with Scans") { startExport(.scans) }
-                Button("Export Text-only PDF…") { textExportOptions = true }
+                Button("Export Text-only PDF…") { startTextExport() }
             } label: {
                 if exporting {
                     ProgressView().controlSize(.small)
@@ -194,11 +244,11 @@ struct SetView: View {
             .disabled(set.pages.isEmpty || exporting)
             .help("Click to export a searchable PDF of the scans. Hold for a text-only PDF.")
 
-            Button { confirmJoinAll = true } label: {
-                Label("Join Lines on All Pages", systemImage: "text.justify.left")
+            Button { joiningDocument = true } label: {
+                Label("Join Lines…", systemImage: "text.justify.left")
             }
-            .disabled(!set.pages.contains { DocumentSet.canReflowAutomatically($0) })
-            .help("Join the lines into paragraphs on every page that has no unfilled gaps")
+            .disabled(set.pages.isEmpty)
+            .help("When all pages are done: join the lines into paragraphs over the whole set")
 
             Button { startImproveAll() } label: {
                 Label("Improve All with AI", systemImage: "sparkles")
@@ -324,20 +374,20 @@ struct SetView: View {
         return problems.joined(separator: "\n")
     }
 
-    private var joinAllTitle: String {
-        let count = set.pages.filter(DocumentSet.canReflowAutomatically).count
-        return count == 1 ? String(localized: "Join lines on 1 page?") : String(localized: "Join lines on \(count) pages?")
+    /// Text-only export uses the joined document text; ask first if it's missing or stale.
+    private func startTextExport() {
+        if set.document != nil && !set.documentIsStale {
+            textExportLineByLine = false
+            textExportOptions = true
+        } else {
+            askJoinBeforeTextExport = true
+        }
     }
 
-    private var joinAllMessage: String {
-        let gaps = set.pages.filter { !$0.isReflowed && Gaps.count(in: $0.finalText) > 0 }.count
-        var parts = [String(localized: "Hyphens at line ends are removed, except in words the spell checker knows only with a hyphen. Each page can be undone with Undo Join Lines.")]
-        if gaps > 0 {
-            parts.append(gaps == 1
-                ? String(localized: "1 page with unfilled [?] gaps is skipped. Fill its gaps first, or join it from the page.")
-                : String(localized: "\(gaps) pages with unfilled [?] gaps are skipped. Fill their gaps first, or join them from the page."))
-        }
-        return parts.joined(separator: "\n\n")
+    /// The text for text exports: the joined document if up to date, else the pages line by line.
+    private var exportText: String {
+        if !textExportLineByLine, let document = set.document, !set.documentIsStale { return document.text }
+        return set.combinedPageText
     }
 
     private func startExport(_ kind: ExportKind) {
@@ -353,10 +403,7 @@ struct SetView: View {
     }
 
     private func exportTextOnly() {
-        let options = TextPDFExporter.Options(markPageBreaks: markPageBreaks, joinAcrossPages: joinAcrossPages)
-        // Composing uses the spell checker, so it runs here; typesetting runs in the background.
-        let blocks = TextPDFExporter.compose(pages: set.pages.map(\.finalText), options: options,
-                                             prefersHyphen: Reflow.spellCheckerPreference(language: set.ocrLanguage))
+        let blocks = DocumentText.blocks(of: exportText, markPageBreaks: markPageBreaks)
         let base = Library.folderName(for: set.name)
         let url = set.folder.appendingPathComponent(String(localized: "\(base) (text).pdf"))
         let title = set.name
@@ -380,12 +427,15 @@ struct SetView: View {
         let base = Library.folderName(for: set.name)
         let pdfURL = set.folder.appendingPathComponent(base + ".pdf")
         let textURL = set.folder.appendingPathComponent(base + ".txt")
+        // The .txt follows the joined document text when it's up to date.
+        let plain = set.document.flatMap { set.documentIsStale ? nil : DocumentText.plainText($0.text) }
+            ?? PDFExporter.plainText(pages: inputs)
         let title = set.name
         exporting = true
         Task.detached(priority: .userInitiated) {
             let result = Result {
                 try PDFExporter.export(pages: inputs, title: title, to: pdfURL)
-                try PDFExporter.plainText(pages: inputs).write(to: textURL, atomically: true, encoding: .utf8)
+                try plain.write(to: textURL, atomically: true, encoding: .utf8)
             }
             await MainActor.run {
                 exporting = false
@@ -403,30 +453,28 @@ struct SetView: View {
 /// Options for the text-only PDF.
 private struct TextExportSheet: View {
     @Binding var markPageBreaks: Bool
-    @Binding var joinAcrossPages: Bool
+    /// True when exporting the pages line by line instead of the joined document text.
+    let lineByLine: Bool
     let onExport: () -> Void
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Export Text-only PDF").font(.headline)
-            Text("The text of all pages, typeset on A4 pages without the scans. Each page uses its text as you've kept it.")
+            Text(lineByLine
+                 ? String(localized: "The text of all pages, line by line as on the paper, typeset on A4 pages without the scans.")
+                 : String(localized: "The set's document text, with lines joined into paragraphs, typeset on A4 pages without the scans."))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Toggle("Mark original page breaks", isOn: $markPageBreaks)
-            Toggle("Join paragraphs across pages", isOn: $joinAcrossPages)
-            Text("When a page ends mid-sentence and the next page continues in lowercase, the two are joined into one paragraph.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button("Export") {
-                    dismiss()
                     onExport()
+                    dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
             }
@@ -434,6 +482,40 @@ private struct TextExportSheet: View {
         .toggleStyle(.checkbox)
         .padding(20)
         .frame(width: 420)
+    }
+}
+
+/// "Document text" row above the pages: the set's joined text and whether it's up to date.
+private struct DocumentRow: View {
+    @ObservedObject var set: DocumentSet
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "doc.text")
+                .font(.title2)
+                .foregroundStyle(.secondary)
+                .frame(width: 28 + 56 + 10, alignment: .center)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Document Text").font(.body)
+                status
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 3)
+    }
+
+    @ViewBuilder
+    private var status: some View {
+        if set.document == nil {
+            Label("Lines not joined yet", systemImage: "circle.dashed")
+                .foregroundStyle(.secondary).font(.caption)
+        } else if set.documentIsStale {
+            Label("Out of date", systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange).font(.caption)
+        } else {
+            Label("Lines joined", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green).font(.caption)
+        }
     }
 }
 

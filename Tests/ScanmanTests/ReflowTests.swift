@@ -108,34 +108,68 @@ final class ReflowTests: XCTestCase {
         XCTAssertEqual(Reflow.reflow(once), once)
     }
 
-    // MARK: Text-only PDF composition
+    // MARK: Across pages
 
-    func testComposeMarksPagesAndJoinsAcrossThem() {
-        let pages = ["Ensimmäinen kappale.\n\nToinen kappale jatkuu kirjas-", "tossa ja loppuu.\n\nKolmas.", "Neljäs."]
-        let blocks = TextPDFExporter.compose(pages: pages, options: .init(markPageBreaks: true, joinAcrossPages: true))
-        XCTAssertEqual(blocks, [
-            .paragraph("Ensimmäinen kappale."),
-            .paragraph("Toinen kappale jatkuu kirjastossa ja loppuu."),
-            .pageMarker(2),
-            .paragraph("Kolmas."),
-            .pageMarker(3),
-            .paragraph("Neljäs."),
+    private func m(_ page: Int) -> String { DocumentText.markerLine(page: page) }
+
+    func testHyphenatedWordAcrossPagesIsJoinedAndMarkerFollowsTheParagraph() {
+        let text = DocumentText.combine(pages: [
+            "Ensimmäinen kappale.\n\nToinen kappale jatkuu kirjas-",
+            "tossa ja loppuu tähän.\n\nKolmas kappale.",
         ])
+        XCTAssertEqual(text, "Ensimmäinen kappale.\n\nToinen kappale jatkuu kirjas-\n\(m(2))\ntossa ja loppuu tähän.\n\nKolmas kappale.")
+        let plan = Reflow.plan(text)
+        XCTAssertEqual(plan.hyphens.count, 1)
+        XCTAssertEqual(plan.hyphens[0].fromPage, 1)
+        XCTAssertEqual(plan.hyphens[0].toPage, 2)
+        XCTAssertEqual(plan.result, "Ensimmäinen kappale.\n\nToinen kappale jatkuu kirjastossa ja loppuu tähän.\n\n\(m(2))\n\nKolmas kappale.")
     }
 
-    func testComposeWithoutOptions() {
-        let pages = ["Kappale jatkuu", "seuraavalla sivulla."]
-        XCTAssertEqual(TextPDFExporter.compose(pages: pages, options: .init(markPageBreaks: false, joinAcrossPages: false)),
-                       [.paragraph("Kappale jatkuu"), .paragraph("seuraavalla sivulla.")])
-        XCTAssertEqual(TextPDFExporter.compose(pages: pages, options: .init(markPageBreaks: false, joinAcrossPages: true)),
-                       [.paragraph("Kappale jatkuu seuraavalla sivulla.")])
-        // A finished sentence or an uppercase start isn't joined.
-        XCTAssertFalse(TextPDFExporter.continues("Loppu.", into: "alku"))
-        XCTAssertFalse(TextPDFExporter.continues("Ei loppua", into: "Alku"))
+    func testParagraphAcrossPagesWithoutHyphen() {
+        let text = DocumentText.combine(pages: ["Kappale jatkuu", "seuraavalla sivulla."])
+        XCTAssertEqual(Reflow.reflow(text), "Kappale jatkuu seuraavalla sivulla.\n\n\(m(2))")
     }
 
-    func testParagraphsKeepInnerLineBreaks() {
-        XCTAssertEqual(TextPDFExporter.paragraphs(of: "rivi 1\nrivi 2\n\n\nrivi 3\n"), ["rivi 1\nrivi 2", "rivi 3"])
+    func testMarkerBetweenParagraphsStaysThere() {
+        let text = DocumentText.combine(pages: ["Sivu yksi päättyy.\n", "Sivu kaksi alkaa."])
+        XCTAssertEqual(Reflow.reflow(text), "Sivu yksi päättyy.\n\n\(m(2))\n\nSivu kaksi alkaa.")
+    }
+
+    func testEmptyPagesKeepTheirMarkers() {
+        let text = DocumentText.combine(pages: ["Teksti", "", "Lisää tekstiä", ""])
+        // An empty page in between ends the paragraph.
+        XCTAssertEqual(Reflow.reflow(text), "Teksti\n\n\(m(2))\n\n\(m(3))\n\nLisää tekstiä\n\n\(m(4))")
+        XCTAssertEqual(Reflow.reflow(DocumentText.combine(pages: ["", "Vain toisella sivulla."])),
+                       "\(m(2))\n\nVain toisella sivulla.")
+    }
+
+    func testListAcrossPages() {
+        let text = DocumentText.combine(pages: ["Lista:\n- yksi", "- kaksi"])
+        XCTAssertEqual(Reflow.reflow(text), "Lista:\n\n- yksi\n\n\(m(2))\n\n- kaksi")
+    }
+
+    // MARK: Document text
+
+    func testMarkerLines() {
+        XCTAssertEqual(DocumentText.page(ofMarkerLine: m(12)), 12)
+        XCTAssertNil(DocumentText.page(ofMarkerLine: "12"))
+        XCTAssertNil(DocumentText.page(ofMarkerLine: "— Page 4 —"))
+        // The editor's display form parses back to the same marker.
+        let shown = DocumentEditor.display("a\n\(m(4))\nb")
+        XCTAssertNotEqual(shown, "a\n\(m(4))\nb")
+        XCTAssertEqual(DocumentEditor.stored(shown), "a\n\(m(4))\nb")
+    }
+
+    func testBlocksForExport() {
+        let doc = "Eka kappale\nrivinvaihdolla.\n\n\(m(2))\n\nToka."
+        XCTAssertEqual(DocumentText.blocks(of: doc, markPageBreaks: true),
+                       [.paragraph("Eka kappale\nrivinvaihdolla."), .pageMarker(2), .paragraph("Toka.")])
+        XCTAssertEqual(DocumentText.blocks(of: doc, markPageBreaks: false),
+                       [.paragraph("Eka kappale\nrivinvaihdolla."), .paragraph("Toka.")])
+        // Line by line, markers sit between lines without blank lines around them.
+        XCTAssertEqual(DocumentText.blocks(of: DocumentText.combine(pages: ["a\nb", "c"]), markPageBreaks: true),
+                       [.paragraph("a\nb"), .pageMarker(2), .paragraph("c")])
+        XCTAssertEqual(DocumentText.plainText("a\n\(m(3))\nb"), "a\n--- Page 3 ---\nb\n")
     }
 
     func testTextPDFIsWrittenAndPaginated() throws {

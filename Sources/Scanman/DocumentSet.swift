@@ -5,6 +5,8 @@ import CoreGraphics
 /// `scanman.json` manifest that records page order, check results and OCR text.
 final class DocumentSet: ObservableObject, Identifiable, Hashable {
     static let manifestName = "scanman.json"
+    /// Selection tag of the "Document text" row in the page list.
+    static let documentRowID = UUID(uuidString: "00000000-0000-0000-0000-00000000D0C5")!
 
     let id = UUID()
     @Published private(set) var folder: URL
@@ -12,6 +14,8 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     @Published private(set) var pages: [Page]
     /// Language the pages are written in (Vision code, "" = detect). Used for OCR and AI.
     @Published private(set) var ocrLanguage: String
+    /// The set's text with lines joined over all pages (Join Lines…), if made.
+    @Published private(set) var document: JoinedDocument?
     @Published private(set) var analyzing: Set<UUID> = []
     /// Pages being sent to (or waiting for) the Claude API.
     @Published private(set) var improving: Set<UUID> = []
@@ -36,6 +40,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         self.name = manifest.name
         self.pages = manifest.pages
         self.ocrLanguage = manifest.ocrLanguage ?? AppSettings.defaultOCRLanguage
+        self.document = manifest.document
         self.createdAt = manifest.createdAt
     }
 
@@ -49,10 +54,11 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
             manifest = SetManifest(name: folder.lastPathComponent)
         }
         let set = DocumentSet(folder: folder, manifest: manifest)
+        let migrated = set.migratePerPageJoining()
         // Drop pages whose image was removed outside the app.
         let before = set.pages.count
         set.pages.removeAll { !FileManager.default.fileExists(atPath: set.url(for: $0).path) }
-        if set.pages.count != before || !FileManager.default.fileExists(atPath: url.path) {
+        if migrated || set.pages.count != before || !FileManager.default.fileExists(atPath: url.path) {
             try set.save()
         }
         return set
@@ -66,7 +72,8 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     func save() throws {
         try FileManager.default.createDirectory(at: pagesFolder, withIntermediateDirectories: true)
-        let manifest = SetManifest(name: name, createdAt: createdAt, ocrLanguage: ocrLanguage, pages: pages)
+        let manifest = SetManifest(name: name, createdAt: createdAt, ocrLanguage: ocrLanguage,
+                                   pages: pages, document: document)
         try Self.encoder.encode(manifest).write(to: manifestURL, options: .atomic)
     }
 
@@ -99,7 +106,6 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         pages[index].ocrLines = nil
         pages[index].editedText = nil
         pages[index].aiText = nil
-        pages[index].reflowedFrom = nil
         try save()
         return pages[index]
     }
@@ -117,7 +123,6 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         pages[index].check = nil
         pages[index].ocrLines = nil
         pages[index].aiText = nil
-        pages[index].reflowedFrom = nil
         try save()
     }
 
@@ -134,52 +139,64 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         saveReportingErrors()
     }
 
-    /// Saves the page's text. `leavingJoinedLines` (and going back to the recognized text)
-    /// also ends the joined-lines state, for text that has the paper's line breaks again.
-    func setEditedText(_ text: String?, for id: UUID, leavingJoinedLines: Bool = false) {
+    func setEditedText(_ text: String?, for id: UUID) {
         guard let index = pages.firstIndex(where: { $0.id == id }) else { return }
         pages[index].editedText = text
-        if text == nil || leavingJoinedLines { pages[index].reflowedFrom = nil }
         saveReportingErrors()
     }
 
-    /// Saves joined-lines text, remembering `original` for Undo Join Lines.
-    func applyReflow(_ result: String, original: String, for id: UUID) {
-        guard let index = pages.firstIndex(where: { $0.id == id }) else { return }
-        if pages[index].reflowedFrom == nil { pages[index].reflowedFrom = original }
-        pages[index].editedText = pages[index].editedText(forDraft: result)
+    // MARK: Joined document text
+
+    /// Fingerprint of the current page texts, compared with the joined document's.
+    var pagesFingerprint: String {
+        DocumentText.fingerprint(pages: pages.map { (id: $0.id, text: $0.finalText) })
+    }
+
+    /// True when pages have changed since their lines were joined.
+    var documentIsStale: Bool {
+        guard let document else { return false }
+        return document.fingerprint != pagesFingerprint
+    }
+
+    /// The pages' texts in order, line by line, with page markers: the input of Join Lines.
+    var combinedPageText: String {
+        DocumentText.combine(pages: pages.map(\.finalText))
+    }
+
+    /// Saves a freshly joined document text, replacing any earlier one.
+    func setJoinedDocument(_ text: String) {
+        document = JoinedDocument(text: text, fingerprint: pagesFingerprint)
         saveReportingErrors()
     }
 
-    /// Restores the text from before Join Lines (edits made since then are dropped).
-    func undoReflow(for id: UUID) {
-        guard let index = pages.firstIndex(where: { $0.id == id }),
-              let original = pages[index].reflowedFrom else { return }
-        pages[index].reflowedFrom = nil
-        pages[index].editedText = pages[index].editedText(forDraft: original)
+    /// Saves the user's edits to the joined document text.
+    func saveDocumentText(_ text: String) {
+        guard var doc = document, doc.text != text else { return }
+        doc.text = text
+        doc.edited = true
+        document = doc
         saveReportingErrors()
     }
 
-    /// Joins lines on every page that has text, isn't joined yet and has no [?] gaps,
-    /// keeping the proposed hyphen choices. Returns how many pages were joined.
-    @discardableResult
-    func reflowAllPages() -> Int {
-        let preference = Reflow.spellCheckerPreference(language: ocrLanguage)
-        var count = 0
-        for index in pages.indices where Self.canReflowAutomatically(pages[index]) {
-            let original = pages[index].finalText
-            let result = Reflow.reflow(original, prefersHyphen: preference)
-            guard result != original else { continue }
-            pages[index].reflowedFrom = original
-            pages[index].editedText = pages[index].editedText(forDraft: result)
-            count += 1
+    /// Pages whose text still has [?] gaps: (page number, gap count).
+    var pagesWithGaps: [(number: Int, gaps: Int)] {
+        pages.enumerated().compactMap { index, page in
+            let gaps = Gaps.count(in: page.finalText)
+            return gaps > 0 ? (index + 1, gaps) : nil
         }
-        if count > 0 { saveReportingErrors() }
-        return count
     }
 
-    static func canReflowAutomatically(_ page: Page) -> Bool {
-        !page.isReflowed && !page.finalText.isEmpty && Gaps.count(in: page.finalText) == 0
+    /// Lines used to be joined per page, which broke words and paragraphs that continue on
+    /// the next page. Put such pages back to their line-by-line text. Returns true if any.
+    private func migratePerPageJoining() -> Bool {
+        var changed = false
+        for index in pages.indices {
+            guard let original = pages[index].reflowedFrom else { continue }
+            pages[index].editedText = pages[index].editedText(forDraft: original)
+            pages[index].reflowedFrom = nil
+            changed = true
+        }
+        return changed
     }
 
     /// Changes the set's text language. Pages already read keep their text until read again.
@@ -236,7 +253,6 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         case .success(let analysis):
             pages[index].check = analysis.check
             pages[index].ocrLines = analysis.lines
-            pages[index].reflowedFrom = nil
             saveReportingErrors()
         case .failure(let error):
             lastError = String(localized: "Couldn't read page \(index + 1): \(error.localizedDescription)")

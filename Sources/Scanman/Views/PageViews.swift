@@ -97,14 +97,15 @@ struct PageDetailView: View {
     let onRescan: () -> Void
     let onReanalyze: () -> Void
     let onImproveWithAI: () -> Void
+    /// Set by the set view to open the gap filler for this page (from Join Lines…).
+    var gapFillRequested = false
+    var onGapFillRequestHandled: () -> Void = {}
 
     @State private var draft = ""
     @State private var showTextBoxes = false
     @State private var textMode: TextMode = .yours
     @State private var showDismissed = false
     @State private var gapFilling: GapFillSession?
-    @State private var joiningLines = false
-    @State private var fillGapsAfterJoinSheet = false
 
     private enum TextMode: Hashable { case yours, compare }
 
@@ -119,27 +120,19 @@ struct PageDetailView: View {
                 bottomPanel(page)
                     .frame(minHeight: 200, idealHeight: 260)
             }
-            .onAppear { draft = page.finalText }
+            .onAppear {
+                draft = page.finalText
+                if gapFillRequested {
+                    onGapFillRequestHandled()
+                    DispatchQueue.main.async { if let page = self.set.page(pageID) { openGapFiller(page) } }
+                }
+            }
             .onChange(of: page.finalText) { oldValue, newValue in
                 draft = Page.draft(draft, afterFinalTextChangedFrom: oldValue, to: newValue)
             }
             // Keep typed text when the page is left without pressing Save Text: another page is
             // selected (also after a new scan or import), another set is opened, or the window closes.
             .onDisappear(perform: saveDraft)
-            .sheet(isPresented: $joiningLines, onDismiss: {
-                if fillGapsAfterJoinSheet, let page = self.set.page(pageID) {
-                    fillGapsAfterJoinSheet = false
-                    openGapFiller(page)
-                }
-            }) {
-                ReflowSheet(text: draft, language: self.set.ocrLanguage) { result in
-                    set.applyReflow(result, original: draft, for: pageID)
-                    draft = result
-                } onFillGapsFirst: {
-                    // Opened from onDismiss, once this sheet has gone.
-                    fillGapsAfterJoinSheet = true
-                }
-            }
             .sheet(item: $gapFilling) { session in
                 GapFillerSheet(session: session) { filled in
                     draft = filled
@@ -367,9 +360,7 @@ struct PageDetailView: View {
     private func textEditor(_ page: Page) -> some View {
         HStack {
             Text("Text").font(.headline)
-            if page.isReflowed {
-                Text("lines joined").font(.caption).foregroundStyle(.secondary)
-            } else if page.editedText != nil {
+            if page.editedText != nil {
                 Text("edited by you").font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
@@ -387,25 +378,9 @@ struct PageDetailView: View {
                 }
             }
             let gaps = Gaps.count(in: draft)
-            if page.isReflowed {
-                if gaps > 0 {
-                    Button("Fill Gaps (\(gaps))") {}
-                        .disabled(true)
-                        .help("Gap filling isn't available after joining lines. Use Undo Join Lines to fill gaps.")
-                }
-                Button("Undo Join Lines") {
-                    set.undoReflow(for: page.id)
-                    if let original = self.set.page(page.id)?.finalText { draft = original }
-                }
-                .help("Bring back the line breaks of the paper. Edits made after joining are lost.")
-            } else {
-                if gaps > 0 {
-                    Button("Fill Gaps (\(gaps))") { openGapFiller(page) }
-                        .help("Fill in the words marked [?], with the matching part of the scan shown")
-                }
-                Button("Join Lines") { joiningLines = true }
-                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .help("Join the lines into paragraphs and remove hyphenation at line ends")
+            if gaps > 0 {
+                Button("Fill Gaps (\(gaps))") { openGapFiller(page) }
+                    .help("Fill in the words marked [?], with the matching part of the scan shown")
             }
             Spacer()
         }
@@ -423,7 +398,7 @@ struct PageDetailView: View {
         HStack {
             Spacer()
             Button("Use AI Text") {
-                set.setEditedText(aiText, for: page.id, leavingJoinedLines: true)
+                set.setEditedText(aiText, for: page.id)
                 draft = aiText
                 textMode = .yours
             }
@@ -433,7 +408,7 @@ struct PageDetailView: View {
             let gaps = Gaps.count(in: aiText)
             if gaps > 0 {
                 Button("Fill Gaps (\(gaps))") {
-                    set.setEditedText(aiText, for: page.id, leavingJoinedLines: true)
+                    set.setEditedText(aiText, for: page.id)
                     draft = aiText
                     textMode = .yours
                     gapFilling = GapFillSession(text: aiText, ocrLines: page.ocrLines ?? [], imageURL: set.url(for: page))

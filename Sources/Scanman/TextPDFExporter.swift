@@ -3,81 +3,11 @@ import CoreText
 
 /// Writes a set's text, without the scans, as a typeset A4 PDF.
 enum TextPDFExporter {
-    struct Options {
-        var markPageBreaks = true
-        var joinAcrossPages = true
-    }
-
-    /// A piece of the document.
-    enum Block: Equatable {
-        /// A paragraph; "\n" inside it is a line break kept from the page text.
-        case paragraph(String)
-        /// Marker where source page `number` (1-based) starts.
-        case pageMarker(Int)
-    }
-
-    // MARK: Composing (pure)
-
-    /// Paragraphs of a page's text: split at blank lines.
-    static func paragraphs(of text: String) -> [String] {
-        text.components(separatedBy: "\n")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .split(whereSeparator: \.isEmpty)
-            .map { $0.joined(separator: "\n") }
-    }
-
-    /// The document's blocks. With `joinAcrossPages`, a paragraph that runs over to the next
-    /// page (no sentence end, next page starts lowercase) is merged, removing a hyphen the
-    /// same way Join Lines does; the page marker then goes after the merged paragraph.
-    static func compose(pages: [String], options: Options,
-                        prefersHyphen: (String, String) -> Bool? = { _, _ in nil }) -> [Block] {
-        var blocks: [Block] = []
-        var pendingMarker: Int?
-        for (index, text) in pages.enumerated() {
-            var paras = paragraphs(of: text)
-            let number = index + 1
-            if index > 0, options.markPageBreaks { pendingMarker = number }
-
-            if options.joinAcrossPages, let first = paras.first,
-               case .paragraph(let previous)? = blocks.last,
-               continues(previous, into: first) {
-                blocks[blocks.count - 1] = .paragraph(join(previous, first, prefersHyphen: prefersHyphen))
-                paras.removeFirst()
-            }
-            if let marker = pendingMarker {
-                blocks.append(.pageMarker(marker))
-                pendingMarker = nil
-            }
-            blocks += paras.map(Block.paragraph)
-        }
-        return blocks
-    }
-
-    /// True when `previous` doesn't end a sentence and `next` starts in lowercase.
-    static func continues(_ previous: String, into next: String) -> Bool {
-        guard let last = previous.last, let first = next.first else { return false }
-        return !Reflow.sentenceEnds.contains(last) && first.isLowercase
-    }
-
-    static func join(_ previous: String, _ next: String, prefersHyphen: (String, String) -> Bool?) -> String {
-        let lastLine = previous.components(separatedBy: "\n").last ?? previous
-        let firstLine = next.components(separatedBy: "\n").first ?? next
-        if let (joint, hyphen) = Reflow.hyphenJoint(lastLine, firstLine, id: 0, prefersHyphen: prefersHyphen) {
-            switch joint {
-            case .hyphen where hyphen?.removeHyphen ?? true:
-                return String(previous.dropLast()) + next
-            default:
-                let base = Reflow.hyphenMarks.contains(previous.last!) ? String(previous.dropLast()) + "-" : previous
-                return base + next
-            }
-        }
-        return previous + " " + next
-    }
-
     // MARK: Typesetting
 
-    /// Typesets the blocks (from `compose`) into an A4 PDF. Safe to run off the main thread.
-    static func export(blocks: [Block], title: String, to url: URL) throws {
+    /// Typesets the blocks (from `DocumentText.blocks`) into an A4 PDF. Safe to run off the
+    /// main thread.
+    static func export(blocks: [DocumentText.Block], title: String, to url: URL) throws {
         let text = attributed(title: title, blocks: blocks)
 
         var mediaBox = CGRect(x: 0, y: 0, width: 595.28, height: 841.89) // A4
@@ -121,7 +51,7 @@ enum TextPDFExporter {
         return NSFont(name: "Times New Roman", size: size) ?? base
     }
 
-    private static func attributed(title: String, blocks: [Block]) -> NSAttributedString {
+    private static func attributed(title: String, blocks: [DocumentText.Block]) -> NSAttributedString {
         let out = NSMutableAttributedString()
 
         let titleStyle = NSMutableParagraphStyle()

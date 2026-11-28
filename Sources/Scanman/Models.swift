@@ -169,11 +169,9 @@ struct Page: Codable, Identifiable, Hashable {
     /// Transcription from the optional Claude pass. Shown for comparison only; it reaches the
     /// export once the user picks Use AI Text (which copies it into `editedText`).
     var aiText: String?
-    /// The text before Join Lines, so it can be undone. Set while the text is joined into
-    /// paragraphs; gap filling needs the paper's line breaks, so it's off meanwhile.
+    /// Legacy: from when lines could be joined per page, the text before joining. Pages are
+    /// migrated back to that text when a set is opened (`DocumentSet.open`); never set now.
     var reflowedFrom: String?
-
-    var isReflowed: Bool { reflowedFrom != nil }
 
     var isAnalyzed: Bool { check != nil }
 
@@ -206,4 +204,6 @@ struct SetManifest: Codable {
     /// Missing in manifests from before languages were per set; those mean Finnish.
     var ocrLanguage: String?
     var pages: [Page] = []
+    /// The whole set's text with lines joined into paragraphs, if made.
+    var document: JoinedDocument?
 }

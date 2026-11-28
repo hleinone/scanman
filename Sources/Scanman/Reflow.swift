@@ -2,7 +2,10 @@ import Foundation
 
 /// "Join lines": turns text with the paper's line breaks into paragraphs. Lines within a
 /// paragraph are joined with a space, end-of-line hyphenation is removed, and paragraph
-/// breaks (blank lines, short last lines, list items) are kept. Pure, unit tested.
+/// breaks (blank lines, short last lines, list items) are kept. Page marker lines
+/// (`DocumentText.markerLine`) are looked through, so words and paragraphs that continue on
+/// the next page are joined too; the marker then moves to the end of that paragraph.
+/// Pure, unit tested.
 enum Reflow {
     /// A line that ended in a hyphen and was joined with the next one.
     struct HyphenJoin: Identifiable, Equatable {
@@ -13,6 +16,9 @@ enum Reflow {
         let joined: String
         /// Proposed choice: true removes the hyphen.
         var removeHyphen: Bool
+        /// Source pages of the two halves (1-based); different when the word crosses pages.
+        var fromPage: Int = 1
+        var toPage: Int = 1
     }
 
     /// How two neighbouring lines are put together.
@@ -25,25 +31,53 @@ enum Reflow {
     }
 
     struct Plan: Equatable {
-        /// Non-blank lines, trimmed.
+        /// Non-blank, non-marker lines, trimmed.
         var lines: [String]
+        /// Page (1-based) each line is on.
+        var pages: [Int]
+        /// Page markers that came right before line i (from the text's marker lines).
+        var markersBefore: [Int: [Int]] = [:]
+        /// Markers after the last line (e.g. empty last pages).
+        var trailingMarkers: [Int] = []
         /// joints[i] is between lines[i] and lines[i + 1].
         var joints: [Joint]
         var hyphens: [HyphenJoin]
 
-        /// The reflowed text with the hyphen choices in `hyphens`.
+        /// The reflowed text with the hyphen choices in `hyphens`. Paragraphs are separated by
+        /// blank lines; page markers stand on their own between paragraphs.
         var result: String {
-            guard var out = lines.first else { return "" }
+            var out = ""
+            func emit(_ markers: [Int]) {
+                for page in markers {
+                    out += (out.isEmpty ? "" : "\n\n") + DocumentText.markerLine(page: page)
+                }
+            }
+            emit(markersBefore[0] ?? [])
+            guard let first = lines.first else {
+                emit(trailingMarkers)
+                return out
+            }
+            out += (out.isEmpty ? "" : "\n\n") + first
+            // Markers met inside a paragraph wait for its end.
+            var deferred: [Int] = []
             for (i, joint) in joints.enumerated() {
                 let next = lines[i + 1]
+                let markers = markersBefore[i + 1] ?? []
                 switch joint {
-                case .paragraphBreak: out += "\n\n" + next
-                case .lineBreak: out += "\n" + next
-                case .space: out += " " + next
+                case .paragraphBreak, .lineBreak:
+                    let pending = deferred + markers
+                    deferred = []
+                    emit(pending)
+                    out += (joint == .paragraphBreak || !pending.isEmpty ? "\n\n" : "\n") + next
+                case .space:
+                    deferred += markers
+                    out += " " + next
                 case .keepHyphen:
+                    deferred += markers
                     if out.last == "¬" || out.last == "\u{00AD}" { out = String(out.dropLast()) + "-" }
                     out += next
                 case .hyphen(let id):
+                    deferred += markers
                     if hyphens.first(where: { $0.id == id })?.removeHyphen ?? true {
                         out = String(out.dropLast()) + next
                     } else {
@@ -52,6 +86,7 @@ enum Reflow {
                     }
                 }
             }
+            emit(deferred + trailingMarkers)
             return out
         }
     }
@@ -62,43 +97,59 @@ enum Reflow {
     /// Works out how to join the lines. `prefersHyphen(hyphenated, joined)` can say that a
     /// word is really written with a hyphen (e.g. from a spell checker); return nil if unknown.
     static func plan(_ text: String, prefersHyphen: (String, String) -> Bool? = { _, _ in nil }) -> Plan {
-        // Collapse runs of blank lines into one paragraph break.
         var lines: [String] = []
+        var pages: [Int] = []
         var breakBefore: [Bool] = []
+        var markersBefore: [Int: [Int]] = [:]
+        var pendingMarkers: [Int] = []
         var pendingBreak = false
+        var page = 1
         for raw in text.components(separatedBy: "\n") {
+            if let marker = DocumentText.page(ofMarkerLine: raw) {
+                page = marker
+                pendingMarkers.append(marker)
+                continue
+            }
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.isEmpty {
+                // Runs of blank lines are one paragraph break.
                 pendingBreak = !lines.isEmpty
             } else {
+                if !pendingMarkers.isEmpty { markersBefore[lines.count] = pendingMarkers }
+                pendingMarkers = []
                 lines.append(line)
+                pages.append(page)
                 breakBefore.append(pendingBreak)
                 pendingBreak = false
             }
         }
-        guard lines.count > 1 else { return Plan(lines: lines, joints: [], hyphens: []) }
+        var plan = Plan(lines: lines, pages: pages, markersBefore: markersBefore,
+                        trailingMarkers: pendingMarkers, joints: [], hyphens: [])
+        guard lines.count > 1 else { return plan }
 
         let lengths = lines.filter { !isListItem($0) }.map(\.count).sorted()
         let median = lengths.isEmpty ? 0 : lengths[lengths.count / 2]
 
-        var joints: [Joint] = []
-        var hyphens: [HyphenJoin] = []
         for i in 0..<(lines.count - 1) {
             let line = lines[i], next = lines[i + 1]
             if breakBefore[i + 1] {
-                joints.append(.paragraphBreak)
+                plan.joints.append(.paragraphBreak)
             } else if isListItem(next) {
-                joints.append(isListItem(line) ? .lineBreak : .paragraphBreak)
+                plan.joints.append(isListItem(line) ? .lineBreak : .paragraphBreak)
             } else if endsParagraph(line, next: next, median: median) {
-                joints.append(.paragraphBreak)
-            } else if let joint = hyphenJoint(line, next, id: hyphens.count, prefersHyphen: prefersHyphen) {
-                if case .hyphen = joint.0, let h = joint.1 { hyphens.append(h) }
-                joints.append(joint.0)
+                plan.joints.append(.paragraphBreak)
+            } else if let joint = hyphenJoint(line, next, id: plan.hyphens.count, prefersHyphen: prefersHyphen) {
+                if case .hyphen = joint.0, var h = joint.1 {
+                    h.fromPage = pages[i]
+                    h.toPage = pages[i + 1]
+                    plan.hyphens.append(h)
+                }
+                plan.joints.append(joint.0)
             } else {
-                joints.append(.space)
+                plan.joints.append(.space)
             }
         }
-        return Plan(lines: lines, joints: joints, hyphens: hyphens)
+        return plan
     }
 
     static func reflow(_ text: String, prefersHyphen: (String, String) -> Bool? = { _, _ in nil }) -> String {

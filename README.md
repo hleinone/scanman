@@ -16,7 +16,8 @@ A macOS app for digitizing printed and handwritten documents with a flatbed scan
   uploaded. You can correct the text of each page by hand.
 - **AI assist (optional)**: for hard pages, such as handwriting, Claude can read the page too.
   You compare its text with yours and choose which to keep.
-- **Join lines**: turn the paper's line breaks into paragraphs, removing hyphenation at line ends.
+- **Join lines**: when the set is done, turn the paper's line breaks into paragraphs over the
+  whole set, removing hyphenation at line ends, also across pages.
 - **Export**: one searchable PDF per set (the scans with an invisible text layer), plus a `.txt`
   with all the text, or a text-only PDF typeset on A4. All are saved inside the set's folder.
 
@@ -70,29 +71,35 @@ Anthropic's Claude to read the page:
 
 ## Joining lines
 
-The page text keeps the line breaks of the paper, which is what gap filling needs. When the text
-is final, **Join Lines** (by the page text) turns it into paragraphs:
+Page texts keep the line breaks of the paper, which is what gap filling and the scans PDF
+need. When all pages are scanned and checked, **Join Lines…** in the toolbar joins the lines
+into paragraphs over the whole set, as one document:
 
 - Lines in a paragraph are joined with a space, and hyphenation at line ends is removed
-  ("kirjas-" + "tossa" → "kirjastossa"). Real hyphens stay: before an uppercase letter
-  ("Etelä-Suomi"), after an abbreviation ("EU-maat"), and in words the macOS spell checker knows
-  only with a hyphen ("linja-auto"). The preview lists every removed hyphen with a checkbox.
+  ("kirjas-" + "tossa" → "kirjastossa"), also when a word or paragraph continues on the next
+  page. Real hyphens stay: before an uppercase letter ("Etelä-Suomi"), after an abbreviation
+  ("EU-maat"), and in words the macOS spell checker knows only with a hyphen ("linja-auto").
+  The preview lists every removed hyphen with a checkbox, with the page(s) it's on.
 - Paragraphs are kept: at blank lines, and after a short line that ends a sentence when the next
   line starts like a new paragraph. List items (`-`, `•`, `*`, `1.`, `2)`) stay on their own lines.
-- If [?] gaps are left, Scanman offers to fill them first, because gap filling isn't available
-  on joined text. **Undo Join Lines** brings the line breaks back (and drops edits made after
-  joining). Rescanning, rotating, Read Again or Use Recognized Text also end the joined state.
-- **Join Lines on All Pages** in the toolbar does every page without gaps, with the proposed
-  hyphen choices.
+- Before joining, Scanman lists pages that still have [?] gaps (and offers to fill them first)
+  and waits for pages that are still being read.
+- The result is saved as the set's **Document Text**, the row above the pages, where it can be
+  edited. Grey "— Page 4 —" lines mark where each scanned page starts; when a paragraph
+  continues on the next page, the mark comes after the paragraph.
+- If pages change afterwards (edits, gap filling, rescans, added, removed or reordered pages),
+  the document text is marked out of date. **Join Again…** makes it anew from the pages, and
+  warns first if you've edited it.
 
 ## Export
 
-- **Export PDF** (click) or **Export PDF with Scans**: the scans with an invisible text layer, so the
-  PDF can be searched and copied, plus a `.txt` file. Edited or joined text is wrapped into the
-  page as one block, so search works but selection doesn't line up with the handwriting.
-- **Export Text-only PDF…** (hold the button): just the text, typeset on A4 with the set name as
-  the title and page numbers. Options: mark where each scanned page starts, and join a paragraph
-  that runs over to the next scanned page. Saved as "<set name> (text).pdf" ("(teksti)" in Finnish).
+- **Export PDF** (click) or **Export PDF with Scans**: the scans with an invisible text layer from
+  each page's text, so the PDF can be searched and copied, plus a `.txt` file (the document text
+  if it's up to date, otherwise page by page).
+- **Export Text-only PDF…** (hold the button): the document text typeset on A4, with the set
+  name as the title and page numbers. Option: mark where each scanned page starts. If the lines
+  haven't been joined, or the document text is out of date, Scanman asks whether to join them
+  first or export the pages line by line. Saved as "<set name> (text).pdf" ("(teksti)" in Finnish).
 
 ## How it's organized on disk
 
