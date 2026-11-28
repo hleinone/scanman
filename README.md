@@ -47,4 +47,4 @@ Removed pages and sets are moved to the Trash, so they can be recovered in Finde
 
 - Put the page face down against the corner mark on the glass, and close the lid.
 - 300 dpi is right for most documents. Use 600 dpi for small or faint handwriting.
-- Set the language of your documents under Scanman > Settings for better recognition.
+- Text recognition defaults to Finnish. To change the language, or to detect it automatically, go to Scanman > Settings.

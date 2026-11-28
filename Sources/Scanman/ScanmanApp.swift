@@ -48,4 +48,6 @@ extension Notification.Name {
 enum AppSettings {
     /// Vision language code for OCR, or "" for automatic detection.
     static let ocrLanguageKey = "ocrLanguage"
+    /// Default OCR language: Finnish.
+    static let defaultOCRLanguage = "fi-FI"
 }

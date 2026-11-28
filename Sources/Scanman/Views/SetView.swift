@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 struct SetView: View {
     @ObservedObject var set: DocumentSet
     @EnvironmentObject private var scanner: ScannerService
-    @AppStorage(AppSettings.ocrLanguageKey) private var ocrLanguage = ""
+    @AppStorage(AppSettings.ocrLanguageKey) private var ocrLanguage = AppSettings.defaultOCRLanguage
 
     @State private var selectedPage: UUID?
     @State private var importing = false

@@ -2,7 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject private var scanner: ScannerService
-    @AppStorage(AppSettings.ocrLanguageKey) private var ocrLanguage = ""
+    @AppStorage(AppSettings.ocrLanguageKey) private var ocrLanguage = AppSettings.defaultOCRLanguage
     @State private var languages: [String] = []
 
     var body: some View {
