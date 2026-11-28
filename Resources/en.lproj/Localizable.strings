@@ -122,7 +122,7 @@
 "New Set" = "New Set";
 "Next" = "Next";
 "No document sets" = "No document sets";
-"No document text yet" = "No document text yet";
+"Lines not joined yet" = "Lines not joined yet";
 "No key saved" = "No key saved";
 "No open warnings." = "No open warnings.";
 "No page selected" = "No page selected";
@@ -234,7 +234,7 @@
 "Use the AI text, then fill in the words it marked [?]" = "Use the AI text, then fill in the words it marked [?]";
 "Use This Folder" = "Use This Folder";
 "When all pages are done: join the lines into paragraphs over the whole set" = "When all pages are done: join the lines into paragraphs over the whole set";
-"When all pages are scanned and their gaps are filled, join the lines into paragraphs over the whole set. Words and paragraphs that continue on the next page are joined too." = "When all pages are scanned and their gaps are filled, join the lines into paragraphs over the whole set. Words and paragraphs that continue on the next page are joined too.";
+"Once all pages are scanned and the missing parts filled in, join the lines of the whole document into paragraphs. Hyphenated words and paragraphs that continue on the next page are joined too." = "Once all pages are scanned and the missing parts filled in, join the lines of the whole document into paragraphs. Hyphenated words and paragraphs that continue on the next page are joined too.";
 "Whole Page" = "Whole Page";
 "Your text" = "Your text";
 "Zoom In" = "Zoom In";

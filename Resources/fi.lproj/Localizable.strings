@@ -122,7 +122,7 @@
 "New Set" = "Uusi kokoelma";
 "Next" = "Seuraava";
 "No document sets" = "Ei asiakirjakokoelmia";
-"No document text yet" = "Asiakirjan tekstiä ei ole vielä";
+"Lines not joined yet" = "Rivejä ei ole vielä yhdistetty";
 "No key saved" = "Avainta ei ole tallennettu";
 "No open warnings." = "Ei avoimia varoituksia.";
 "No page selected" = "Ei valittua sivua";
@@ -234,7 +234,7 @@
 "Use the AI text, then fill in the words it marked [?]" = "Ota tekoälyn teksti käyttöön ja täytä sitten sen [?]-merkitsemät sanat";
 "Use This Folder" = "Käytä tätä kansiota";
 "When all pages are done: join the lines into paragraphs over the whole set" = "Kun kaikki sivut ovat valmiita: yhdistä rivit kappaleiksi koko kokoelman yli";
-"When all pages are scanned and their gaps are filled, join the lines into paragraphs over the whole set. Words and paragraphs that continue on the next page are joined too." = "Kun kaikki sivut on skannattu ja niiden aukot täytetty, yhdistä rivit kappaleiksi koko kokoelman yli. Myös seuraavalle sivulle jatkuvat sanat ja kappaleet yhdistetään.";
+"Once all pages are scanned and the missing parts filled in, join the lines of the whole document into paragraphs. Hyphenated words and paragraphs that continue on the next page are joined too." = "Kun kaikki sivut on skannattu ja puuttuvat kohdat täydennetty, yhdistä koko asiakirjan rivit kappaleiksi. Samalla yhdistetään tavutetut sanat ja seuraavalle sivulle jatkuvat kappaleet.";
 "Whole Page" = "Koko sivu";
 "Your text" = "Oma teksti";
 "Zoom In" = "Lähennä";

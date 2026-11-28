@@ -45,9 +45,9 @@ struct DocumentTextView: View {
                 }
             } else {
                 ContentUnavailableView {
-                    Label("No document text yet", systemImage: "doc.text")
+                    Label("Lines not joined yet", systemImage: "doc.text")
                 } description: {
-                    Text("When all pages are scanned and their gaps are filled, join the lines into paragraphs over the whole set. Words and paragraphs that continue on the next page are joined too.")
+                    Text("Once all pages are scanned and the missing parts filled in, join the lines of the whole document into paragraphs. Hyphenated words and paragraphs that continue on the next page are joined too.")
                 } actions: {
                     Button("Join Lines…", action: onJoin)
                         .disabled(set.pages.isEmpty)
