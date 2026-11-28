@@ -65,7 +65,7 @@ enum PageAnalyzer {
             m.meanConfidence = lines.map(\.confidence).reduce(0, +) / Float(lines.count)
         }
         if angles.count >= 3 {
-            m.skewDegrees = angles.sorted()[angles.count / 2]
+            m.skewDegrees = angles.median
         }
         if let gray = ImageFiles.grayscalePixels(image, maxSide: 1200) {
             let ink = inkStats(pixels: gray.pixels, width: gray.width, height: gray.height)

@@ -28,17 +28,23 @@ enum ImageFiles {
         if orientation != 1,
            let w = (props?[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
            let h = (props?[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue {
-            let options: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: max(w, h),
-                kCGImageSourceShouldCacheImmediately: true,
-            ]
-            if let upright = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) { return upright }
+            if let upright = uprightImage(source, maxPixel: max(w, h), cache: true) { return upright }
         }
         guard let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
         else { throw ImageFileError.unreadable(url) }
         return image
+    }
+
+    /// The image turned upright (EXIF orientation applied) and scaled down so its longest side
+    /// is at most `maxPixel` (never up). Used for loading, previews and the AI upload alike.
+    static func uprightImage(_ source: CGImageSource, maxPixel: Int, cache: Bool = false) -> CGImage? {
+        var options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+        ]
+        if cache { options[kCGImageSourceShouldCacheImmediately] = true }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
     /// Dots per inch stored in the file, if any.
@@ -74,13 +80,8 @@ enum ImageFiles {
     /// JPEG of the image at `url`, scaled down so its longest side is at most `maxSide` pixels
     /// (never scaled up). Used for sending a page to the Claude API.
     static func downscaledJPEG(_ url: URL, maxSide: Int, quality: CGFloat) -> Data? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxSide,
-        ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = uprightImage(source, maxPixel: maxSide) else { return nil }
         return jpegData(image, quality: quality)
     }
 
@@ -133,13 +134,8 @@ final class ThumbnailCache {
     func image(for url: URL, version: Int, maxPixel: Int) -> NSImage? {
         let key = "\(url.path)#\(version)#\(maxPixel)" as NSString
         if let hit = cache.object(forKey: key) { return hit }
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixel,
-        ]
-        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let cg = ImageFiles.uprightImage(source, maxPixel: maxPixel) else { return nil }
         let image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
         cache.setObject(image, forKey: key)
         return image

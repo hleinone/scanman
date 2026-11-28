@@ -127,8 +127,8 @@ enum LineJoining {
                         trailingMarkers: pendingMarkers, joints: [], hyphens: [])
         guard lines.count > 1 else { return plan }
 
-        let lengths = lines.filter { !isListItem($0) }.map(\.count).sorted()
-        let median = lengths.isEmpty ? 0 : lengths[lengths.count / 2]
+        let lengths = lines.filter { !isListItem($0) }.map(\.count)
+        let median = lengths.median ?? 0
 
         for i in 0..<(lines.count - 1) {
             let line = lines[i], next = lines[i + 1]

@@ -195,10 +195,7 @@ enum Gaps {
             if ink, start == nil { start = y }
             if !ink, let s = start { bands.append(s...(y - 1)); start = nil }
         }
-        guard !bands.isEmpty else { return [] }
-
-        func median(_ values: [Int]) -> Int { values.sorted()[values.count / 2] }
-        var typical = median(bands.map(\.count))
+        guard var typical = bands.map(\.count).median else { return [] }
 
         // Merge pieces of one row (dots, accents) separated by a small gap.
         var merged: [ClosedRange<Int>] = []
@@ -209,11 +206,11 @@ enum Gaps {
                 merged.append(band)
             }
         }
-        typical = median(merged.map(\.count))
+        typical = merged.map(\.count).median ?? typical
         // Drop specks.
         merged.removeAll { $0.count < max(2, typical / 3) }
-        guard !merged.isEmpty else { return [] }
-        typical = median(merged.map(\.count))
+        guard let typicalRow = merged.map(\.count).median else { return [] }
+        typical = typicalRow
 
         // Split bands where touching handwriting merged several rows, at the profile's
         // lowest point near each expected cut.
@@ -351,8 +348,8 @@ enum Gaps {
         let snapped = nearest.flatMap { abs(Double($0.midY) - estimate) <= pitch * 0.35 ? $0 : nil }
 
         // Horizontal span: the snapped row's ink, else the page's typical line.
-        let typicalLeft = median(extent.map { Double($0.minX) })
-        let typicalWidth = median(extent.map { Double($0.width) })
+        let typicalLeft = extent.map { Double($0.minX) }.median ?? 0
+        let typicalWidth = extent.map { Double($0.width) }.median ?? 0
         let row: CGRect
         if let snapped {
             row = CGRect(x: snapped.minX, y: snapped.midY - pitch / 2, width: snapped.width, height: pitch)
@@ -369,17 +366,12 @@ enum Gaps {
         } else {
             // No ink to measure: place the gap by characters at the page's typical letter
             // width, so a short line isn't stretched over the full width.
-            let typicalChars = median(written.map { Double(textLines[$0].count) })
+            let typicalChars = written.map { Double(textLines[$0].count) }.median ?? 0
             let before = Double(gap.column) + Double(marker.count) / 2
             let x = typicalLeft + typicalWidth * min(before / max(typicalChars, Double(gap.line.count), 1), 1)
             focusPoint = CGPoint(x: x, y: row.midY)
         }
         return Location(row: row, focus: focusPoint, isApproximate: anchor == nil)
-    }
-
-    private static func median(_ values: [Double]) -> Double {
-        guard !values.isEmpty else { return 0 }
-        return values.sorted()[values.count / 2]
     }
 
     /// The gap's character position in its line, measured along the row's ink.
