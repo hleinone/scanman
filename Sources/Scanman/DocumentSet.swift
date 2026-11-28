@@ -8,6 +8,13 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     /// Selection tag of the "Document text" row in the page list.
     static let documentRowID = UUID(uuidString: "00000000-0000-0000-0000-00000000D0C5")!
 
+    /// The page list's selection after `added` joins the set: the new page only for a set's
+    /// first page or when nothing is selected, so a scan or import finishing doesn't pull the
+    /// user away from the page they're working on.
+    static func selection(afterAdding added: UUID, current: UUID?, hadPages: Bool) -> UUID? {
+        !hadPages || current == nil ? added : current
+    }
+
     let id = UUID()
     @Published private(set) var folder: URL
     @Published private(set) var name: String

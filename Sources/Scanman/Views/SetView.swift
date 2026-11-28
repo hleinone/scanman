@@ -278,12 +278,13 @@ struct SetView: View {
             do {
                 let url = try await scanner.scan()
                 let page: Page
+                let hadPages = !set.pages.isEmpty
                 if let id {
                     page = try set.replaceImage(of: id, with: url, move: true)
                 } else {
                     page = try set.addPage(imageAt: url, move: true)
                 }
-                selectedPage = page.id
+                selectedPage = DocumentSet.selection(afterAdding: page.id, current: selectedPage, hadPages: hadPages)
                 set.analyze(page.id)
             } catch {
                 errorMessage = error.localizedDescription
@@ -323,9 +324,10 @@ struct SetView: View {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             do {
+                let hadPages = !set.pages.isEmpty
                 let page = try set.addPage(imageAt: url, move: false)
                 set.analyze(page.id)
-                if selectedPage == nil { selectedPage = page.id }
+                selectedPage = DocumentSet.selection(afterAdding: page.id, current: selectedPage, hadPages: hadPages)
             } catch {
                 errorMessage = error.localizedDescription
             }
