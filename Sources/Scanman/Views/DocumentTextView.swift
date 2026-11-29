@@ -274,7 +274,7 @@ struct DocumentEditor: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
+        let scroll = Self.textKit1ScrollView()
         if let view = scroll.documentView as? NSTextView {
             view.delegate = context.coordinator
             view.isRichText = false
@@ -292,6 +292,25 @@ struct DocumentEditor: NSViewRepresentable {
             view.isGrammarCheckingEnabled = false
             tools.attach(view, language: language)
         }
+        return scroll
+    }
+
+    /// A scrolling plain-text view on TextKit 1 with contiguous layout. With TextKit 2 (the
+    /// default), the find bar doesn't paint its yellow match highlights, and long text could
+    /// be left partly undrawn after the find bar scrolled to a match.
+    static func textKit1ScrollView() -> NSScrollView {
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .noBorder
+        let view = NSTextView(usingTextLayoutManager: false)
+        view.minSize = .zero
+        view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        view.isVerticallyResizable = true
+        view.isHorizontallyResizable = false
+        view.autoresizingMask = [.width]
+        view.textContainer?.widthTracksTextView = true
+        view.layoutManager?.allowsNonContiguousLayout = false
+        scroll.documentView = view
         return scroll
     }
 

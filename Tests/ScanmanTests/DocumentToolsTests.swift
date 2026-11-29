@@ -1,4 +1,6 @@
 import XCTest
+import AppKit
+import SwiftUI
 @testable import Scanman
 
 /// Unknown-word finding and Replace All around page markers in the document text.
@@ -67,5 +69,48 @@ final class DocumentToolsTests: XCTestCase {
         XCTAssertEqual(DocumentTextView.unknownSummary(0), String(localized: "No unknown words"))
         XCTAssertEqual(DocumentTextView.unknownSummary(1), String(localized: "1 unknown word"))
         XCTAssertEqual(DocumentTextView.unknownSummary(12), String(localized: "\(12) unknown words"))
+    }
+
+    /// The find bar highlights matches from the text view's rects for them. With TextKit 2
+    /// only text near the visible part is laid out, so most matches in a long document had no
+    /// rects and weren't highlighted; the editor uses TextKit 1 with contiguous layout.
+    @MainActor func testEveryFindMatchInALongDocumentHasRects() throws {
+        let paragraph = "Koskinen pyöräili Lahteen ja sieltä Hollolaan.\n"
+        let text = (1...12).map { DocumentText.markerLine(page: $0) + "\n" + String(repeating: paragraph, count: 15) }
+            .joined(separator: "\n")
+        let tools = DocumentEditorTools()
+        var model = text
+        let host = NSHostingView(rootView: DocumentEditor(text: Binding(get: { model }, set: { model = $0 }),
+                                                          language: "fi-FI", tools: tools)
+            .frame(width: 500, height: 300))
+        host.frame = CGRect(x: 0, y: 0, width: 500, height: 300)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = host
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+
+        func textView(in view: NSView) -> NSTextView? {
+            (view as? NSTextView) ?? view.subviews.lazy.compactMap(textView(in:)).first
+        }
+        let view = try XCTUnwrap(textView(in: host))
+        XCTAssertNil(view.textLayoutManager, "TextKit 2 leaves far-off find matches without rects")
+        XCTAssertEqual(view.layoutManager?.allowsNonContiguousLayout, false)
+
+        // NSTextFinderClient's rectsForCharacterRange:, which Swift doesn't expose on NSTextView.
+        typealias RectsFunction = @convention(c) (AnyObject, Selector, NSRange) -> NSArray?
+        let selector = NSSelectorFromString("rectsForCharacterRange:")
+        let method = try XCTUnwrap(class_getInstanceMethod(NSTextView.self, selector))
+        let rects = unsafeBitCast(method_getImplementation(method), to: RectsFunction.self)
+
+        let string = view.string as NSString
+        var search = NSRange(location: 0, length: string.length)
+        var matches = 0
+        while true {
+            let match = string.range(of: "Koskinen", options: [], range: search)
+            if match.location == NSNotFound { break }
+            matches += 1
+            XCTAssertGreaterThan(rects(view, selector, match)?.count ?? 0, 0, "match at \(match.location)")
+            search = NSRange(location: NSMaxRange(match), length: string.length - NSMaxRange(match))
+        }
+        XCTAssertEqual(matches, 12 * 15)
     }
 }
