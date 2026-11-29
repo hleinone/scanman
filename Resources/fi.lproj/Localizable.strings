@@ -121,6 +121,7 @@
 "Lines not joined yet" = "Rivejä ei ole vielä yhdistetty";
 "Looking for scanners…" = "Etsitään skannereita…";
 "Looks complete" = "Näyttää kokonaiselta";
+"macOS has no spelling dictionary for this language, so the language is detected automatically." = "macOS:ssä ei ole tämän kielen oikolukusanastoa, joten kieli tunnistetaan automaattisesti.";
 "Mark original page breaks" = "Merkitse alkuperäiset sivunvaihdot";
 "May be cut off" = "Voi olla rajautunut";
 "Move to Bottom" = "Siirrä viimeiseksi";
@@ -138,6 +139,7 @@
 "No pages yet" = "Ei vielä sivuja";
 "No scanner found. Check that the scanner is on and connected." = "Skanneria ei löytynyt. Tarkista, että skanneri on päällä ja yhdistetty.";
 "No scanners found" = "Skannereita ei löytynyt";
+"No spell checking for %@" = "Ei oikolukua kielelle: %@";
 "No text or ink touches the edges of the scan." = "Teksti tai muste ei ulotu skannauksen reunoihin.";
 "No text was found on this page." = "Sivulta ei löytynyt tekstiä.";
 "No unknown words" = "Ei tuntemattomia sanoja";

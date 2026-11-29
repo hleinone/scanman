@@ -121,6 +121,7 @@
 "Lines not joined yet" = "Lines not joined yet";
 "Looking for scanners…" = "Looking for scanners…";
 "Looks complete" = "Looks complete";
+"macOS has no spelling dictionary for this language, so the language is detected automatically." = "macOS has no spelling dictionary for this language, so the language is detected automatically.";
 "Mark original page breaks" = "Mark original page breaks";
 "May be cut off" = "May be cut off";
 "Move to Bottom" = "Move to Bottom";
@@ -138,6 +139,7 @@
 "No pages yet" = "No pages yet";
 "No scanner found. Check that the scanner is on and connected." = "No scanner found. Check that the scanner is on and connected.";
 "No scanners found" = "No scanners found";
+"No spell checking for %@" = "No spell checking for %@";
 "No text or ink touches the edges of the scan." = "No text or ink touches the edges of the scan.";
 "No text was found on this page." = "No text was found on this page.";
 "No unknown words" = "No unknown words";

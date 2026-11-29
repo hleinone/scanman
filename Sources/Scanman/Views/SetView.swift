@@ -30,8 +30,17 @@ struct SetView: View {
     @State private var confirmRescan: UUID?
     @Environment(\.openSettings) private var openSettings
 
+    /// Identifies this view to `SetSpellLanguage`.
+    @State private var spellOwner = UUID()
+
     var body: some View {
         dialogs(content)
+            // Every text editor in the set spell checks in the set's language.
+            .onAppear { SetSpellLanguage.shared.use(set.textLanguage, owner: spellOwner) }
+            .onChange(of: set.textLanguage) { _, language in
+                SetSpellLanguage.shared.use(language, owner: spellOwner)
+            }
+            .onDisappear { SetSpellLanguage.shared.release(owner: spellOwner) }
             .onAppear {
                 if selectedPage == nil { selectedPage = set.pages.first?.id }
                 set.checkImages()

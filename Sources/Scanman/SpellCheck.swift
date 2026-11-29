@@ -46,3 +46,42 @@ enum UnknownWords {
         ranges.first { $0.location >= location } ?? ranges.first
     }
 }
+
+/// The app's spell checker language while a set is shown: always the set's text language when
+/// the spell checker has it, with automatic detection off (with it on, macOS accepts words of
+/// any language it detects, whatever language is set). Every text editor in the app shares
+/// this checker. The user's own setting comes back when no set is shown.
+@MainActor
+final class SetSpellLanguage {
+    static let shared = SetSpellLanguage()
+
+    private var owners: [(id: UUID, language: String?)] = []
+    private var saved: (automatic: Bool, language: String)?
+
+    /// `owner` shows a set with `textLanguage` (a Vision code; "" means detect).
+    func use(_ textLanguage: String, owner: UUID) {
+        let language = NSSpellCheckerProxy.shared.language(forTextLanguage: textLanguage)
+        owners.removeAll { $0.id == owner }
+        owners.append((owner, language))
+        apply()
+    }
+
+    func release(owner: UUID) {
+        owners.removeAll { $0.id == owner }
+        apply()
+    }
+
+    private func apply() {
+        let checker = NSSpellChecker.shared
+        if let language = owners.last?.language {
+            if saved == nil { saved = (checker.automaticallyIdentifiesLanguages, checker.language()) }
+            checker.automaticallyIdentifiesLanguages = false
+            checker.setLanguage(language)
+        } else if let saved {
+            // No set, or a set whose language has no dictionary: the user's own setting.
+            checker.automaticallyIdentifiesLanguages = saved.automatic
+            checker.setLanguage(saved.language)
+            self.saved = nil
+        }
+    }
+}

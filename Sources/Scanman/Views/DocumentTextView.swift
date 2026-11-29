@@ -76,6 +76,12 @@ struct DocumentTextView: View {
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
+            if let language = tools.languageWithoutDictionary {
+                Text("No spell checking for \(LanguageNames.name(for: language))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .help("macOS has no spelling dictionary for this language, so the language is detected automatically.")
+            }
             Spacer()
         }
         .controlSize(.small)
@@ -305,16 +311,18 @@ struct DocumentEditor: NSViewRepresentable {
     }
 }
 
-/// Find & Replace and spell checking for the document editor. While the editor is shown, the
-/// app's spell checker uses the set's language; the previous setting comes back afterwards.
+/// Find & Replace and spell checking for the document editor. The spell checker's language
+/// is the set's, set for the whole set by `SetSpellLanguage`.
 @MainActor
 final class DocumentEditorTools: ObservableObject {
     /// Unknown words in the text (outside page marker lines); nil until counted.
     @Published private(set) var unknownCount: Int?
+    /// The set's language when the spell checker has no dictionary for it.
+    @Published private(set) var languageWithoutDictionary: String?
 
     private weak var view: NSTextView?
     private var spellLanguage: String?
-    private var saved: (automatic: Bool, language: String)?
+    private var textLanguage: String?
     private var countTask: Task<Void, Never>?
 
     func attach(_ view: NSTextView, language: String) {
@@ -324,34 +332,14 @@ final class DocumentEditorTools: ObservableObject {
 
     func detach() {
         countTask?.cancel()
-        if let saved {
-            NSSpellChecker.shared.automaticallyIdentifiesLanguages = saved.automatic
-            NSSpellChecker.shared.setLanguage(saved.language)
-            self.saved = nil
-        }
         view = nil
     }
 
     func setLanguage(_ textLanguage: String) {
-        let language = NSSpellCheckerProxy.shared.language(forTextLanguage: textLanguage)
-        guard language != spellLanguage || (language != nil && saved == nil) else { return }
-        spellLanguage = language
-        let checker = NSSpellChecker.shared
-        if let language {
-            if saved == nil { saved = (checker.automaticallyIdentifiesLanguages, checker.language()) }
-            checker.automaticallyIdentifiesLanguages = false
-            checker.setLanguage(language)
-        } else if let saved {
-            // A language the spell checker doesn't have: back to the user's own setting.
-            checker.automaticallyIdentifiesLanguages = saved.automatic
-            checker.setLanguage(saved.language)
-            self.saved = nil
-        }
-        if let view {
-            // Re-check with the new language.
-            view.isContinuousSpellCheckingEnabled = false
-            view.isContinuousSpellCheckingEnabled = true
-        }
+        guard textLanguage != self.textLanguage else { return }
+        self.textLanguage = textLanguage
+        spellLanguage = NSSpellCheckerProxy.shared.language(forTextLanguage: textLanguage)
+        languageWithoutDictionary = spellLanguage == nil && !textLanguage.isEmpty ? textLanguage : nil
         textChanged()
     }
 
