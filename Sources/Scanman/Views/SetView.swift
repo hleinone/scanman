@@ -21,7 +21,7 @@ struct SetView: View {
     @State private var textExportLineByLine = false
     @AppStorage("textExportMarksPageBreaks") private var markPageBreaks = true
 
-    private enum ExportKind { case scans, textOnly }
+    private enum ExportKind { case scans, textOnly, markdown, webPage }
     @State private var exportedURL: URL?
     @State private var errorMessage: String?
     @State private var showNoAPIKey = false
@@ -279,6 +279,9 @@ struct SetView: View {
             Menu {
                 Button("Export PDF with Scans") { startExport(.scans) }
                 Button("Export Text-only PDF…") { startTextExport() }
+                Divider()
+                Button("Export Markdown with Images") { startExport(.markdown) }
+                Button("Export Web Page with Images") { startExport(.webPage) }
             } label: {
                 if exporting {
                     ProgressView().controlSize(.small)
@@ -448,17 +451,62 @@ struct SetView: View {
         switch kind {
         case .scans: exportScans()
         case .textOnly: exportTextOnly()
+        case .markdown, .webPage: exportWithImages(kind)
+        }
+    }
+
+    /// The pages' image areas and scans, in page order, for resolving placeholders.
+    private var figureSources: [(figures: [Figure], imageURL: URL?)] {
+        self.set.pages.map { page in
+            (page.figureList, self.set.isImageMissing(page.id) ? nil : self.set.url(for: page))
+        }
+    }
+
+    /// Markdown or a web page, in a folder named after the set (inside the set's folder),
+    /// with the image areas' crops in an images folder next to it. The text is the joined
+    /// document text if it's up to date, else the pages one after another.
+    private func exportWithImages(_ kind: ExportKind) {
+        let text = set.document.flatMap { set.documentIsStale ? nil : $0.text } ?? set.combinedPageText
+        let blocks = DocumentText.blocks(of: text, markPageBreaks: kind == .markdown)
+        let resolved = RichExport.resolve(blocks, pages: figureSources)
+        let base = Library.folderName(for: set.name)
+        let folder = set.folder.appendingPathComponent(base, isDirectory: true)
+        let file = folder.appendingPathComponent(base + (kind == .markdown ? ".md" : ".html"))
+        let title = set.name, language = set.textLanguage
+        exporting = true
+        Task.detached(priority: .userInitiated) {
+            let result = Result {
+                let images = folder.appendingPathComponent(RichExport.imagesFolderName, isDirectory: true)
+                // Only this export's crops: earlier ones may be of areas since removed.
+                try? FileManager.default.removeItem(at: images)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                if !resolved.isEmpty { try RichExport.writeCrops(resolved, to: images) }
+                let output = kind == .markdown
+                    ? RichExport.markdown(blocks, resolved: resolved)
+                    : RichExport.html(blocks, resolved: resolved, title: title, language: language)
+                try output.write(to: file, atomically: true, encoding: .utf8)
+            }
+            await MainActor.run {
+                exporting = false
+                switch result {
+                case .success: NSWorkspace.shared.activateFileViewerSelecting([file])
+                case .failure(let error): errorMessage = String(localized: "Export failed: \(error.localizedDescription)")
+                }
+            }
         }
     }
 
     private func exportTextOnly() {
         let blocks = DocumentText.blocks(of: exportText, markPageBreaks: markPageBreaks)
+        let resolved = RichExport.resolve(blocks, pages: figureSources)
         let base = Library.folderName(for: set.name)
         let url = set.folder.appendingPathComponent(String(localized: "\(base) (text).pdf"))
         let title = set.name
         exporting = true
         Task.detached(priority: .userInitiated) {
-            let result = Result { try TextPDFExporter.export(blocks: blocks, title: title, to: url) }
+            let result = Result {
+                try TextPDFExporter.export(blocks: blocks, images: RichExport.crops(resolved), title: title, to: url)
+            }
             await MainActor.run {
                 exporting = false
                 switch result {

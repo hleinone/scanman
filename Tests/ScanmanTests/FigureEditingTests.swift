@@ -68,6 +68,17 @@ final class FigureEditingTests: XCTestCase {
         XCTAssertEqual(Gaps.writtenLines(["a", "![Kuva](figure:x)", "", "b"]), [0, 3])
     }
 
+    func testPlaceholderUsesRecognizedLinesOnPicturePages() {
+        // A photo page: photo 1 at 0.05...0.40, caption 1 (two lines) at 0.43 and 0.46,
+        // photo 2 at 0.55...0.90, caption 2 at 0.92. Even spacing would put photo 2's
+        // line inside caption 1.
+        let lines = ["Ensimmäisen kuvan teksti alkaa tästä", "ja jatkuu toisella rivillä.", "Toisen kuvan teksti."]
+        let tops: [CGFloat] = [0.43, 0.46, 0.92]
+        let ocr = zip(lines, tops).map { (text: $0.0, box: CGRect(x: 0.1, y: 1 - $0.1 - 0.02, width: 0.8, height: 0.02)) }
+        XCTAssertEqual(Gaps.insertionIndex(forTop: 0.05, textLines: lines, ocrLines: ocr, rows: []), 0)
+        XCTAssertEqual(Gaps.insertionIndex(forTop: 0.55, textLines: lines, ocrLines: ocr, rows: []), 2)
+    }
+
     func testRemovingPlaceholders() {
         let text = "a\n![Kuva](figure:x1)\nb\n![Toinen](figure:y2)"
         XCTAssertEqual(DocumentSet.removingPlaceholders(of: "x1", from: text), "a\nb\n![Toinen](figure:y2)")

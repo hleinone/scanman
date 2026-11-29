@@ -101,7 +101,8 @@ into paragraphs over the whole set, as one document:
   ("EU-maat"), and in words the macOS spell checker knows only with a hyphen ("linja-auto").
   The preview lists every removed hyphen with a checkbox, with the page(s) it's on.
 - Paragraphs are kept: at blank lines, and after a short line that ends a sentence when the next
-  line starts like a new paragraph. List items (`-`, `•`, `*`, `1.`, `2)`) stay on their own lines.
+  line starts like a new paragraph. List items (`-`, `•`, `*`, `+`, `1.`, `2)`) stay on their own
+  lines, and Markdown headings (`# Title`) and image lines stay blocks of their own.
 - Before joining, Scanman lists pages that still have [?] gaps (and offers to fill them first)
   and waits for pages that are still being read.
 - The result is saved as the set's **Document Text**, the row above the pages, where it can be
@@ -110,6 +111,22 @@ into paragraphs over the whole set, as one document:
 - If pages change afterwards (edits, gap filling, rescans, added, removed or reordered pages),
   the document text is marked out of date. **Join Again…** makes it anew from the pages, and
   warns first if you've edited it.
+
+## Markdown and image areas
+
+The text is Markdown: plain text is valid as it is, and **Improve with AI** marks real headings
+(`# Title`), lists and clear emphasis. Pictures, photos, drawings, maps and stamps become
+*image areas* on the page, and the text refers to each with a line of its own,
+`![description](figure:ID)`.
+
+- Claude returns the areas it finds with its transcription. On pages Claude hasn't seen, reading
+  the page suggests areas on its own (dense blocks of ink that aren't text); suggestions are
+  orange and dashed, and aren't in the text until kept.
+- **Image Areas** in the page image's corner switches to editing them: drag on the paper to
+  add one, drag one to move it or its edges to resize it, select one and press Delete (or its
+  ✕) to remove it, or its ✓ to keep a suggestion. Option-drag moves the page. Adding or keeping
+  an area puts its line into the page text where the area is; removing it removes the line. All
+  of it can be undone.
 
 ## Export
 
@@ -120,6 +137,12 @@ into paragraphs over the whole set, as one document:
   name as the title and page numbers. Option: mark where each scanned page starts. If the lines
   haven't been joined, or the document text is out of date, Scanman asks whether to join them
   first or export the pages line by line. Saved as "<set name> (text).pdf" ("(teksti)" in Finnish).
+  Headings and lists are typeset, and image areas are included as images.
+- **Export Markdown with Images** and **Export Web Page with Images**: the text (the document text
+  if it's up to date, otherwise page by page) as `<set name>.md` or `<set name>.html` in a folder
+  named after the set, with the image areas cut from the full-resolution scans in its `images`
+  folder (`p3-fig1.jpg`: page 3, first image). Word opens the web page, images included, and
+  can save it as a .docx.
 
 ## How it's organized on disk
 

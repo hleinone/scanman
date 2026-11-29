@@ -55,9 +55,16 @@ enum DocumentText {
         case paragraph(String)
         /// Where source page `number` (1-based) starts.
         case pageMarker(Int)
+        /// A Markdown heading, level 1...6, without the hashes.
+        case heading(level: Int, text: String)
+        /// A list item as written, marker included ("- omenat", "2. toinen").
+        case listItem(String)
+        /// An image placeholder: its description and target (`figure:ID` or a path).
+        case image(description: String, target: String)
     }
 
-    /// Paragraphs (split at blank lines and marker lines) and page markers.
+    /// Paragraphs (split at blank lines and marker lines), Markdown headings, list items and
+    /// images, and page markers.
     static func blocks(of text: String, markPageBreaks: Bool) -> [Block] {
         var blocks: [Block] = []
         var paragraph: [String] = []
@@ -72,7 +79,20 @@ enum DocumentText {
                 continue
             }
             let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.isEmpty { endParagraph() } else { paragraph.append(line) }
+            if line.isEmpty {
+                endParagraph()
+            } else if let level = Markdown.headingLevel(line) {
+                endParagraph()
+                blocks.append(.heading(level: level, text: Markdown.headingText(line)))
+            } else if let image = Markdown.image(inLine: line) {
+                endParagraph()
+                blocks.append(.image(description: image.description, target: image.target))
+            } else if Markdown.isListItem(line) {
+                endParagraph()
+                blocks.append(.listItem(line))
+            } else {
+                paragraph.append(line)
+            }
         }
         endParagraph()
         return blocks

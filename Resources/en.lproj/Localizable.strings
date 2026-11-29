@@ -77,10 +77,12 @@
 "Export Anyway" = "Export Anyway";
 "Export failed: %@" = "Export failed: %@";
 "Export Line by Line" = "Export Line by Line";
+"Export Markdown with Images" = "Export Markdown with Images";
 "Export PDF" = "Export PDF";
 "Export PDF with Scans" = "Export PDF with Scans";
 "Export Text-only PDF" = "Export Text-only PDF";
 "Export Text-only PDF…" = "Export Text-only PDF…";
+"Export Web Page with Images" = "Export Web Page with Images";
 "Fill Gaps" = "Fill Gaps";
 "Fill Gaps (%lld)" = "Fill Gaps (%lld)";
 "Fill Gaps First" = "Fill Gaps First";

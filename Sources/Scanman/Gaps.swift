@@ -292,16 +292,23 @@ enum Gaps {
     }
 
     /// Where in `textLines` a line for something whose top is at `top` (normalized, origin
-    /// top-left) goes: before the first written line estimated to be below it, or at the end.
+    /// top-left) goes: before the first written line below it, or at the end. A line that
+    /// matches recognized text is where its box is (exact, and right on pages where pictures
+    /// break the even spacing); for the others, the even-spacing estimate is used.
     static func insertionIndex(forTop top: CGFloat, textLines: [String], ocrLines: [(text: String, box: CGRect)],
                                rows: [CGRect]) -> Int {
         let written = writtenLines(textLines)
-        let extent = !rows.isEmpty ? rows : ocrLines.map(\.box)
-        guard let layout = layout(textLines: textLines, ocrLines: ocrLines, extent: extent,
-                                  checkSpacing: !rows.isEmpty) else { return textLines.count }
-        let y = 1 - Double(top)
-        for (position, index) in written.enumerated() where layout.centerY(of: position) < y {
-            return index
+        let ocrTexts = ocrLines.map(\.text)
+        let layout = layout(textLines: textLines, ocrLines: ocrLines,
+                            extent: !rows.isEmpty ? rows : ocrLines.map(\.box), checkSpacing: !rows.isEmpty)
+        // Each written line's centre (origin top-left), where it can be told.
+        let centers: [CGFloat?] = written.enumerated().map { position, index in
+            if let m = bestMatch(for: textLines[index], among: ocrTexts) { return 1 - ocrLines[m].box.midY }
+            return layout.map { 1 - CGFloat($0.centerY(of: position)) }
+        }
+        // Lines matched to recognized text are in reading order; trust them where they are.
+        for (position, index) in written.enumerated() {
+            if let center = centers[position], center > top { return index }
         }
         return textLines.count
     }

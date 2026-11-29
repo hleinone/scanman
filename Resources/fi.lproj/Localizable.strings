@@ -77,10 +77,12 @@
 "Export Anyway" = "Vie silti";
 "Export failed: %@" = "Vienti epäonnistui: %@";
 "Export Line by Line" = "Vie rivi riviltä";
+"Export Markdown with Images" = "Vie Markdown ja kuvat";
 "Export PDF" = "Vie PDF";
 "Export PDF with Scans" = "Vie PDF (kuvat)";
 "Export Text-only PDF" = "Vie PDF (vain teksti)";
 "Export Text-only PDF…" = "Vie PDF (vain teksti)…";
+"Export Web Page with Images" = "Vie verkkosivu ja kuvat";
 "Fill Gaps" = "Täytä aukot";
 "Fill Gaps (%lld)" = "Täytä aukot (%lld)";
 "Fill Gaps First" = "Täytä aukot ensin";

@@ -54,4 +54,15 @@ enum Markdown {
     static func isStandalone(_ line: String) -> Bool {
         headingLevel(line) != nil || isImageLine(line)
     }
+
+    /// A list item's marker and text: ("•", "omenat") for "- omenat", ("2.", "toinen") for
+    /// "2. toinen". Bullets become "•".
+    static func listParts(_ line: String) -> (marker: String, text: String, ordered: Bool) {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard let match = trimmed.firstMatch(of: #/^(?<marker>[-–•*+]|\d{1,3}[.)])\s+/#) else { return ("•", trimmed, false) }
+        let marker = String(match.marker)
+        let text = String(trimmed[match.range.upperBound...])
+        let ordered = marker.first?.isNumber == true
+        return (ordered ? marker : "•", text, ordered)
+    }
 }

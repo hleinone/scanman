@@ -1,47 +1,65 @@
 import AppKit
 import CoreText
 
-/// Writes a set's text, without the scans, as a typeset A4 PDF.
+/// Writes a set's text, without the scans, as a typeset A4 PDF: headings, lists and the
+/// image areas' crops included (via `RichExport.attributed`), laid out page by page with
+/// TextKit.
 enum TextPDFExporter {
-    // MARK: Typesetting
+    static let pageSize = CGSize(width: 595.28, height: 841.89) // A4
+    static let margin: CGFloat = 56.69 // 20 mm
+    static let footer: CGFloat = 20
 
-    /// Typesets the blocks (from `DocumentText.blocks`) into an A4 PDF. Safe to run off the
-    /// main thread.
-    static func export(blocks: [DocumentText.Block], title: String, to url: URL) throws {
-        let text = attributed(title: title, blocks: blocks)
+    /// Typesets the blocks (from `DocumentText.blocks`) into an A4 PDF; `images` are the
+    /// crops for the blocks' image placeholders, by figure id. Safe to run off the main thread.
+    static func export(blocks: [DocumentText.Block], images: [String: CGImage] = [:], title: String, to url: URL) throws {
+        let frame = CGRect(x: margin, y: margin, width: pageSize.width - 2 * margin,
+                           height: pageSize.height - 2 * margin - footer)
+        var style = RichExport.Style()
+        style.forPDF = true
+        style.maxImageSize = CGSize(width: frame.width, height: frame.height * 0.7)
+        let text = RichExport.attributed(blocks, images: images.mapValues { RichExport.compactForPDF($0) },
+                                         title: title, style: style)
 
-        var mediaBox = CGRect(x: 0, y: 0, width: 595.28, height: 841.89) // A4
-        let margin: CGFloat = 56.69 // 20 mm
-        let footer: CGFloat = 20
-        let frameRect = mediaBox.insetBy(dx: margin, dy: margin)
-            .offsetBy(dx: 0, dy: footer / 2).insetBy(dx: 0, dy: footer / 2)
+        let storage = NSTextStorage(attributedString: text)
+        let layout = NSLayoutManager()
+        storage.addLayoutManager(layout)
+        // One text container per page, until all the text is laid out.
+        var containers: [NSTextContainer] = []
+        var laidOut = 0
+        repeat {
+            let container = NSTextContainer(size: frame.size)
+            container.lineFragmentPadding = 0
+            layout.addTextContainer(container)
+            containers.append(container)
+            let range = layout.glyphRange(for: container)
+            // Nothing fitted (shouldn't happen): stop rather than loop forever.
+            if range.length == 0 && laidOut < layout.numberOfGlyphs { break }
+            laidOut = NSMaxRange(range)
+        } while laidOut < layout.numberOfGlyphs && containers.count < 5000
 
+        var mediaBox = CGRect(origin: .zero, size: pageSize)
         let info: [CFString: Any] = [kCGPDFContextTitle: title, kCGPDFContextCreator: "Scanman"]
         guard let ctx = CGContext(url as CFURL, mediaBox: &mediaBox, info as CFDictionary) else {
             throw PDFExporter.ExportError.cannotCreate(url)
         }
-        let framesetter = CTFramesetterCreateWithAttributedString(text)
-        var position = 0
-        var pageNumber = 1
-        repeat {
+        let previous = NSGraphicsContext.current
+        defer { NSGraphicsContext.current = previous }
+        for (index, container) in containers.enumerated() {
             ctx.beginPDFPage(nil)
-            ctx.textMatrix = .identity
-            let path = CGPath(rect: frameRect, transform: nil)
-            let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: position, length: 0), path, nil)
-            CTFrameDraw(frame, ctx)
-            let visible = CTFrameGetVisibleStringRange(frame)
-            drawPageNumber(pageNumber, in: mediaBox, margin: margin, ctx: ctx)
+            // TextKit draws top-down.
+            ctx.saveGState()
+            ctx.translateBy(x: 0, y: pageSize.height)
+            ctx.scaleBy(x: 1, y: -1)
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
+            let glyphs = layout.glyphRange(for: container)
+            layout.drawBackground(forGlyphRange: glyphs, at: frame.origin)
+            layout.drawGlyphs(forGlyphRange: glyphs, at: frame.origin)
+            drawPageNumber(index + 1)
+            ctx.restoreGState()
             ctx.endPDFPage()
-            // Stop if nothing more fits (shouldn't happen, but avoids an endless loop).
-            if visible.length == 0 { break }
-            position += visible.length
-            pageNumber += 1
-        } while position < text.length
+        }
         ctx.closePDF()
     }
-
-    /// CoreText reads text colour as a CGColor under its own key.
-    private static let textColor = NSAttributedString.Key(kCTForegroundColorAttributeName as String)
 
     static func bodyFont(size: CGFloat) -> NSFont {
         let base = NSFont.systemFont(ofSize: size)
@@ -51,52 +69,12 @@ enum TextPDFExporter {
         return NSFont(name: "Times New Roman", size: size) ?? base
     }
 
-    private static func attributed(title: String, blocks: [DocumentText.Block]) -> NSAttributedString {
-        let out = NSMutableAttributedString()
-
-        let titleStyle = NSMutableParagraphStyle()
-        titleStyle.paragraphSpacing = 18
-        out.append(NSAttributedString(string: title + "\n", attributes: [
-            .font: NSFontManager.shared.convert(bodyFont(size: 18), toHaveTrait: .boldFontMask),
-            .paragraphStyle: titleStyle,
-            textColor: NSColor.black.cgColor,
-        ]))
-
-        let body = NSMutableParagraphStyle()
-        body.lineHeightMultiple = 1.3
-        body.paragraphSpacing = 9
-        let bodyAttributes: [NSAttributedString.Key: Any] = [
-            .font: bodyFont(size: 11), .paragraphStyle: body, textColor: NSColor.black.cgColor,
-        ]
-
-        let marker = NSMutableParagraphStyle()
-        marker.alignment = .center
-        marker.paragraphSpacingBefore = 4
-        marker.paragraphSpacing = 12
-        let markerAttributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 8.5), .paragraphStyle: marker, textColor: NSColor.gray.cgColor,
-        ]
-
-        for block in blocks {
-            switch block {
-            case .paragraph(let text):
-                // Keep line breaks inside the paragraph without starting a new paragraph.
-                let lines = text.replacingOccurrences(of: "\n", with: "\u{2028}")
-                out.append(NSAttributedString(string: lines + "\n", attributes: bodyAttributes))
-            case .pageMarker(let number):
-                out.append(NSAttributedString(string: String(localized: "— Page \(number) —") + "\n", attributes: markerAttributes))
-            }
-        }
-        return out
-    }
-
-    private static func drawPageNumber(_ number: Int, in box: CGRect, margin: CGFloat, ctx: CGContext) {
+    /// Centred at the bottom, in the flipped page coordinates.
+    private static func drawPageNumber(_ number: Int) {
         let string = NSAttributedString(string: "\(number)", attributes: [
-            .font: NSFont.systemFont(ofSize: 9), textColor: NSColor.gray.cgColor,
+            .font: NSFont.systemFont(ofSize: 9), .foregroundColor: NSColor.gray,
         ])
-        let line = CTLineCreateWithAttributedString(string)
-        let width = CTLineGetTypographicBounds(line, nil, nil, nil)
-        ctx.textPosition = CGPoint(x: box.midX - CGFloat(width) / 2, y: margin * 0.6)
-        CTLineDraw(line, ctx)
+        let size = string.size()
+        string.draw(at: CGPoint(x: (pageSize.width - size.width) / 2, y: pageSize.height - margin * 0.6 - size.height))
     }
 }
