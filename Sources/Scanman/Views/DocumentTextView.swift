@@ -8,6 +8,7 @@ struct DocumentTextView: View {
     let onJoin: () -> Void
 
     @State private var draft = ""
+    @StateObject private var tools = DocumentEditorTools()
 
     var body: some View {
         Group {
@@ -28,7 +29,8 @@ struct DocumentTextView: View {
                     if set.documentIsStale {
                         staleBanner
                     }
-                    DocumentEditor(text: $draft)
+                    toolRow
+                    DocumentEditor(text: $draft, language: set.textLanguage, tools: tools)
                         .border(Color(nsColor: .separatorColor))
                     Text("Grey “— Page —” lines mark where each scanned page starts. They're used for the page marks in the text-only PDF.")
                         .font(.caption)
@@ -53,6 +55,37 @@ struct DocumentTextView: View {
                         .disabled(set.pages.isEmpty)
                 }
             }
+        }
+    }
+
+    /// Find & Replace and spell checking, for tidying up before export.
+    private var toolRow: some View {
+        HStack(spacing: 8) {
+            Button { tools.showFindAndReplace() } label: {
+                Label("Find & Replace", systemImage: "magnifyingglass")
+            }
+            .help("Find text and replace it (⌥⌘F). ⌘F finds, ⌘G finds the next one.")
+            Button { tools.selectNextUnknownWord() } label: {
+                Label("Next Unknown Word", systemImage: "textformat.abc.dottedunderline")
+            }
+            .disabled(tools.unknownCount == 0)
+            .help("Select the next word the spell checker doesn't know. Control-click it for suggestions, or to learn or ignore it.")
+            if let count = tools.unknownCount {
+                Text(Self.unknownSummary(count))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            Spacer()
+        }
+        .controlSize(.small)
+    }
+
+    static func unknownSummary(_ count: Int) -> String {
+        switch count {
+        case 0: String(localized: "No unknown words")
+        case 1: String(localized: "1 unknown word")
+        default: String(localized: "\(count) unknown words")
         }
     }
 
@@ -83,6 +116,9 @@ struct DocumentTextView: View {
 /// "— Page 4 —" and can't be edited, so they stay intact.
 struct DocumentEditor: NSViewRepresentable {
     @Binding var text: String
+    /// The set's text language (a Vision code such as "fi-FI"), for spell checking.
+    let language: String
+    let tools: DocumentEditorTools
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: DocumentEditor
@@ -94,20 +130,42 @@ struct DocumentEditor: NSViewRepresentable {
             guard let view = notification.object as? NSTextView else { return }
             parent.text = DocumentEditor.stored(view.string)
             restyle(view)
+            parent.tools.textChanged()
+        }
+
+        /// Every edit, typing included (this supersedes the single-range method): refused if
+        /// it touches a page marker line. Replace All is the exception: it replaces everywhere
+        /// else and leaves the markers as they are.
+        func textView(_ textView: NSTextView, shouldChangeTextInRanges affectedRanges: [NSValue],
+                      replacementStrings: [String]?) -> Bool {
+            let markers = DocumentEditor.protectedRanges(in: textView.string as NSString)
+            let ranges = affectedRanges.map(\.rangeValue)
+            let allowed = DocumentEditor.allowedReplacements(ranges, replacementStrings, markers: markers)
+            if allowed.count == ranges.count { return true }
+            if !allowed.isEmpty, replacementStrings != nil {
+                // Can't change the ranges asked for, so refuse and make the allowed changes
+                // as one undoable edit, through the same path as typing.
+                DispatchQueue.main.async {
+                    let values = allowed.map { NSValue(range: $0.range) }
+                    guard textView.shouldChangeText(inRanges: values, replacementStrings: allowed.map(\.string)),
+                          let storage = textView.textStorage else { return }
+                    storage.beginEditing()
+                    for change in allowed.reversed() {
+                        storage.replaceCharacters(in: change.range, with: change.string)
+                    }
+                    storage.endEditing()
+                    textView.didChangeText()
+                }
+            } else {
+                NSSound.beep()
+            }
+            return false
         }
 
         func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
-            let string = textView.string as NSString
-            for content in DocumentEditor.markerLineRanges(in: string) {
-                // The line and its line break: deleting the break would pull the next line into it.
-                var marker = content
-                if NSMaxRange(marker) < string.length { marker.length += 1 }
-                // Any change touching a marker line (including typing at its start) is refused.
-                if NSIntersectionRange(marker, range).length > 0
-                    || (range.length == 0 && range.location >= marker.location && range.location < NSMaxRange(content)) {
-                    NSSound.beep()
-                    return false
-                }
+            if DocumentEditor.touches(range, DocumentEditor.protectedRanges(in: textView.string as NSString)) {
+                NSSound.beep()
+                return false
             }
             return true
         }
@@ -144,6 +202,34 @@ struct DocumentEditor: NSViewRepresentable {
             .paragraphStyle: style,
         ]
     }()
+
+    /// Marker lines with their line break: deleting the break would pull the next line in.
+    static func protectedRanges(in string: NSString) -> [(line: NSRange, content: NSRange)] {
+        markerLineRanges(in: string).map { content in
+            var line = content
+            if NSMaxRange(line) < string.length { line.length += 1 }
+            return (line, content)
+        }
+    }
+
+    /// The changes of a multi-range edit (Replace All) that don't touch a marker line. Empty
+    /// for an attribute-only change (no strings) that touches one.
+    static func allowedReplacements(_ ranges: [NSRange], _ strings: [String]?,
+                                    markers: [(line: NSRange, content: NSRange)]) -> [(range: NSRange, string: String)] {
+        guard let strings, strings.count == ranges.count else {
+            return ranges.contains { touches($0, markers) } ? [] : ranges.map { ($0, "") }
+        }
+        return zip(ranges, strings).filter { !touches($0.0, markers) }.map { (range: $0.0, string: $0.1) }
+    }
+
+    /// Whether a change of `range` touches a marker line, including typing at its start.
+    static func touches(_ range: NSRange, _ markers: [(line: NSRange, content: NSRange)]) -> Bool {
+        markers.contains { marker in
+            NSIntersectionRange(marker.line, range).length > 0
+                || (range.length == 0 && range.location >= marker.line.location
+                    && range.location < NSMaxRange(marker.content))
+        }
+    }
 
     /// Ranges of marker lines (without their line break).
     static func markerLineRanges(in string: NSString) -> [NSRange] {
@@ -193,8 +279,18 @@ struct DocumentEditor: NSViewRepresentable {
             view.textContainerInset = NSSize(width: 6, height: 6)
             view.drawsBackground = true
             view.backgroundColor = .textBackgroundColor
+            // Find & Replace (⌘F, ⌥⌘F, ⌘G) and spell checking.
+            view.usesFindBar = true
+            view.isIncrementalSearchingEnabled = true
+            view.isContinuousSpellCheckingEnabled = true
+            view.isGrammarCheckingEnabled = false
+            tools.attach(view, language: language)
         }
         return scroll
+    }
+
+    static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
+        coordinator.parent.tools.detach()
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
@@ -203,6 +299,107 @@ struct DocumentEditor: NSViewRepresentable {
         if Self.stored(view.string) != text {
             view.string = Self.display(text)
             context.coordinator.restyle(view)
+            tools.textChanged()
+        }
+        tools.setLanguage(language)
+    }
+}
+
+/// Find & Replace and spell checking for the document editor. While the editor is shown, the
+/// app's spell checker uses the set's language; the previous setting comes back afterwards.
+@MainActor
+final class DocumentEditorTools: ObservableObject {
+    /// Unknown words in the text (outside page marker lines); nil until counted.
+    @Published private(set) var unknownCount: Int?
+
+    private weak var view: NSTextView?
+    private var spellLanguage: String?
+    private var saved: (automatic: Bool, language: String)?
+    private var countTask: Task<Void, Never>?
+
+    func attach(_ view: NSTextView, language: String) {
+        self.view = view
+        setLanguage(language)
+    }
+
+    func detach() {
+        countTask?.cancel()
+        if let saved {
+            NSSpellChecker.shared.automaticallyIdentifiesLanguages = saved.automatic
+            NSSpellChecker.shared.setLanguage(saved.language)
+            self.saved = nil
+        }
+        view = nil
+    }
+
+    func setLanguage(_ textLanguage: String) {
+        let language = NSSpellCheckerProxy.shared.language(forTextLanguage: textLanguage)
+        guard language != spellLanguage || (language != nil && saved == nil) else { return }
+        spellLanguage = language
+        let checker = NSSpellChecker.shared
+        if let language {
+            if saved == nil { saved = (checker.automaticallyIdentifiesLanguages, checker.language()) }
+            checker.automaticallyIdentifiesLanguages = false
+            checker.setLanguage(language)
+        } else if let saved {
+            // A language the spell checker doesn't have: back to the user's own setting.
+            checker.automaticallyIdentifiesLanguages = saved.automatic
+            checker.setLanguage(saved.language)
+            self.saved = nil
+        }
+        if let view {
+            // Re-check with the new language.
+            view.isContinuousSpellCheckingEnabled = false
+            view.isContinuousSpellCheckingEnabled = true
+        }
+        textChanged()
+    }
+
+    /// Recounts unknown words shortly after the text stops changing.
+    func textChanged() {
+        countTask?.cancel()
+        countTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            self?.count()
+        }
+    }
+
+    func showFindAndReplace() {
+        guard let view else { return }
+        view.window?.makeFirstResponder(view)
+        let item = NSMenuItem()
+        item.tag = NSTextFinder.Action.showReplaceInterface.rawValue
+        view.performTextFinderAction(item)
+    }
+
+    func selectNextUnknownWord() {
+        guard let view else { return }
+        let ranges = unknownRanges(in: view)
+        unknownCount = ranges.count
+        guard let range = UnknownWords.next(after: NSMaxRange(view.selectedRange()), in: ranges) else {
+            NSSound.beep()
+            return
+        }
+        view.window?.makeFirstResponder(view)
+        view.setSelectedRange(range)
+        view.scrollRangeToVisible(range)
+        view.showFindIndicator(for: range)
+    }
+
+    private func count() {
+        guard let view else { return }
+        unknownCount = unknownRanges(in: view).count
+    }
+
+    private func unknownRanges(in view: NSTextView) -> [NSRange] {
+        let string = view.string
+        let markers = DocumentEditor.markerLineRanges(in: string as NSString)
+        let tag = view.spellCheckerDocumentTag
+        let language = spellLanguage
+        return UnknownWords.ranges(length: (string as NSString).length, excluding: markers) { location in
+            NSSpellChecker.shared.checkSpelling(of: string, startingAt: location, language: language,
+                                                wrap: false, inSpellDocumentWithTag: tag, wordCount: nil)
         }
     }
 }

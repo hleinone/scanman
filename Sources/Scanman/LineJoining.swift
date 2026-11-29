@@ -194,9 +194,8 @@ enum LineJoining {
     /// true when only the hyphenated form is a word ("linja-auto"), false when the joined
     /// form is ("kirjoittaa"), nil when the checker doesn't know the language or either form.
     static func spellCheckerPreference(language: String) -> (String, String) -> Bool? {
-        let code = String(language.prefix { $0 != "-" && $0 != "_" })
         let checker = NSSpellCheckerProxy.shared
-        guard !code.isEmpty, checker.knows(code) else { return { _, _ in nil } }
+        guard let code = checker.language(forTextLanguage: language) else { return { _, _ in nil } }
         return { hyphenated, joined in
             let hyphenOK = checker.isWord(hyphenated, language: code)
             let joinedOK = checker.isWord(joined, language: code)

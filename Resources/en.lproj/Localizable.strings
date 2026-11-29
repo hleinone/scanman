@@ -5,11 +5,13 @@
 "%lld need attention" = "%lld need attention";
 "%lld pages" = "%lld pages";
 "%lld pages are still being read. This continues by itself when they're done." = "%lld pages are still being read. This continues by itself when they're done.";
+"%lld unknown words" = "%lld unknown words";
 "--- Page %lld ---" = "--- Page %lld ---";
 "1 dismissed warning – Show" = "1 dismissed warning – Show";
 "1 needs attention" = "1 needs attention";
 "1 page" = "1 page";
 "1 page is still being read. This continues by itself when it's done." = "1 page is still being read. This continues by itself when it's done.";
+"1 unknown word" = "1 unknown word";
 "1. Sign in or create an account at the [Claude Console](https://platform.claude.com/)." = "1. Sign in or create an account at the [Claude Console](https://platform.claude.com/).";
 "150 dpi (fast)" = "150 dpi (fast)";
 "2. Add credit under [Billing](https://platform.claude.com/settings/billing). The API is pay as you go and separate from a Claude.ai subscription." = "2. Add credit under [Billing](https://platform.claude.com/settings/billing). The API is pay as you go and separate from a Claude.ai subscription.";
@@ -82,6 +84,8 @@
 "Fill Gaps First" = "Fill Gaps First";
 "Fill in the words marked [?], with the matching part of the scan shown" = "Fill in the words marked [?], with the matching part of the scan shown";
 "Fill the width with the page" = "Fill the width with the page";
+"Find & Replace" = "Find & Replace";
+"Find text and replace it (⌥⌘F). ⌘F finds, ⌘G finds the next one." = "Find text and replace it (⌥⌘F). ⌘F finds, ⌘G finds the next one.";
 "Fit Page" = "Fit Page";
 "Fit Width" = "Fit Width";
 "For example Tax return 2025" = "For example Tax return 2025";
@@ -126,6 +130,7 @@
 "New Document Set" = "New Document Set";
 "New Set" = "New Set";
 "Next" = "Next";
+"Next Unknown Word" = "Next Unknown Word";
 "No document sets" = "No document sets";
 "No key saved" = "No key saved";
 "No open warnings." = "No open warnings.";
@@ -135,6 +140,7 @@
 "No scanners found" = "No scanners found";
 "No text or ink touches the edges of the scan." = "No text or ink touches the edges of the scan.";
 "No text was found on this page." = "No text was found on this page.";
+"No unknown words" = "No unknown words";
 "Not Now" = "Not Now";
 "Not read yet" = "Not read yet";
 "OK" = "OK";
@@ -187,6 +193,7 @@
 "Scanning…" = "Scanning…";
 "Select a document set" = "Select a document set";
 "Select a page to see the scan, the check result and the text." = "Select a page to see the scan, the check result and the text.";
+"Select the next word the spell checker doesn't know. Control-click it for suggestions, or to learn or ignore it." = "Select the next word the spell checker doesn't know. Control-click it for suggestions, or to learn or ignore it.";
 "Send" = "Send";
 "Send %lld page images to Claude for transcription?" = "Send %lld page images to Claude for transcription?";
 "Send the pages that have no AI text yet to Claude" = "Send the pages that have no AI text yet to Claude";

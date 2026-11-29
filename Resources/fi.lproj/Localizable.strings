@@ -5,11 +5,13 @@
 "%lld need attention" = "%lld vaatii huomiota";
 "%lld pages" = "%lld sivua";
 "%lld pages are still being read. This continues by itself when they're done." = "%lld sivua luetaan vielä. Tämä jatkuu itsestään, kun ne ovat valmiita.";
+"%lld unknown words" = "%lld tuntematonta sanaa";
 "--- Page %lld ---" = "--- Sivu %lld ---";
 "1 dismissed warning – Show" = "1 kuitattu varoitus – Näytä";
 "1 needs attention" = "1 vaatii huomiota";
 "1 page" = "1 sivu";
 "1 page is still being read. This continues by itself when it's done." = "1 sivu luetaan vielä. Tämä jatkuu itsestään, kun se on valmis.";
+"1 unknown word" = "1 tuntematon sana";
 "1. Sign in or create an account at the [Claude Console](https://platform.claude.com/)." = "1. Kirjaudu sisään tai luo tili [Claude Consolessa](https://platform.claude.com/).";
 "150 dpi (fast)" = "150 dpi (nopea)";
 "2. Add credit under [Billing](https://platform.claude.com/settings/billing). The API is pay as you go and separate from a Claude.ai subscription." = "2. Lisää saldoa kohdassa [Billing](https://platform.claude.com/settings/billing). Rajapinnan käyttö maksetaan käytön mukaan, eikä se sisälly Claude.ai-tilaukseen.";
@@ -82,6 +84,8 @@
 "Fill Gaps First" = "Täytä aukot ensin";
 "Fill in the words marked [?], with the matching part of the scan shown" = "Täytä [?]-merkityt sanat; skannauksesta näytetään vastaava kohta";
 "Fill the width with the page" = "Sovita sivu alueen levyiseksi";
+"Find & Replace" = "Etsi ja korvaa";
+"Find text and replace it (⌥⌘F). ⌘F finds, ⌘G finds the next one." = "Etsi tekstiä ja korvaa se (⌥⌘F). ⌘F etsii, ⌘G etsii seuraavan.";
 "Fit Page" = "Sovita sivu";
 "Fit Width" = "Sovita leveys";
 "For example Tax return 2025" = "Esimerkiksi Veroilmoitus 2025";
@@ -126,6 +130,7 @@
 "New Document Set" = "Uusi asiakirjakokoelma";
 "New Set" = "Uusi kokoelma";
 "Next" = "Seuraava";
+"Next Unknown Word" = "Seuraava tuntematon sana";
 "No document sets" = "Ei asiakirjakokoelmia";
 "No key saved" = "Avainta ei ole tallennettu";
 "No open warnings." = "Ei avoimia varoituksia.";
@@ -135,6 +140,7 @@
 "No scanners found" = "Skannereita ei löytynyt";
 "No text or ink touches the edges of the scan." = "Teksti tai muste ei ulotu skannauksen reunoihin.";
 "No text was found on this page." = "Sivulta ei löytynyt tekstiä.";
+"No unknown words" = "Ei tuntemattomia sanoja";
 "Not Now" = "Ei nyt";
 "Not read yet" = "Ei vielä luettu";
 "OK" = "OK";
@@ -187,6 +193,7 @@
 "Scanning…" = "Skannataan…";
 "Select a document set" = "Valitse asiakirjakokoelma";
 "Select a page to see the scan, the check result and the text." = "Valitse sivu, niin näet skannauksen, tarkistuksen tuloksen ja tekstin.";
+"Select the next word the spell checker doesn't know. Control-click it for suggestions, or to learn or ignore it." = "Valitse seuraava sana, jota oikoluku ei tunne. Ctrl-klikkaa sitä nähdäksesi ehdotukset tai opettaaksesi tai ohittaaksesi sen.";
 "Send" = "Lähetä";
 "Send %lld page images to Claude for transcription?" = "Lähetetäänkö %lld sivun kuvat Claudelle litteroitavaksi?";
 "Send the pages that have no AI text yet to Claude" = "Lähetä Claudelle sivut, joilla ei vielä ole tekoälyn tekstiä";
