@@ -122,15 +122,55 @@ final class FigureEditingTests: XCTestCase {
 
     func testAddingAnAreaPutsItsPlaceholderIntoThePageText() throws {
         let (set, pageID) = try makeSet(text: (0..<6).map { "rivi \($0)" }.joined(separator: "\n"))
-        let id = try XCTUnwrap(set.addFigure(CGRect(x: 0.2, y: 0.33, width: 0.5, height: 0.1), page: pageID))
+        // Between lines 2 (0.26...0.29) and 3 (0.34...0.37), so no line is inside it.
+        let id = try XCTUnwrap(set.addFigure(CGRect(x: 0.2, y: 0.295, width: 0.5, height: 0.04), page: pageID))
         let page = try XCTUnwrap(set.page(pageID))
         XCTAssertEqual(page.figureList.map(\.source), [.user])
+        XCTAssertNil(page.editedText, "still the automatic text")
         let lines = page.finalText.components(separatedBy: "\n")
         XCTAssertEqual(lines.count, 7)
         XCTAssertEqual(Markdown.figureID(inLine: lines[3]), id, page.finalText)
         XCTAssertEqual(lines[2], "rivi 2")
         // Saved.
         XCTAssertEqual(try DocumentSet.open(folder: folder).page(pageID)?.figureList.map(\.id), [id])
+    }
+
+    func testTextInsideAnAreaLeavesTheAutomaticTextAndComesBack() throws {
+        // Lines 0...5 at tops 0.10, 0.18, ... 0.50; a picture over lines 2 and 3.
+        let (set, pageID) = try makeSet(text: ["Otsikko", "Kuvateksti alla", "JÄSENKORTTI", "Omistajan nimi", "Kuvan selitys.", "Loppu"]
+            .joined(separator: "\n"))
+        // A suggestion changes nothing.
+        let suggestion = Figure(id: "sug001", rect: CGRect(x: 0.05, y: 0.25, width: 0.9, height: 0.14), source: .vision)
+        set.restore(DocumentSet.FigureSnapshot(figures: [suggestion], editedText: nil, aiText: nil, document: nil), page: pageID)
+        XCTAssertTrue(set.page(pageID)!.finalText.contains("JÄSENKORTTI"))
+        // Kept, its text goes and the placeholder takes its place; captions stay.
+        set.keepFigure("sug001", page: pageID)
+        let page = try XCTUnwrap(set.page(pageID))
+        XCTAssertNil(page.editedText)
+        XCTAssertEqual(page.finalText.components(separatedBy: "\n"),
+                       ["Otsikko", "Kuvateksti alla", "![Image](figure:sug001)", "Kuvan selitys.", "Loppu"]
+                        .map { $0.replacingOccurrences(of: "Image", with: String(localized: "Image")) })
+        // Moved off the text, the lines come back; removed, the placeholder goes too.
+        set.updateFigure("sug001", rect: CGRect(x: 0.05, y: 0.75, width: 0.9, height: 0.2), page: pageID)
+        XCTAssertTrue(set.page(pageID)!.finalText.contains("JÄSENKORTTI"))
+        set.removeFigure("sug001", page: pageID)
+        XCTAssertEqual(set.page(pageID)!.finalText,
+                       "Otsikko\nKuvateksti alla\nJÄSENKORTTI\nOmistajan nimi\nKuvan selitys.\nLoppu")
+    }
+
+    func testHandEditedTextLosesOnlyExactInAreaLines() throws {
+        let (set, pageID) = try makeSet(text: ["Otsikko", "Kuvateksti", "JÄSENKORTTI", "Omistajan nimi", "Loppu"].joined(separator: "\n"))
+        // The user corrected "Omistajan nimi" and added a line.
+        set.setEditedText("Otsikko\nKuvateksti\nJÄSENKORTTI\nOmistajan nimi: Eino\nLoppu\nOma lisäys", for: pageID)
+        let id = try XCTUnwrap(set.addFigure(CGRect(x: 0.05, y: 0.25, width: 0.9, height: 0.14), page: pageID))
+        let lines = set.page(pageID)!.finalText.components(separatedBy: "\n")
+        XCTAssertFalse(lines.contains("JÄSENKORTTI"), "exactly the OCR line: removed")
+        XCTAssertTrue(lines.contains("Omistajan nimi: Eino"), "edited by hand: kept")
+        XCTAssertTrue(lines.contains("Oma lisäys"))
+        XCTAssertEqual(lines.filter { Markdown.figureID(inLine: $0) == id }.count, 1)
+        // Removing the area puts nothing back.
+        set.removeFigure(id, page: pageID)
+        XCTAssertFalse(set.page(pageID)!.finalText.contains("JÄSENKORTTI"))
     }
 
     func testKeepingASuggestionAddsItsPlaceholderAndMovingKeepsIt() throws {

@@ -108,8 +108,9 @@ enum FigureDetection {
     static func suggestions(candidates: [CGRect], lines: [TextLineBox]) -> [CGRect] {
         var kept: [CGRect] = []
         for box in candidates {
-            let r = box.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
-            guard !r.isNull else { continue }
+            let clipped = box.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+            guard !clipped.isNull else { continue }
+            let r = trimmed(clipped, lines: lines)
             let area = r.width * r.height
             guard area >= minArea, area <= maxArea, min(r.width, r.height) >= minSide else { continue }
             guard !readsAsText(r, lines: lines) else { continue }
@@ -124,6 +125,35 @@ enum FigureDetection {
             kept.append(topLeft)
         }
         return kept
+    }
+
+    /// The region without the caption its ink ran into: a text line that crosses its top or
+    /// bottom edge, or a wide one (40%+ of its width) lying along that edge, within a line's
+    /// height of it. A form's text inside a picture is narrower, or away from the edges, and
+    /// stays inside. Origin bottom-left, like the lines.
+    static func trimmed(_ rect: CGRect, lines: [TextLineBox]) -> CGRect {
+        var minY = rect.minY, maxY = rect.maxY
+        var changed = true
+        while changed {
+            changed = false
+            for line in lines.map(\.box) where line.maxX > rect.minX && line.minX < rect.maxX {
+                guard line.maxY < maxY || line.minY > minY else { continue }
+                let wide = line.width >= rect.width * 0.4
+                // At the bottom edge: the region starts above the line.
+                if line.maxY > minY && line.maxY < maxY
+                    && (line.minY < minY || (wide && line.minY - minY <= line.height)) {
+                    minY = line.maxY
+                    changed = true
+                }
+                // At the top edge: it ends below the line.
+                if line.minY < maxY && line.minY > minY
+                    && (line.maxY > maxY || (wide && maxY - line.maxY <= line.height)) {
+                    maxY = line.minY
+                    changed = true
+                }
+            }
+        }
+        return CGRect(x: rect.minX, y: minY, width: rect.width, height: max(0, maxY - minY))
     }
 
     /// A region that's mostly text: covered by text lines, many lines, or several lines of prose.

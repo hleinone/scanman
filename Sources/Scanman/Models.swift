@@ -226,8 +226,49 @@ struct Page: Codable, Identifiable, Hashable {
 
     var figureList: [Figure] { figures ?? [] }
 
+    /// The page's text from OCR: the recognized lines, except those inside a confirmed image
+    /// area (text that's part of a picture, like a printed form or a sign), with a placeholder
+    /// line for each confirmed area where it is on the page. Areas only suggested change nothing.
     var recognizedText: String {
-        ocrLines?.map(\.text).joined(separator: "\n") ?? ""
+        let lines = ocrLines ?? []
+        let areas = confirmedFigures
+        guard !areas.isEmpty else { return lines.map(\.text).joined(separator: "\n") }
+        let kept = lines.filter { !Self.isInside($0.box, areas) }
+        // Each area's placeholder goes before the first kept line whose centre is below its top.
+        var out = kept.map(\.text)
+        let centers = kept.map { 1 - $0.box.midY }
+        let placements = areas.map { figure in
+            (index: centers.firstIndex { $0 > figure.rect.minY } ?? kept.count,
+             line: Markdown.placeholder(id: figure.id, description: figure.caption ?? String(localized: "Image")),
+             top: figure.rect.minY)
+        }
+        // Insert from the end so earlier indices stay valid; areas at the same place keep their order.
+        for placement in placements.sorted(by: { ($0.index, $0.top) > ($1.index, $1.top) }) {
+            out.insert(placement.line, at: placement.index)
+        }
+        return out.joined(separator: "\n")
+    }
+
+    /// Image areas that count: Claude's, the user's, and suggestions the user kept.
+    var confirmedFigures: [Figure] { figureList.filter { $0.source != .vision } }
+
+    /// Recognized lines that lie inside a confirmed image area.
+    var recognizedLinesInsideAreas: [String] {
+        let areas = confirmedFigures
+        guard !areas.isEmpty else { return [] }
+        return (ocrLines ?? []).filter { Self.isInside($0.box, areas) }.map(\.text)
+    }
+
+    /// Whether a recognized line's box (normalized, origin bottom-left) lies mostly (60% or
+    /// more of its area) inside one of the areas (origin top-left).
+    static func isInside(_ box: CGRect, _ areas: [Figure]) -> Bool {
+        let line = CGRect(x: box.minX, y: 1 - box.maxY, width: box.width, height: box.height)
+        let area = line.width * line.height
+        guard area > 0 else { return false }
+        return areas.contains { figure in
+            let i = line.intersection(figure.rect)
+            return !i.isNull && i.width * i.height >= 0.6 * area
+        }
     }
 
     var finalText: String { editedText ?? recognizedText }

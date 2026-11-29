@@ -470,6 +470,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         let id = Figure.newID(avoiding: figureIDs)
         pages[index].figures = pages[index].figureList + [Figure(id: id, rect: rect, source: .user)]
         insertPlaceholder(for: id, at: index)
+        dropRecognizedTextInsideAreas(at: index)
         saveReportingErrors()
         return id
     }
@@ -484,6 +485,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         if wasSuggestion { figures[f].source = .user }
         pages[index].figures = figures
         if wasSuggestion { insertPlaceholder(for: id, at: index) }
+        dropRecognizedTextInsideAreas(at: index)
         saveReportingErrors()
     }
 
@@ -509,6 +511,20 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
             document = doc
         }
         saveReportingErrors()
+    }
+
+    /// Text that's part of a picture leaves the page text. A page whose text is still the
+    /// automatic OCR text needs nothing here: `Page.recognizedText` leaves those lines out and
+    /// follows every change of the areas (and undo). A page whose text was edited by hand (or
+    /// taken from Claude) can't be rebuilt without losing the edits, so only lines that are
+    /// exactly an in-area OCR line are removed from it, and nothing is ever put back.
+    private func dropRecognizedTextInsideAreas(at index: Int) {
+        let page = pages[index]
+        guard let edited = page.editedText else { return }
+        let inside = Set(page.recognizedLinesInsideAreas.map { $0.trimmingCharacters(in: .whitespaces) })
+        guard !inside.isEmpty else { return }
+        let kept = edited.components(separatedBy: "\n").filter { !inside.contains($0.trimmingCharacters(in: .whitespaces)) }
+        pages[index].editedText = page.editedText(forDraft: kept.joined(separator: "\n"))
     }
 
     private func insertPlaceholder(for id: String, at index: Int) {

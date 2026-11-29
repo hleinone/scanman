@@ -85,6 +85,26 @@ final class FigureTests: XCTestCase {
         XCTAssertEqual(FigureDetection.suggestions(candidates: [CGRect(x: 0.2, y: 0.4, width: 0.5, height: 0.35)], lines: form).count, 1)
     }
 
+    func testCaptionAcrossTheEdgeIsTrimmedOffButFormTextStays() {
+        // A picture from y 0.30 to 0.70 (origin bottom-left) whose ink ran into its caption,
+        // a line from 0.28 to 0.32 across the bottom edge; and a form line wholly inside.
+        let caption = (box: CGRect(x: 0.1, y: 0.28, width: 0.8, height: 0.04), text: "17.8.1964 tulvan jälkiä")
+        let form = (box: CGRect(x: 0.3, y: 0.5, width: 0.2, height: 0.03), text: "No 9")
+        let r = FigureDetection.trimmed(CGRect(x: 0.1, y: 0.30, width: 0.8, height: 0.40), lines: [caption, form])
+        XCTAssertEqual(r.minY, 0.32, accuracy: 1e-9)
+        XCTAssertEqual(r.maxY, 0.70, accuracy: 1e-9)
+    }
+
+    func testWideCaptionJustInsideTheEdgeIsTrimmedOff() {
+        // The caption lies just inside the bottom edge; a narrow form line lies along it too.
+        let caption = (box: CGRect(x: 0.15, y: 0.305, width: 0.6, height: 0.02), text: "17.8.1964 tulvan jälkiä")
+        let signature = (box: CGRect(x: 0.2, y: 0.33, width: 0.1, height: 0.03), text: "prani dii")
+        let photo = FigureDetection.trimmed(CGRect(x: 0.1, y: 0.30, width: 0.8, height: 0.40), lines: [caption])
+        XCTAssertEqual(photo.minY, 0.325, accuracy: 1e-9)
+        let card = FigureDetection.trimmed(CGRect(x: 0.1, y: 0.30, width: 0.8, height: 0.40), lines: [signature])
+        XCTAssertEqual(card.minY, 0.30, accuracy: 1e-9)
+    }
+
     func testTooSmallOrTooLargeIsNoSuggestion() {
         XCTAssertEqual(FigureDetection.suggestions(candidates: [CGRect(x: 0.1, y: 0.1, width: 0.05, height: 0.05)], lines: []), [])
         XCTAssertEqual(FigureDetection.suggestions(candidates: [CGRect(x: 0, y: 0, width: 0.95, height: 0.95)], lines: []), [])

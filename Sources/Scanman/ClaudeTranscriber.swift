@@ -24,7 +24,9 @@ enum ClaudeTranscriber {
         on the page: ![short description in the document's language](figure:N), numbered 1, 2, … \
         in reading order. Give each one's bounding box in figures, as fractions of the image's \
         width and height measured from its top-left corner. Doodles and decorations are not \
-        figures. With no figures, figures is empty.
+        figures. With no figures, figures is empty. Don't transcribe text that is part of a \
+        picture (a sign in a photo, the printed or handwritten text of a photographed document \
+        or form, a stamp's text); a real caption under or next to a picture is text, so keep it.
         """
 
     /// The reply's shape (structured output): the Markdown text and the figures' boxes.
