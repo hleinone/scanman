@@ -67,7 +67,7 @@
 "Drag pages to change their order." = "Muuta sivujen järjestystä vetämällä.";
 "Drag to move the page. Scroll or pinch to zoom. Double-click to switch between the whole page and the gap." = "Siirrä sivua vetämällä. Zoomaa vierittämällä tai nipistämällä. Kaksoisklikkaus vaihtaa koko sivun ja aukon välillä.";
 "Drag to move the page. Scroll or pinch to zoom. Double-click to zoom in or back out." = "Siirrä sivua vetämällä. Zoomaa vierittämällä tai nipistämällä. Kaksoisklikkaus lähentää tai palauttaa koko sivun.";
-"Each document set has its own text language, chosen when you create the set. To change it later, Control-click the set and choose Edit Set…." = "Jokaisella asiakirjakokoelmalla on oma tekstin kielensä, joka valitaan kokoelmaa luotaessa. Voit vaihtaa sen myöhemmin: klikkaa kokoelmaa hiiren oikealla painikkeella (tai Ctrl-klikkaa) ja valitse Muokkaa kokoelmaa….";
+"Each document set has its own text language, chosen when you create the set. To change it later, use the language menu next to the set's name, or Control-click the set and choose Edit Set…." = "Jokaisella asiakirjakokoelmalla on oma tekstin kielensä, joka valitaan kokoelmaa luotaessa. Voit vaihtaa sen myöhemmin kokoelman nimen vieressä olevasta kielivalikosta tai Ctrl-klikkaamalla kokoelmaa ja valitsemalla Muokkaa kokoelmaa….";
 "Each set gets its own folder and becomes one PDF." = "Jokainen kokoelma saa oman kansionsa, ja siitä tulee yksi PDF.";
 "Edit Document Set" = "Muokkaa asiakirjakokoelmaa";
 "Edit Set…" = "Muokkaa kokoelmaa…";
@@ -174,6 +174,7 @@
 "Read Again" = "Lue uudelleen";
 "Read all pages again in %@?" = "Luetaanko kaikki sivut uudelleen kielellä %@?";
 "Read all pages again with automatic language detection?" = "Luetaanko kaikki sivut uudelleen tunnistaen kieli automaattisesti?";
+"Read Pages Again" = "Lue sivut uudelleen";
 "reading pages…" = "luetaan sivuja…";
 "Reading…" = "Luetaan…";
 "Recognized text" = "Tunnistettu teksti";
@@ -237,6 +238,7 @@
 "The page is tilted by about %lld°. Straighten it against the scanner's corner mark and rescan." = "Sivu on noin %lld° vinossa. Suorista se skannerin kulmamerkkiä vasten ja skannaa uudelleen.";
 "The page is too long to transcribe in one go." = "Sivu on liian pitkä litteroitavaksi kerralla.";
 "The page looks blank. Check it was placed face down." = "Sivu näyttää tyhjältä. Tarkista, että se on asetettu tekstipuoli alaspäin.";
+"The pages were read in the earlier language." = "Sivut luettiin aiemmalla kielellä.";
 "The place is estimated from the rows of writing on the scan. Pan and zoom to find the exact spot." = "Kohta on arvioitu skannauksen tekstirivien perusteella. Etsi tarkka kohta siirtämällä ja zoomaamalla.";
 "The scan failed: %@" = "Skannaus epäonnistui: %@";
 "The scanner finished but didn't return an image." = "Skanneri lopetti, mutta ei palauttanut kuvaa.";

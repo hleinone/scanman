@@ -61,39 +61,13 @@ struct DocumentTextView: View {
     /// Find & Replace and spell checking, for tidying up before export.
     private var toolRow: some View {
         HStack(spacing: 8) {
-            Button { tools.showFindAndReplace() } label: {
-                Label("Find & Replace", systemImage: "magnifyingglass")
-            }
-            .help("Find text and replace it (⌥⌘F). ⌘F finds, ⌘G finds the next one.")
-            Button { tools.selectNextUnknownWord() } label: {
-                Label("Next Unknown Word", systemImage: "textformat.abc.dottedunderline")
-            }
-            .disabled(tools.unknownCount == 0)
-            .help("Select the next word the spell checker doesn't know. Control-click it for suggestions, or to learn or ignore it.")
-            if let count = tools.unknownCount {
-                Text(Self.unknownSummary(count))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            }
-            if let language = tools.languageWithoutDictionary {
-                Text("No spell checking for \(LanguageNames.name(for: language))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .help("macOS has no spelling dictionary for this language, so the language is detected automatically.")
-            }
+            TextToolButtons(tools: tools)
             Spacer()
         }
         .controlSize(.small)
     }
 
-    static func unknownSummary(_ count: Int) -> String {
-        switch count {
-        case 0: String(localized: "No unknown words")
-        case 1: String(localized: "1 unknown word")
-        default: String(localized: "\(count) unknown words")
-        }
-    }
+    static func unknownSummary(_ count: Int) -> String { TextToolButtons.unknownSummary(count) }
 
     private var staleBanner: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -118,7 +92,46 @@ struct DocumentTextView: View {
     }
 }
 
-/// Plain-text editor for the document text. Page marker lines show as a grey, centred
+/// Find & Replace, Next Unknown Word and the unknown-word count, for a `DocumentEditor`.
+/// Shared by the document text and the page text.
+struct TextToolButtons: View {
+    @ObservedObject var tools: DocumentEditorTools
+
+    var body: some View {
+        Button { tools.showFindAndReplace() } label: {
+            Label("Find & Replace", systemImage: "magnifyingglass")
+        }
+        .help("Find text and replace it (⌥⌘F). ⌘F finds, ⌘G finds the next one.")
+        Button { tools.selectNextUnknownWord() } label: {
+            Label("Next Unknown Word", systemImage: "textformat.abc.dottedunderline")
+        }
+        .disabled(tools.unknownCount == 0)
+        .help("Select the next word the spell checker doesn't know. Control-click it for suggestions, or to learn or ignore it.")
+        if let count = tools.unknownCount {
+            Text(Self.unknownSummary(count))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+        }
+        if let language = tools.languageWithoutDictionary {
+            Text("No spell checking for \(LanguageNames.name(for: language))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .help("macOS has no spelling dictionary for this language, so the language is detected automatically.")
+        }
+    }
+
+    static func unknownSummary(_ count: Int) -> String {
+        switch count {
+        case 0: String(localized: "No unknown words")
+        case 1: String(localized: "1 unknown word")
+        default: String(localized: "\(count) unknown words")
+        }
+    }
+}
+
+/// Plain-text editor for the document text and the page text: TextKit 1, with the find bar
+/// and spell checking. Page marker lines (in the document text) show as a grey, centred
 /// "— Page 4 —" and can't be edited, so they stay intact.
 struct DocumentEditor: NSViewRepresentable {
     @Binding var text: String

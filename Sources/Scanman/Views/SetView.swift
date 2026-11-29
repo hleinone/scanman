@@ -23,6 +23,7 @@ struct SetView: View {
 
     private enum ExportKind { case scans, textOnly, markdown, webPage }
     @State private var exportedURL: URL?
+    @State private var showRereadNote = false
     @State private var errorMessage: String?
     @State private var showNoAPIKey = false
     @State private var confirmImproveAll = false
@@ -248,6 +249,9 @@ struct SetView: View {
         ToolbarItem(placement: .navigation) {
             ScannerStatus()
         }
+        ToolbarItem(placement: .navigation) {
+            languageMenu
+        }
         // Workflow order, one group per stage: capture | text | export.
         ToolbarItemGroup {
             Button { scanPage() } label: {
@@ -296,11 +300,57 @@ struct SetView: View {
         }
     }
 
+    /// The set's text language, changeable right here. Changing it applies to spell checking
+    /// at once; pages already read keep their text, and a note offers to read them again.
+    private var languageMenu: some View {
+        Menu {
+            DocumentLanguagePicker(title: "Text language", selection: Binding(
+                get: { set.textLanguage },
+                set: { changeLanguage(to: $0) }))
+                .pickerStyle(.inline)
+        } label: {
+            Label(LanguageNames.subtitleName(for: set.textLanguage), systemImage: "character.book.closed")
+                .labelStyle(.titleAndIcon)
+        }
+        .fixedSize()
+        .help("Text language")
+        .popover(isPresented: $showRereadNote, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("The pages were read in the earlier language.")
+                    .font(.callout)
+                Text("Pages you've corrected by hand keep your text.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                HStack {
+                    Spacer()
+                    Button("Not Now") { showRereadNote = false }
+                    Button("Read Pages Again") {
+                        showRereadNote = false
+                        set.readAllAgain()
+                    }
+                    .keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(14)
+            .frame(width: 300)
+        }
+    }
+
+    private func changeLanguage(to language: String) {
+        guard language != set.textLanguage else { return }
+        do {
+            try set.setLanguage(language)
+            if !set.pages.isEmpty { showRereadNote = true }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     private var subtitle: String {
         let count = set.pages.count
         let flagged = set.pages.filter { ($0.check?.worst ?? .ok) != .ok || set.isImageMissing($0.id) }.count
-        var parts = [LanguageNames.subtitleName(for: set.textLanguage),
-                     count == 1 ? String(localized: "1 page") : String(localized: "\(count) pages")]
+        // The language is in the toolbar's language menu, next to the title.
+        var parts = [count == 1 ? String(localized: "1 page") : String(localized: "\(count) pages")]
         if flagged > 0 { parts.append(flagged == 1 ? String(localized: "1 needs attention") : String(localized: "\(flagged) need attention")) }
         if !set.reading.isEmpty { parts.append(String(localized: "reading pages…")) }
         return parts.joined(separator: ", ")

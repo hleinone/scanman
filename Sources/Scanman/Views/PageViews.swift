@@ -116,6 +116,7 @@ struct PageDetailView: View {
     @State private var textMode: TextMode = .yours
     @State private var showDismissed = false
     @State private var gapFilling: GapFillSession?
+    @StateObject private var textTools = DocumentEditorTools()
     @Environment(\.undoManager) private var undoManager
 
     private enum TextMode: Hashable { case yours, compare }
@@ -371,12 +372,12 @@ struct PageDetailView: View {
                     .help("Fill in the words marked [?], with the matching part of the scan shown")
             }
             Spacer()
+            TextToolButtons(tools: textTools)
+                .labelStyle(.iconOnly)
         }
         .controlSize(.small)
-        TextEditor(text: $draft)
-            .font(.body)
-            .scrollContentBackground(.hidden)
-            .background(Color(nsColor: .textBackgroundColor))
+        // The same editor as the document text: find and replace, spell checking in the set's language.
+        DocumentEditor(text: $draft, language: set.textLanguage, tools: textTools)
             .border(Color(nsColor: .separatorColor))
     }
 

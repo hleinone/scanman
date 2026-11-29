@@ -44,7 +44,7 @@ struct SettingsView: View {
             } header: {
                 Text("Text recognition")
             } footer: {
-                Text("Each document set has its own text language, chosen when you create the set. To change it later, Control-click the set and choose Edit Set….")
+                Text("Each document set has its own text language, chosen when you create the set. To change it later, use the language menu next to the set's name, or Control-click the set and choose Edit Set….")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.leading)
