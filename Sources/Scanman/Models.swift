@@ -156,6 +156,53 @@ enum IssueText {
     }()
 }
 
+/// An image area on a page: a picture, photo, drawing, map or stamp to export as an image.
+/// The text refers to it with a placeholder line, `![caption](figure:ID)`.
+struct Figure: Codable, Hashable, Identifiable {
+    enum Source: String, Codable {
+        /// Found by Claude along with the transcription.
+        case ai
+        /// Suggested by on-device detection; not in the text until the user keeps it.
+        case vision
+        /// Drawn or kept by the user.
+        case user
+    }
+
+    /// Short and unique within the set, so placeholders stay readable.
+    var id: String
+    /// Normalized (0...1), origin top-left of the upright page image.
+    var rect: CGRect
+    var source: Source
+    var caption: String?
+
+    static let idCharacters = Array("abcdefghijkmnpqrstuvwxyz23456789")
+
+    static func newID(avoiding used: Set<String>) -> String {
+        while true {
+            let id = String((0..<6).map { _ in idCharacters.randomElement()! })
+            if !used.contains(id) { return id }
+        }
+    }
+
+    /// The same area after the page is turned a quarter turn.
+    func rotated(clockwise: Bool) -> Figure {
+        var copy = self
+        let r = rect
+        copy.rect = clockwise
+            ? CGRect(x: 1 - r.maxY, y: r.minX, width: r.height, height: r.width)
+            : CGRect(x: r.minY, y: 1 - r.maxX, width: r.height, height: r.width)
+        return copy
+    }
+
+    /// Intersection over union of two normalized rects.
+    static func overlap(_ a: CGRect, _ b: CGRect) -> CGFloat {
+        let i = a.intersection(b)
+        guard !i.isNull, i.width > 0, i.height > 0 else { return 0 }
+        let inter = i.width * i.height
+        return inter / (a.width * a.height + b.width * b.height - inter)
+    }
+}
+
 struct Page: Codable, Identifiable, Hashable {
     var id: UUID = UUID()
     var fileName: String
@@ -169,11 +216,15 @@ struct Page: Codable, Identifiable, Hashable {
     /// Transcription from the optional Claude pass. Shown for comparison only; it reaches the
     /// export once the user picks Use AI Text (which copies it into `editedText`).
     var aiText: String?
+    /// Image areas on the page. Missing in manifests from before image areas.
+    var figures: [Figure]?
     /// Legacy: from when lines could be joined per page, the text before joining. Pages are
     /// migrated back to that text when a set is opened (`DocumentSet.open`); never set now.
     var reflowedFrom: String?
 
     var hasBeenRead: Bool { check != nil }
+
+    var figureList: [Figure] { figures ?? [] }
 
     var recognizedText: String {
         ocrLines?.map(\.text).joined(separator: "\n") ?? ""

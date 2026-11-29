@@ -7,6 +7,8 @@ enum PageAnalyzer {
     struct Analysis {
         var check: PageCheck
         var lines: [TextLine]
+        /// Suggested image areas (normalized, origin top-left), from `FigureDetection`.
+        var figureSuggestions: [CGRect] = []
     }
 
     /// What the checks are computed from. Kept separate from Vision so the rules can be unit tested.
@@ -77,7 +79,8 @@ enum PageAnalyzer {
         if let paper = paperRequest.results?.first, paper.confidence > 0.5 {
             check.paperOutline = [paper.topLeft, paper.topRight, paper.bottomRight, paper.bottomLeft]
         }
-        return Analysis(check: check, lines: lines)
+        let suggestions = FigureDetection.suggestions(for: image, lines: lines.map { ($0.box, $0.text) })
+        return Analysis(check: check, lines: lines, figureSuggestions: suggestions)
     }
 
     /// Dark-pixel share along each edge and overall. `pixels` is grayscale, top row first.

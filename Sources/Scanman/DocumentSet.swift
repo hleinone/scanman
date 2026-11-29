@@ -147,6 +147,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         pages[index].ocrLines = nil
         pages[index].editedText = nil
         pages[index].aiText = nil
+        pages[index].figures = nil
         try save()
         return pages[index]
     }
@@ -164,6 +165,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         pages[index].check = nil
         pages[index].ocrLines = nil
         pages[index].aiText = nil
+        pages[index].figures = pages[index].figures?.map { $0.rotated(clockwise: clockwise) }
         try save()
     }
 
@@ -295,6 +297,9 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         case .success(let analysis):
             pages[index].check = analysis.check
             pages[index].ocrLines = analysis.lines
+            var ids = figureIDs
+            pages[index].figures = Self.figures(pages[index].figureList, withSuggestions: analysis.figureSuggestions,
+                                                ids: &ids)
             saveReportingErrors()
         case .failure(let error):
             lastError = String(localized: "Couldn't read page \(index + 1): \(error.localizedDescription)")
@@ -355,10 +360,10 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         let draft = page.finalText
         let language = textLanguage
         Task.detached(priority: .userInitiated) { [weak self] in
-            let result: Result<String, Error>
+            let result: Result<ClaudeTranscriber.Transcription, Error>
             do {
                 result = .success(try await ClaudeTranscriber.transcribe(
-                    imageURL: imageURL, draft: draft, language: language, apiKey: apiKey).text)
+                    imageURL: imageURL, draft: draft, language: language, apiKey: apiKey))
             } catch {
                 result = .failure(error)
             }
@@ -367,7 +372,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     }
 
     @MainActor
-    private func finishAI(id: UUID, version: Int, result: Result<String, Error>, fromQueue: Bool) {
+    private func finishAI(id: UUID, version: Int, result: Result<ClaudeTranscriber.Transcription, Error>, fromQueue: Bool) {
         improving.remove(id)
         if fromQueue {
             aiQueueRunning -= 1
@@ -376,12 +381,61 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         guard let index = pages.firstIndex(where: { $0.id == id }),
               pages[index].imageVersion == version else { return }
         switch result {
-        case .success(let text):
-            pages[index].aiText = text
+        case .success(let transcription):
+            var ids = figureIDs
+            let applied = Self.applying(transcription, to: pages[index], keeping: document?.text ?? "", ids: &ids)
+            pages[index].aiText = applied.text
+            pages[index].figures = applied.figures
             saveReportingErrors()
         case .failure(let error):
             lastError = String(localized: "Couldn't improve page \(index + 1) with AI: \(error.localizedDescription)")
         }
+    }
+
+    // MARK: Image areas
+
+    /// Every figure id used in the set, so new ones don't clash.
+    var figureIDs: Set<String> { Set(pages.flatMap { $0.figureList.map(\.id) }) }
+
+    /// The page's figures with on-device suggestions refreshed: earlier suggestions are
+    /// replaced, and new ones that overlap a kept figure are left out.
+    static func figures(_ current: [Figure], withSuggestions suggestions: [CGRect], ids: inout Set<String>) -> [Figure] {
+        var figures = current.filter { $0.source != .vision }
+        for rect in suggestions where !figures.contains(where: { Figure.overlap($0.rect, rect) > 0.3 }) {
+            let id = Figure.newID(avoiding: ids)
+            ids.insert(id)
+            figures.append(Figure(id: id, rect: rect, source: .vision))
+        }
+        return figures
+    }
+
+    /// Claude's transcription for a page: `figure:N` placeholders become figure ids, and the
+    /// boxes become the page's AI figures. Earlier AI figures go, unless the page's own text
+    /// or `documentText` still uses them; suggestions overlapping an AI figure go too.
+    static func applying(_ transcription: ClaudeTranscriber.Transcription, to page: Page, keeping documentText: String,
+                         ids: inout Set<String>) -> (text: String, figures: [Figure]) {
+        let inUse = Set((page.editedText ?? "").components(separatedBy: "\n").compactMap(Markdown.figureID(inLine:))
+            + documentText.components(separatedBy: "\n").compactMap(Markdown.figureID(inLine:)))
+        var figures = page.figureList.filter { $0.source == .user || ($0.source == .ai && inUse.contains($0.id)) }
+        var numbers: [String: String] = [:]
+        for figure in transcription.figures {
+            let id = Figure.newID(avoiding: ids)
+            ids.insert(id)
+            numbers[String(figure.number)] = id
+            let caption = figure.description.trimmingCharacters(in: .whitespaces)
+            figures.append(Figure(id: id, rect: figure.rect, source: .ai, caption: caption.isEmpty ? nil : caption))
+        }
+        let aiRects = figures.filter { $0.source == .ai }.map(\.rect)
+        let suggestions = page.figureList.filter { s in
+            s.source == .vision && !aiRects.contains { Figure.overlap($0, s.rect) > 0.3 }
+        }
+        figures += suggestions
+        let text = transcription.text.components(separatedBy: "\n").map { line -> String in
+            guard let number = Markdown.figureID(inLine: line), let id = numbers[number],
+                  let description = Markdown.image(inLine: line)?.description else { return line }
+            return Markdown.placeholder(id: id, description: description)
+        }.joined(separator: "\n")
+        return (text, figures)
     }
 
     // MARK: Helpers
