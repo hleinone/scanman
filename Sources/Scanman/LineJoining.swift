@@ -2,7 +2,8 @@ import Foundation
 
 /// "Join lines": turns text with the paper's line breaks into paragraphs. Lines within a
 /// paragraph are joined with a space, end-of-line hyphenation is removed, and paragraph
-/// breaks (blank lines, short last lines, list items) are kept. Page marker lines
+/// breaks (blank lines, short last lines, list items) are kept. Markdown headings and image
+/// lines stay blocks of their own. Page marker lines
 /// (`DocumentText.markerLine`) are looked through, so words and paragraphs that continue on
 /// the next page are joined too; the marker then moves to the end of that paragraph.
 /// Pure, unit tested.
@@ -127,12 +128,12 @@ enum LineJoining {
                         trailingMarkers: pendingMarkers, joints: [], hyphens: [])
         guard lines.count > 1 else { return plan }
 
-        let lengths = lines.filter { !isListItem($0) }.map(\.count)
+        let lengths = lines.filter { !isListItem($0) && !Markdown.isStandalone($0) }.map(\.count)
         let median = lengths.median ?? 0
 
         for i in 0..<(lines.count - 1) {
             let line = lines[i], next = lines[i + 1]
-            if breakBefore[i + 1] {
+            if breakBefore[i + 1] || Markdown.isStandalone(line) || Markdown.isStandalone(next) {
                 plan.joints.append(.paragraphBreak)
             } else if isListItem(next) {
                 plan.joints.append(isListItem(line) ? .lineBreak : .paragraphBreak)
@@ -158,10 +159,8 @@ enum LineJoining {
 
     // MARK: Rules
 
-    /// "- item", "• item", "* item", "1. item", "2) item".
-    static func isListItem(_ line: String) -> Bool {
-        line.range(of: #"^([-–•*]|\d{1,3}[.)])\s"#, options: .regularExpression) != nil
-    }
+    /// "- item", "• item", "* item", "+ item", "1. item", "2) item".
+    static func isListItem(_ line: String) -> Bool { Markdown.isListItem(line) }
 
     /// A short line ending a sentence, followed by a line that starts like a new paragraph.
     static func endsParagraph(_ line: String, next: String, median: Int) -> Bool {

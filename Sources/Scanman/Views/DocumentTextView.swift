@@ -183,6 +183,17 @@ struct DocumentEditor: NSViewRepresentable {
             let full = NSRange(location: 0, length: storage.length)
             storage.beginEditing()
             storage.setAttributes(DocumentEditor.bodyAttributes, range: full)
+            // Light Markdown styling: headings bold and larger, image lines dimmed. Only
+            // attributes change, so find, spell checking and markers work as on plain text.
+            let string = storage.string as NSString
+            for line in DocumentEditor.lineRanges(in: string) {
+                let text = string.substring(with: line)
+                if let level = Markdown.headingLevel(text) {
+                    storage.addAttribute(.font, value: DocumentEditor.headingFont(level: level), range: line)
+                } else if Markdown.isImageLine(text) {
+                    storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: line)
+                }
+            }
             for marker in DocumentEditor.markerLineRanges(in: storage.string as NSString) {
                 storage.addAttributes(DocumentEditor.markerAttributes, range: marker)
                 // Hide the private-use character that identifies the line.
@@ -234,6 +245,37 @@ struct DocumentEditor: NSViewRepresentable {
             NSIntersectionRange(marker.line, range).length > 0
                 || (range.length == 0 && range.location >= marker.line.location
                     && range.location < NSMaxRange(marker.content))
+        }
+    }
+
+    static func headingFont(level: Int) -> NSFont {
+        let body = NSFont.preferredFont(forTextStyle: .body)
+        let size = body.pointSize * (level == 1 ? 1.35 : level == 2 ? 1.2 : 1.08)
+        return NSFont.boldSystemFont(ofSize: size)
+    }
+
+    /// Every line's range, without its line break.
+    static func lineRanges(in string: NSString) -> [NSRange] {
+        var ranges: [NSRange] = []
+        var location = 0
+        while location < string.length {
+            let line = string.lineRange(for: NSRange(location: location, length: 0))
+            var content = line
+            while content.length > 0,
+                  let scalar = UnicodeScalar(string.character(at: NSMaxRange(content) - 1)),
+                  CharacterSet.newlines.contains(scalar) {
+                content.length -= 1
+            }
+            ranges.append(content)
+            location = NSMaxRange(line)
+        }
+        return ranges
+    }
+
+    /// Lines whose words aren't checked for spelling: page markers and image placeholders.
+    static func uncheckedLineRanges(in string: NSString) -> [NSRange] {
+        markerLineRanges(in: string) + lineRanges(in: string).filter {
+            Markdown.isImageLine(string.substring(with: $0))
         }
     }
 
@@ -401,7 +443,7 @@ final class DocumentEditorTools: ObservableObject {
 
     private func unknownRanges(in view: NSTextView) -> [NSRange] {
         let string = view.string
-        let markers = DocumentEditor.markerLineRanges(in: string as NSString)
+        let markers = DocumentEditor.uncheckedLineRanges(in: string as NSString)
         let tag = view.spellCheckerDocumentTag
         let language = spellLanguage
         return UnknownWords.ranges(length: (string as NSString).length, excluding: markers) { location in

@@ -358,7 +358,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
             let result: Result<String, Error>
             do {
                 result = .success(try await ClaudeTranscriber.transcribe(
-                    imageURL: imageURL, draft: draft, language: language, apiKey: apiKey))
+                    imageURL: imageURL, draft: draft, language: language, apiKey: apiKey).text)
             } catch {
                 result = .failure(error)
             }

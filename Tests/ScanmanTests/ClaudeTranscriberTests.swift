@@ -71,6 +71,12 @@ final class ClaudeTranscriberTests: XCTestCase {
         XCTAssertEqual(body["model"] as? String, "claude-opus-5-5")
         XCTAssertEqual(body["fallbacks"] as? String, "default")
         XCTAssertEqual((body["output_config"] as? [String: Any])?["effort"] as? String, "high")
+        // Structured output: the Markdown text and the figures' boxes.
+        let format = try XCTUnwrap((body["output_config"] as? [String: Any])?["format"] as? [String: Any])
+        XCTAssertEqual(format["type"] as? String, "json_schema")
+        let schema = try XCTUnwrap(format["schema"] as? [String: Any])
+        XCTAssertEqual(schema["required"] as? [String], ["transcription", "figures"])
+        XCTAssertEqual(schema["additionalProperties"] as? Bool, false)
         for forbidden in ["thinking", "temperature", "tool_choice"] { XCTAssertNil(body[forbidden], forbidden) }
         let messages = try XCTUnwrap(body["messages"] as? [[String: Any]])
         XCTAssertEqual(messages.count, 1)
