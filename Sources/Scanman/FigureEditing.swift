@@ -3,47 +3,62 @@ import CoreGraphics
 /// Geometry for editing image areas: which part of an area a point grabs, and the area after
 /// a drag. Everything normalized (0...1), origin top-left. Pure, unit tested.
 enum FigureEditing {
-    /// The edges a drag moves: none means the whole area moves.
-    struct Edges: OptionSet, Hashable {
-        let rawValue: Int
-        static let left = Edges(rawValue: 1)
-        static let right = Edges(rawValue: 2)
-        static let top = Edges(rawValue: 4)
-        static let bottom = Edges(rawValue: 8)
-        static let body: Edges = []
+    /// What a drag moves: the whole area, one corner (0 TL, 1 TR, 2 BR, 3 BL), or one edge
+    /// (edge i joins corners i and i + 1: 0 top, 1 right, 2 bottom, 3 left).
+    enum Part: Equatable {
+        case body
+        case corner(Int)
+        case edge(Int)
     }
 
     /// Smallest area, as a share of the page's width and height.
     static let minSize: CGFloat = 0.02
 
-    /// The part of `rect` at `point`: its edges or corners within `grab` (the handle size,
-    /// normalized for the current zoom), or its body; nil outside it.
-    static func part(at point: CGPoint, of rect: CGRect, grab: CGSize) -> Edges? {
-        let outer = rect.insetBy(dx: -grab.width, dy: -grab.height)
-        guard outer.contains(point) else { return nil }
-        var edges: Edges = []
-        if abs(point.x - rect.minX) <= grab.width { edges.insert(.left) }
-        else if abs(point.x - rect.maxX) <= grab.width { edges.insert(.right) }
-        if abs(point.y - rect.minY) <= grab.height { edges.insert(.top) }
-        else if abs(point.y - rect.maxY) <= grab.height { edges.insert(.bottom) }
-        if edges.isEmpty && !rect.contains(point) { return nil }
-        return edges
+    /// The part of `quad` at `point`: a corner or an edge within `grab` (the handle size,
+    /// normalized for the current zoom), or the inside; nil outside it.
+    static func part(at point: CGPoint, of quad: Quad, grab: CGSize) -> Part? {
+        let p = quad.points
+        func near(_ a: CGPoint) -> Bool { abs(point.x - a.x) <= grab.width && abs(point.y - a.y) <= grab.height }
+        if let i = p.indices.first(where: { near(p[$0]) }) { return .corner(i) }
+        // Distance to an edge, measured in handle sizes so it works for any page shape.
+        func distance(to a: CGPoint, _ b: CGPoint) -> CGFloat {
+            let sx = grab.width > 0 ? 1 / grab.width : 1, sy = grab.height > 0 ? 1 / grab.height : 1
+            let ax = a.x * sx, ay = a.y * sy, bx = b.x * sx, by = b.y * sy, px = point.x * sx, py = point.y * sy
+            let dx = bx - ax, dy = by - ay
+            let t = max(0, min(1, ((px - ax) * dx + (py - ay) * dy) / max(dx * dx + dy * dy, 1e-12)))
+            return hypot(px - (ax + t * dx), py - (ay + t * dy))
+        }
+        if let i = (0..<4).first(where: { distance(to: p[$0], p[($0 + 1) % 4]) <= 1 }) { return .edge(i) }
+        return quad.contains(point) ? .body : nil
     }
 
-    /// `rect` after dragging `edges` (or the whole area) by `delta`, kept on the page and at
-    /// least `minSize` big.
-    static func dragged(_ rect: CGRect, edges: Edges, by delta: CGVector) -> CGRect {
-        if edges.isEmpty {
-            let x = min(max(rect.minX + delta.dx, 0), 1 - rect.width)
-            let y = min(max(rect.minY + delta.dy, 0), 1 - rect.height)
-            return CGRect(x: x, y: y, width: rect.width, height: rect.height)
+    /// `quad` after dragging `part` by `delta`, kept on the page; nil if the result would not
+    /// be a usable area (not convex, or smaller than `minSize`).
+    static func dragged(_ quad: Quad, part: Part, by delta: CGVector) -> Quad? {
+        var points = quad.points
+        switch part {
+        case .body:
+            let box = quad.boundingBox
+            let dx = min(max(delta.dx, -box.minX), 1 - box.maxX)
+            let dy = min(max(delta.dy, -box.minY), 1 - box.maxY)
+            return quad.translated(by: CGVector(dx: dx, dy: dy))
+        case .corner(let i):
+            points[i] = CGPoint(x: min(max(points[i].x + delta.dx, 0), 1), y: min(max(points[i].y + delta.dy, 0), 1))
+        case .edge(let i):
+            let j = (i + 1) % 4
+            let xs = [points[i].x, points[j].x], ys = [points[i].y, points[j].y]
+            let dx = min(max(delta.dx, -xs.min()!), 1 - xs.max()!)
+            let dy = min(max(delta.dy, -ys.min()!), 1 - ys.max()!)
+            for k in [i, j] { points[k] = CGPoint(x: points[k].x + dx, y: points[k].y + dy) }
         }
-        var minX = rect.minX, maxX = rect.maxX, minY = rect.minY, maxY = rect.maxY
-        if edges.contains(.left) { minX = min(max(minX + delta.dx, 0), maxX - minSize) }
-        if edges.contains(.right) { maxX = max(min(maxX + delta.dx, 1), minX + minSize) }
-        if edges.contains(.top) { minY = min(max(minY + delta.dy, 0), maxY - minSize) }
-        if edges.contains(.bottom) { maxY = max(min(maxY + delta.dy, 1), minY + minSize) }
-        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+        guard let result = Quad(points: points), isUsable(result) else { return nil }
+        return result
+    }
+
+    /// Convex and big enough.
+    static func isUsable(_ quad: Quad) -> Bool {
+        let box = quad.boundingBox
+        return quad.isConvex && box.width >= minSize && box.height >= minSize && quad.area >= minSize * minSize
     }
 
     /// The area between two points of a drag, clamped to the page.

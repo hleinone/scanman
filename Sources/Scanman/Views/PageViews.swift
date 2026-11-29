@@ -210,8 +210,13 @@ struct PageDetailView: View {
                 PagePreview(url: set.url(for: page), version: page.imageVersion, marks: PageMarks(check: page.check),
                             figures: page.figureList,
                             onAdd: { rect in editFigures(String(localized: "Add Image Area")) { set.addFigure(rect, page: pageID) } },
-                            onChange: { id, rect in
-                                editFigures(String(localized: "Change Image Area")) { set.updateFigure(id, rect: rect, page: pageID) }
+                            onChange: { id, quad in
+                                editFigures(String(localized: "Change Image Area")) { set.updateFigure(id, quad: quad, page: pageID) }
+                            },
+                            onSnap: { id in
+                                editFigures(String(localized: "Fit Corners")) {
+                                    if !set.fitFigureCorners(id, page: pageID) { NSSound.beep() }
+                                }
                             },
                             onRemove: { id in editFigures(String(localized: "Remove Image Area")) { set.removeFigure(id, page: pageID) } },
                             onKeep: { id in editFigures(String(localized: "Keep Image Area")) { set.keepFigure(id, page: pageID) } },
@@ -450,7 +455,8 @@ private struct PagePreview: View {
     let marks: PageMarks
     let figures: [Figure]
     let onAdd: (CGRect) -> Void
-    let onChange: (String, CGRect) -> Void
+    let onChange: (String, Quad) -> Void
+    let onSnap: (String) -> Void
     let onRemove: (String) -> Void
     let onKeep: (String) -> Void
     let highlighted: String?
@@ -466,7 +472,7 @@ private struct PagePreview: View {
                 ZoomableImageView(image: image, focus: nil, focusToken: 0, command: command,
                                   marks: marks, doubleClickZoom: 2.5, preferredFit: $fit,
                                   figures: figures, editingFigures: editingFigures,
-                                  onFigureAdded: onAdd, onFigureChanged: onChange,
+                                  onFigureAdded: onAdd, onFigureChanged: onChange, onFigureSnap: onSnap,
                                   onFigureRemoved: onRemove, onFigureKept: onKeep,
                                   highlightedFigure: highlighted, onFigureSelected: onSelect)
                     .overlay(alignment: .topTrailing) {

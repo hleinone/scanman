@@ -477,10 +477,15 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     /// A moved or resized area. A suggestion that's changed counts as kept.
     func updateFigure(_ id: String, rect: CGRect, page pageID: UUID) {
+        updateFigure(id, quad: Quad(rect: rect), page: pageID)
+    }
+
+    /// An area whose corners were moved. A suggestion that's changed counts as kept.
+    func updateFigure(_ id: String, quad: Quad, page pageID: UUID) {
         guard let index = pages.firstIndex(where: { $0.id == pageID }),
               let f = pages[index].figureList.firstIndex(where: { $0.id == id }) else { return }
         var figures = pages[index].figureList
-        figures[f].rect = rect
+        figures[f].quad = quad
         let wasSuggestion = figures[f].source == .vision
         if wasSuggestion { figures[f].source = .user }
         pages[index].figures = figures
@@ -492,7 +497,18 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     /// Keeps a suggestion: it becomes the user's, with a placeholder in the text.
     func keepFigure(_ id: String, page pageID: UUID) {
         guard let figure = page(pageID)?.figureList.first(where: { $0.id == id }) else { return }
-        updateFigure(id, rect: figure.rect, page: pageID)
+        updateFigure(id, quad: figure.quad, page: pageID)
+    }
+
+    /// Sovita kulmat: moves the area's corners onto the edges of the photo or card Vision finds
+    /// there, if it finds one close to the area. Returns false when it finds none.
+    @discardableResult
+    func fitFigureCorners(_ id: String, page pageID: UUID) -> Bool {
+        guard let page = page(pageID), let figure = page.figureList.first(where: { $0.id == id }),
+              let image = try? ImageFiles.load(url(for: page)),
+              let quad = QuadImage.detectedQuad(in: image, near: figure.quad) else { return false }
+        updateFigure(id, quad: quad, page: pageID)
+        return true
     }
 
     /// Removes an area and its placeholders from the page's texts and the document text.

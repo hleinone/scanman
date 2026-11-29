@@ -9,7 +9,7 @@ final class ImageAreaEditingViewTests: XCTestCase {
     private var window: NSWindow!
     private var page: ZoomableImageView.PageView!
     private var added: [CGRect] = []
-    private var changed: [(String, CGRect)] = []
+    private var changed: [(String, Quad)] = []
     private var removed: [String] = []
     private var kept: [String] = []
 
@@ -84,14 +84,25 @@ final class ImageAreaEditingViewTests: XCTestCase {
         drag(from: CGPoint(x: 0.4, y: 0.35), to: CGPoint(x: 0.5, y: 0.45))
         let moved = try XCTUnwrap(changed.last)
         XCTAssertEqual(moved.0, "f1")
-        XCTAssertEqual(moved.1.minX, 0.3, accuracy: 0.01)
-        XCTAssertEqual(moved.1.minY, 0.3, accuracy: 0.01)
-        XCTAssertEqual(moved.1.size.width, 0.4, accuracy: 0.001)
-        // Drag the right edge: resizes.
+        XCTAssertEqual(moved.1.boundingBox.minX, 0.3, accuracy: 0.01)
+        XCTAssertEqual(moved.1.boundingBox.minY, 0.3, accuracy: 0.01)
+        XCTAssertEqual(moved.1.boundingBox.width, 0.4, accuracy: 0.001)
+        // Drag the right edge: moves that side.
         drag(from: CGPoint(x: 0.6, y: 0.35), to: CGPoint(x: 0.7, y: 0.35))
         let resized = try XCTUnwrap(changed.last)
-        XCTAssertEqual(resized.1.minX, 0.2, accuracy: 0.01)
-        XCTAssertEqual(resized.1.width, 0.5, accuracy: 0.01)
+        XCTAssertEqual(resized.1.boundingBox.minX, 0.2, accuracy: 0.01)
+        XCTAssertEqual(resized.1.boundingBox.width, 0.5, accuracy: 0.01)
+        // Drag the bottom-right corner: only that corner moves, the shape becomes a skewed quad.
+        drag(from: CGPoint(x: 0.6, y: 0.5), to: CGPoint(x: 0.65, y: 0.55))
+        let skewed = try XCTUnwrap(changed.last).1
+        XCTAssertEqual(skewed.bottomRight.x, 0.65, accuracy: 0.01)
+        XCTAssertEqual(skewed.bottomRight.y, 0.55, accuracy: 0.01)
+        XCTAssertEqual(skewed.topRight.x, 0.6, accuracy: 0.01)
+        XCTAssertEqual(skewed.bottomLeft.y, 0.5, accuracy: 0.01)
+        // A corner dragged across the shape would fold it: refused, so nothing changes.
+        let count = changed.count
+        drag(from: CGPoint(x: 0.6, y: 0.5), to: CGPoint(x: 0.1, y: 0.1))
+        XCTAssertEqual(changed.count, count)
         // The area is selected now: Delete removes it.
         XCTAssertEqual(page.selectedID, "f1")
         key(51)

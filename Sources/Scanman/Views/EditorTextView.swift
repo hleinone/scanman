@@ -6,11 +6,11 @@ enum FigureThumbnails {
         var id: String
         var imageURL: URL
         var imageVersion: Int
-        var rect: CGRect
+        var quad: Quad
     }
 
     static func sources(for page: Page, imageURL: URL) -> [Source] {
-        page.figureList.map { Source(id: $0.id, imageURL: imageURL, imageVersion: page.imageVersion, rect: $0.rect) }
+        page.figureList.map { Source(id: $0.id, imageURL: imageURL, imageVersion: page.imageVersion, quad: $0.quad) }
     }
 
     /// Thumbnails by figure id, at most `maxSide` points. Off the main thread.
@@ -20,10 +20,8 @@ enum FigureThumbnails {
             for source in sources {
                 guard let preview = ThumbnailCache.shared.image(for: source.imageURL, version: source.imageVersion, maxPixel: 1400),
                       let image = preview.cgImage(forProposedRect: nil, context: nil, hints: nil) else { continue }
-                let w = CGFloat(image.width), h = CGFloat(image.height)
-                let crop = CGRect(x: source.rect.minX * w, y: source.rect.minY * h,
-                                  width: source.rect.width * w, height: source.rect.height * h).integral
-                guard let cropped = image.cropping(to: crop), cropped.width > 0, cropped.height > 0 else { continue }
+                // The same perspective-corrected crop as the export, from the preview.
+                guard let cropped = QuadImage.crop(image, quad: source.quad), cropped.width > 0, cropped.height > 0 else { continue }
                 let scale = min(maxSide / CGFloat(cropped.width), maxSide / CGFloat(cropped.height), 1)
                 result[source.id] = NSImage(cgImage: cropped, size: CGSize(width: CGFloat(cropped.width) * scale,
                                                                           height: CGFloat(cropped.height) * scale))

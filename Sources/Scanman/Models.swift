@@ -170,10 +170,52 @@ struct Figure: Codable, Hashable, Identifiable {
 
     /// Short and unique within the set, so placeholders stay readable.
     var id: String
-    /// Normalized (0...1), origin top-left of the upright page image.
-    var rect: CGRect
+    /// The area's four corners (normalized, origin top-left of the upright page image).
+    var quad: Quad
     var source: Source
     var caption: String?
+
+    /// The bounding box of the corners. Setting it makes the area that rectangle.
+    var rect: CGRect {
+        get { quad.boundingBox }
+        set { quad = Quad(rect: newValue) }
+    }
+
+    init(id: String, quad: Quad, source: Source, caption: String? = nil) {
+        self.id = id
+        self.quad = quad
+        self.source = source
+        self.caption = caption
+    }
+
+    init(id: String, rect: CGRect, source: Source, caption: String? = nil) {
+        self.init(id: id, quad: Quad(rect: rect), source: source, caption: caption)
+    }
+
+    // Areas used to be rectangles (`rect`); those load as the same four corners. The bounding
+    // box is still written as `rect`, so an earlier Scanman can open the set.
+    private enum CodingKeys: String, CodingKey { case id, quad, rect, source, caption }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        if let quad = try c.decodeIfPresent(Quad.self, forKey: .quad) {
+            self.quad = quad
+        } else {
+            quad = Quad(rect: try c.decode(CGRect.self, forKey: .rect))
+        }
+        source = try c.decode(Source.self, forKey: .source)
+        caption = try c.decodeIfPresent(String.self, forKey: .caption)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(quad, forKey: .quad)
+        try c.encode(rect, forKey: .rect)
+        try c.encode(source, forKey: .source)
+        try c.encodeIfPresent(caption, forKey: .caption)
+    }
 
     static let idCharacters = Array("abcdefghijkmnpqrstuvwxyz23456789")
 
@@ -187,10 +229,7 @@ struct Figure: Codable, Hashable, Identifiable {
     /// The same area after the page is turned a quarter turn.
     func rotated(clockwise: Bool) -> Figure {
         var copy = self
-        let r = rect
-        copy.rect = clockwise
-            ? CGRect(x: 1 - r.maxY, y: r.minX, width: r.height, height: r.width)
-            : CGRect(x: r.minY, y: 1 - r.maxX, width: r.height, height: r.width)
+        copy.quad = quad.rotated(clockwise: clockwise)
         return copy
     }
 
@@ -278,10 +317,7 @@ struct Page: Codable, Identifiable, Hashable {
         let line = CGRect(x: box.minX, y: 1 - box.maxY, width: box.width, height: box.height)
         let area = line.width * line.height
         guard area > 0 else { return false }
-        return areas.contains { figure in
-            let i = line.intersection(figure.rect)
-            return !i.isNull && i.width * i.height >= 0.6 * area
-        }
+        return areas.contains { $0.quad.intersectionArea(with: line) >= 0.6 * area }
     }
 
     var finalText: String { editedText ?? recognizedText }

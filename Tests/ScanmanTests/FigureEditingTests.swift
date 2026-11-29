@@ -5,38 +5,125 @@ final class FigureEditingTests: XCTestCase {
     // MARK: Geometry
 
     private let rect = CGRect(x: 0.2, y: 0.3, width: 0.4, height: 0.2)
+    private var quad: Quad { Quad(rect: rect) }
     private let grab = CGSize(width: 0.01, height: 0.01)
 
     func testPartsOfAnArea() {
-        XCTAssertEqual(FigureEditing.part(at: CGPoint(x: 0.4, y: 0.4), of: rect, grab: grab), .body)
-        XCTAssertEqual(FigureEditing.part(at: CGPoint(x: 0.2, y: 0.4), of: rect, grab: grab), .left)
-        XCTAssertEqual(FigureEditing.part(at: CGPoint(x: 0.605, y: 0.4), of: rect, grab: grab), .right)
-        XCTAssertEqual(FigureEditing.part(at: CGPoint(x: 0.4, y: 0.5), of: rect, grab: grab), .bottom)
-        XCTAssertEqual(FigureEditing.part(at: CGPoint(x: 0.2, y: 0.3), of: rect, grab: grab), [.left, .top])
-        XCTAssertNil(FigureEditing.part(at: CGPoint(x: 0.1, y: 0.1), of: rect, grab: grab))
+        XCTAssertEqual(FigureEditing.part(at: CGPoint(x: 0.4, y: 0.4), of: quad, grab: grab), .body)
+        XCTAssertEqual(FigureEditing.part(at: CGPoint(x: 0.2, y: 0.4), of: quad, grab: grab), .edge(3))
+        XCTAssertEqual(FigureEditing.part(at: CGPoint(x: 0.605, y: 0.4), of: quad, grab: grab), .edge(1))
+        XCTAssertEqual(FigureEditing.part(at: CGPoint(x: 0.4, y: 0.5), of: quad, grab: grab), .edge(2))
+        XCTAssertEqual(FigureEditing.part(at: CGPoint(x: 0.2, y: 0.3), of: quad, grab: grab), .corner(0))
+        XCTAssertEqual(FigureEditing.part(at: CGPoint(x: 0.6, y: 0.5), of: quad, grab: grab), .corner(2))
+        XCTAssertNil(FigureEditing.part(at: CGPoint(x: 0.1, y: 0.1), of: quad, grab: grab))
     }
 
-    func testMovingStaysOnThePage() {
-        let moved = FigureEditing.dragged(rect, edges: .body, by: CGVector(dx: 0.1, dy: -0.05))
+    func testHitTestingUsesTheShapeNotItsBox() {
+        // A slanted area: the box's top-left corner is outside it.
+        let slanted = Quad(topLeft: CGPoint(x: 0.3, y: 0.2), topRight: CGPoint(x: 0.7, y: 0.25),
+                           bottomRight: CGPoint(x: 0.6, y: 0.6), bottomLeft: CGPoint(x: 0.2, y: 0.55))
+        XCTAssertTrue(slanted.contains(CGPoint(x: 0.45, y: 0.4)))
+        XCTAssertFalse(slanted.contains(CGPoint(x: 0.21, y: 0.22)))
+        XCTAssertNil(FigureEditing.part(at: CGPoint(x: 0.21, y: 0.22), of: slanted, grab: grab))
+    }
+
+    func testMovingStaysOnThePage() throws {
+        let moved = try XCTUnwrap(FigureEditing.dragged(quad, part: .body, by: CGVector(dx: 0.1, dy: -0.05))).boundingBox
         XCTAssertEqual(moved.minX, 0.3, accuracy: 1e-9)
         XCTAssertEqual(moved.minY, 0.25, accuracy: 1e-9)
-        XCTAssertEqual(moved.size, rect.size)
-        let pushed = FigureEditing.dragged(rect, edges: .body, by: CGVector(dx: 0.9, dy: -0.9))
+        XCTAssertEqual(moved.size.width, rect.width, accuracy: 1e-9)
+        let pushed = try XCTUnwrap(FigureEditing.dragged(quad, part: .body, by: CGVector(dx: 0.9, dy: -0.9))).boundingBox
         XCTAssertEqual(pushed.maxX, 1, accuracy: 1e-9)
         XCTAssertEqual(pushed.minY, 0, accuracy: 1e-9)
-        XCTAssertEqual(pushed.size, rect.size)
     }
 
-    func testResizingKeepsAMinimumSizeAndThePage() {
-        let wider = FigureEditing.dragged(rect, edges: .right, by: CGVector(dx: 0.1, dy: 0.3))
-        XCTAssertEqual(wider.width, 0.5, accuracy: 1e-9)
-        XCTAssertEqual(wider.height, rect.height, accuracy: 1e-9)
-        let collapsed = FigureEditing.dragged(rect, edges: [.left, .top], by: CGVector(dx: 0.9, dy: 0.9))
-        XCTAssertEqual(collapsed.width, FigureEditing.minSize, accuracy: 1e-9)
-        XCTAssertEqual(collapsed.height, FigureEditing.minSize, accuracy: 1e-9)
-        XCTAssertEqual(collapsed.maxX, rect.maxX, accuracy: 1e-9)
-        let clamped = FigureEditing.dragged(rect, edges: .bottom, by: CGVector(dx: 0, dy: 2))
-        XCTAssertEqual(clamped.maxY, 1, accuracy: 1e-9)
+    func testEdgeMovesBothItsCorners() throws {
+        let wider = try XCTUnwrap(FigureEditing.dragged(quad, part: .edge(1), by: CGVector(dx: 0.1, dy: 0)))
+        XCTAssertEqual(wider.topRight.x, 0.7, accuracy: 1e-9)
+        XCTAssertEqual(wider.bottomRight.x, 0.7, accuracy: 1e-9)
+        XCTAssertEqual(wider.topLeft, quad.topLeft)
+        let clamped = try XCTUnwrap(FigureEditing.dragged(quad, part: .edge(2), by: CGVector(dx: 0, dy: 2)))
+        XCTAssertEqual(clamped.bottomLeft.y, 1, accuracy: 1e-9)
+    }
+
+    func testCornerMovesAloneAndConcaveOrTinyIsRefused() throws {
+        let skewed = try XCTUnwrap(FigureEditing.dragged(quad, part: .corner(1), by: CGVector(dx: 0.05, dy: -0.05)))
+        XCTAssertEqual(skewed.topRight.x, 0.65, accuracy: 1e-9)
+        XCTAssertEqual(skewed.topRight.y, 0.25, accuracy: 1e-9)
+        XCTAssertEqual(skewed.topLeft, quad.topLeft)
+        XCTAssertEqual(skewed.bottomRight, quad.bottomRight)
+        XCTAssertTrue(skewed.isConvex)
+        // Pulled inward past the diagonal: the shape would be concave.
+        XCTAssertNil(FigureEditing.dragged(quad, part: .corner(1), by: CGVector(dx: -0.35, dy: 0.15)))
+        // Dragged over the opposite corner: it would cross itself.
+        XCTAssertNil(FigureEditing.dragged(quad, part: .corner(0), by: CGVector(dx: 0.5, dy: 0.3)))
+        // Too small.
+        XCTAssertNil(FigureEditing.dragged(Quad(rect: CGRect(x: 0.2, y: 0.2, width: 0.03, height: 0.03)),
+                                           part: .edge(1), by: CGVector(dx: -0.02, dy: 0)))
+    }
+
+    // MARK: The quad model
+
+    func testOldRectAreasLoadAsQuadsAndBothAreSaved() throws {
+        let old = #"{"id": "abc123", "rect": [[0.1, 0.2], [0.3, 0.4]], "source": "user"}"#
+        let figure = try JSONDecoder().decode(Figure.self, from: Data(old.utf8))
+        XCTAssertEqual(figure.quad, Quad(rect: CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.4)))
+        var skewed = figure
+        skewed.quad.topRight = CGPoint(x: 0.42, y: 0.18)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(skewed)) as? [String: Any])
+        XCTAssertNotNil(json["quad"])
+        XCTAssertNotNil(json["rect"], "an earlier Scanman can still open the set")
+        XCTAssertEqual(try JSONDecoder().decode(Figure.self, from: JSONEncoder().encode(skewed)), skewed)
+    }
+
+    func testRotationTurnsTheCorners() {
+        let q = Quad(topLeft: CGPoint(x: 0.1, y: 0.1), topRight: CGPoint(x: 0.4, y: 0.12),
+                     bottomRight: CGPoint(x: 0.38, y: 0.4), bottomLeft: CGPoint(x: 0.12, y: 0.42))
+        let cw = q.rotated(clockwise: true)
+        // The old bottom-left is the new top-left: (x, y) → (1 − y, x).
+        XCTAssertEqual(cw.topLeft.x, 1 - 0.42, accuracy: 1e-9)
+        XCTAssertEqual(cw.topLeft.y, 0.12, accuracy: 1e-9)
+        XCTAssertTrue(cw.isConvex)
+        let back = cw.rotated(clockwise: false)
+        for (a, b) in zip(back.points, q.points) {
+            XCTAssertEqual(a.x, b.x, accuracy: 1e-9)
+            XCTAssertEqual(a.y, b.y, accuracy: 1e-9)
+        }
+    }
+
+    func testPerspectiveCropIsUprightAndRectanglesCropAsBefore() throws {
+        // A 400×300 white image with a dark band along its top edge.
+        let ctx = CGContext(data: nil, width: 400, height: 300, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.setFillColor(gray: 1, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: 400, height: 300))
+        ctx.setFillColor(gray: 0, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 240, width: 400, height: 60)) // top 60 px (CG is bottom-up)
+        let image = ctx.makeImage()!
+        // A rectangle: exactly the pixels, as before.
+        let plain = try XCTUnwrap(QuadImage.crop(image, quad: Quad(rect: CGRect(x: 0.25, y: 0, width: 0.5, height: 0.5))))
+        XCTAssertEqual(plain.width, 200)
+        XCTAssertEqual(plain.height, 150)
+        // A slanted quad: comes out upright, sized from its sides (wider than tall, like the
+        // quad), with the dark band on top.
+        let slanted = Quad(topLeft: CGPoint(x: 0.1, y: 0.05), topRight: CGPoint(x: 0.9, y: 0.0),
+                           bottomRight: CGPoint(x: 0.85, y: 0.95), bottomLeft: CGPoint(x: 0.15, y: 0.9))
+        let corrected = try XCTUnwrap(QuadImage.crop(image, quad: slanted))
+        XCTAssertTrue((250...400).contains(corrected.width), "\(corrected.width)")
+        XCTAssertTrue((230...380).contains(corrected.height), "\(corrected.height)")
+        XCTAssertGreaterThan(corrected.width, corrected.height)
+        let gray = try XCTUnwrap(ImageFiles.grayscalePixels(corrected, maxSide: 100))
+        let top = gray.pixels[2 * gray.width + gray.width / 2], bottom = gray.pixels[(gray.height - 3) * gray.width + gray.width / 2]
+        XCTAssertLessThan(top, 80, "dark band on top")
+        XCTAssertGreaterThan(bottom, 200)
+    }
+
+    func testTextInsideASlantedArea() {
+        let slanted = Quad(topLeft: CGPoint(x: 0.3, y: 0.2), topRight: CGPoint(x: 0.7, y: 0.2),
+                           bottomRight: CGPoint(x: 0.7, y: 0.6), bottomLeft: CGPoint(x: 0.1, y: 0.6))
+        // Fully inside, and outside the slant (in the box but not the shape).
+        XCTAssertEqual(slanted.intersectionArea(with: CGRect(x: 0.4, y: 0.3, width: 0.2, height: 0.02)), 0.004, accuracy: 1e-9)
+        XCTAssertEqual(slanted.intersectionArea(with: CGRect(x: 0.1, y: 0.2, width: 0.05, height: 0.02)), 0, accuracy: 1e-9)
     }
 
     func testDrawingAnArea() {

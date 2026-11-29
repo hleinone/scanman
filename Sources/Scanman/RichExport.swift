@@ -46,16 +46,11 @@ enum RichExport {
 
     // MARK: Images
 
-    /// The area cut out of the full-resolution scan.
+    /// The area cut out of the full-resolution scan, perspective-corrected into an upright
+    /// rectangle when its corners aren't a rectangle.
     static func crop(_ figure: Figure, from url: URL) throws -> CGImage {
         let image = try ImageFiles.load(url)
-        let w = CGFloat(image.width), h = CGFloat(image.height)
-        let rect = CGRect(x: figure.rect.minX * w, y: figure.rect.minY * h,
-                          width: figure.rect.width * w, height: figure.rect.height * h).integral
-            .intersection(CGRect(x: 0, y: 0, width: w, height: h))
-        guard !rect.isNull, rect.width >= 1, rect.height >= 1, let cropped = image.cropping(to: rect) else {
-            throw ImageFileError.unreadable(url)
-        }
+        guard let cropped = QuadImage.crop(image, quad: figure.quad) else { throw ImageFileError.unreadable(url) }
         return cropped
     }
 

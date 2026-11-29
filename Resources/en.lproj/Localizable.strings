@@ -90,6 +90,7 @@
 "Fill the width with the page" = "Fill the width with the page";
 "Find & Replace" = "Find & Replace";
 "Find text and replace it (⌥⌘F). ⌘F finds, ⌘G finds the next one." = "Find text and replace it (⌥⌘F). ⌘F finds, ⌘G finds the next one.";
+"Fit Corners" = "Fit Corners";
 "Fit Page" = "Fit Page";
 "Fit Width" = "Fit Width";
 "For example Tax return 2025" = "For example Tax return 2025";
@@ -102,7 +103,7 @@
 "Hyphens at line ends" = "Hyphens at line ends";
 "Image" = "Image";
 "Image Areas" = "Image Areas";
-"Image Areas: drag on the page to add one, drag one to move it or its edges to resize it, and press Delete to remove the selected one. Option-drag moves the page." = "Image Areas: drag on the page to add one, drag one to move it or its edges to resize it, and press Delete to remove the selected one. Option-drag moves the page.";
+"Image Areas: drag on the page to add one, drag one to move it, a corner to move just that corner (for a slanted photo) or an edge to move that side. The blue button fits the corners to the photo, and Delete removes the selected one. Option-drag moves the page." = "Image Areas: drag on the page to add one, drag one to move it, a corner to move just that corner (for a slanted photo) or an edge to move that side. The blue button fits the corners to the photo, and Delete removes the selected one. Option-drag moves the page.";
 "Image missing" = "Image missing";
 "Import Images" = "Import Images";
 "Improve All with AI" = "Improve All with AI";

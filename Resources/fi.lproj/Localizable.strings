@@ -90,6 +90,7 @@
 "Fill the width with the page" = "Sovita sivu alueen levyiseksi";
 "Find & Replace" = "Etsi ja korvaa";
 "Find text and replace it (⌥⌘F). ⌘F finds, ⌘G finds the next one." = "Etsi tekstiä ja korvaa se (⌥⌘F). ⌘F etsii, ⌘G etsii seuraavan.";
+"Fit Corners" = "Sovita kulmat";
 "Fit Page" = "Sovita sivu";
 "Fit Width" = "Sovita leveys";
 "For example Tax return 2025" = "Esimerkiksi Veroilmoitus 2025";
@@ -102,7 +103,7 @@
 "Hyphens at line ends" = "Tavuviivat rivien lopussa";
 "Image" = "Kuva";
 "Image Areas" = "Kuva-alueet";
-"Image Areas: drag on the page to add one, drag one to move it or its edges to resize it, and press Delete to remove the selected one. Option-drag moves the page." = "Kuva-alueet: lisää uusi vetämällä sivulla, siirrä aluetta vetämällä sitä tai muuta sen kokoa vetämällä reunoista, ja poista valittu poistonäppäimellä. Optio-vetäminen siirtää sivua.";
+"Image Areas: drag on the page to add one, drag one to move it, a corner to move just that corner (for a slanted photo) or an edge to move that side. The blue button fits the corners to the photo, and Delete removes the selected one. Option-drag moves the page." = "Kuva-alueet: lisää uusi vetämällä sivulla, siirrä aluetta vetämällä sitä, kulmaa vetämällä vain sitä kulmaa (vinossa olevaa kuvaa varten) tai reunaa vetämällä sitä sivua. Sininen painike sovittaa kulmat kuvaan, ja poistonäppäin poistaa valitun. Optio-vetäminen siirtää sivua.";
 "Image missing" = "Kuva puuttuu";
 "Import Images" = "Tuo kuvia";
 "Improve All with AI" = "Paranna kaikki tekoälyllä";

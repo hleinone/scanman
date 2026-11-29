@@ -50,7 +50,9 @@ struct ZoomableImageView: NSViewRepresentable {
     /// moves with Option-drag.
     var editingFigures = false
     var onFigureAdded: (CGRect) -> Void = { _ in }
-    var onFigureChanged: (String, CGRect) -> Void = { _, _ in }
+    var onFigureChanged: (String, Quad) -> Void = { _, _ in }
+    /// Sovita kulmat: fit the selected area's corners to the photo's edges.
+    var onFigureSnap: (String) -> Void = { _ in }
     var onFigureRemoved: (String) -> Void = { _ in }
     var onFigureKept: (String) -> Void = { _ in }
     /// An area to highlight (its placeholder line has the text cursor).
@@ -116,6 +118,7 @@ struct ZoomableImageView: NSViewRepresentable {
         if page.editing != editingFigures { page.editing = editingFigures }
         page.onAdd = onFigureAdded
         page.onChange = onFigureChanged
+        page.onSnap = onFigureSnap
         page.onRemove = onFigureRemoved
         page.onKeep = onFigureKept
         page.onSelect = onFigureSelected
@@ -311,7 +314,8 @@ struct ZoomableImageView: NSViewRepresentable {
             }
         }
         var onAdd: (CGRect) -> Void = { _ in }
-        var onChange: (String, CGRect) -> Void = { _, _ in }
+        var onChange: (String, Quad) -> Void = { _, _ in }
+        var onSnap: (String) -> Void = { _ in }
         var onRemove: (String) -> Void = { _ in }
         var onKeep: (String) -> Void = { _ in }
         var onSelect: (String?) -> Void = { _ in }
@@ -326,11 +330,11 @@ struct ZoomableImageView: NSViewRepresentable {
         private enum Drag {
             case pan
             case draw(start: CGPoint)
-            case grab(id: String, edges: FigureEditing.Edges, start: CGPoint, original: CGRect)
+            case grab(id: String, part: FigureEditing.Part, start: CGPoint, original: Quad)
         }
         private var drag: Drag?
         /// The area being drawn or changed, while the mouse is down (id nil for a new one).
-        private var live: (id: String?, rect: CGRect)?
+        private var live: (id: String?, quad: Quad)?
         /// A just-drawn area, selected once it arrives in `figures`.
         private var pendingSelection: CGRect?
 
@@ -358,6 +362,10 @@ struct ZoomableImageView: NSViewRepresentable {
                    height: points / magnification / max(bounds.height, 1))
         }
 
+        private func viewPoints(_ q: Quad) -> [CGPoint] {
+            q.points.map { CGPoint(x: $0.x * bounds.width, y: $0.y * bounds.height) }
+        }
+
         private func viewRect(_ r: CGRect) -> CGRect {
             CGRect(x: r.minX * bounds.width, y: r.minY * bounds.height,
                    width: r.width * bounds.width, height: r.height * bounds.height)
@@ -367,35 +375,32 @@ struct ZoomableImageView: NSViewRepresentable {
 
         private static let buttonSize: CGFloat = 20
 
-        /// Centres (view coordinates) of the selected area's remove and keep buttons.
-        private func buttonCenters(for figure: Figure) -> (remove: CGPoint, keep: CGPoint?) {
+        private enum Button { case remove, keep, snap }
+
+        /// Centres (view coordinates) of the selected area's buttons, right to left: remove,
+        /// keep (suggestions only), and fit corners.
+        private func buttonCenters(for figure: Figure) -> [(Button, CGPoint)] {
             let r = viewRect(figure.rect)
             let s = Self.buttonSize / magnification
             // Above the top-right corner, or just inside it at the top of the page.
             let y = r.minY - s * 0.8 >= 0 ? r.minY - s * 0.8 : r.minY + s * 0.8
-            let remove = CGPoint(x: r.maxX - s * 0.5, y: y)
-            let keep = figure.source == .vision ? CGPoint(x: remove.x - s * 1.25, y: y) : nil
-            return (remove, keep)
+            let kinds: [Button] = figure.source == .vision ? [.remove, .keep, .snap] : [.remove, .snap]
+            return kinds.enumerated().map { i, kind in (kind, CGPoint(x: r.maxX - s * 0.5 - CGFloat(i) * s * 1.25, y: y)) }
         }
-
-        private enum Button { case remove, keep }
 
         private func button(at event: NSEvent) -> (Button, String)? {
             guard editing, let id = selectedID, let figure = figures.first(where: { $0.id == id }) else { return nil }
             let p = convert(event.locationInWindow, from: nil)
             let radius = Self.buttonSize / magnification * 0.6
-            let centers = buttonCenters(for: figure)
-            if hypot(p.x - centers.remove.x, p.y - centers.remove.y) <= radius { return (.remove, id) }
-            if let keep = centers.keep, hypot(p.x - keep.x, p.y - keep.y) <= radius { return (.keep, id) }
-            return nil
+            return buttonCenters(for: figure).first { hypot(p.x - $0.1.x, p.y - $0.1.y) <= radius }.map { ($0.0, id) }
         }
 
         /// The area and its part under the pointer: the selected one first, then the topmost.
-        private func figurePart(at point: CGPoint) -> (Figure, FigureEditing.Edges)? {
+        private func figurePart(at point: CGPoint) -> (Figure, FigureEditing.Part)? {
             let grab = normalizedSize(5)
             let ordered = figures.filter { $0.id == selectedID } + figures.reversed().filter { $0.id != selectedID }
             for figure in ordered {
-                if let part = FigureEditing.part(at: point, of: figure.rect, grab: grab) { return (figure, part) }
+                if let part = FigureEditing.part(at: point, of: figure.quad, grab: grab) { return (figure, part) }
             }
             return nil
         }
@@ -420,20 +425,19 @@ struct ZoomableImageView: NSViewRepresentable {
         private func cursor(for event: NSEvent) -> NSCursor {
             guard editing, !event.modifierFlags.contains(.option) else { return .openHand }
             if button(at: event) != nil { return .arrow }
-            guard let (_, edges) = figurePart(at: normalized(event)) else { return .crosshair }
-            if edges.isEmpty { return .openHand }
-            let horizontal = edges.contains(.left) || edges.contains(.right)
-            let vertical = edges.contains(.top) || edges.contains(.bottom)
-            if horizontal && vertical {
+            guard let (_, part) = figurePart(at: normalized(event)) else { return .crosshair }
+            switch part {
+            case .body:
+                return .openHand
+            case .corner(let i):
                 if #available(macOS 15, *) {
-                    let position: NSCursor.FrameResizePosition = edges.contains(.top)
-                        ? (edges.contains(.left) ? .topLeft : .topRight)
-                        : (edges.contains(.left) ? .bottomLeft : .bottomRight)
-                    return .frameResize(position: position, directions: .all)
+                    let positions: [NSCursor.FrameResizePosition] = [.topLeft, .topRight, .bottomRight, .bottomLeft]
+                    return .frameResize(position: positions[i], directions: .all)
                 }
                 return .crosshair
+            case .edge(let i):
+                return i % 2 == 0 ? .resizeUpDown : .resizeLeftRight
             }
-            return horizontal ? .resizeLeftRight : .resizeUpDown
         }
 
         // MARK: Mouse and keys
@@ -455,13 +459,14 @@ struct ZoomableImageView: NSViewRepresentable {
                 switch kind {
                 case .remove: selectedID = nil; onRemove(id)
                 case .keep: onKeep(id)
+                case .snap: onSnap(id)
                 }
                 drag = nil
                 return
             }
-            if let (figure, edges) = onFigure {
+            if let (figure, part) = onFigure {
                 selectedID = figure.id
-                drag = .grab(id: figure.id, edges: edges, start: point, original: figure.rect)
+                drag = .grab(id: figure.id, part: part, start: point, original: figure.quad)
             } else {
                 selectedID = nil
                 drag = .draw(start: point)
@@ -481,12 +486,17 @@ struct ZoomableImageView: NSViewRepresentable {
                 scroll.reflectScrolledClipView(clip)
                 NSCursor.closedHand.set()
             case .draw(let start):
-                live = (nil, FigureEditing.rect(from: start, to: normalized(event)))
+                live = (nil, Quad(rect: FigureEditing.rect(from: start, to: normalized(event))))
                 needsDisplay = true
-            case .grab(let id, let edges, let start, let original):
+            case .grab(let id, let part, let start, let original):
                 let p = normalized(event)
-                live = (id, FigureEditing.dragged(original, edges: edges, by: CGVector(dx: p.x - start.x, dy: p.y - start.y)))
-                if edges.isEmpty { NSCursor.closedHand.set() }
+                // A shape that wouldn't be convex is refused: the area stays as it last was.
+                if let quad = FigureEditing.dragged(original, part: part, by: CGVector(dx: p.x - start.x, dy: p.y - start.y)) {
+                    live = (id, quad)
+                } else if live == nil {
+                    live = (id, original)
+                }
+                if part == .body { NSCursor.closedHand.set() }
                 needsDisplay = true
             case nil:
                 break
@@ -502,12 +512,12 @@ struct ZoomableImageView: NSViewRepresentable {
             }
             switch drag {
             case .draw:
-                if let rect = live?.rect, FigureEditing.isBigEnough(rect) {
+                if let rect = live?.quad.boundingBox, FigureEditing.isBigEnough(rect) {
                     pendingSelection = rect
                     onAdd(rect)
                 }
             case .grab(let id, _, _, let original):
-                if let rect = live?.rect, rect != original { onChange(id, rect) }
+                if let quad = live?.quad, quad != original { onChange(id, quad) }
             default:
                 break
             }
@@ -543,24 +553,28 @@ struct ZoomableImageView: NSViewRepresentable {
         private func drawFigures() {
             let m = magnification
             for figure in figures {
-                let rect = viewRect(live?.id == figure.id ? live!.rect : figure.rect)
+                let points = viewPoints(live?.id == figure.id ? live!.quad : figure.quad)
+                let shape = NSBezierPath()
+                shape.move(to: points[0])
+                for p in points.dropFirst() { shape.line(to: p) }
+                shape.close()
                 let selected = editing && figure.id == selectedID
                 let highlighted = figure.id == highlightedID
                 let suggestion = figure.source == .vision
                 let color: NSColor = suggestion ? .systemOrange : .controlAccentColor
                 if editing || highlighted {
                     color.withAlphaComponent(selected || highlighted ? 0.18 : 0.1).setFill()
-                    rect.fill(using: .sourceOver)
+                    shape.fill()
                 }
-                let path = NSBezierPath(rect: rect)
+                let path = shape
                 path.lineWidth = (highlighted ? 3 : editing ? (selected ? 2.5 : 1.5) : 1) / m
                 if suggestion { path.setLineDash([5 / m, 3 / m], count: 2, phase: 0) }
                 color.withAlphaComponent(editing || highlighted ? 0.9 : 0.45).setStroke()
                 path.stroke()
-                if selected { drawHandles(rect, color: color, figure: figure) }
+                if selected { drawHandles(points, color: color, figure: figure) }
             }
             if let live, live.id == nil {
-                let path = NSBezierPath(rect: viewRect(live.rect))
+                let path = NSBezierPath(rect: viewRect(live.quad.boundingBox))
                 path.lineWidth = 1.5 / m
                 path.setLineDash([5 / m, 3 / m], count: 2, phase: 0)
                 NSColor.controlAccentColor.setStroke()
@@ -568,24 +582,33 @@ struct ZoomableImageView: NSViewRepresentable {
             }
         }
 
-        private func drawHandles(_ rect: CGRect, color: NSColor, figure: Figure) {
+        /// Square handles on the corners (each moves on its own) and round ones on the edges'
+        /// midpoints (each moves its edge).
+        private func drawHandles(_ points: [CGPoint], color: NSColor, figure: Figure) {
             let m = magnification
             let size = 7 / m
-            for x in [rect.minX, rect.midX, rect.maxX] {
-                for y in [rect.minY, rect.midY, rect.maxY] where !(x == rect.midX && y == rect.midY) {
-                    let handle = CGRect(x: x - size / 2, y: y - size / 2, width: size, height: size)
-                    NSColor.white.setFill()
-                    handle.fill()
-                    color.setStroke()
-                    let border = NSBezierPath(rect: handle)
-                    border.lineWidth = 1 / m
-                    border.stroke()
+            func handle(_ p: CGPoint, round: Bool) {
+                let box = CGRect(x: p.x - size / 2, y: p.y - size / 2, width: size, height: size)
+                let path = round ? NSBezierPath(ovalIn: box) : NSBezierPath(rect: box)
+                NSColor.white.setFill()
+                path.fill()
+                color.setStroke()
+                path.lineWidth = 1 / m
+                path.stroke()
+            }
+            for i in 0..<4 {
+                let a = points[i], b = points[(i + 1) % 4]
+                handle(CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2), round: true)
+            }
+            for p in points { handle(p, round: false) }
+            guard live == nil else { return }
+            for (kind, center) in buttonCenters(for: figure) {
+                switch kind {
+                case .remove: drawButton(at: center, symbol: "xmark", color: .systemRed)
+                case .keep: drawButton(at: center, symbol: "checkmark", color: .systemGreen)
+                case .snap: drawButton(at: center, symbol: "perspective", color: .systemBlue)
                 }
             }
-            guard live == nil else { return }
-            let centers = buttonCenters(for: figure)
-            drawButton(at: centers.remove, symbol: "xmark", color: .systemRed)
-            if let keep = centers.keep { drawButton(at: keep, symbol: "checkmark", color: .systemGreen) }
         }
 
         private func drawButton(at center: CGPoint, symbol: String, color: NSColor) {
@@ -666,7 +689,7 @@ struct ZoomFitButtons: View {
                 }
                 .buttonStyle(.borderless)
                 .focusable(false)
-                .help("Image Areas: drag on the page to add one, drag one to move it or its edges to resize it, and press Delete to remove the selected one. Option-drag moves the page.")
+                .help("Image Areas: drag on the page to add one, drag one to move it, a corner to move just that corner (for a slanted photo) or an edge to move that side. The blue button fits the corners to the photo, and Delete removes the selected one. Option-drag moves the page.")
                 Divider().frame(height: 14)
             }
             button("Fit Page", systemImage: "arrow.down.right.and.arrow.up.left", .fit,
