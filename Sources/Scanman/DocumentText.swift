@@ -61,6 +61,8 @@ enum DocumentText {
         case listItem(String)
         /// An image placeholder: its description and target (`figure:ID` or a path).
         case image(description: String, target: String)
+        /// A Markdown pipe table: its rows of cells, the first one the header if `hasHeader`.
+        case table(rows: [[String]], hasHeader: Bool)
     }
 
     /// Paragraphs (split at blank lines and marker lines), Markdown headings, list items and
@@ -68,7 +70,19 @@ enum DocumentText {
     static func blocks(of text: String, markPageBreaks: Bool) -> [Block] {
         var blocks: [Block] = []
         var paragraph: [String] = []
+        var tableLines: [String] = []
+        func endTable() {
+            guard !tableLines.isEmpty else { return }
+            // "| head |" + "| --- |" + rows; an empty header row means there's no header.
+            var rows = tableLines.filter { !Markdown.isTableSeparator($0) }.map(Markdown.tableCells)
+            let separated = tableLines.count >= 2 && Markdown.isTableSeparator(tableLines[1])
+            var hasHeader = separated
+            if separated, rows.first?.allSatisfy(\.isEmpty) == true { rows.removeFirst(); hasHeader = false }
+            blocks.append(.table(rows: rows, hasHeader: hasHeader))
+            tableLines = []
+        }
         func endParagraph() {
+            endTable()
             if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))) }
             paragraph = []
         }
@@ -79,6 +93,12 @@ enum DocumentText {
                 continue
             }
             let line = raw.trimmingCharacters(in: .whitespaces)
+            if Markdown.isTableLine(line) {
+                if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))); paragraph = [] }
+                tableLines.append(line)
+                continue
+            }
+            endTable()
             if line.isEmpty {
                 endParagraph()
             } else if let level = Markdown.headingLevel(line) {

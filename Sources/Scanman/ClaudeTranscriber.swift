@@ -18,7 +18,9 @@ enum ClaudeTranscriber {
         Write the transcription as Markdown, marking only structure that is really on the page: \
         a # heading only for a real heading or title, "- " or "1. " for list items, and *emphasis* \
         or **bold** only where the writing is clearly underlined, bold or otherwise emphasized. \
-        Keep each line of the page as its own line; don't join lines and don't escape characters.
+        Keep each line of the page as its own line; don't join lines and don't escape characters. \
+        Write a table on the page as a Markdown pipe table, one row per line, a blank cell where \
+        the page has none; give it a header row only if the table has one, else an empty one.
 
         Each picture, photo, drawing, map, diagram or stamp gets a line of its own where it is \
         on the page: ![short description in the document's language](figure:N), numbered 1, 2, … \

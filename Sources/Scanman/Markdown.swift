@@ -65,4 +65,34 @@ enum Markdown {
         let ordered = marker.first?.isNumber == true
         return (ordered ? marker : "•", text, ordered)
     }
+
+    /// A row of a pipe table: "| a | b |".
+    static func isTableLine(_ line: String) -> Bool {
+        let t = line.trimmingCharacters(in: .whitespaces)
+        return t.count >= 2 && t.hasPrefix("|") && t.hasSuffix("|")
+    }
+
+    /// A pipe table's separator row: "| --- | :---: |".
+    static func isTableSeparator(_ line: String) -> Bool {
+        guard isTableLine(line) else { return false }
+        let cells = tableCells(line)
+        return !cells.isEmpty && cells.allSatisfy { $0.range(of: #"^:?-{3,}:?$"#, options: .regularExpression) != nil }
+    }
+
+    /// A pipe-table row's cells, trimmed, with escaped pipes unescaped.
+    static func tableCells(_ line: String) -> [String] {
+        var t = line.trimmingCharacters(in: .whitespaces)
+        if t.hasPrefix("|") { t.removeFirst() }
+        if t.hasSuffix("|") && !t.hasSuffix("\\|") { t.removeLast() }
+        var cells: [String] = []
+        var current = ""
+        var escaped = false
+        for ch in t {
+            if escaped { current.append(ch); escaped = false; continue }
+            if ch == "\\" { escaped = true; continue }
+            if ch == "|" { cells.append(current.trimmingCharacters(in: .whitespaces)); current = "" } else { current.append(ch) }
+        }
+        cells.append(current.trimmingCharacters(in: .whitespaces))
+        return cells
+    }
 }

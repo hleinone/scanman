@@ -228,25 +228,38 @@ struct Page: Codable, Identifiable, Hashable {
 
     /// The page's text from OCR: the recognized lines, except those inside a confirmed image
     /// area (text that's part of a picture, like a printed form or a sign), with a placeholder
-    /// line for each confirmed area where it is on the page. Areas only suggested change nothing.
+    /// line for each confirmed area where it is on the page, and tables as Markdown tables.
+    /// Areas only suggested change nothing.
     var recognizedText: String {
         let lines = ocrLines ?? []
         let areas = confirmedFigures
-        guard !areas.isEmpty else { return lines.map(\.text).joined(separator: "\n") }
-        let kept = lines.filter { !Self.isInside($0.box, areas) }
-        // Each area's placeholder goes before the first kept line whose centre is below its top.
-        var out = kept.map(\.text)
-        let centers = kept.map { 1 - $0.box.midY }
+        let kept = areas.isEmpty ? lines : lines.filter { !Self.isInside($0.box, areas) }
+        // Tables (rows of cells that line up) become Markdown tables where their first line was.
+        let tables = TableDetection.tables(in: kept.map { ($0.text, $0.box) })
+        var tableOf: [Int: Int] = [:]
+        for (t, table) in tables.enumerated() { for i in table.lineIndices { tableOf[i] = t } }
+        var items: [(lines: [String], center: CGFloat)] = []
+        var placedTables: Set<Int> = []
+        for (i, line) in kept.enumerated() {
+            if let t = tableOf[i] {
+                if placedTables.insert(t).inserted { items.append((TableDetection.markdown(tables[t]), tables[t].top)) }
+                continue
+            }
+            items.append(([line.text], 1 - line.box.midY))
+        }
+        guard !areas.isEmpty else { return items.flatMap(\.lines).joined(separator: "\n") }
+        // Each area's placeholder goes before the first item whose centre is below its top.
+        var out = items.map(\.lines)
         let placements = areas.map { figure in
-            (index: centers.firstIndex { $0 > figure.rect.minY } ?? kept.count,
+            (index: items.firstIndex { $0.center > figure.rect.minY } ?? items.count,
              line: Markdown.placeholder(id: figure.id, description: figure.caption ?? String(localized: "Image")),
              top: figure.rect.minY)
         }
         // Insert from the end so earlier indices stay valid; areas at the same place keep their order.
         for placement in placements.sorted(by: { ($0.index, $0.top) > ($1.index, $1.top) }) {
-            out.insert(placement.line, at: placement.index)
+            out.insert([placement.line], at: placement.index)
         }
-        return out.joined(separator: "\n")
+        return out.flatMap { $0 }.joined(separator: "\n")
     }
 
     /// Image areas that count: Claude's, the user's, and suggestions the user kept.

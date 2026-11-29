@@ -241,6 +241,10 @@ struct DocumentEditor: NSViewRepresentable {
                 let text = string.substring(with: line)
                 if let level = Markdown.headingLevel(text) {
                     storage.addAttribute(.font, value: DocumentEditor.headingFont(level: level), range: line)
+                } else if Markdown.isTableLine(text) {
+                    // A table's columns line up in a monospaced font.
+                    let size = (DocumentEditor.bodyAttributes[.font] as? NSFont)?.pointSize ?? 13
+                    storage.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: size * 0.92, weight: .regular), range: line)
                 } else if Markdown.isImageLine(text) {
                     storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: line)
                     // Room for the thumbnail the view draws in front of the line.

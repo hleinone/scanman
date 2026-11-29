@@ -2,8 +2,8 @@ import Foundation
 
 /// "Join lines": turns text with the paper's line breaks into paragraphs. Lines within a
 /// paragraph are joined with a space, end-of-line hyphenation is removed, and paragraph
-/// breaks (blank lines, short last lines, list items) are kept. Markdown headings and image
-/// lines stay blocks of their own. Page marker lines
+/// breaks (blank lines, short last lines, list items) are kept. Markdown headings, image
+/// lines and tables stay blocks of their own. Page marker lines
 /// (`DocumentText.markerLine`) are looked through, so words and paragraphs that continue on
 /// the next page are joined too; the marker then moves to the end of that paragraph.
 /// Pure, unit tested.
@@ -128,12 +128,16 @@ enum LineJoining {
                         trailingMarkers: pendingMarkers, joints: [], hyphens: [])
         guard lines.count > 1 else { return plan }
 
-        let lengths = lines.filter { !isListItem($0) && !Markdown.isStandalone($0) }.map(\.count)
+        let lengths = lines.filter { !isListItem($0) && !Markdown.isStandalone($0) && !Markdown.isTableLine($0) }.map(\.count)
         let median = lengths.median ?? 0
 
         for i in 0..<(lines.count - 1) {
             let line = lines[i], next = lines[i + 1]
-            if breakBefore[i + 1] || Markdown.isStandalone(line) || Markdown.isStandalone(next) {
+            if Markdown.isTableLine(line) && Markdown.isTableLine(next) && !breakBefore[i + 1] {
+                // A table's rows stay as they are.
+                plan.joints.append(.lineBreak)
+            } else if breakBefore[i + 1] || Markdown.isStandalone(line) || Markdown.isStandalone(next)
+                        || Markdown.isTableLine(line) || Markdown.isTableLine(next) {
                 plan.joints.append(.paragraphBreak)
             } else if isListItem(next) {
                 plan.joints.append(isListItem(line) ? .lineBreak : .paragraphBreak)

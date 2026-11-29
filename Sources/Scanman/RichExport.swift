@@ -122,6 +122,9 @@ enum RichExport {
                 }
             case .pageMarker(let number):
                 piece = "<!-- " + String(localized: "— Page \(number) —") + " -->"
+            case .table(let rows, let hasHeader):
+                piece = TableDetection.markdown(.init(rows: rows, hasHeader: hasHeader, lineIndices: [], top: 0))
+                    .joined(separator: "\n")
             }
             guard let piece else { continue }
             let isListItem: Bool
@@ -190,6 +193,15 @@ enum RichExport {
                 let src: String?
                 if let id = figureID(target) { src = resolved[id].map { "\(imagesFolderName)/\($0.fileName)" } } else { src = target }
                 if let src { body.append("<figure><img src=\"\(escape(src))\" alt=\"\(escape(description))\"></figure>") }
+            case .table(let rows, let hasHeader):
+                var tableRows = rows
+                body.append("<table>")
+                if hasHeader, !tableRows.isEmpty {
+                    body.append("<thead><tr>" + tableRows.removeFirst().map { "<th>\(inlineHTML($0))</th>" }.joined() + "</tr></thead>")
+                }
+                body.append("<tbody>")
+                body += tableRows.map { "<tr>" + $0.map { "<td>\(inlineHTML($0))</td>" }.joined() + "</tr>" }
+                body.append("</tbody></table>")
             case .pageMarker, .listItem:
                 break
             }
@@ -208,6 +220,9 @@ enum RichExport {
         h1.title { font-size: 1.6em; }
         figure { margin: 1.5em 0; text-align: center; }
         img { max-width: 100%; height: auto; }
+        table { border-collapse: collapse; margin: 1em 0; }
+        th, td { border: 1px solid #ccc; padding: 0.25em 0.6em; text-align: left; vertical-align: top; }
+        th { background: #f3f3f3; }
         </style>
         </head>
         <body>
@@ -291,11 +306,54 @@ enum RichExport {
             case .image(_, let target):
                 guard let id = figureID(target), let image = images[id] else { continue }
                 out.append(imageParagraph(image, name: id, style: style))
+            case .table(let rows, let hasHeader):
+                out.append(tableText(rows, hasHeader: hasHeader, body: body, color: color))
             case .pageMarker(let number):
                 append(String(localized: "— Page \(number) —"), base: NSFont.systemFont(ofSize: style.bodySize * 0.78),
                        paragraph: paragraphStyle(before: 4, after: 10, alignment: .center), inline: false, textColor: .gray)
             }
         }
+        return out
+    }
+
+    /// A table as AppKit text-table cells (laid out by TextKit 1, so the PDF draws it).
+    private static func tableText(_ rows: [[String]], hasHeader: Bool, body: NSFont,
+                                  color: (NSColor) -> [NSAttributedString.Key: Any]) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        let columns = rows.map(\.count).max() ?? 0
+        guard columns > 0 else { return out }
+        let table = NSTextTable()
+        table.numberOfColumns = columns
+        table.collapsesBorders = true
+        table.setContentWidth(100, type: .percentageValueType)
+        let bold = NSFontManager.shared.convert(body, toHaveTrait: .boldFontMask)
+        for (r, row) in rows.enumerated() {
+            let header = hasHeader && r == 0
+            for c in 0..<columns {
+                let block = NSTextTableBlock(table: table, startingRow: r, rowSpan: 1, startingColumn: c, columnSpan: 1)
+                block.setWidth(4, type: .absoluteValueType, for: .padding)
+                block.setWidth(0.5, type: .absoluteValueType, for: .border)
+                block.setBorderColor(.lightGray)
+                if header { block.backgroundColor = NSColor(white: 0.94, alpha: 1) }
+                let style = NSMutableParagraphStyle()
+                style.textBlocks = [block]
+                var attributes = color(.black)
+                attributes[.font] = header ? bold : body
+                attributes[.paragraphStyle] = style
+                let text = c < row.count ? row[c] : ""
+                for run in inlineRuns(text) where !run.text.isEmpty {
+                    var a = attributes
+                    a[.font] = NSFontManager.shared.convert(attributes[.font] as! NSFont,
+                                                            toHaveTrait: [run.bold ? .boldFontMask : [], run.italic ? .italicFontMask : []])
+                    out.append(NSAttributedString(string: run.text, attributes: a))
+                }
+                out.append(NSAttributedString(string: "\n", attributes: attributes))
+            }
+        }
+        // Space after the table.
+        let after = NSMutableParagraphStyle()
+        after.paragraphSpacing = 6
+        out.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: 4), .paragraphStyle: after]))
         return out
     }
 
