@@ -53,6 +53,10 @@ struct ZoomableImageView: NSViewRepresentable {
     var onFigureChanged: (String, CGRect) -> Void = { _, _ in }
     var onFigureRemoved: (String) -> Void = { _ in }
     var onFigureKept: (String) -> Void = { _ in }
+    /// An area to highlight (its placeholder line has the text cursor).
+    var highlightedFigure: String? = nil
+    /// The area selected while editing, or nil.
+    var onFigureSelected: (String?) -> Void = { _ in }
 
     static let gapZoom: CGFloat = 2.75
     /// Most zoom, relative to fitting the whole page.
@@ -114,6 +118,8 @@ struct ZoomableImageView: NSViewRepresentable {
         page.onChange = onFigureChanged
         page.onRemove = onFigureRemoved
         page.onKeep = onFigureKept
+        page.onSelect = onFigureSelected
+        if page.highlightedID != highlightedFigure { page.highlightedID = highlightedFigure }
         let coordinator = context.coordinator
         page.onDoubleClick = { [weak scroll, weak coordinator] point in
             guard let scroll, let page = scroll.documentView else { return }
@@ -308,8 +314,15 @@ struct ZoomableImageView: NSViewRepresentable {
         var onChange: (String, CGRect) -> Void = { _, _ in }
         var onRemove: (String) -> Void = { _ in }
         var onKeep: (String) -> Void = { _ in }
+        var onSelect: (String?) -> Void = { _ in }
+        var highlightedID: String? { didSet { needsDisplay = true } }
 
-        private(set) var selectedID: String? { didSet { needsDisplay = true } }
+        private(set) var selectedID: String? {
+            didSet {
+                needsDisplay = true
+                if selectedID != oldValue { onSelect(selectedID) }
+            }
+        }
         private enum Drag {
             case pan
             case draw(start: CGPoint)
@@ -532,16 +545,17 @@ struct ZoomableImageView: NSViewRepresentable {
             for figure in figures {
                 let rect = viewRect(live?.id == figure.id ? live!.rect : figure.rect)
                 let selected = editing && figure.id == selectedID
+                let highlighted = figure.id == highlightedID
                 let suggestion = figure.source == .vision
                 let color: NSColor = suggestion ? .systemOrange : .controlAccentColor
-                if editing {
-                    color.withAlphaComponent(selected ? 0.18 : 0.1).setFill()
+                if editing || highlighted {
+                    color.withAlphaComponent(selected || highlighted ? 0.18 : 0.1).setFill()
                     rect.fill(using: .sourceOver)
                 }
                 let path = NSBezierPath(rect: rect)
-                path.lineWidth = (editing ? (selected ? 2.5 : 1.5) : 1) / m
+                path.lineWidth = (highlighted ? 3 : editing ? (selected ? 2.5 : 1.5) : 1) / m
                 if suggestion { path.setLineDash([5 / m, 3 / m], count: 2, phase: 0) }
-                color.withAlphaComponent(editing ? 0.9 : 0.45).setStroke()
+                color.withAlphaComponent(editing || highlighted ? 0.9 : 0.45).setStroke()
                 path.stroke()
                 if selected { drawHandles(rect, color: color, figure: figure) }
             }

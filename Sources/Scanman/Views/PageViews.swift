@@ -117,6 +117,9 @@ struct PageDetailView: View {
     @State private var showDismissed = false
     @State private var gapFilling: GapFillSession?
     @StateObject private var textTools = DocumentEditorTools()
+    /// The area whose placeholder line has the text cursor, highlighted on the image.
+    @State private var cursorFigure: String?
+    @State private var thumbnails: [String: NSImage] = [:]
     @Environment(\.undoManager) private var undoManager
 
     private enum TextMode: Hashable { case yours, compare }
@@ -211,7 +214,9 @@ struct PageDetailView: View {
                                 editFigures(String(localized: "Change Image Area")) { set.updateFigure(id, rect: rect, page: pageID) }
                             },
                             onRemove: { id in editFigures(String(localized: "Remove Image Area")) { set.removeFigure(id, page: pageID) } },
-                            onKeep: { id in editFigures(String(localized: "Keep Image Area")) { set.keepFigure(id, page: pageID) } })
+                            onKeep: { id in editFigures(String(localized: "Keep Image Area")) { set.keepFigure(id, page: pageID) } },
+                            highlighted: cursorFigure,
+                            onSelect: { id in if let id { textTools.revealFigure(id) } })
                     // A new page (or a new image) starts at the last chosen fit.
                     .id("\(page.id)#\(page.imageVersion)")
                     .padding(16)
@@ -377,8 +382,15 @@ struct PageDetailView: View {
         }
         .controlSize(.small)
         // The same editor as the document text: find and replace, spell checking in the set's language.
-        DocumentEditor(text: $draft, language: set.textLanguage, tools: textTools)
+        DocumentEditor(text: $draft, language: set.textLanguage, tools: textTools,
+                       thumbnails: thumbnails,
+                       ghosts: DocumentSet.suggestionAnchors(for: page, text: draft).map { .init(id: $0.id, beforeLine: $0.beforeLine) },
+                       onKeepSuggestion: { id in editFigures(String(localized: "Keep Image Area")) { set.keepFigure(id, page: pageID) } },
+                       onCursorFigure: { cursorFigure = $0 })
             .border(Color(nsColor: .separatorColor))
+            .task(id: FigureThumbnails.sources(for: page, imageURL: set.url(for: page))) {
+                thumbnails = await FigureThumbnails.make(FigureThumbnails.sources(for: page, imageURL: set.url(for: page)))
+            }
     }
 
     /// Current text and Claude's text side by side, read-only. The user decides which to keep.
@@ -441,6 +453,8 @@ private struct PagePreview: View {
     let onChange: (String, CGRect) -> Void
     let onRemove: (String) -> Void
     let onKeep: (String) -> Void
+    let highlighted: String?
+    let onSelect: (String?) -> Void
     @State private var image: CGImage?
     @AppStorage("editingImageAreas") private var editingFigures = false
     @State private var command = ZoomableImageView.Command(kind: .none, token: 0)
@@ -453,7 +467,8 @@ private struct PagePreview: View {
                                   marks: marks, doubleClickZoom: 2.5, preferredFit: $fit,
                                   figures: figures, editingFigures: editingFigures,
                                   onFigureAdded: onAdd, onFigureChanged: onChange,
-                                  onFigureRemoved: onRemove, onFigureKept: onKeep)
+                                  onFigureRemoved: onRemove, onFigureKept: onKeep,
+                                  highlightedFigure: highlighted, onFigureSelected: onSelect)
                     .overlay(alignment: .topTrailing) {
                         ZoomFitButtons(command: $command, editingFigures: $editingFigures)
                     }

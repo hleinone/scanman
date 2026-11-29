@@ -216,6 +216,7 @@
 "Some pages need attention" = "Jotkin sivut vaativat huomiota";
 "Some pages still have [?] gaps:" = "Joillakin sivuilla on vielä [?]-aukkoja:";
 "Something went wrong" = "Jokin meni vikaan";
+"Suggested image area: keep it to put it in the text" = "Ehdotettu kuva-alue: säilytä se, niin se tulee tekstiin";
 "System Default" = "Järjestelmän oletus";
 "Test Key" = "Testaa avain";
 "Text" = "Teksti";

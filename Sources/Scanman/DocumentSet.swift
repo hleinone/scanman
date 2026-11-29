@@ -542,6 +542,32 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         pages[index].editedText = page.editedText(forDraft: Self.inserting(placeholder, at: at, into: lines))
     }
 
+    /// Where each suggested area's placeholder would go in `text` (the page text being
+    /// edited) if it were kept: before line `beforeLine`. For the automatic OCR text, that's
+    /// where `Page.recognizedText` would put it; for edited text, where keeping inserts it.
+    static func suggestionAnchors(for page: Page, text: String) -> [(id: String, beforeLine: Int)] {
+        let lines = text.isEmpty ? [] : text.components(separatedBy: "\n")
+        return page.figureList.filter { $0.source == .vision }.map { suggestion in
+            if page.editedText == nil {
+                var kept = page
+                kept.figures = page.figureList.map { f in
+                    var f = f
+                    if f.id == suggestion.id { f.source = .user }
+                    return f
+                }
+                let simulated = kept.recognizedText.components(separatedBy: "\n")
+                guard let k = simulated.firstIndex(where: { Markdown.figureID(inLine: $0) == suggestion.id }) else {
+                    return (suggestion.id, lines.count)
+                }
+                // The next line of text after it, found in the text being edited.
+                let next = simulated[(k + 1)...].first { !Markdown.isImageLine($0) }
+                return (suggestion.id, next.flatMap { lines.firstIndex(of: $0) } ?? lines.count)
+            }
+            return (suggestion.id, Gaps.insertionIndex(forTop: suggestion.rect.minY, textLines: lines,
+                                                       ocrLines: (page.ocrLines ?? []).map { ($0.text, $0.box) }, rows: []))
+        }
+    }
+
     /// Text with `line` inserted before line `index` (or at the end).
     static func inserting(_ line: String, at index: Int, into lines: [String]) -> String {
         var lines = lines

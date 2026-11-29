@@ -9,6 +9,13 @@ struct DocumentTextView: View {
 
     @State private var draft = ""
     @StateObject private var tools = DocumentEditorTools()
+    @State private var thumbnails: [String: NSImage] = [:]
+
+    /// Every page's image areas, for the placeholders' thumbnails.
+    private var thumbnailSources: [FigureThumbnails.Source] {
+        self.set.pages.filter { !self.set.isImageMissing($0.id) }
+            .flatMap { FigureThumbnails.sources(for: $0, imageURL: self.set.url(for: $0)) }
+    }
 
     var body: some View {
         Group {
@@ -30,7 +37,8 @@ struct DocumentTextView: View {
                         staleBanner
                     }
                     toolRow
-                    DocumentEditor(text: $draft, language: set.textLanguage, tools: tools)
+                    DocumentEditor(text: $draft, language: set.textLanguage, tools: tools, thumbnails: thumbnails)
+                        .task(id: thumbnailSources) { thumbnails = await FigureThumbnails.make(thumbnailSources) }
                         .border(Color(nsColor: .separatorColor))
                     Text("Grey “— Page —” lines mark where each scanned page starts. They're used for the page marks in the text-only PDF.")
                         .font(.caption)
@@ -94,6 +102,10 @@ struct DocumentTextView: View {
 
 /// Find & Replace, Next Unknown Word and the unknown-word count, for a `DocumentEditor`.
 /// Shared by the document text and the page text.
+extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}
+
 struct TextToolButtons: View {
     @ObservedObject var tools: DocumentEditorTools
 
@@ -138,6 +150,13 @@ struct DocumentEditor: NSViewRepresentable {
     /// The set's text language (a Vision code such as "fi-FI"), for spell checking.
     let language: String
     let tools: DocumentEditorTools
+    /// Thumbnails of image areas, by figure id, drawn next to their placeholder lines.
+    var thumbnails: [String: NSImage] = [:]
+    /// Suggested areas shown where their placeholder would go (page text only).
+    var ghosts: [EditorTextView.Ghost] = []
+    var onKeepSuggestion: (String) -> Void = { _ in }
+    /// The figure whose placeholder line the cursor is on (nil when it's on another line).
+    var onCursorFigure: (String?) -> Void = { _ in }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: DocumentEditor
@@ -189,6 +208,25 @@ struct DocumentEditor: NSViewRepresentable {
             return true
         }
 
+        private var lastCursorFigure: String??
+
+        /// No spelling marks on image placeholder lines: their targets aren't words.
+        func textView(_ textView: NSTextView, shouldSetSpellingState value: Int, range: NSRange) -> Int {
+            let string = textView.string as NSString
+            guard value != 0, range.location < string.length else { return value }
+            let line = string.lineRange(for: NSRange(location: range.location, length: 0))
+            return Markdown.isImageLine(string.substring(with: line).trimmingCharacters(in: .newlines)) ? 0 : value
+        }
+
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard let view = notification.object as? EditorTextView else { return }
+            let figure = view.figureAtCursor
+            if lastCursorFigure != .some(figure) {
+                lastCursorFigure = .some(figure)
+                parent.onCursorFigure(figure)
+            }
+        }
+
         func restyle(_ view: NSTextView) {
             guard !restyling, let storage = view.textStorage else { return }
             restyling = true
@@ -205,6 +243,46 @@ struct DocumentEditor: NSViewRepresentable {
                     storage.addAttribute(.font, value: DocumentEditor.headingFont(level: level), range: line)
                 } else if Markdown.isImageLine(text) {
                     storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: line)
+                    // Room for the thumbnail the view draws in front of the line.
+                    if Markdown.figureID(inLine: text) != nil {
+                        let style = NSMutableParagraphStyle()
+                        style.minimumLineHeight = EditorTextView.placeholderLineHeight
+                        style.maximumLineHeight = EditorTextView.placeholderLineHeight
+                        style.firstLineHeadIndent = EditorTextView.placeholderIndent
+                        style.headIndent = EditorTextView.placeholderIndent
+                        storage.addAttribute(.paragraphStyle, value: style,
+                                             range: string.paragraphRange(for: NSRange(location: line.location, length: 0)))
+                        // Centre the text on the thumbnail.
+                        let font = DocumentEditor.bodyAttributes[.font] as? NSFont
+                        let textHeight = font.map { $0.ascender - $0.descender } ?? 17
+                        storage.addAttribute(.baselineOffset, value: (EditorTextView.placeholderLineHeight - textHeight) / 2, range: line)
+                    }
+                }
+            }
+            // Room for suggested areas' ghost lines, after the line before where each would go
+            // (TextKit ignores space before a text's first paragraph, so line 0 uses the inset).
+            if let editor = view as? EditorTextView {
+                let roomAtTop = CGFloat(editor.ghosts.filter { $0.beforeLine == 0 }.count)
+                    * (EditorTextView.ghostHeight + EditorTextView.ghostGap)
+                let inset = NSSize(width: 6, height: 6 + roomAtTop)
+                if editor.textContainerInset != inset { editor.textContainerInset = inset }
+            }
+            if let editor = view as? EditorTextView, !editor.ghosts.isEmpty {
+                let lines = DocumentEditor.lineRanges(in: string)
+                var counts: [Int: Int] = [:]
+                for ghost in editor.ghosts { counts[ghost.beforeLine, default: 0] += 1 }
+                let step = EditorTextView.ghostHeight + EditorTextView.ghostGap
+                for (before, count) in counts {
+                    let room = CGFloat(count) * step + EditorTextView.ghostGap
+                    if before == 0 {
+                        continue // in the top inset
+                    } else if let previous = lines[safe: min(before, lines.count) - 1] {
+                        let range = string.paragraphRange(for: NSRange(location: previous.location, length: 0))
+                        let style = ((storage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle)?
+                            .mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
+                        style.paragraphSpacing = room
+                        storage.addAttribute(.paragraphStyle, value: style, range: range)
+                    }
                 }
             }
             for marker in DocumentEditor.markerLineRanges(in: storage.string as NSString) {
@@ -357,7 +435,7 @@ struct DocumentEditor: NSViewRepresentable {
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true
         scroll.borderType = .noBorder
-        let view = NSTextView(usingTextLayoutManager: false)
+        let view = EditorTextView(usingTextLayoutManager: false)
         view.minSize = .zero
         view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         view.isVerticallyResizable = true
@@ -376,11 +454,18 @@ struct DocumentEditor: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let view = scroll.documentView as? NSTextView else { return }
+        var needsRestyle = false
         if Self.stored(view.string) != text {
             view.string = Self.display(text)
-            context.coordinator.restyle(view)
+            needsRestyle = true
             tools.textChanged()
         }
+        if let editor = view as? EditorTextView {
+            if editor.thumbnails != thumbnails { editor.thumbnails = thumbnails }
+            if editor.ghosts != ghosts { editor.ghosts = ghosts; needsRestyle = true }
+            editor.onKeepGhost = onKeepSuggestion
+        }
+        if needsRestyle { context.coordinator.restyle(view) }
         tools.setLanguage(language)
     }
 }
@@ -425,6 +510,11 @@ final class DocumentEditorTools: ObservableObject {
             guard !Task.isCancelled else { return }
             self?.count()
         }
+    }
+
+    /// Scrolls the text to figure `id`'s placeholder line and selects it.
+    func revealFigure(_ id: String) {
+        (view as? EditorTextView)?.reveal(figure: id)
     }
 
     func showFindAndReplace() {
