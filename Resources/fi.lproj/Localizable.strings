@@ -23,6 +23,7 @@
 "A set named %@ already exists." = "Kokoelma nimeltä %@ on jo olemassa.";
 "Add an API key first" = "Lisää ensin API-avain";
 "Add existing image files as pages" = "Lisää olemassa olevia kuvatiedostoja sivuiksi";
+"Add Image Area" = "Lisää kuva-alue";
 "AI assist" = "Tekoälyapu";
 "AI text" = "Tekoälyn teksti";
 "AI transcription available" = "Tekoälyn litterointi saatavilla";
@@ -33,6 +34,7 @@
 "Back to Gap" = "Takaisin aukkoon";
 "Cancel" = "Kumoa";
 "Cancel Scan" = "Keskeytä skannaus";
+"Change Image Area" = "Muuta kuva-aluetta";
 "Change…" = "Muuta…";
 "Check this page" = "Tarkista tämä sivu";
 "Checked by you" = "Tarkistettu";
@@ -96,6 +98,9 @@
 "Grey “— Page —” lines mark where each scanned page starts. They're used for the page marks in the text-only PDF." = "Harmaat ”— Sivu —” -rivit merkitsevät, mistä kukin skannattu sivu alkaa. Niistä tulevat sivumerkinnät pelkän tekstin PDF:ään.";
 "Hide dismissed warnings" = "Piilota kuitatut varoitukset";
 "Hyphens at line ends" = "Tavuviivat rivien lopussa";
+"Image" = "Kuva";
+"Image Areas" = "Kuva-alueet";
+"Image Areas: drag on the page to add one, drag one to move it or its edges to resize it, and press Delete to remove the selected one. Option-drag moves the page." = "Kuva-alueet: lisää uusi vetämällä sivulla, siirrä aluetta vetämällä sitä tai muuta sen kokoa vetämällä reunoista, ja poista valittu poistonäppäimellä. Optio-vetäminen siirtää sivua.";
 "Image missing" = "Kuva puuttuu";
 "Import Images" = "Tuo kuvia";
 "Improve All with AI" = "Paranna kaikki tekoälyllä";
@@ -109,6 +114,7 @@
 "Join lines when all pages are scanned and checked: lines are joined over the whole set, so words and paragraphs that continue on the next page are joined too." = "Yhdistä rivit, kun kaikki sivut on skannattu ja tarkistettu: rivit yhdistetään koko kokoelman yli, joten myös seuraavalle sivulle jatkuvat sanat ja kappaleet yhdistyvät.";
 "Join Lines…" = "Yhdistä rivit…";
 "Joining again makes the document text anew from the pages. Edits made here will be lost." = "Uudelleen yhdistäminen tekee asiakirjan tekstin sivuista uudestaan. Täällä tehdyt muutokset menetetään.";
+"Keep Image Area" = "Säilytä kuva-alue";
 "Keep the [?] mark for this gap and go to the next one" = "Säilytä tämän aukon [?]-merkki ja siirry seuraavaan";
 "Key saved in your Keychain" = "Avain tallennettu avainnippuun";
 "Key works" = "Avain toimii";
@@ -170,6 +176,7 @@
 "Reading…" = "Luetaan…";
 "Recognized text" = "Tunnistettu teksti";
 "Remove" = "Poista";
+"Remove Image Area" = "Poista kuva-alue";
 "Remove Page" = "Poista sivu";
 "Replace Document Text" = "Korvaa asiakirjan teksti";
 "Replace this page's text with Claude's transcription. You can still edit it afterwards." = "Korvaa sivun teksti Clauden litteroinnilla. Voit muokata sitä vielä jälkikäteen.";

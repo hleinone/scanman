@@ -438,6 +438,110 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         return (text, figures)
     }
 
+    // MARK: Editing image areas
+
+    /// A page's image areas and the texts that refer to them, for undo.
+    struct FigureSnapshot {
+        var figures: [Figure]?
+        var editedText: String?
+        var aiText: String?
+        var document: JoinedDocument?
+    }
+
+    func figureSnapshot(_ pageID: UUID) -> FigureSnapshot? {
+        guard let page = page(pageID) else { return nil }
+        return FigureSnapshot(figures: page.figures, editedText: page.editedText, aiText: page.aiText, document: document)
+    }
+
+    func restore(_ snapshot: FigureSnapshot, page pageID: UUID) {
+        guard let index = pages.firstIndex(where: { $0.id == pageID }) else { return }
+        pages[index].figures = snapshot.figures
+        pages[index].editedText = snapshot.editedText
+        pages[index].aiText = snapshot.aiText
+        document = snapshot.document
+        saveReportingErrors()
+    }
+
+    /// A new image area drawn by the user; its placeholder goes into the page's text at the
+    /// line nearest the area's top. Returns the new figure's id.
+    @discardableResult
+    func addFigure(_ rect: CGRect, page pageID: UUID) -> String? {
+        guard let index = pages.firstIndex(where: { $0.id == pageID }) else { return nil }
+        let id = Figure.newID(avoiding: figureIDs)
+        pages[index].figures = pages[index].figureList + [Figure(id: id, rect: rect, source: .user)]
+        insertPlaceholder(for: id, at: index)
+        saveReportingErrors()
+        return id
+    }
+
+    /// A moved or resized area. A suggestion that's changed counts as kept.
+    func updateFigure(_ id: String, rect: CGRect, page pageID: UUID) {
+        guard let index = pages.firstIndex(where: { $0.id == pageID }),
+              let f = pages[index].figureList.firstIndex(where: { $0.id == id }) else { return }
+        var figures = pages[index].figureList
+        figures[f].rect = rect
+        let wasSuggestion = figures[f].source == .vision
+        if wasSuggestion { figures[f].source = .user }
+        pages[index].figures = figures
+        if wasSuggestion { insertPlaceholder(for: id, at: index) }
+        saveReportingErrors()
+    }
+
+    /// Keeps a suggestion: it becomes the user's, with a placeholder in the text.
+    func keepFigure(_ id: String, page pageID: UUID) {
+        guard let figure = page(pageID)?.figureList.first(where: { $0.id == id }) else { return }
+        updateFigure(id, rect: figure.rect, page: pageID)
+    }
+
+    /// Removes an area and its placeholders from the page's texts and the document text.
+    func removeFigure(_ id: String, page pageID: UUID) {
+        guard let index = pages.firstIndex(where: { $0.id == pageID }) else { return }
+        pages[index].figures = pages[index].figureList.filter { $0.id != id }
+        let page = pages[index]
+        if Self.lines(page.finalText, referTo: id) {
+            pages[index].editedText = page.editedText(forDraft: Self.removingPlaceholders(of: id, from: page.finalText))
+        }
+        if let ai = page.aiText, Self.lines(ai, referTo: id) {
+            pages[index].aiText = Self.removingPlaceholders(of: id, from: ai)
+        }
+        if var doc = document, Self.lines(doc.text, referTo: id) {
+            doc.text = Self.removingPlaceholders(of: id, from: doc.text)
+            document = doc
+        }
+        saveReportingErrors()
+    }
+
+    private func insertPlaceholder(for id: String, at index: Int) {
+        let page = pages[index]
+        guard let figure = page.figureList.first(where: { $0.id == id }), !Self.lines(page.finalText, referTo: id) else { return }
+        let lines = page.finalText.isEmpty ? [] : page.finalText.components(separatedBy: "\n")
+        var rows: [CGRect] = []
+        if let image = try? ImageFiles.load(url(for: page)),
+           let gray = ImageFiles.grayscalePixels(image, maxSide: 1400) {
+            rows = Gaps.detectRows(pixels: gray.pixels, width: gray.width, height: gray.height)
+        }
+        let at = Gaps.insertionIndex(forTop: figure.rect.minY, textLines: lines,
+                                     ocrLines: (page.ocrLines ?? []).map { ($0.text, $0.box) }, rows: rows)
+        let placeholder = Markdown.placeholder(id: id, description: figure.caption ?? String(localized: "Image"))
+        pages[index].editedText = page.editedText(forDraft: Self.inserting(placeholder, at: at, into: lines))
+    }
+
+    /// Text with `line` inserted before line `index` (or at the end).
+    static func inserting(_ line: String, at index: Int, into lines: [String]) -> String {
+        var lines = lines
+        lines.insert(line, at: min(max(index, 0), lines.count))
+        return lines.joined(separator: "\n")
+    }
+
+    static func lines(_ text: String, referTo id: String) -> Bool {
+        text.components(separatedBy: "\n").contains { Markdown.figureID(inLine: $0) == id }
+    }
+
+    /// Text without the placeholder lines of figure `id`.
+    static func removingPlaceholders(of id: String, from text: String) -> String {
+        text.components(separatedBy: "\n").filter { Markdown.figureID(inLine: $0) != id }.joined(separator: "\n")
+    }
+
     // MARK: Helpers
 
     private func storeImage(_ source: URL, move: Bool) throws -> String {

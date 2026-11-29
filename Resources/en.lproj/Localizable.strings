@@ -23,6 +23,7 @@
 "A set named %@ already exists." = "A set named %@ already exists.";
 "Add an API key first" = "Add an API key first";
 "Add existing image files as pages" = "Add existing image files as pages";
+"Add Image Area" = "Add Image Area";
 "AI assist" = "AI assist";
 "AI text" = "AI text";
 "AI transcription available" = "AI transcription available";
@@ -33,6 +34,7 @@
 "Back to Gap" = "Back to Gap";
 "Cancel" = "Cancel";
 "Cancel Scan" = "Cancel Scan";
+"Change Image Area" = "Change Image Area";
 "Change…" = "Change…";
 "Check this page" = "Check this page";
 "Checked by you" = "Checked by you";
@@ -96,6 +98,9 @@
 "Grey “— Page —” lines mark where each scanned page starts. They're used for the page marks in the text-only PDF." = "Grey “— Page —” lines mark where each scanned page starts. They're used for the page marks in the text-only PDF.";
 "Hide dismissed warnings" = "Hide dismissed warnings";
 "Hyphens at line ends" = "Hyphens at line ends";
+"Image" = "Image";
+"Image Areas" = "Image Areas";
+"Image Areas: drag on the page to add one, drag one to move it or its edges to resize it, and press Delete to remove the selected one. Option-drag moves the page." = "Image Areas: drag on the page to add one, drag one to move it or its edges to resize it, and press Delete to remove the selected one. Option-drag moves the page.";
 "Image missing" = "Image missing";
 "Import Images" = "Import Images";
 "Improve All with AI" = "Improve All with AI";
@@ -109,6 +114,7 @@
 "Join lines when all pages are scanned and checked: lines are joined over the whole set, so words and paragraphs that continue on the next page are joined too." = "Join lines when all pages are scanned and checked: lines are joined over the whole set, so words and paragraphs that continue on the next page are joined too.";
 "Join Lines…" = "Join Lines…";
 "Joining again makes the document text anew from the pages. Edits made here will be lost." = "Joining again makes the document text anew from the pages. Edits made here will be lost.";
+"Keep Image Area" = "Keep Image Area";
 "Keep the [?] mark for this gap and go to the next one" = "Keep the [?] mark for this gap and go to the next one";
 "Key saved in your Keychain" = "Key saved in your Keychain";
 "Key works" = "Key works";
@@ -170,6 +176,7 @@
 "Reading…" = "Reading…";
 "Recognized text" = "Recognized text";
 "Remove" = "Remove";
+"Remove Image Area" = "Remove Image Area";
 "Remove Page" = "Remove Page";
 "Replace Document Text" = "Replace Document Text";
 "Replace this page's text with Claude's transcription. You can still edit it afterwards." = "Replace this page's text with Claude's transcription. You can still edit it afterwards.";

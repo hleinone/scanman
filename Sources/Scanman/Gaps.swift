@@ -284,8 +284,26 @@ enum Gaps {
     }
 
     /// Lines of the text with writing on them (indices into `textLines`).
+    /// Image placeholder lines aren't rows of writing on the page, so they don't count.
     static func writtenLines(_ textLines: [String]) -> [Int] {
-        textLines.indices.filter { !textLines[$0].trimmingCharacters(in: .whitespaces).isEmpty }
+        textLines.indices.filter {
+            !textLines[$0].trimmingCharacters(in: .whitespaces).isEmpty && !Markdown.isImageLine(textLines[$0])
+        }
+    }
+
+    /// Where in `textLines` a line for something whose top is at `top` (normalized, origin
+    /// top-left) goes: before the first written line estimated to be below it, or at the end.
+    static func insertionIndex(forTop top: CGFloat, textLines: [String], ocrLines: [(text: String, box: CGRect)],
+                               rows: [CGRect]) -> Int {
+        let written = writtenLines(textLines)
+        let extent = !rows.isEmpty ? rows : ocrLines.map(\.box)
+        guard let layout = layout(textLines: textLines, ocrLines: ocrLines, extent: extent,
+                                  checkSpacing: !rows.isEmpty) else { return textLines.count }
+        let y = 1 - Double(top)
+        for (position, index) in written.enumerated() where layout.centerY(of: position) < y {
+            return index
+        }
+        return textLines.count
     }
 
     /// The layout of the writing: its vertical span from the first and last rows of `extent`

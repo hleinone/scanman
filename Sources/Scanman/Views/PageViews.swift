@@ -116,6 +116,7 @@ struct PageDetailView: View {
     @State private var textMode: TextMode = .yours
     @State private var showDismissed = false
     @State private var gapFilling: GapFillSession?
+    @Environment(\.undoManager) private var undoManager
 
     private enum TextMode: Hashable { case yours, compare }
 
@@ -160,6 +161,27 @@ struct PageDetailView: View {
         }
     }
 
+    /// Changes the page's image areas (and the placeholders in its text) as one undoable step.
+    /// Typed text is saved first, so the placeholder change doesn't fight unsaved edits.
+    private func editFigures(_ actionName: String, _ change: () -> Void) {
+        saveDraft()
+        guard let before = set.figureSnapshot(pageID) else { return }
+        change()
+        Self.registerUndo(undoManager, set: set, page: pageID, restoring: before, actionName: actionName)
+    }
+
+    /// Registers restoring `snapshot`; undoing registers the way back, so Redo works too.
+    private static func registerUndo(_ undoManager: UndoManager?, set: DocumentSet, page: UUID,
+                                     restoring snapshot: DocumentSet.FigureSnapshot, actionName: String) {
+        guard let undoManager else { return }
+        undoManager.registerUndo(withTarget: set) { set in
+            guard let current = set.figureSnapshot(page) else { return }
+            set.restore(snapshot, page: page)
+            registerUndo(undoManager, set: set, page: page, restoring: current, actionName: actionName)
+        }
+        undoManager.setActionName(actionName)
+    }
+
     /// Saves the draft if it differs from the page's current text. Same rule as Save Text.
     private func saveDraft() {
         guard let page = self.set.page(pageID), draft != page.finalText,
@@ -181,7 +203,14 @@ struct PageDetailView: View {
                     Text("The image file \(page.fileName) isn't in the set's pages folder. The page and its text are kept. Put the file back, or rescan the page.")
                 }
             } else {
-                PagePreview(url: set.url(for: page), version: page.imageVersion, marks: PageMarks(check: page.check))
+                PagePreview(url: set.url(for: page), version: page.imageVersion, marks: PageMarks(check: page.check),
+                            figures: page.figureList,
+                            onAdd: { rect in editFigures(String(localized: "Add Image Area")) { set.addFigure(rect, page: pageID) } },
+                            onChange: { id, rect in
+                                editFigures(String(localized: "Change Image Area")) { set.updateFigure(id, rect: rect, page: pageID) }
+                            },
+                            onRemove: { id in editFigures(String(localized: "Remove Image Area")) { set.removeFigure(id, page: pageID) } },
+                            onKeep: { id in editFigures(String(localized: "Keep Image Area")) { set.keepFigure(id, page: pageID) } })
                     // A new page (or a new image) starts at the last chosen fit.
                     .id("\(page.id)#\(page.imageVersion)")
                     .padding(16)
@@ -406,7 +435,13 @@ private struct PagePreview: View {
     let url: URL
     let version: Int
     let marks: PageMarks
+    let figures: [Figure]
+    let onAdd: (CGRect) -> Void
+    let onChange: (String, CGRect) -> Void
+    let onRemove: (String) -> Void
+    let onKeep: (String) -> Void
     @State private var image: CGImage?
+    @AppStorage("editingImageAreas") private var editingFigures = false
     @State private var command = ZoomableImageView.Command(kind: .none, token: 0)
     @AppStorage("pageViewFit") private var fit = ZoomableImageView.FitMode.page
 
@@ -414,8 +449,13 @@ private struct PagePreview: View {
         Group {
             if let image {
                 ZoomableImageView(image: image, focus: nil, focusToken: 0, command: command,
-                                  marks: marks, doubleClickZoom: 2.5, preferredFit: $fit)
-                    .overlay(alignment: .topTrailing) { ZoomFitButtons(command: $command) }
+                                  marks: marks, doubleClickZoom: 2.5, preferredFit: $fit,
+                                  figures: figures, editingFigures: editingFigures,
+                                  onFigureAdded: onAdd, onFigureChanged: onChange,
+                                  onFigureRemoved: onRemove, onFigureKept: onKeep)
+                    .overlay(alignment: .topTrailing) {
+                        ZoomFitButtons(command: $command, editingFigures: $editingFigures)
+                    }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }

@@ -1,0 +1,124 @@
+import XCTest
+import AppKit
+import SwiftUI
+@testable import Scanman
+
+/// Drives the page view's image-area editing with synthesized mouse and key events.
+@MainActor
+final class ImageAreaEditingViewTests: XCTestCase {
+    private var window: NSWindow!
+    private var page: ZoomableImageView.PageView!
+    private var added: [CGRect] = []
+    private var changed: [(String, CGRect)] = []
+    private var removed: [String] = []
+    private var kept: [String] = []
+
+    private func pageImage() -> CGImage {
+        let ctx = CGContext(data: nil, width: 1000, height: 1000, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+        ctx.setFillColor(gray: 1, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: 1000, height: 1000))
+        return ctx.makeImage()!
+    }
+
+    private func host(figures: [Figure], editing: Bool) throws {
+        var fit = ZoomableImageView.FitMode.page
+        let view = ZoomableImageView(
+            image: pageImage(), focus: nil, focusToken: 0, command: .init(kind: .none, token: 0),
+            preferredFit: Binding(get: { fit }, set: { fit = $0 }),
+            figures: figures, editingFigures: editing,
+            onFigureAdded: { [unowned self] in added.append($0) },
+            onFigureChanged: { [unowned self] in changed.append(($0, $1)) },
+            onFigureRemoved: { [unowned self] in removed.append($0) },
+            onFigureKept: { [unowned self] in kept.append($0) })
+        let hosting = NSHostingView(rootView: view.frame(width: 500, height: 500))
+        hosting.frame = CGRect(x: 0, y: 0, width: 500, height: 500)
+        window = NSWindow(contentRect: hosting.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = hosting
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        func find(_ v: NSView) -> ZoomableImageView.PageView? {
+            (v as? ZoomableImageView.PageView) ?? v.subviews.lazy.compactMap(find).first
+        }
+        page = try XCTUnwrap(find(hosting))
+    }
+
+    /// A mouse event at a normalized page point (origin top-left).
+    private func event(_ type: NSEvent.EventType, at p: CGPoint, clicks: Int = 1, flags: NSEvent.ModifierFlags = []) -> NSEvent {
+        let local = CGPoint(x: p.x * page.bounds.width, y: p.y * page.bounds.height)
+        let inWindow = page.convert(local, to: nil)
+        return NSEvent.mouseEvent(with: type, location: inWindow, modifierFlags: flags, timestamp: 0,
+                                  windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                                  clickCount: clicks, pressure: 1)!
+    }
+
+    private func drag(from a: CGPoint, to b: CGPoint, flags: NSEvent.ModifierFlags = []) {
+        page.mouseDown(with: event(.leftMouseDown, at: a, flags: flags))
+        page.mouseDragged(with: event(.leftMouseDragged, at: CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2), flags: flags))
+        page.mouseDragged(with: event(.leftMouseDragged, at: b, flags: flags))
+        page.mouseUp(with: event(.leftMouseUp, at: b, flags: flags))
+    }
+
+    private func key(_ code: UInt16) {
+        page.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                            windowNumber: window.windowNumber, context: nil, characters: "",
+                                            charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)!)
+    }
+
+    func testDrawingANewArea() throws {
+        try host(figures: [], editing: true)
+        drag(from: CGPoint(x: 0.2, y: 0.3), to: CGPoint(x: 0.6, y: 0.5))
+        let rect = try XCTUnwrap(added.first)
+        XCTAssertEqual(rect.minX, 0.2, accuracy: 0.01)
+        XCTAssertEqual(rect.minY, 0.3, accuracy: 0.01)
+        XCTAssertEqual(rect.width, 0.4, accuracy: 0.01)
+        XCTAssertEqual(rect.height, 0.2, accuracy: 0.01)
+        // A click isn't an area.
+        drag(from: CGPoint(x: 0.8, y: 0.8), to: CGPoint(x: 0.801, y: 0.801))
+        XCTAssertEqual(added.count, 1)
+    }
+
+    func testMovingResizingAndRemoving() throws {
+        let figure = Figure(id: "f1", rect: CGRect(x: 0.2, y: 0.2, width: 0.4, height: 0.3), source: .user)
+        try host(figures: [figure], editing: true)
+        // Drag the inside: moves.
+        drag(from: CGPoint(x: 0.4, y: 0.35), to: CGPoint(x: 0.5, y: 0.45))
+        let moved = try XCTUnwrap(changed.last)
+        XCTAssertEqual(moved.0, "f1")
+        XCTAssertEqual(moved.1.minX, 0.3, accuracy: 0.01)
+        XCTAssertEqual(moved.1.minY, 0.3, accuracy: 0.01)
+        XCTAssertEqual(moved.1.size.width, 0.4, accuracy: 0.001)
+        // Drag the right edge: resizes.
+        drag(from: CGPoint(x: 0.6, y: 0.35), to: CGPoint(x: 0.7, y: 0.35))
+        let resized = try XCTUnwrap(changed.last)
+        XCTAssertEqual(resized.1.minX, 0.2, accuracy: 0.01)
+        XCTAssertEqual(resized.1.width, 0.5, accuracy: 0.01)
+        // The area is selected now: Delete removes it.
+        XCTAssertEqual(page.selectedID, "f1")
+        key(51)
+        XCTAssertEqual(removed, ["f1"])
+        XCTAssertNil(page.selectedID)
+    }
+
+    func testEscDeselectsAndOptionDragDoesntEdit() throws {
+        let figure = Figure(id: "f1", rect: CGRect(x: 0.2, y: 0.2, width: 0.4, height: 0.3), source: .user)
+        try host(figures: [figure], editing: true)
+        page.mouseDown(with: event(.leftMouseDown, at: CGPoint(x: 0.4, y: 0.3)))
+        page.mouseUp(with: event(.leftMouseUp, at: CGPoint(x: 0.4, y: 0.3)))
+        XCTAssertEqual(page.selectedID, "f1")
+        key(53)
+        XCTAssertNil(page.selectedID)
+        drag(from: CGPoint(x: 0.4, y: 0.3), to: CGPoint(x: 0.6, y: 0.6), flags: .option)
+        XCTAssertTrue(changed.isEmpty)
+        XCTAssertTrue(added.isEmpty)
+    }
+
+    func testNotEditingDragDoesntTouchAreas() throws {
+        let figure = Figure(id: "f1", rect: CGRect(x: 0.2, y: 0.2, width: 0.4, height: 0.3), source: .user)
+        try host(figures: [figure], editing: false)
+        drag(from: CGPoint(x: 0.4, y: 0.3), to: CGPoint(x: 0.6, y: 0.6))
+        drag(from: CGPoint(x: 0.8, y: 0.8), to: CGPoint(x: 0.9, y: 0.9))
+        XCTAssertTrue(changed.isEmpty)
+        XCTAssertTrue(added.isEmpty)
+        XCTAssertFalse(page.acceptsFirstResponder)
+    }
+}

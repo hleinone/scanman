@@ -44,6 +44,15 @@ struct ZoomableImageView: NSViewRepresentable {
     /// The last fit chosen with the Fit buttons (`.page` or `.width`); a new view starts with
     /// it. Set when a Fit button is used.
     @Binding var preferredFit: FitMode
+    /// Image areas drawn over the page.
+    var figures: [Figure] = []
+    /// When true, areas can be drawn, selected, moved, resized and removed; the page then
+    /// moves with Option-drag.
+    var editingFigures = false
+    var onFigureAdded: (CGRect) -> Void = { _ in }
+    var onFigureChanged: (String, CGRect) -> Void = { _, _ in }
+    var onFigureRemoved: (String) -> Void = { _ in }
+    var onFigureKept: (String) -> Void = { _ in }
 
     static let gapZoom: CGFloat = 2.75
     /// Most zoom, relative to fitting the whole page.
@@ -99,6 +108,12 @@ struct ZoomableImageView: NSViewRepresentable {
             page.marks = marks
             page.needsDisplay = true
         }
+        if page.figures != figures { page.figures = figures }
+        if page.editing != editingFigures { page.editing = editingFigures }
+        page.onAdd = onFigureAdded
+        page.onChange = onFigureChanged
+        page.onRemove = onFigureRemoved
+        page.onKeep = onFigureKept
         let coordinator = context.coordinator
         page.onDoubleClick = { [weak scroll, weak coordinator] point in
             guard let scroll, let page = scroll.documentView else { return }
@@ -263,12 +278,48 @@ struct ZoomableImageView: NSViewRepresentable {
         }
     }
 
-    /// Draws the page, top-left origin. Dragging moves the page.
+    /// Draws the page, top-left origin, with its marks and image areas. Dragging moves the
+    /// page, or, while editing image areas, draws, moves and resizes them.
     final class PageView: NSView {
         let image: CGImage
         /// Double-click at a point (document coordinates).
         var onDoubleClick: (CGPoint) -> Void = { _ in }
         var marks: PageMarks?
+
+        var figures: [Figure] = [] {
+            didSet {
+                if let pending = pendingSelection,
+                   let added = figures.first(where: { Figure.overlap($0.rect, pending) > 0.98 }) {
+                    selectedID = added.id
+                    pendingSelection = nil
+                }
+                if let id = selectedID, !figures.contains(where: { $0.id == id }) { selectedID = nil }
+                needsDisplay = true
+            }
+        }
+        var editing = false {
+            didSet {
+                if !editing { selectedID = nil; drag = nil; live = nil }
+                needsDisplay = true
+                window?.invalidateCursorRects(for: self)
+            }
+        }
+        var onAdd: (CGRect) -> Void = { _ in }
+        var onChange: (String, CGRect) -> Void = { _, _ in }
+        var onRemove: (String) -> Void = { _ in }
+        var onKeep: (String) -> Void = { _ in }
+
+        private(set) var selectedID: String? { didSet { needsDisplay = true } }
+        private enum Drag {
+            case pan
+            case draw(start: CGPoint)
+            case grab(id: String, edges: FigureEditing.Edges, start: CGPoint, original: CGRect)
+        }
+        private var drag: Drag?
+        /// The area being drawn or changed, while the mouse is down (id nil for a new one).
+        private var live: (id: String?, rect: CGRect)?
+        /// A just-drawn area, selected once it arrives in `figures`.
+        private var pendingSelection: CGRect?
 
         init(image: CGImage) {
             self.image = image
@@ -278,51 +329,187 @@ struct ZoomableImageView: NSViewRepresentable {
         required init?(coder: NSCoder) { fatalError("not used") }
 
         override var isFlipped: Bool { true }
+        override var acceptsFirstResponder: Bool { editing }
 
-        // Open hand over the page, closed while dragging, arrow outside it.
+        private var magnification: CGFloat { max(enclosingScrollView?.magnification ?? 1, 0.0001) }
+
+        /// A point in the view as a normalized page point (origin top-left).
+        private func normalized(_ event: NSEvent) -> CGPoint {
+            let p = convert(event.locationInWindow, from: nil)
+            return CGPoint(x: p.x / max(bounds.width, 1), y: p.y / max(bounds.height, 1))
+        }
+
+        /// A size in screen points as a normalized size at the current zoom.
+        private func normalizedSize(_ points: CGFloat) -> CGSize {
+            CGSize(width: points / magnification / max(bounds.width, 1),
+                   height: points / magnification / max(bounds.height, 1))
+        }
+
+        private func viewRect(_ r: CGRect) -> CGRect {
+            CGRect(x: r.minX * bounds.width, y: r.minY * bounds.height,
+                   width: r.width * bounds.width, height: r.height * bounds.height)
+        }
+
+        // MARK: Buttons on the selected area
+
+        private static let buttonSize: CGFloat = 20
+
+        /// Centres (view coordinates) of the selected area's remove and keep buttons.
+        private func buttonCenters(for figure: Figure) -> (remove: CGPoint, keep: CGPoint?) {
+            let r = viewRect(figure.rect)
+            let s = Self.buttonSize / magnification
+            // Above the top-right corner, or just inside it at the top of the page.
+            let y = r.minY - s * 0.8 >= 0 ? r.minY - s * 0.8 : r.minY + s * 0.8
+            let remove = CGPoint(x: r.maxX - s * 0.5, y: y)
+            let keep = figure.source == .vision ? CGPoint(x: remove.x - s * 1.25, y: y) : nil
+            return (remove, keep)
+        }
+
+        private enum Button { case remove, keep }
+
+        private func button(at event: NSEvent) -> (Button, String)? {
+            guard editing, let id = selectedID, let figure = figures.first(where: { $0.id == id }) else { return nil }
+            let p = convert(event.locationInWindow, from: nil)
+            let radius = Self.buttonSize / magnification * 0.6
+            let centers = buttonCenters(for: figure)
+            if hypot(p.x - centers.remove.x, p.y - centers.remove.y) <= radius { return (.remove, id) }
+            if let keep = centers.keep, hypot(p.x - keep.x, p.y - keep.y) <= radius { return (.keep, id) }
+            return nil
+        }
+
+        /// The area and its part under the pointer: the selected one first, then the topmost.
+        private func figurePart(at point: CGPoint) -> (Figure, FigureEditing.Edges)? {
+            let grab = normalizedSize(5)
+            let ordered = figures.filter { $0.id == selectedID } + figures.reversed().filter { $0.id != selectedID }
+            for figure in ordered {
+                if let part = FigureEditing.part(at: point, of: figure.rect, grab: grab) { return (figure, part) }
+            }
+            return nil
+        }
+
+        // MARK: Cursor
+
+        // Open hand over the page (crosshair while editing), closed while dragging, arrow outside.
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
             trackingAreas.forEach(removeTrackingArea)
             addTrackingArea(NSTrackingArea(
-                rect: .zero, options: [.cursorUpdate, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                rect: .zero,
+                options: [.cursorUpdate, .mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow, .inVisibleRect],
                 owner: self))
         }
 
-        override func cursorUpdate(with event: NSEvent) {
-            NSCursor.openHand.set()
+        override func cursorUpdate(with event: NSEvent) { cursor(for: event).set() }
+        override func mouseEntered(with event: NSEvent) { cursor(for: event).set() }
+        override func mouseMoved(with event: NSEvent) { if drag == nil { cursor(for: event).set() } }
+        override func mouseExited(with event: NSEvent) { NSCursor.arrow.set() }
+
+        private func cursor(for event: NSEvent) -> NSCursor {
+            guard editing, !event.modifierFlags.contains(.option) else { return .openHand }
+            if button(at: event) != nil { return .arrow }
+            guard let (_, edges) = figurePart(at: normalized(event)) else { return .crosshair }
+            if edges.isEmpty { return .openHand }
+            let horizontal = edges.contains(.left) || edges.contains(.right)
+            let vertical = edges.contains(.top) || edges.contains(.bottom)
+            if horizontal && vertical {
+                if #available(macOS 15, *) {
+                    let position: NSCursor.FrameResizePosition = edges.contains(.top)
+                        ? (edges.contains(.left) ? .topLeft : .topRight)
+                        : (edges.contains(.left) ? .bottomLeft : .bottomRight)
+                    return .frameResize(position: position, directions: .all)
+                }
+                return .crosshair
+            }
+            return horizontal ? .resizeLeftRight : .resizeUpDown
         }
 
-        override func mouseEntered(with event: NSEvent) {
-            NSCursor.openHand.set()
-        }
-
-        override func mouseExited(with event: NSEvent) {
-            NSCursor.arrow.set()
-        }
+        // MARK: Mouse and keys
 
         override func mouseDown(with event: NSEvent) {
-            if event.clickCount == 2 {
+            let point = normalized(event)
+            let onFigure = editing ? figurePart(at: point) : nil
+            if event.clickCount == 2 && onFigure == nil {
                 onDoubleClick(convert(event.locationInWindow, from: nil))
                 return
             }
-            NSCursor.closedHand.set()
+            guard editing, !event.modifierFlags.contains(.option) else {
+                drag = .pan
+                NSCursor.closedHand.set()
+                return
+            }
+            window?.makeFirstResponder(self)
+            if let (kind, id) = button(at: event) {
+                switch kind {
+                case .remove: selectedID = nil; onRemove(id)
+                case .keep: onKeep(id)
+                }
+                drag = nil
+                return
+            }
+            if let (figure, edges) = onFigure {
+                selectedID = figure.id
+                drag = .grab(id: figure.id, edges: edges, start: point, original: figure.rect)
+            } else {
+                selectedID = nil
+                drag = .draw(start: point)
+            }
         }
 
         override func mouseDragged(with event: NSEvent) {
-            guard let scroll = enclosingScrollView else { return }
-            let clip = scroll.contentView
-            let m = max(scroll.magnification, 0.0001)
-            // The page follows the pointer. This view is flipped, so down is +y.
-            var bounds = clip.bounds
-            bounds.origin.x -= event.deltaX / m
-            bounds.origin.y -= event.deltaY / m
-            clip.setBoundsOrigin(clip.constrainBoundsRect(bounds).origin)
-            scroll.reflectScrolledClipView(clip)
-            NSCursor.closedHand.set()
+            switch drag {
+            case .pan:
+                guard let scroll = enclosingScrollView else { return }
+                let clip = scroll.contentView
+                // The page follows the pointer. This view is flipped, so down is +y.
+                var bounds = clip.bounds
+                bounds.origin.x -= event.deltaX / magnification
+                bounds.origin.y -= event.deltaY / magnification
+                clip.setBoundsOrigin(clip.constrainBoundsRect(bounds).origin)
+                scroll.reflectScrolledClipView(clip)
+                NSCursor.closedHand.set()
+            case .draw(let start):
+                live = (nil, FigureEditing.rect(from: start, to: normalized(event)))
+                needsDisplay = true
+            case .grab(let id, let edges, let start, let original):
+                let p = normalized(event)
+                live = (id, FigureEditing.dragged(original, edges: edges, by: CGVector(dx: p.x - start.x, dy: p.y - start.y)))
+                if edges.isEmpty { NSCursor.closedHand.set() }
+                needsDisplay = true
+            case nil:
+                break
+            }
         }
 
         override func mouseUp(with event: NSEvent) {
-            NSCursor.openHand.set()
+            defer {
+                drag = nil
+                live = nil
+                needsDisplay = true
+                cursor(for: event).set()
+            }
+            switch drag {
+            case .draw:
+                if let rect = live?.rect, FigureEditing.isBigEnough(rect) {
+                    pendingSelection = rect
+                    onAdd(rect)
+                }
+            case .grab(let id, _, _, let original):
+                if let rect = live?.rect, rect != original { onChange(id, rect) }
+            default:
+                break
+            }
+        }
+
+        override func keyDown(with event: NSEvent) {
+            guard editing else { return super.keyDown(with: event) }
+            switch event.keyCode {
+            case 51, 117: // Delete, Forward Delete
+                if let id = selectedID { selectedID = nil; onRemove(id) } else { NSSound.beep() }
+            case 53: // Esc
+                selectedID = nil
+            default:
+                super.keyDown(with: event)
+            }
         }
 
         override func draw(_ dirtyRect: NSRect) {
@@ -335,6 +522,71 @@ struct ZoomableImageView: NSViewRepresentable {
             ctx.draw(image, in: bounds)
             ctx.restoreGState()
             if let marks { draw(marks) }
+            drawFigures()
+        }
+
+        /// Image areas: faint outlines normally; filled, with handles and buttons while editing.
+        /// Suggestions are orange and dashed. Line widths stay the same on screen at any zoom.
+        private func drawFigures() {
+            let m = magnification
+            for figure in figures {
+                let rect = viewRect(live?.id == figure.id ? live!.rect : figure.rect)
+                let selected = editing && figure.id == selectedID
+                let suggestion = figure.source == .vision
+                let color: NSColor = suggestion ? .systemOrange : .controlAccentColor
+                if editing {
+                    color.withAlphaComponent(selected ? 0.18 : 0.1).setFill()
+                    rect.fill(using: .sourceOver)
+                }
+                let path = NSBezierPath(rect: rect)
+                path.lineWidth = (editing ? (selected ? 2.5 : 1.5) : 1) / m
+                if suggestion { path.setLineDash([5 / m, 3 / m], count: 2, phase: 0) }
+                color.withAlphaComponent(editing ? 0.9 : 0.45).setStroke()
+                path.stroke()
+                if selected { drawHandles(rect, color: color, figure: figure) }
+            }
+            if let live, live.id == nil {
+                let path = NSBezierPath(rect: viewRect(live.rect))
+                path.lineWidth = 1.5 / m
+                path.setLineDash([5 / m, 3 / m], count: 2, phase: 0)
+                NSColor.controlAccentColor.setStroke()
+                path.stroke()
+            }
+        }
+
+        private func drawHandles(_ rect: CGRect, color: NSColor, figure: Figure) {
+            let m = magnification
+            let size = 7 / m
+            for x in [rect.minX, rect.midX, rect.maxX] {
+                for y in [rect.minY, rect.midY, rect.maxY] where !(x == rect.midX && y == rect.midY) {
+                    let handle = CGRect(x: x - size / 2, y: y - size / 2, width: size, height: size)
+                    NSColor.white.setFill()
+                    handle.fill()
+                    color.setStroke()
+                    let border = NSBezierPath(rect: handle)
+                    border.lineWidth = 1 / m
+                    border.stroke()
+                }
+            }
+            guard live == nil else { return }
+            let centers = buttonCenters(for: figure)
+            drawButton(at: centers.remove, symbol: "xmark", color: .systemRed)
+            if let keep = centers.keep { drawButton(at: keep, symbol: "checkmark", color: .systemGreen) }
+        }
+
+        private func drawButton(at center: CGPoint, symbol: String, color: NSColor) {
+            let s = Self.buttonSize / magnification
+            let circle = CGRect(x: center.x - s / 2, y: center.y - s / 2, width: s, height: s)
+            color.setFill()
+            NSBezierPath(ovalIn: circle).fill()
+            let config = NSImage.SymbolConfiguration(pointSize: 11, weight: .bold)
+                .applying(.init(paletteColors: [.white]))
+            if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+                .withSymbolConfiguration(config) {
+                let inset = s * 0.25
+                image.draw(in: circle.insetBy(dx: inset, dy: inset), from: .zero, operation: .sourceOver,
+                           fraction: 1, respectFlipped: true, hints: nil)
+            }
         }
 
         /// The marks, in screen points whatever the zoom. This view is flipped (y down).
@@ -382,9 +634,27 @@ struct ZoomableImageView: NSViewRepresentable {
 /// an arrow over them, and the open hand again when it moves back onto the page.
 struct ZoomFitButtons: View {
     @Binding var command: ZoomableImageView.Command
+    /// Image Areas: shown only where image areas can be edited.
+    var editingFigures: Binding<Bool>? = nil
 
     var body: some View {
         HStack(spacing: 2) {
+            if let editingFigures {
+                Button {
+                    editingFigures.wrappedValue.toggle()
+                } label: {
+                    Label("Image Areas", systemImage: editingFigures.wrappedValue
+                          ? "photo.on.rectangle.angled.fill" : "photo.on.rectangle.angled")
+                        .labelStyle(.iconOnly)
+                        .foregroundStyle(editingFigures.wrappedValue ? Color.accentColor : Color.primary)
+                        .frame(width: 22, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .focusable(false)
+                .help("Image Areas: drag on the page to add one, drag one to move it or its edges to resize it, and press Delete to remove the selected one. Option-drag moves the page.")
+                Divider().frame(height: 14)
+            }
             button("Fit Page", systemImage: "arrow.down.right.and.arrow.up.left", .fit,
                    help: "Show the whole page")
             button("Fit Width", systemImage: "arrow.left.and.right", .fitWidth,
