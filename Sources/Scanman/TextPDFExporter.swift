@@ -10,7 +10,8 @@ enum TextPDFExporter {
     static let footer: CGFloat = 20
 
     /// Typesets the blocks (from `DocumentText.blocks`) into an A4 PDF; `images` are the
-    /// crops for the blocks' image placeholders, by figure id. Safe to run off the main thread.
+    /// crops for the blocks' image placeholders, by figure id. `title` is only the PDF's title
+    /// in its metadata: the document text has its own heading. Safe to run off the main thread.
     static func export(blocks: [DocumentText.Block], images: [String: CGImage] = [:], title: String, to url: URL) throws {
         let frame = CGRect(x: margin, y: margin, width: pageSize.width - 2 * margin,
                            height: pageSize.height - 2 * margin - footer)
@@ -18,7 +19,7 @@ enum TextPDFExporter {
         style.forPDF = true
         style.maxImageSize = CGSize(width: frame.width, height: frame.height * 0.7)
         let text = RichExport.attributed(blocks, images: images.mapValues { RichExport.compactForPDF($0) },
-                                         title: title, style: style)
+                                         title: "", style: style)
 
         let storage = NSTextStorage(attributedString: text)
         let layout = NSLayoutManager()

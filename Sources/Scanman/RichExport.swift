@@ -174,7 +174,7 @@ enum RichExport {
             switch block {
             case .paragraph(let inlines): body.append("<p>\(inlineHTML(inlines, resolved: resolved))</p>")
             case .heading(let level, let inlines):
-                let l = min(level + 1, 6) // the set's name is the h1
+                let l = min(max(level, 1), 6)
                 body.append("<h\(l)>\(inlineHTML(inlines, resolved: resolved))</h\(l)>")
             case .quote(let inner):
                 body.append("<blockquote>")
@@ -239,7 +239,8 @@ enum RichExport {
 
     /// A standalone web page; images point at the crops in the images folder.
     static func html(_ blocks: [DocumentText.Block], resolved: [String: ResolvedFigure], title: String, language: String) -> String {
-        let body = ["<h1 class=\"title\">\(escape(title))</h1>"] + blocksHTML(blocks, resolved: resolved)
+        // The set's name is the page's title only: the document text has its own heading.
+        let body = blocksHTML(blocks, resolved: resolved)
         let lang = String(language.prefix { $0 != "-" && $0 != "_" })
         return """
         <!DOCTYPE html>
@@ -250,7 +251,6 @@ enum RichExport {
         <title>\(escape(title))</title>
         <style>
         body { font-family: Georgia, "Times New Roman", serif; line-height: 1.55; max-width: 40em; margin: 2em auto; padding: 0 1em; color: #222; }
-        h1.title { font-size: 1.6em; }
         figure { margin: 1.5em 0; text-align: center; }
         img { max-width: 100%; height: auto; }
         blockquote { margin: 1em 0; padding: 0 1em; border-left: 3px solid #ccc; color: #555; }

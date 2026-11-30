@@ -102,7 +102,7 @@ final class FullMarkdownTests: XCTestCase {
     func testHTML() {
         let html = RichExport.html(blocks, resolved: [:], title: "T", language: "fi")
         for part in [
-            "<h2>Otsikko yksi</h2>", "<h2>Setext-otsikko</h2>", "<h3>Toinen setext</h3>", "<h4>Kolmas</h4>", "<h6>Kuudes</h6>",
+            "<h1>Otsikko yksi</h1>", "<h1>Setext-otsikko</h1>", "<h2>Toinen setext</h2>", "<h3>Kolmas</h3>", "<h6>Kuudes</h6>",
             "<em>kursiivia</em>", "<strong>lihavaa</strong>", "<del>yliviivattua</del>", "<u>alleviivattua</u>", "<code>koodia</code>",
             "<strong>Lihavan sisällä <em>kursiivia</em> ja <del>yliviivaus</del></strong>",
             "Rivinvaihto<br>", "*tähti*", "<a href=\"https://example.com/satama\">Satamaan</a>", "<a href=\"https://example.org\">",

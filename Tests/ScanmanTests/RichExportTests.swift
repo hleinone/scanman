@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 import ImageIO
+import PDFKit
 import UniformTypeIdentifiers
 @testable import Scanman
 
@@ -87,7 +88,7 @@ final class RichExportTests: XCTestCase {
         let html = RichExport.html(blocks, resolved: resolved, title: "Seura & Venevaja", language: "fi-FI")
         XCTAssertTrue(html.contains("<html lang=\"fi\">"))
         XCTAssertTrue(html.contains("<title>Seura &amp; Venevaja</title>"))
-        XCTAssertTrue(html.contains("<h2>Seuran Venevaja</h2>"))
+        XCTAssertTrue(html.contains("<h1>Seuran Venevaja</h1>"))
         XCTAssertTrue(html.contains("<p>Kappale <strong>lihavalla</strong> ja <em>kursiivilla</em>.</p>"))
         XCTAssertTrue(html.contains("<img src=\"images/p1-fig1.jpg\" alt=\"Valokuva talosta\">"))
         XCTAssertTrue(html.contains("<ul>\n<li>yksi</li>\n<li>kaksi</li>\n</ul>"))
@@ -123,5 +124,35 @@ final class RichExportTests: XCTestCase {
         var red = 0
         for i in stride(from: 0, to: 300 * 424 * 4, by: 4) where data[i] > 180 && data[i + 1] < 80 && data[i + 2] < 80 { red += 1 }
         XCTAssertGreaterThan(red, 500, "the image is drawn")
+    }
+}
+
+/// The set's name is the exports' name and title in their metadata only; the document text's
+/// own first heading is the only title inside.
+final class ExportTitleTests: XCTestCase {
+    private let text = "# Eilan kesä järvellä\n\nEnsimmäinen kappale."
+
+    func testTheWebPageHasTheTitleOnce() {
+        let blocks = DocumentText.blocks(of: text, markPageBreaks: false)
+        let html = RichExport.html(blocks, resolved: [:], title: "Kokoelman nimi", language: "fi-FI")
+        XCTAssertTrue(html.contains("<title>Kokoelman nimi</title>"))
+        XCTAssertEqual(html.components(separatedBy: "Kokoelman nimi").count - 1, 1, "only in <title>")
+        let body = html.components(separatedBy: "<body>").last ?? ""
+        XCTAssertTrue(body.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("<h1>Eilan kesä järvellä</h1>"), body)
+    }
+
+    func testTheMarkdownHasNoAddedTitle() {
+        XCTAssertTrue(RichExport.markdown(text, resolved: [:]).hasPrefix("# Eilan kesä järvellä\n"))
+    }
+
+    func testThePDFStartsWithTheDocumentsOwnHeadingAndHasTheSetNameAsTitle() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("scanman-title-\(UUID().uuidString).pdf")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try TextPDFExporter.export(blocks: DocumentText.blocks(of: text, markPageBreaks: false), title: "Kokoelman nimi", to: url)
+        let pdf = try XCTUnwrap(PDFDocument(url: url))
+        XCTAssertEqual(pdf.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String, "Kokoelman nimi")
+        let first = try XCTUnwrap(pdf.page(at: 0)?.string)
+        XCTAssertTrue(first.hasPrefix("Eilan kesä järvellä"), first)
+        XCTAssertFalse(first.contains("Kokoelman nimi"))
     }
 }
