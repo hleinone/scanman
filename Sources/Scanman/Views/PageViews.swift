@@ -44,7 +44,7 @@ struct PageRow: View {
     }
 
     private var snippet: String {
-        let text = page.finalText.replacingOccurrences(of: "\n", with: " ")
+        let text = Markdown.plainSnippet(page.finalText)
         return text.isEmpty ? " " : text
     }
 }
@@ -120,6 +120,8 @@ struct PageDetailView: View {
     /// The area whose placeholder line has the text cursor, highlighted on the image.
     @State private var cursorFigure: String?
     @State private var thumbnails: [String: NSImage] = [:]
+    @State private var previewImages: [String: CGImage] = [:]
+    @AppStorage("markdownPreview") private var showPreview = false
     @Environment(\.undoManager) private var undoManager
 
     private enum TextMode: Hashable { case yours, compare }
@@ -382,19 +384,33 @@ struct PageDetailView: View {
                     .help("Fill in the words marked [?], with the matching part of the scan shown")
             }
             Spacer()
-            TextToolButtons(tools: textTools)
-                .labelStyle(.iconOnly)
+            if !showPreview {
+                TextToolButtons(tools: textTools)
+                    .labelStyle(.iconOnly)
+            }
+            PreviewToggle(preview: $showPreview)
         }
         .controlSize(.small)
         // The same editor as the document text: find and replace, spell checking in the set's language.
+        ZStack {
         DocumentEditor(text: $draft, language: set.textLanguage, tools: textTools,
                        thumbnails: thumbnails,
                        ghosts: DocumentSet.suggestionAnchors(for: page, text: draft).map { .init(id: $0.id, beforeLine: $0.beforeLine) },
                        onKeepSuggestion: { id in editFigures(String(localized: "Keep Image Area")) { set.keepFigure(id, page: pageID) } },
                        onCursorFigure: { cursorFigure = $0 })
+            // Kept (hidden) under the preview, so its cursor and scroll stay where they were.
+            .opacity(showPreview ? 0 : 1)
+            .allowsHitTesting(!showPreview)
+            if showPreview {
+                MarkdownPreview(text: draft, images: previewImages)
+            }
+        }
             .border(Color(nsColor: .separatorColor))
             .task(id: FigureThumbnails.sources(for: page, imageURL: set.url(for: page))) {
-                thumbnails = await FigureThumbnails.make(FigureThumbnails.sources(for: page, imageURL: set.url(for: page)))
+                let sources = FigureThumbnails.sources(for: page, imageURL: set.url(for: page))
+                thumbnails = await FigureThumbnails.make(sources)
+                previewImages = await FigureThumbnails.make(sources, maxSide: 900)
+                    .compactMapValues { $0.cgImage(forProposedRect: nil, context: nil, hints: nil) }
             }
     }
 

@@ -95,4 +95,18 @@ enum Markdown {
         cells.append(current.trimmingCharacters(in: .whitespaces))
         return cells
     }
+
+    /// A one-line summary of Markdown text for lists: no image placeholders or table rules,
+    /// table cells as plain words, and no heading hashes or emphasis marks.
+    static func plainSnippet(_ text: String) -> String {
+        text.components(separatedBy: "\n").compactMap { line -> String? in
+            if isImageLine(line) || isTableSeparator(line) { return nil }
+            if isTableLine(line) { return tableCells(line).filter { !$0.isEmpty }.joined(separator: " ") }
+            if headingLevel(line) != nil { return headingText(line) }
+            return line
+        }
+        .map { $0.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "<u>", with: "").replacingOccurrences(of: "</u>", with: "") }
+        .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        .joined(separator: " ")
+    }
 }

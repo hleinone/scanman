@@ -236,6 +236,23 @@ enum RichExport {
         var maxImageSize = CGSize(width: 480, height: 520)
         /// Text colour as CoreText reads it is set too, for the PDF.
         var forPDF = false
+        var textColor: NSColor = .black
+        /// Page markers.
+        var secondaryColor: NSColor = .gray
+        var tableBorder: NSColor = .lightGray
+        var tableHeaderBackground = NSColor(white: 0.94, alpha: 1)
+
+        /// For showing in the app (the Markdown preview): system colours, light and dark.
+        static var screen: Style {
+            var s = Style()
+            s.bodySize = 13
+            s.textColor = .textColor
+            s.secondaryColor = .secondaryLabelColor
+            s.tableBorder = .separatorColor
+            s.tableHeaderBackground = .quaternaryLabelColor
+            s.maxImageSize = CGSize(width: 420, height: 360)
+            return s
+        }
     }
 
     /// The text as attributed text with headings, lists and images. `images` are the crops
@@ -269,7 +286,8 @@ enum RichExport {
             if style.forPDF { a[NSAttributedString.Key(kCTForegroundColorAttributeName as String)] = c.cgColor }
             return a
         }
-        func append(_ text: String, base: NSFont, paragraph: NSParagraphStyle, inline: Bool = true, textColor: NSColor = .black) {
+        func append(_ text: String, base: NSFont, paragraph: NSParagraphStyle, inline: Bool = true, textColor: NSColor? = nil) {
+            let textColor = textColor ?? style.textColor
             let lines = text.components(separatedBy: "\n")
             for (i, line) in lines.enumerated() {
                 let runs = inline ? inlineRuns(line) : [(line, false, false)]
@@ -285,8 +303,10 @@ enum RichExport {
             }
         }
 
-        append(title, base: font(body.withSize(style.bodySize * 1.65), bold: true, italic: false),
-               paragraph: paragraphStyle(after: 14), inline: false)
+        if !title.isEmpty {
+            append(title, base: font(body.withSize(style.bodySize * 1.65), bold: true, italic: false),
+                   paragraph: paragraphStyle(after: 14), inline: false)
+        }
         for block in blocks {
             switch block {
             case .paragraph(let text):
@@ -302,17 +322,17 @@ enum RichExport {
                 guard let id = figureID(target), let image = images[id] else { continue }
                 out.append(imageParagraph(image, name: id, style: style))
             case .table(let rows, let hasHeader):
-                out.append(tableText(rows, hasHeader: hasHeader, body: body, color: color))
+                out.append(tableText(rows, hasHeader: hasHeader, body: body, style: style, color: color))
             case .pageMarker(let number):
                 append(String(localized: "— Page \(number) —"), base: NSFont.systemFont(ofSize: style.bodySize * 0.78),
-                       paragraph: paragraphStyle(before: 4, after: 10, alignment: .center), inline: false, textColor: .gray)
+                       paragraph: paragraphStyle(before: 4, after: 10, alignment: .center), inline: false, textColor: style.secondaryColor)
             }
         }
         return out
     }
 
     /// A table as AppKit text-table cells (laid out by TextKit 1, so the PDF draws it).
-    private static func tableText(_ rows: [[String]], hasHeader: Bool, body: NSFont,
+    private static func tableText(_ rows: [[String]], hasHeader: Bool, body: NSFont, style: Style,
                                   color: (NSColor) -> [NSAttributedString.Key: Any]) -> NSAttributedString {
         let out = NSMutableAttributedString()
         let columns = rows.map(\.count).max() ?? 0
@@ -328,13 +348,13 @@ enum RichExport {
                 let block = NSTextTableBlock(table: table, startingRow: r, rowSpan: 1, startingColumn: c, columnSpan: 1)
                 block.setWidth(4, type: .absoluteValueType, for: .padding)
                 block.setWidth(0.5, type: .absoluteValueType, for: .border)
-                block.setBorderColor(.lightGray)
-                if header { block.backgroundColor = NSColor(white: 0.94, alpha: 1) }
-                let style = NSMutableParagraphStyle()
-                style.textBlocks = [block]
-                var attributes = color(.black)
+                block.setBorderColor(style.tableBorder)
+                if header { block.backgroundColor = style.tableHeaderBackground }
+                let paragraph = NSMutableParagraphStyle()
+                paragraph.textBlocks = [block]
+                var attributes = color(style.textColor)
                 attributes[.font] = header ? bold : body
-                attributes[.paragraphStyle] = style
+                attributes[.paragraphStyle] = paragraph
                 let text = c < row.count ? row[c] : ""
                 for run in inlineRuns(text) where !run.text.isEmpty {
                     var a = attributes

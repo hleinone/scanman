@@ -132,6 +132,7 @@
 "Looks complete" = "Looks complete";
 "macOS has no spelling dictionary for this language, so the language is detected automatically." = "macOS has no spelling dictionary for this language, so the language is detected automatically.";
 "Mark original page breaks" = "Mark original page breaks";
+"Markdown" = "Markdown";
 "May be cut off" = "May be cut off";
 "Move to Bottom" = "Move to Bottom";
 "Move to Top" = "Move to Top";
@@ -171,6 +172,7 @@
 "Pages you've corrected by hand keep your text." = "Pages you've corrected by hand keep your text.";
 "Pick a set on the left, or create a new one." = "Pick a set on the left, or create a new one.";
 "Place a page face down in the scanner's corner and click Scan Page. You can also drag image files here." = "Place a page face down in the scanner's corner and click Scan Page. You can also drag image files here.";
+"Preview" = "Preview";
 "Previous" = "Previous";
 "Read Again" = "Read Again";
 "Read all pages again in %@?" = "Read all pages again in %@?";
@@ -212,7 +214,9 @@
 "Send the pages that have no AI text yet to Claude" = "Send the pages that have no AI text yet to Claude";
 "Send this page image to Claude to read the text, for example handwriting" = "Send this page image to Claude to read the text, for example handwriting";
 "Sends one tiny request to Claude to check the key. This costs a tiny amount." = "Sends one tiny request to Claude to check the key. This costs a tiny amount.";
+"Show" = "Show";
 "Show in Finder" = "Show in Finder";
+"Show the text as Markdown to edit it, or as a preview of how it will be exported" = "Show the text as Markdown to edit it, or as a preview of how it will be exported";
 "Show the whole page" = "Show the whole page";
 "Some pages need attention" = "Some pages need attention";
 "Some pages still have [?] gaps:" = "Some pages still have [?] gaps:";

@@ -10,6 +10,8 @@ struct DocumentTextView: View {
     @State private var draft = ""
     @StateObject private var tools = DocumentEditorTools()
     @State private var thumbnails: [String: NSImage] = [:]
+    @State private var previewImages: [String: CGImage] = [:]
+    @AppStorage("markdownPreview") private var showPreview = false
 
     /// Every page's image areas, for the placeholders' thumbnails.
     private var thumbnailSources: [FigureThumbnails.Source] {
@@ -37,8 +39,19 @@ struct DocumentTextView: View {
                         staleBanner
                     }
                     toolRow
-                    DocumentEditor(text: $draft, language: set.textLanguage, tools: tools, thumbnails: thumbnails)
-                        .task(id: thumbnailSources) { thumbnails = await FigureThumbnails.make(thumbnailSources) }
+                    ZStack {
+                        DocumentEditor(text: $draft, language: set.textLanguage, tools: tools, thumbnails: thumbnails)
+                            .opacity(showPreview ? 0 : 1)
+                            .allowsHitTesting(!showPreview)
+                        if showPreview {
+                            MarkdownPreview(text: draft, images: previewImages)
+                        }
+                    }
+                    .task(id: thumbnailSources) {
+                        thumbnails = await FigureThumbnails.make(thumbnailSources)
+                        previewImages = await FigureThumbnails.make(thumbnailSources, maxSide: 900)
+                            .compactMapValues { $0.cgImage(forProposedRect: nil, context: nil, hints: nil) }
+                    }
                         .border(Color(nsColor: .separatorColor))
                     Text("Grey “— Page —” lines mark where each scanned page starts. They're used for the page marks in the text-only PDF.")
                         .font(.caption)
@@ -69,8 +82,9 @@ struct DocumentTextView: View {
     /// Find & Replace and spell checking, for tidying up before export.
     private var toolRow: some View {
         HStack(spacing: 8) {
-            TextToolButtons(tools: tools)
+            if !showPreview { TextToolButtons(tools: tools) }
             Spacer()
+            PreviewToggle(preview: $showPreview)
         }
         .controlSize(.small)
     }

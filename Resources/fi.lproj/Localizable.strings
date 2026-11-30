@@ -132,6 +132,7 @@
 "Looks complete" = "Näyttää kokonaiselta";
 "macOS has no spelling dictionary for this language, so the language is detected automatically." = "macOS:ssä ei ole tämän kielen oikolukusanastoa, joten kieli tunnistetaan automaattisesti.";
 "Mark original page breaks" = "Merkitse alkuperäiset sivunvaihdot";
+"Markdown" = "Markdown";
 "May be cut off" = "Voi olla rajautunut";
 "Move to Bottom" = "Siirrä viimeiseksi";
 "Move to Top" = "Siirrä ensimmäiseksi";
@@ -171,6 +172,7 @@
 "Pages you've corrected by hand keep your text." = "Sivut, joiden tekstiä olet korjannut käsin, säilyttävät korjatun tekstin.";
 "Pick a set on the left, or create a new one." = "Valitse kokoelma vasemmalta tai luo uusi.";
 "Place a page face down in the scanner's corner and click Scan Page. You can also drag image files here." = "Aseta sivu tekstipuoli alaspäin skannerin kulmaan ja klikkaa Skannaa sivu. Voit myös lisätä kuvatiedostoja vetämällä ne tähän.";
+"Preview" = "Esikatselu";
 "Previous" = "Edellinen";
 "Read Again" = "Lue uudelleen";
 "Read all pages again in %@?" = "Luetaanko kaikki sivut uudelleen kielellä %@?";
@@ -212,7 +214,9 @@
 "Send the pages that have no AI text yet to Claude" = "Lähetä Claudelle sivut, joilla ei vielä ole tekoälyn tekstiä";
 "Send this page image to Claude to read the text, for example handwriting" = "Lähetä sivun kuva Claudelle luettavaksi, esimerkiksi käsin kirjoitettu teksti";
 "Sends one tiny request to Claude to check the key. This costs a tiny amount." = "Lähettää Claudelle yhden hyvin pienen pyynnön avaimen tarkistamiseksi. Tämä maksaa hyvin vähän.";
+"Show" = "Näytä";
 "Show in Finder" = "Näytä Finderissa";
+"Show the text as Markdown to edit it, or as a preview of how it will be exported" = "Näytä teksti Markdownina muokattavaksi tai esikatseluna siitä, miltä se näyttää viennissä";
 "Show the whole page" = "Näytä koko sivu";
 "Some pages need attention" = "Jotkin sivut vaativat huomiota";
 "Some pages still have [?] gaps:" = "Joillakin sivuilla on vielä [?]-aukkoja:";
