@@ -110,6 +110,7 @@
 "Improve with AI" = "Paranna tekoälyllä";
 "Improve with AI uses Anthropic's Claude API. Add your API key under Scanman > Settings > AI assist." = "Tekoälyparannus käyttää Anthropicin Claude-rajapintaa. Lisää API-avaimesi kohdassa Scanman > Asetukset > Tekoälyapu.";
 "Improving…" = "Parannetaan…";
+"In text read from the scans, mark words that look bold, slanted or underlined. It also marks some ordinary words, so check the text." = "Merkitse skannauksista luetussa tekstissä sanat, jotka näyttävät lihavoiduilta, kursivoiduilta tai alleviivatuilta. Myös tavallisia sanoja tulee merkityiksi, joten tarkista teksti.";
 "Join Again…" = "Yhdistä uudelleen…";
 "Join Anyway" = "Yhdistä silti";
 "Join Lines" = "Yhdistä rivit";
@@ -131,6 +132,7 @@
 "Looking for scanners…" = "Etsitään skannereita…";
 "Looks complete" = "Näyttää kokonaiselta";
 "macOS has no spelling dictionary for this language, so the language is detected automatically." = "macOS:ssä ei ole tämän kielen oikolukusanastoa, joten kieli tunnistetaan automaattisesti.";
+"Mark bold, italic and underlined words (experimental)" = "Merkitse lihavoidut, kursivoidut ja alleviivatut sanat (kokeellinen)";
 "Mark original page breaks" = "Merkitse alkuperäiset sivunvaihdot";
 "Markdown" = "Markdown";
 "May be cut off" = "Voi olla rajautunut";

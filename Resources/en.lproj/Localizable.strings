@@ -110,6 +110,7 @@
 "Improve with AI" = "Improve with AI";
 "Improve with AI uses Anthropic's Claude API. Add your API key under Scanman > Settings > AI assist." = "Improve with AI uses Anthropic's Claude API. Add your API key under Scanman > Settings > AI assist.";
 "Improving…" = "Improving…";
+"In text read from the scans, mark words that look bold, slanted or underlined. It also marks some ordinary words, so check the text." = "In text read from the scans, mark words that look bold, slanted or underlined. It also marks some ordinary words, so check the text.";
 "Join Again…" = "Join Again…";
 "Join Anyway" = "Join Anyway";
 "Join Lines" = "Join Lines";
@@ -131,6 +132,7 @@
 "Looking for scanners…" = "Looking for scanners…";
 "Looks complete" = "Looks complete";
 "macOS has no spelling dictionary for this language, so the language is detected automatically." = "macOS has no spelling dictionary for this language, so the language is detected automatically.";
+"Mark bold, italic and underlined words (experimental)" = "Mark bold, italic and underlined words (experimental)";
 "Mark original page breaks" = "Mark original page breaks";
 "Markdown" = "Markdown";
 "May be cut off" = "May be cut off";

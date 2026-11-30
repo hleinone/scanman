@@ -79,7 +79,21 @@ enum PageAnalyzer {
         if let paper = paperRequest.results?.first, paper.confidence > 0.5 {
             check.paperOutline = [paper.topLeft, paper.topRight, paper.bottomRight, paper.bottomLeft]
         }
-        lines = TextStyleAnalysis.measured(lines, in: image)
+        // Vision's own word boxes for the emphasis measures.
+        let wordBoxes = Dictionary(uniqueKeysWithValues: zip(lines.indices, observations.compactMap { obs -> [(String, CGRect)]? in
+            guard let best = obs.topCandidates(1).first else { return nil }
+            var words: [(String, CGRect)] = []
+            best.string.enumerateSubstrings(in: best.string.startIndex..., options: .byWords) { word, range, _, _ in
+                if let word, let box = try? best.boundingBox(for: range)?.boundingBox { words.append((word, box)) }
+            }
+            return words
+        }))
+        lines = TextStyleAnalysis.measured(lines, in: image) { line in
+            guard let index = lines.firstIndex(of: line), let words = wordBoxes[index], !words.isEmpty else {
+                return TextStyleAnalysis.estimatedWords(line)
+            }
+            return words
+        }
         let suggestions = FigureDetection.suggestions(for: image, lines: lines.map { ($0.box, $0.text) })
         return Analysis(check: check, lines: lines, figureSuggestions: suggestions)
     }

@@ -10,6 +10,9 @@ struct TextLine: Codable, Hashable {
     /// How thick the line's strokes are, relative to its height (`TextStyleAnalysis.stroke`):
     /// bold text is thicker. Missing until measured.
     var stroke: Double? = nil
+    /// The text with emphasis found in the scan (**bold**, *italic*, <u>underline</u>), when
+    /// any; used only with the experimental setting on (`AppSettings.detectEmphasis`).
+    var styledText: String? = nil
 }
 
 /// Result of checking that a page was captured fully and cleanly.
@@ -260,6 +263,8 @@ struct Page: Codable, Identifiable, Hashable {
     var aiText: String?
     /// Image areas on the page. Missing in manifests from before image areas.
     var figures: [Figure]?
+    /// Which version of `TextStyleAnalysis` measured the lines (nil: none yet).
+    var textStyleVersion: Int?
     /// Legacy: from when lines could be joined per page, the text before joining. Pages are
     /// migrated back to that text when a set is opened (`DocumentSet.open`); never set now.
     var reflowedFrom: String?
@@ -304,7 +309,8 @@ struct Page: Codable, Identifiable, Hashable {
                 items.append(([String(repeating: "#", count: heading.level) + " " + text], 1 - line.box.midY))
                 continue
             }
-            items.append(([line.text], 1 - line.box.midY))
+            let emphasis = AppSettings.detectEmphasis ? line.styledText : nil
+            items.append(([emphasis ?? line.text], 1 - line.box.midY))
         }
         guard !areas.isEmpty else { return items.flatMap(\.lines).joined(separator: "\n") }
         // Each area's placeholder goes before the first item whose centre is below its top.

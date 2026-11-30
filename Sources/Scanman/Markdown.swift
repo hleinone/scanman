@@ -105,7 +105,7 @@ enum Markdown {
             if headingLevel(line) != nil { return headingText(line) }
             return line
         }
-        .map { $0.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "<u>", with: "").replacingOccurrences(of: "</u>", with: "") }
+        .map { $0.replacingOccurrences(of: "*", with: "").replacingOccurrences(of: "<u>", with: "").replacingOccurrences(of: "</u>", with: "") }
         .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         .joined(separator: " ")
     }

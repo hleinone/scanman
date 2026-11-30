@@ -133,15 +133,33 @@ enum RichExport {
 
     // MARK: Inline Markdown
 
-    /// A line's inline Markdown as runs: text with bold and italic.
-    static func inlineRuns(_ text: String) -> [(text: String, bold: Bool, italic: Bool)] {
+    /// A line's inline Markdown as runs: text with bold, italic and underline (`<u>…</u>`,
+    /// the one HTML element the text uses).
+    static func inlineRuns(_ text: String) -> [(text: String, bold: Bool, italic: Bool, underline: Bool)] {
+        var runs: [(String, Bool, Bool, Bool)] = []
+        var rest = Substring(text)
+        while !rest.isEmpty {
+            if let open = rest.range(of: "<u>"), let close = rest[open.upperBound...].range(of: "</u>") {
+                runs += markdownRuns(String(rest[..<open.lowerBound]), underline: false)
+                runs += markdownRuns(String(rest[open.upperBound..<close.lowerBound]), underline: true)
+                rest = rest[close.upperBound...]
+            } else {
+                runs += markdownRuns(String(rest), underline: false)
+                break
+            }
+        }
+        return runs.filter { !$0.0.isEmpty }
+    }
+
+    private static func markdownRuns(_ text: String, underline: Bool) -> [(String, Bool, Bool, Bool)] {
+        guard !text.isEmpty else { return [] }
         guard let parsed = try? AttributedString(
             markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) else {
-            return [(text, false, false)]
+            return [(text, false, false, underline)]
         }
         return parsed.runs.map { run in
             let intent = run.inlinePresentationIntent ?? []
-            return (String(parsed[run.range].characters), intent.contains(.stronglyEmphasized), intent.contains(.emphasized))
+            return (String(parsed[run.range].characters), intent.contains(.stronglyEmphasized), intent.contains(.emphasized), underline)
         }
     }
 
@@ -156,6 +174,7 @@ enum RichExport {
         text.components(separatedBy: "\n").map { line in
             inlineRuns(line).map { run in
                 var s = escape(run.text)
+                if run.underline { s = "<u>\(s)</u>" }
                 if run.italic { s = "<em>\(s)</em>" }
                 if run.bold { s = "<strong>\(s)</strong>" }
                 return s
@@ -290,10 +309,11 @@ enum RichExport {
             let textColor = textColor ?? style.textColor
             let lines = text.components(separatedBy: "\n")
             for (i, line) in lines.enumerated() {
-                let runs = inline ? inlineRuns(line) : [(line, false, false)]
+                let runs = inline ? inlineRuns(line) : [(line, false, false, false)]
                 for run in runs {
                     var attributes = color(textColor)
                     attributes[.font] = font(base, bold: run.1, italic: run.2)
+                    if run.3 { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
                     attributes[.paragraphStyle] = paragraph
                     out.append(NSAttributedString(string: run.0, attributes: attributes))
                 }
@@ -360,6 +380,7 @@ enum RichExport {
                     var a = attributes
                     a[.font] = NSFontManager.shared.convert(attributes[.font] as! NSFont,
                                                             toHaveTrait: [run.bold ? .boldFontMask : [], run.italic ? .italicFontMask : []])
+                    if run.underline { a[.underlineStyle] = NSUnderlineStyle.single.rawValue }
                     out.append(NSAttributedString(string: run.text, attributes: a))
                 }
                 out.append(NSAttributedString(string: "\n", attributes: attributes))

@@ -56,6 +56,11 @@ enum AppSettings {
     /// Finnish, both as that preselection and for sets saved without a language.
     static let defaultTextLanguage = "fi-FI"
 
+    /// Mark bold, italic and underlined words found in the scans in the automatic text.
+    /// Experimental and off by default: on plain text it marks too many ordinary words.
+    static let detectEmphasisKey = "detectEmphasis"
+    static var detectEmphasis: Bool { UserDefaults.standard.bool(forKey: detectEmphasisKey) }
+
     /// The bundle id was `local.scanman.Scanman` before releases were signed as
     /// `me.hleinone.Scanman`. Copies settings saved under the old id once, so the
     /// library location, scan options and languages carry over. (The API key in the
