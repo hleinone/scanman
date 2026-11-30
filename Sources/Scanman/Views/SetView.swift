@@ -552,8 +552,11 @@ struct SetView: View {
     }
 
     private func exportScans() {
+        // After combining, each page's hidden text is its part of the document text (a page
+        // whose marker was deleted keeps its own text); before, the page's own text.
+        let slices = set.documentSlices
         let inputs = set.pages.filter { !set.isImageMissing($0.id) }.map {
-            PDFExporter.PageInput(imageURL: set.url(for: $0), lines: $0.ocrLines ?? [], editedText: $0.editedText)
+            PDFExporter.PageInput(imageURL: set.url(for: $0), lines: $0.ocrLines ?? [], editedText: slices[$0.id] ?? $0.editedText)
         }
         let base = Library.folderName(for: set.name)
         let pdfURL = set.folder.appendingPathComponent(base + ".pdf")

@@ -258,8 +258,46 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     /// Saves a freshly joined document text, replacing any earlier one.
     func setJoinedDocument(_ text: String) {
-        document = JoinedDocument(text: text, fingerprint: pagesFingerprint)
+        document = JoinedDocument(text: text, fingerprint: pagesFingerprint, pageIDs: pages.map(\.id))
         saveReportingErrors()
+    }
+
+    /// The set is combined: its document text exists, and is now the text that's edited
+    /// (the pages' own texts are read-only).
+    var isCombined: Bool { document != nil }
+
+    /// The pages in the order the document's markers number them.
+    var documentPageIDs: [UUID] { document?.pageIDs ?? pages.map(\.id) }
+
+    /// Each page's part of the document text (`DocumentText.pageSlices`); empty before combining.
+    var documentSlices: [UUID: String] {
+        guard let document else { return [:] }
+        return DocumentText.pageSlices(of: document.text, pageIDs: documentPageIDs)
+    }
+
+    /// The document marker number of page `id` (1-based), or nil.
+    func documentPageNumber(of id: UUID) -> Int? {
+        documentPageIDs.firstIndex(of: id).map { $0 + 1 }
+    }
+
+    /// Lue uudelleen or Paranna tekoälyllä after combining: page `id`'s part of the document
+    /// text is replaced by `pageText` with its lines joined; the markers and the rest of the
+    /// document stay as they are. `previousPageText` is the page's text before it was read
+    /// again: if the document was up to date with that, it is up to date now too. Returns the
+    /// document before, for undo, or nil if nothing was replaced (no document, or the page's
+    /// marker was deleted).
+    @discardableResult
+    func replaceDocumentSlice(of id: UUID, with pageText: String, previousPageText: String) -> JoinedDocument? {
+        guard var doc = document, let number = documentPageNumber(of: id) else { return nil }
+        let joined = LineJoining.plan(pageText, prefersHyphen: LineJoining.spellCheckerPreference(language: textLanguage)).result
+        guard let text = DocumentText.replacingPageSlice(page: number, in: doc.text, with: joined) else { return nil }
+        let before = doc
+        doc.text = text
+        let previous = DocumentText.fingerprint(pages: pages.map { (id: $0.id, text: $0.id == id ? previousPageText : $0.finalText) })
+        if doc.fingerprint == previous { doc.fingerprint = pagesFingerprint }
+        document = doc
+        saveReportingErrors()
+        return before
     }
 
     /// Saves the user's edits to the joined document text.
