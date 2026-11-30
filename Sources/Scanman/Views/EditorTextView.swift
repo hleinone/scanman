@@ -59,51 +59,15 @@ final class EditorTextView: NSTextView {
         return Markdown.figureID(inLine: s.substring(with: line).trimmingCharacters(in: .newlines))
     }
 
-    /// Puts an image tag on a line of its own at the cursor (undoable, like typing) and leaves
-    /// the cursor in it.
-    func insertImageTag(id: String, description: String) {
+    /// The line a new image tag goes before: the cursor's line, or the next one when the
+    /// cursor is at the end of a line with text.
+    var tagInsertionLine: Int {
         let s = string as NSString
         let cursor = min(selectedRange().location, s.length)
         let line = s.lineRange(for: NSRange(location: cursor, length: 0))
-        let tag = Markdown.placeholder(id: id, description: description)
+        let before = s.substring(to: line.location).filter { $0 == "\n" }.count
         let hasBreak = s.substring(with: line).hasSuffix("\n")
         let contentEnd = NSMaxRange(line) - (hasBreak ? 1 : 0)
-        // At the end of a line with text: after it. Otherwise before the cursor's line.
-        let after = cursor == contentEnd && contentEnd > line.location
-        let insertion: Int, text: String
-        if after {
-            insertion = hasBreak ? NSMaxRange(line) : s.length
-            text = hasBreak ? tag + "\n" : "\n" + tag
-        } else if line.location >= s.length {
-            insertion = s.length
-            text = tag
-        } else {
-            insertion = line.location
-            text = tag + "\n"
-        }
-        let range = NSRange(location: insertion, length: 0)
-        guard shouldChangeText(in: range, replacementString: text) else { return }
-        textStorage?.replaceCharacters(in: range, with: text)
-        didChangeText()
-        undoManager?.setActionName(String(localized: "Add Image"))
-        let tagStart = insertion + (text.hasPrefix("\n") ? 1 : 0)
-        setSelectedRange(NSRange(location: tagStart + (tag as NSString).length, length: 0))
-        scrollRangeToVisible(selectedRange())
-    }
-
-    /// Removes figure `id`'s tag line (undoable). Returns false if there's none.
-    @discardableResult
-    func removeImageTag(id: String) -> Bool {
-        let s = string as NSString
-        guard let content = lines().first(where: { Markdown.figureID(inLine: s.substring(with: $0)) == id }) else { return false }
-        var range = s.lineRange(for: content)
-        // The last line has no break after it: take the one before it instead.
-        if NSMaxRange(range) == s.length, !s.substring(with: range).hasSuffix("\n"), range.location > 0 {
-            range = NSRange(location: range.location - 1, length: range.length + 1)
-        }
-        guard shouldChangeText(in: range, replacementString: "") else { return false }
-        textStorage?.replaceCharacters(in: range, with: "")
-        didChangeText()
-        return true
+        return cursor == contentEnd && contentEnd > line.location ? before + 1 : before
     }
 }

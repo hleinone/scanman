@@ -162,10 +162,11 @@ struct DocumentEditor: NSViewRepresentable {
     /// The set's text language (a Vision code such as "fi-FI"), for spell checking.
     let language: String
     let tools: DocumentEditorTools
+    /// Figure ids that have an area. An image tag whose id isn't among them (typed or pasted
+    /// by hand) is red; nil when not known (all tags are then shown alike).
+    var figuresWithArea: Set<String>? = nil
     /// The figure whose image tag line the cursor is on (nil when it's on another line).
     var onCursorFigure: (String?) -> Void = { _ in }
-    /// Esc in the text (cancels drawing a new image's area).
-    var onEscape: () -> Bool = { false }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: DocumentEditor
@@ -219,13 +220,7 @@ struct DocumentEditor: NSViewRepresentable {
 
         private var lastCursorFigure: String??
 
-        /// Esc while drawing a new image's area cancels it.
-        func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-            if selector == #selector(NSResponder.cancelOperation(_:)) || selector == #selector(NSTextView.complete(_:)) {
-                return parent.onEscape()
-            }
-            return false
-        }
+        var styledFigures: Set<String>?
 
         /// No spelling marks on image placeholder lines: their targets aren't words.
         func textView(_ textView: NSTextView, shouldSetSpellingState value: Int, range: NSRange) -> Int {
@@ -262,7 +257,14 @@ struct DocumentEditor: NSViewRepresentable {
                     storage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor,
                                          range: NSRange(location: line.location, length: min(level, line.length)))
                 } else if Markdown.isImageLine(text) {
-                    storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: line)
+                    // A tag whose figure has no area yet is red, with a hint; the others dimmed.
+                    let id = Markdown.figureID(inLine: text)
+                    if let id, view.isEditable, let known = parent.figuresWithArea, !known.contains(id) {
+                        storage.addAttribute(.foregroundColor, value: NSColor.systemRed, range: line)
+                        storage.addAttribute(.toolTip, value: String(localized: "This image has no area yet. With the cursor here, drag on the scan to mark it."), range: line)
+                    } else {
+                        storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: line)
+                    }
                 }
             }
             for marker in DocumentEditor.markerLineRanges(in: storage.string as NSString) {
@@ -439,6 +441,10 @@ struct DocumentEditor: NSViewRepresentable {
             needsRestyle = true
             tools.textChanged()
         }
+        if context.coordinator.styledFigures != figuresWithArea {
+            context.coordinator.styledFigures = figuresWithArea
+            needsRestyle = true
+        }
         if needsRestyle { context.coordinator.restyle(view) }
         tools.setLanguage(language)
     }
@@ -486,18 +492,15 @@ final class DocumentEditorTools: ObservableObject {
         }
     }
 
-    func insertImageTag(id: String, description: String) {
-        guard let view = view as? EditorTextView else { return }
-        view.window?.makeFirstResponder(view)
-        view.insertImageTag(id: id, description: description)
-    }
-
-    @discardableResult
-    func removeImageTag(id: String) -> Bool { (view as? EditorTextView)?.removeImageTag(id: id) ?? false }
+    /// The line a new image tag goes before (see `EditorTextView.tagInsertionLine`).
+    var tagInsertionLine: Int? { (view as? EditorTextView)?.tagInsertionLine }
 
     /// Scrolls the text to figure `id`'s placeholder line and selects it.
-    func revealFigure(_ id: String) {
-        (view as? EditorTextView)?.reveal(figure: id)
+    @discardableResult
+    func revealFigure(_ id: String, focus: Bool = false) -> Bool {
+        guard let view = view as? EditorTextView, view.reveal(figure: id) else { return false }
+        if focus { view.window?.makeFirstResponder(view) }
+        return true
     }
 
     func showFindAndReplace() {

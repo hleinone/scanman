@@ -618,7 +618,7 @@ struct ZoomableImageView: NSViewRepresentable {
         }
 
         /// Image areas: faint outlines normally; filled, with handles and buttons while editing.
-        /// Suggestions are orange and dashed. Line widths stay the same on screen at any zoom.
+        /// All areas look alike, wherever they came from. Line widths stay the same on screen at any zoom.
         private func drawFigures() {
             let m = magnification
             for figure in figures {

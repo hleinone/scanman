@@ -564,6 +564,66 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         saveReportingErrors()
     }
 
+    /// Add Image: a new tag before line `line` of the page's text, with its area right away at
+    /// an estimated place for the user to adjust. A removed detected area near that place is
+    /// taken back; otherwise the area spans the text column from where that line is on the scan,
+    /// a quarter of the page tall. The text isn't trimmed for the area (it's only a guess).
+    /// Returns the new figure's id.
+    @discardableResult
+    func addImage(beforeLine line: Int, page pageID: UUID) -> String? {
+        guard let index = pages.firstIndex(where: { $0.id == pageID }) else { return nil }
+        let page = pages[index]
+        var lines = page.finalText.isEmpty ? [] : page.finalText.components(separatedBy: "\n")
+        let at = min(max(line, 0), lines.count)
+        let id = Figure.newID(avoiding: figureIDs.union((page.dismissedFigures ?? []).map(\.id))
+            .union(Self.figureIDs(in: page.finalText)))
+        let top = Self.estimatedTop(beforeLine: at, of: lines, on: page)
+        var figure: Figure
+        if let near = (page.dismissedFigures ?? []).filter({ abs($0.rect.minY - top) < 0.12 })
+            .min(by: { abs($0.rect.minY - top) < abs($1.rect.minY - top) }) {
+            figure = Figure(id: id, quad: near.quad, source: .vision, caption: near.caption)
+            pages[index].dismissedFigures?.removeAll { $0.id == near.id }
+            if pages[index].dismissedFigures?.isEmpty == true { pages[index].dismissedFigures = nil }
+        } else {
+            figure = Figure(id: id, rect: Self.estimatedArea(top: top, on: page), source: .user)
+        }
+        lines.insert(Markdown.placeholder(id: id, description: String(localized: "Image")), at: at)
+        pages[index].figures = page.figureList + [figure]
+        pages[index].editedText = page.editedText(forDraft: lines.joined(separator: "\n"))
+        saveReportingErrors()
+        return id
+    }
+
+    /// Where on the scan (normalized, from the top) the text before line `at` ends: below the
+    /// nearest line above that matches a recognized line (or an image tag's area), else above
+    /// the nearest one below, else in proportion.
+    static func estimatedTop(beforeLine at: Int, of lines: [String], on page: Page) -> CGFloat {
+        func key(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
+        let ocr = (page.ocrLines ?? []).map { (key: key($0.text), top: 1 - $0.box.maxY, bottom: 1 - $0.box.minY) }
+        func span(_ i: Int) -> (top: CGFloat, bottom: CGFloat)? {
+            if let id = Markdown.figureID(inLine: lines[i]), let figure = page.figureList.first(where: { $0.id == id }) {
+                return (figure.rect.minY, figure.rect.maxY)
+            }
+            let k = key(lines[i])
+            guard k.count >= 3 else { return nil }
+            return ocr.first { $0.key == k || (min($0.key.count, k.count) >= 6 && ($0.key.hasPrefix(k) || k.hasPrefix($0.key))) }
+                .map { ($0.top, $0.bottom) }
+        }
+        for i in stride(from: at - 1, through: 0, by: -1) { if let s = span(i) { return min(s.bottom + 0.01, 1) } }
+        if at < lines.count { for i in at..<lines.count { if let s = span(i) { return max(s.top - 0.01, 0) } } }
+        return lines.isEmpty ? 0.1 : 0.1 + 0.8 * CGFloat(at) / CGFloat(lines.count)
+    }
+
+    /// A new image's estimated area: the text column's width, from `top`, a quarter of the page
+    /// tall, kept on the page.
+    static func estimatedArea(top: CGFloat, on page: Page) -> CGRect {
+        let boxes = (page.ocrLines ?? []).map(\.box).filter { $0.width > 0.2 }
+        let left = boxes.map(\.minX).min() ?? 0.1, right = boxes.map(\.maxX).max() ?? 0.9
+        let height: CGFloat = 0.25
+        let y = min(max(top, 0.02), 0.98 - height)
+        return CGRect(x: left, y: y, width: max(right - left, 0.2), height: height)
+    }
+
     /// Brings back a detected area the user removed, with its tag at its place in the text.
     func restoreDetectedFigure(_ id: String, page pageID: UUID) {
         guard let index = pages.firstIndex(where: { $0.id == pageID }),

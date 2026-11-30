@@ -277,11 +277,9 @@
 
 /* Image tags in the Markdown source */
 "Add Image" = "Lisää kuva";
-"Add an image tag at the cursor, then drag on the scan to mark the image" = "Lisää kuvatagi kursorin kohdalle ja rajaa kuva sitten vetämällä skannauksen päällä";
-"Drag on the scan to mark the image" = "Rajaa kuva vetämällä";
-"Image has no area" = "Kuvalta puuttuu rajaus";
-"Drag on the scan to mark the image for this tag" = "Rajaa tämän tagin kuva vetämällä skannauksen päällä";
 "Restore Detected Image" = "Palauta tunnistettu kuva";
 "Restore Detected Image %lld" = "Palauta tunnistettu kuva %lld";
-"Draw New Image" = "Rajaa uusi kuva";
 "Add an image, or bring back one found on the scan that was removed" = "Lisää kuva tai palauta poistettu, skannauksesta tunnistettu kuva";
+"This image has no area yet. With the cursor here, drag on the scan to mark it." = "Tällä kuvalla ei ole vielä rajausta. Kun kursori on tässä, rajaa kuva vetämällä skannauksen päällä.";
+"New Image" = "Uusi kuva";
+"Add an image at the cursor, with an estimated area on the scan to adjust" = "Lisää kuva kursorin kohdalle; sen arvioitua rajausta voi säätää skannauksen päällä";

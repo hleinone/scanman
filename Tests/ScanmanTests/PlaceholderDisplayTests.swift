@@ -30,11 +30,11 @@ final class PlaceholderDisplayTests: XCTestCase {
 
     // MARK: The text view
 
-    private func makeView(text: String, onEscape: @escaping () -> Bool = { false })
+    private func makeView(text: String, withArea: Set<String>? = nil)
         throws -> (EditorTextView, NSWindow, () -> String) {
         var model = text
         let editor = DocumentEditor(text: Binding(get: { model }, set: { model = $0 }), language: "fi-FI",
-                                    tools: DocumentEditorTools(), onEscape: onEscape)
+                                    tools: DocumentEditorTools(), figuresWithArea: withArea)
         let host = NSHostingView(rootView: editor.frame(width: 500, height: 600))
         host.frame = CGRect(x: 0, y: 0, width: 500, height: 600)
         let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
@@ -53,7 +53,7 @@ final class PlaceholderDisplayTests: XCTestCase {
 
     func testSourceIsMonospacedPlainText() throws {
         let text = "# Otsikko\n![Kuva](figure:abc123)\n![Uusi](figure:new001)\nTeksti *alla*"
-        let (view, _, _) = try makeView(text: text)
+        let (view, _, _) = try makeView(text: text, withArea: ["abc123"])
         XCTAssertEqual(view.string, text)
         // One monospaced size everywhere: headings only bold, nothing indented or raised.
         let body: NSFont = try XCTUnwrap(attribute(.font, in: view, of: "Teksti"))
@@ -65,11 +65,14 @@ final class PlaceholderDisplayTests: XCTestCase {
         let style: NSParagraphStyle? = attribute(.paragraphStyle, in: view, of: "![Kuva]")
         XCTAssertEqual(style?.headIndent ?? 0, 0)
         XCTAssertNil(view.textStorage?.attribute(.baselineOffset, at: 12, effectiveRange: nil))
-        // Every image tag is dimmed alike, with an area or not.
+        // A tag with an area is dimmed; one without (typed by hand) is red, with a hint.
         let missing: NSColor? = attribute(.foregroundColor, in: view, of: "![Uusi]")
         let present: NSColor? = attribute(.foregroundColor, in: view, of: "![Kuva]")
-        XCTAssertEqual(missing, .secondaryLabelColor)
+        XCTAssertEqual(missing, .systemRed)
         XCTAssertEqual(present, .secondaryLabelColor)
+        let hint: String? = attribute(.toolTip, in: view, of: "![Uusi]")
+        XCTAssertNotNil(hint)
+        XCTAssertNil(attribute(.toolTip, in: view, of: "![Kuva]") as String?)
     }
 
     func testRevealAndCursor() throws {
@@ -83,36 +86,17 @@ final class PlaceholderDisplayTests: XCTestCase {
         XCTAssertFalse(view.reveal(figure: "nope00"))
     }
 
-    func testInsertingAndRemovingATagIsUndoable() throws {
-        let text = "Eka rivi\nToka rivi"
-        let (view, _, model) = try makeView(text: text)
-        // Cursor in the middle of the second line: the tag goes on its own line before it.
+    func testANewTagGoesBeforeTheCursorsLineOrAfterItsEnd() throws {
+        let (view, _, _) = try makeView(text: "Eka rivi\nToka rivi")
         view.setSelectedRange(NSRange(location: 12, length: 0))
-        view.insertImageTag(id: "new001", description: "Kuva")
-        XCTAssertEqual(model(), "Eka rivi\n![Kuva](figure:new001)\nToka rivi")
-        XCTAssertEqual(view.figureAtCursor, "new001")
-        view.undoManager?.undo()
-        XCTAssertEqual(view.string, text)
-        view.undoManager?.redo()
-        XCTAssertEqual(view.string, "Eka rivi\n![Kuva](figure:new001)\nToka rivi")
-        XCTAssertTrue(view.removeImageTag(id: "new001"))
-        XCTAssertEqual(model(), text)
-        // At the end of a line: after it; at the end of the text, on a new last line.
+        XCTAssertEqual(view.tagInsertionLine, 1)
+        view.setSelectedRange(NSRange(location: 9, length: 0))
+        XCTAssertEqual(view.tagInsertionLine, 1)
         view.setSelectedRange(NSRange(location: 8, length: 0))
-        view.insertImageTag(id: "new003", description: "Kuva")
-        XCTAssertEqual(view.string, "Eka rivi\n![Kuva](figure:new003)\nToka rivi")
-        XCTAssertTrue(view.removeImageTag(id: "new003"))
-        view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
-        view.insertImageTag(id: "new002", description: "Kuva")
-        XCTAssertEqual(view.string, text + "\n![Kuva](figure:new002)")
-        XCTAssertTrue(view.removeImageTag(id: "new002"))
-        XCTAssertEqual(view.string, text)
-    }
-
-    func testEscapeGoesToTheEditor() throws {
-        var escapes = 0
-        let (view, _, _) = try makeView(text: "teksti", onEscape: { escapes += 1; return true })
-        view.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
-        XCTAssertEqual(escapes, 1)
+        XCTAssertEqual(view.tagInsertionLine, 1, "at the end of the first line: after it")
+        view.setSelectedRange(NSRange(location: 18, length: 0))
+        XCTAssertEqual(view.tagInsertionLine, 2)
+        view.setSelectedRange(NSRange(location: 0, length: 0))
+        XCTAssertEqual(view.tagInsertionLine, 0)
     }
 }

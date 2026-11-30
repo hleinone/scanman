@@ -119,10 +119,6 @@ struct PageDetailView: View {
     @StateObject private var textTools = DocumentEditorTools()
     /// The area whose image tag has the text cursor: selected and editable on the scan.
     @State private var cursorFigure: String?
-    /// The image tag Add Image put in the text, waiting for its area to be drawn.
-    @State private var addingImage: String?
-    /// A typed tag without an area whose drawing was cancelled with Esc (until the cursor moves).
-    @State private var drawDismissed: String?
     @State private var dismissedThumbnails: [String: NSImage] = [:]
     @State private var previewImages: [String: CGImage] = [:]
     @AppStorage("markdownPreview") private var showPreview = false
@@ -229,7 +225,6 @@ struct PageDetailView: View {
                             drawing: drawingFigure(page),
                             onDrawn: { id, rect in
                                 editFigures(String(localized: "Add Image Area")) { set.addFigure(rect, id: id, page: pageID) }
-                                addingImage = nil
                             },
                             onSelect: { id in if let id { textTools.revealFigure(id) } })
                     // A new page (or a new image) starts at the last chosen fit.
@@ -241,25 +236,27 @@ struct PageDetailView: View {
 
     // MARK: Image tags and their areas
 
-    /// The image tag whose area the next drag on the scan draws: the one Add Image just put in
-    /// the text, or a tag with the cursor in it whose figure has no area.
+    /// A tag typed by hand with the cursor in it whose figure has no area: the next drag on the
+    /// scan marks its area.
     private func drawingFigure(_ page: Page) -> String? {
-        if let id = addingImage { return DocumentSet.lines(draft, referTo: id) ? id : nil }
-        guard let id = cursorFigure, id != drawDismissed, !page.figureList.contains(where: { $0.id == id }) else { return nil }
+        guard let id = cursorFigure, !page.figureList.contains(where: { $0.id == id }) else { return nil }
         return id
     }
 
-    /// Puts a new image tag at the cursor and waits for its area to be drawn on the scan; again
-    /// (or Esc) takes the tag back out.
+    /// Adds an image at the cursor right away: its tag, and its area at an estimated place,
+    /// selected on the scan to adjust. One step to undo.
     private func addImage() {
-        if addingImage != nil { cancelAddingImage(); return }
-        var used = set.figureIDs
-        for line in draft.components(separatedBy: "\n") {
-            if let id = Markdown.figureID(inLine: line) { used.insert(id) }
+        guard let line = textTools.tagInsertionLine else { return }
+        var id: String?
+        editFigures(String(localized: "Add Image")) { id = set.addImage(beforeLine: line, page: pageID) }
+        guard let id else { return }
+        // Once the text has the tag, put the cursor in it, which selects the area on the scan.
+        func reveal(_ tries: Int) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                if !textTools.revealFigure(id, focus: true), tries > 0 { reveal(tries - 1) }
+            }
         }
-        let id = Figure.newID(avoiding: used)
-        textTools.insertImageTag(id: id, description: String(localized: "Image"))
-        addingImage = id
+        reveal(5)
     }
 
     /// Add Image: a button that adds a tag and waits for its area, or, when detected images
@@ -267,13 +264,12 @@ struct PageDetailView: View {
     @ViewBuilder
     private func addImageControl(_ page: Page) -> some View {
         let dismissed = (page.dismissedFigures ?? []).sorted { ($0.rect.minY, $0.rect.minX) < ($1.rect.minY, $1.rect.minX) }
-        if dismissed.isEmpty || addingImage != nil {
-            Toggle(isOn: Binding(get: { addingImage != nil }, set: { _ in addImage() })) {
+        if dismissed.isEmpty {
+            Button(action: addImage) {
                 Label("Add Image", systemImage: "photo.badge.plus")
             }
-            .toggleStyle(.button)
             .labelStyle(.iconOnly)
-            .help("Add an image tag at the cursor, then drag on the scan to mark the image")
+            .help("Add an image at the cursor, with an estimated area on the scan to adjust")
         } else {
             Menu {
                 ForEach(Array(dismissed.enumerated()), id: \.element.id) { number, figure in
@@ -291,7 +287,7 @@ struct PageDetailView: View {
                     }
                 }
                 Divider()
-                Button("Draw New Image") { addImage() }
+                Button("New Image") { addImage() }
             } label: {
                 Label("Add Image", systemImage: "photo.badge.plus")
             }
@@ -306,18 +302,6 @@ struct PageDetailView: View {
                 dismissedThumbnails = await FigureThumbnails.make(sources, maxSide: 32)
             }
         }
-    }
-
-    private func cancelAddingImage() {
-        if let id = addingImage { textTools.removeImageTag(id: id) }
-        addingImage = nil
-    }
-
-    /// Esc in the text: stops drawing an image's area.
-    private func escapeInText() -> Bool {
-        if addingImage != nil { cancelAddingImage(); return true }
-        if let page, let id = drawingFigure(page) { drawDismissed = id; return true }
-        return false
     }
 
     // MARK: Check result and text
@@ -474,13 +458,6 @@ struct PageDetailView: View {
             }
             Spacer()
             if !showPreview {
-                if addingImage == nil, drawingFigure(page) != nil {
-                    // The cursor is in a tag (typed by hand) whose picture isn't marked yet.
-                    Text("Image has no area")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .help("Drag on the scan to mark the image for this tag")
-                }
                 addImageControl(page)
                 TextToolButtons(tools: textTools)
                     .labelStyle(.iconOnly)
@@ -491,11 +468,8 @@ struct PageDetailView: View {
         // The same editor as the document text: find and replace, spell checking in the set's language.
         ZStack {
         DocumentEditor(text: $draft, language: set.textLanguage, tools: textTools,
-                       onCursorFigure: { id in
-                           cursorFigure = id
-                           if id != drawDismissed { drawDismissed = nil }
-                       },
-                       onEscape: escapeInText)
+                       figuresWithArea: Set(page.figureList.map(\.id)),
+                       onCursorFigure: { cursorFigure = $0 })
             // Kept (hidden) under the preview, so its cursor and scroll stay where they were.
             .opacity(showPreview ? 0 : 1)
             .allowsHitTesting(!showPreview)
@@ -593,16 +567,7 @@ private struct PagePreview: View {
                     .overlay(alignment: .topTrailing) {
                         ZoomFitButtons(command: $command, editingFigures: $editingFigures)
                     }
-                    .overlay(alignment: .top) {
-                        if drawing != nil {
-                            Label("Drag on the scan to mark the image", systemImage: "crop")
-                                .font(.callout)
-                                .padding(.horizontal, 10).padding(.vertical, 5)
-                                .background(.regularMaterial, in: Capsule())
-                                .padding(.top, 8)
-                                .allowsHitTesting(false)
-                        }
-                    }
+
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }

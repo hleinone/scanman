@@ -314,6 +314,41 @@ final class FigureEditingTests: XCTestCase {
         XCTAssertEqual(set.page(pageID)?.dismissedFigures, [])
     }
 
+    func testAddImageAddsTheTagAndAnEstimatedAreaAtOnce() throws {
+        // Lines 0...5 at tops 0.10, 0.18, ... 0.50, from x 0.1 to 0.9.
+        let (set, pageID) = try makeSet(text: (0..<6).map { "rivi \($0)" }.joined(separator: "\n"))
+        let before = try XCTUnwrap(set.figureSnapshot(pageID))
+        let id = try XCTUnwrap(set.addImage(beforeLine: 3, page: pageID))
+        let page = try XCTUnwrap(set.page(pageID))
+        let lines = page.finalText.components(separatedBy: "\n")
+        XCTAssertEqual(lines.count, 7)
+        XCTAssertEqual(Markdown.figureID(inLine: lines[3]), id)
+        XCTAssertTrue(lines.contains("rivi 3"), "the guessed area doesn't take text out")
+        let area = try XCTUnwrap(page.figureList.first { $0.id == id }).rect
+        // Below "rivi 2" (bottom 0.29), the column's width, a quarter of the page.
+        XCTAssertEqual(area.minY, 0.30, accuracy: 0.005)
+        XCTAssertEqual(area.minX, 0.1, accuracy: 0.001)
+        XCTAssertEqual(area.width, 0.8, accuracy: 0.001)
+        XCTAssertEqual(area.height, 0.25, accuracy: 0.001)
+        // Near the bottom it stays on the page.
+        let low = try XCTUnwrap(set.addImage(beforeLine: 99, page: pageID))
+        XCTAssertLessThanOrEqual(try XCTUnwrap(set.page(pageID)?.figureList.first { $0.id == low }).rect.maxY, 1)
+        // One step back.
+        set.restore(before, page: pageID)
+        XCTAssertEqual(set.page(pageID)?.figureList, [])
+        XCTAssertNil(set.page(pageID)?.editedText)
+    }
+
+    func testAddImageTakesBackARemovedDetectedAreaNearby() throws {
+        let detected = Figure(id: "sug001", rect: CGRect(x: 0.3, y: 0.31, width: 0.4, height: 0.1), source: .vision)
+        let (set, pageID) = try makeSet(text: (0..<6).map { "rivi \($0)" }.joined(separator: "\n"), figures: [detected])
+        set.removeFigure("sug001", page: pageID)
+        let id = try XCTUnwrap(set.addImage(beforeLine: 3, page: pageID))
+        let page = try XCTUnwrap(set.page(pageID))
+        XCTAssertEqual(page.figureList.first { $0.id == id }?.quad, detected.quad)
+        XCTAssertNil(page.dismissedFigures)
+    }
+
     func testAnAreaGoesToATagWithoutOneRightThere() throws {
         let (set, pageID) = try makeSet(text: (0..<6).map { "rivi \($0)" }.joined(separator: "\n"))
         // A tag typed by hand before line 3, with no area yet.

@@ -277,11 +277,9 @@
 
 /* Image tags in the Markdown source */
 "Add Image" = "Add Image";
-"Add an image tag at the cursor, then drag on the scan to mark the image" = "Add an image tag at the cursor, then drag on the scan to mark the image";
-"Drag on the scan to mark the image" = "Drag on the scan to mark the image";
-"Image has no area" = "Image has no area";
-"Drag on the scan to mark the image for this tag" = "Drag on the scan to mark the image for this tag";
 "Restore Detected Image" = "Restore Detected Image";
 "Restore Detected Image %lld" = "Restore Detected Image %lld";
-"Draw New Image" = "Draw New Image";
 "Add an image, or bring back one found on the scan that was removed" = "Add an image, or bring back one found on the scan that was removed";
+"This image has no area yet. With the cursor here, drag on the scan to mark it." = "This image has no area yet. With the cursor here, drag on the scan to mark it.";
+"New Image" = "New Image";
+"Add an image at the cursor, with an estimated area on the scan to adjust" = "Add an image at the cursor, with an estimated area on the scan to adjust";
