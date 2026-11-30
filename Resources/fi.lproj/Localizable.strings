@@ -300,3 +300,16 @@
 "Export a PDF from the document text. The arrow next to the button offers a searchable PDF of the scans, Markdown with images, and a website." = "Vie PDF asiakirjan tekstistä. Napin vieressä olevasta nuolesta saat myös haettavan PDF:n skannatuista sivuista, Markdownin kuvineen ja verkkosivuston.";
 "Join the lines again?" = "Yhdistetäänkö rivit uudelleen?";
 "The document text is made anew from the pages. Everything you have edited in the document text (headings, paragraphs, images, corrections) is replaced. Undo (⌘Z) brings it back." = "Asiakirjan teksti tehdään uudelleen sivuista. Kaikki asiakirjan tekstiin tekemäsi muutokset (otsikot, kappaleet, kuvat, korjaukset) korvataan. Kumoa (⌘Z) tuo ne takaisin.";
+"Open Page" = "Avaa sivu";
+"Scan this page again" = "Skannaa tämä sivu uudelleen";
+"Read this page's text from its scan again" = "Lue tämän sivun teksti skannauksesta uudelleen";
+"The text is now edited in the document text. This is this page's part of it." = "Tekstiä muokataan nyt asiakirjan tekstissä. Tässä näkyy tämän sivun osuus siitä.";
+"Edit in Document" = "Muokkaa asiakirjassa";
+"Open the document text at this page" = "Avaa asiakirjan teksti tämän sivun kohdalta";
+"Update page %lld in the document text?" = "Päivitetäänkö sivun %lld teksti asiakirjaan?";
+"Page %lld is read again, and its part of the document text (between its page marks) is replaced with the new text. Your other edits stay. Undo (⌘Z) brings the old text back." = "Sivu %lld luetaan uudelleen, ja sen osuus asiakirjan tekstissä (sivumerkintöjen välissä) korvataan uudella tekstillä. Muut muutoksesi säilyvät. Kumoa (⌘Z) palauttaa entisen tekstin.";
+"Page %lld is sent to Claude, and its part of the document text (between its page marks) is replaced with Claude's text. Your other edits stay. Undo (⌘Z) brings the old text back." = "Sivu %lld lähetetään Claudelle, ja sen osuus asiakirjan tekstissä (sivumerkintöjen välissä) korvataan Clauden tekstillä. Muut muutoksesi säilyvät. Kumoa (⌘Z) palauttaa entisen tekstin.";
+"The new scan of page %lld is being read. Should its text also replace the page's part of the document text (between its page marks)? Your other edits stay." = "Sivun %lld uutta skannausta luetaan. Korvataanko myös sivun osuus asiakirjan tekstissä (sivumerkintöjen välissä) uudella tekstillä? Muut muutoksesi säilyvät.";
+"Replace in Document" = "Korvaa asiakirjassa";
+"Keep Document as It Is" = "Pidä asiakirja ennallaan";
+"Update Page Text" = "Päivitä sivun teksti";

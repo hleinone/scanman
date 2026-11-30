@@ -12,6 +12,13 @@ struct MarkdownPreview: NSViewRepresentable {
     /// The preview scrolled: the Markdown now at the top, its page and how far into it, and
     /// whether the user scrolled.
     var onScroll: ((ScrollSync.SourcePoint, ScrollSync.Reading, Bool) -> Void)? = nil
+    /// Go to a place: the Markdown at `point` to the reading line (a new `token` asks again).
+    struct ScrollRequest: Equatable {
+        var point: ScrollSync.SourcePoint
+        var token: Int
+    }
+    var scrollRequest: ScrollRequest? = nil
+
     /// The image to show selected (its area is selected on the scan), scrolled into view.
     var highlightedFigure: String? = nil
     /// An image was clicked (its figure id), or somewhere else in the text (nil).
@@ -72,6 +79,7 @@ struct MarkdownPreview: NSViewRepresentable {
         var spans: [ScrollSync.Span] = []
         var source: NSString = ""
         var started = false
+        var handledRequest: Int?
         var scrollObserver: NSObjectProtocol?
         var resizeObserver: NSObjectProtocol?
         /// Where each figure's image is in the preview.
@@ -196,6 +204,12 @@ struct MarkdownPreview: NSViewRepresentable {
         let coordinator = context.coordinator
         coordinator.parent = self
         guard let view = scroll.documentView as? NSTextView else { return }
+        if coordinator.started, let request = scrollRequest, request.token != coordinator.handledRequest {
+            coordinator.handledRequest = request.token
+            let offset = ScrollSync.offset(of: request.point, in: coordinator.source)
+            view.scroll(character: ScrollSync.previewOffset(forSource: offset, spans: coordinator.spans),
+                        toFraction: ScrollSync.readingLineBase)
+        }
         let key = RenderKey(text: text, images: images)
         guard coordinator.rendered != key else {
             coordinator.showHighlight(highlightedFigure, in: view, reveal: true)

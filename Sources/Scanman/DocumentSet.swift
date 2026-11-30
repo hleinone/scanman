@@ -280,6 +280,38 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         documentPageIDs.firstIndex(of: id).map { $0 + 1 }
     }
 
+    /// How a page's new text is to go into the document text when it arrives (after combining).
+    enum DocumentRefresh { case readAgain, ai }
+    private var documentRefreshes: [UUID: (kind: DocumentRefresh, previousText: String)] = [:]
+    /// Called with the document as it was, after a page's part of it was replaced (for undo).
+    var onDocumentSliceReplaced: ((JoinedDocument) -> Void)?
+
+    /// Lue uudelleen after combining: the page is read again and its part of the document text
+    /// replaced with the new text. While it's already being read (just rescanned), its result
+    /// is used.
+    func readAgainIntoDocument(_ id: UUID) {
+        guard let page = page(id) else { return }
+        documentRefreshes[id] = (.readAgain, page.finalText)
+        if !reading.contains(id) { read(id) }
+    }
+
+    /// Paranna tekoälyllä after combining: Claude's text replaces the page's part of the
+    /// document text.
+    func improveWithAIIntoDocument(_ id: UUID, apiKey: String) {
+        guard let page = page(id) else { return }
+        documentRefreshes[id] = (.ai, page.finalText)
+        improveWithAI(id, apiKey: apiKey)
+    }
+
+    /// The page's new text arrived: into the document, if it was asked for.
+    private func refreshDocument(_ id: UUID, kind: DocumentRefresh, with text: String) {
+        guard let refresh = documentRefreshes[id], refresh.kind == kind else { return }
+        documentRefreshes[id] = nil
+        if let before = replaceDocumentSlice(of: id, with: text, previousPageText: refresh.previousText) {
+            onDocumentSliceReplaced?(before)
+        }
+    }
+
     /// Lue uudelleen or Paranna tekoälyllä after combining: page `id`'s part of the document
     /// text is replaced by `pageText` with its lines joined; the markers and the rest of the
     /// document stay as they are. `previousPageText` is the page's text before it was read
@@ -409,7 +441,9 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
             for figure in added { insertPlaceholder(for: figure.id, at: index) }
             if !added.isEmpty { dropRecognizedTextInsideAreas(at: index) }
             saveReportingErrors()
+            refreshDocument(id, kind: .readAgain, with: pages[index].recognizedText)
         case .failure(let error):
+            documentRefreshes[id] = nil
             lastError = String(localized: "Couldn't read page \(index + 1): \(error.localizedDescription)")
         }
     }
@@ -526,7 +560,9 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
             }
             pages[index].aiText = text
             saveReportingErrors()
+            refreshDocument(id, kind: .ai, with: text)
         case .failure(let error):
+            documentRefreshes[id] = nil
             lastError = String(localized: "Couldn't improve page \(index + 1) with AI: \(error.localizedDescription)")
         }
     }

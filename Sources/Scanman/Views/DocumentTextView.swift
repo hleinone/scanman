@@ -7,8 +7,17 @@ import AppKit
 /// unless the text here has been edited by hand.
 struct DocumentTextView: View {
     @ObservedObject var set: DocumentSet
+    /// Go to this page in the text (a page thumbnail was clicked); a new token asks again.
+    var pageRequest: PageRequest? = nil
+    /// The page actions on the scan pane, for the page it shows.
+    var pageActions = PageActions()
     /// Open the gap filler on this page.
     let onFillGaps: (UUID) -> Void
+
+    struct PageRequest: Equatable {
+        var page: UUID
+        var token: Int
+    }
 
     @State private var draft = ""
     @StateObject private var tools = DocumentEditorTools()
@@ -51,6 +60,12 @@ struct DocumentTextView: View {
             }
         }
         .onAppear(perform: joinIfNeeded)
+        // A page thumbnail was clicked: go to its page in the text, once the text is laid out.
+        .task(id: pageRequest) {
+            guard let request = pageRequest else { return }
+            try? await Task.sleep(for: .milliseconds(250))
+            goToPage(request)
+        }
         .confirmationDialog("Join the lines again?", isPresented: $confirmJoinAgain) {
             Button("Join Again", role: .destructive, action: joinAgain)
             Button("Cancel", role: .cancel) {}
@@ -103,7 +118,7 @@ struct DocumentTextView: View {
                         if showPreview {
                             ScrollSyncReader(sync: sync) { sync in
                                 MarkdownPreview(text: draft, images: previewImages, startAt: sync.topSource,
-                                                onScroll: textScrolled, highlightedFigure: sync.selection.figure,
+                                                onScroll: textScrolled, scrollRequest: previewRequest, highlightedFigure: sync.selection.figure,
                                                 onSelectFigure: selectFigure,
                                                 onTextClicked: { sync.textClicked($0) })
                             }
@@ -143,6 +158,25 @@ struct DocumentTextView: View {
         if byUser { sync.textScrolled(to: reading) }
     }
 
+    /// Request for the preview to go to a page (the editor is scrolled directly).
+    @State private var previewRequest: MarkdownPreview.ScrollRequest?
+
+    /// Brings page `request.page`'s marker to the reading line in the Markdown or the preview,
+    /// and the scan shows that page; until the text is scrolled.
+    private func goToPage(_ request: PageRequest) {
+        guard let number = set.documentPageNumber(of: request.page),
+              let offset = DocumentText.markerOffset(page: number, in: draft) else { return }
+        let point = ScrollSync.point(at: offset, in: draft as NSString)
+        sync.select(nil, page: nil)
+        sync.cursorMoved(toPage: number)
+        sync.topSource = point
+        if showPreview {
+            previewRequest = .init(point: point, token: request.token)
+        } else {
+            tools.scroll(to: point, fraction: ScrollSync.readingLineBase)
+        }
+    }
+
     /// The Markdown cursor went into an image tag (or out of one): that image is selected.
     private func cursorEnteredFigure(_ id: String?) {
         cursorFigure = id
@@ -151,8 +185,9 @@ struct DocumentTextView: View {
 
     /// Selects image `id` (nil clears) in both the scan and the preview (`FigureSelection`).
     private func selectFigure(_ id: String?) {
-        let index = id.flatMap { id in set.pages.firstIndex { $0.figureList.contains { $0.id == id } } }
-        sync.select(index == nil ? nil : id, page: index.map { $0 + 1 })
+        let page = id.flatMap { id in set.pages.first { $0.figureList.contains { $0.id == id } } }
+        let number = page.flatMap { set.documentPageNumber(of: $0.id) }
+        sync.select(number == nil ? nil : id, page: number)
     }
 
     private var scanPane: some View {
@@ -165,7 +200,8 @@ struct DocumentTextView: View {
     private func scanPane(followed: Int, target: TextScrollSync.Target?, selected: String?) -> some View {
         ZStack(alignment: .topLeading) {
             Color(nsColor: .underPageBackgroundColor)
-            if let page = set.pages[safe: followed - 1] ?? set.pages.first {
+            // The text's page markers number the pages in their order when joined.
+            if let page = set.documentPageIDs[safe: followed - 1].flatMap(set.page) ?? set.pages.first {
                 let pageID = page.id
                 let number = (set.pages.firstIndex { $0.id == pageID } ?? 0) + 1
                 if set.isImageMissing(pageID) {
@@ -192,7 +228,7 @@ struct DocumentTextView: View {
                                 onDrawn: { id, rect in addImage(rect: rect, id: id, page: pageID) },
                                 onSelect: { id in tools.areaSelectedOnScan(id, select: selectFigure) },
                                 follow: target.flatMap { target in
-                                    target.page == number
+                                    target.page == set.documentPageNumber(of: pageID)
                                         ? .init(y: ScrollSync.scanY(snippet: target.snippet, fraction: target.fraction,
                                                                          lines: page.ocrLines ?? []),
                                                 at: target.line, token: target.token)
@@ -201,6 +237,8 @@ struct DocumentTextView: View {
                         .id("\(pageID)#\(page.imageVersion)")
                         .padding(16)
                 }
+                ScanPageToolbar(set: set, pageID: pageID, actions: pageActions)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 Text("Page \(number)")
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 8).padding(.vertical, 3)
@@ -220,7 +258,7 @@ struct DocumentTextView: View {
     /// Add Image here: the area goes on the cursor's page (estimated, to adjust), the tag into
     /// the text at the cursor and into the page's text.
     private func addImageAtCursor() {
-        guard let page = set.pages[safe: cursorPage - 1] else { return }
+        guard let page = set.documentPageIDs[safe: cursorPage - 1].flatMap(set.page) else { return }
         addImage(rect: nil, page: page.id)
     }
 
@@ -418,6 +456,8 @@ struct DocumentEditor: NSViewRepresentable {
     /// The user clicked text that isn't an image tag: the clicked line, its page and how far
     /// into it, and where the line is in the view.
     var onTextClicked: ((ScrollSync.Reading) -> Void)? = nil
+    /// False to show the text read-only (a page's text after combining).
+    var isEditable = true
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: DocumentEditor
@@ -796,6 +836,7 @@ struct DocumentEditor: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         tools.isHidden = !isActive
+        if let view = scroll.documentView as? NSTextView, view.isEditable != isEditable { view.isEditable = isEditable }
         guard let view = scroll.documentView as? NSTextView else { return }
         var needsRestyle = false
         if Self.stored(view.string) != text {
@@ -862,9 +903,9 @@ final class DocumentEditorTools: ObservableObject {
     var tagInsertionLine: Int? { (view as? EditorTextView)?.tagInsertionLine }
 
     /// Scrolls so that the Markdown at `point` is at the top.
-    func scroll(to point: ScrollSync.SourcePoint) {
+    func scroll(to point: ScrollSync.SourcePoint, fraction: Double = 0) {
         guard let view else { return }
-        view.scrollToTop(character: ScrollSync.offset(of: point, in: view.string as NSString))
+        view.scroll(character: ScrollSync.offset(of: point, in: view.string as NSString), toFraction: fraction)
     }
 
     /// The editor is hidden under the preview: nothing is to be shown of it.

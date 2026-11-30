@@ -208,7 +208,11 @@ extension NSTextView {
     }
 
     /// Scrolls so that the line with character `index` is at the top.
-    func scrollToTop(character index: Int) {
+    func scrollToTop(character index: Int) { scroll(character: index, toFraction: 0) }
+
+    /// Scrolls so that the line with character `index` is `fraction` of the way down the
+    /// visible text (as near as the text's ends allow). The app's own scrolling.
+    func scroll(character index: Int, toFraction fraction: Double) {
         guard let layoutManager, let textContainer, let scroll = enclosingScrollView else { return }
         let length = (string as NSString).length
         guard length > 0 else { return }
@@ -217,7 +221,7 @@ extension NSTextView {
         let line = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
         let clip = scroll.contentView
         var bounds = clip.bounds
-        bounds.origin.y = line.minY + textContainerOrigin.y
+        bounds.origin.y = line.minY + textContainerOrigin.y - bounds.height * fraction
         if line.minY <= 0 { bounds.origin.y = 0 }
         let apply = {
             clip.setBoundsOrigin(clip.constrainBoundsRect(bounds).origin)

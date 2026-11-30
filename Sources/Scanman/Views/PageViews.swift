@@ -108,6 +108,8 @@ struct PageDetailView: View {
     let onRescan: () -> Void
     let onReadAgain: () -> Void
     let onImproveWithAI: () -> Void
+    /// After combining: open the document text at this page.
+    var onOpenInDocument: () -> Void = {}
     /// Set by the set view to open the gap filler for this page (from Join Lines…).
     var gapFillRequested = false
     var onGapFillRequestHandled: () -> Void = {}
@@ -189,8 +191,9 @@ struct PageDetailView: View {
     }
 
     /// Saves the draft if it differs from the page's current text. Same rule as Save Text.
+    /// After combining, the page's text isn't edited here.
     private func saveDraft() {
-        guard let page = self.set.page(pageID), draft != page.finalText,
+        guard !set.isCombined, let page = self.set.page(pageID), draft != page.finalText,
               // The set may have just been moved to the Trash; don't recreate its folder.
               FileManager.default.fileExists(atPath: self.set.manifestURL.path)
         else { return }
@@ -231,6 +234,11 @@ struct PageDetailView: View {
                     .id("\(page.id)#\(page.imageVersion)")
                     .padding(16)
             }
+        }
+        .overlay(alignment: .bottomLeading) {
+            ScanPageToolbar(set: set, pageID: page.id,
+                            actions: PageActions(rescan: { _ in onRescan() }, readAgain: { _ in onReadAgain() },
+                                                 improveWithAI: { _ in onImproveWithAI() }))
         }
     }
 
@@ -340,33 +348,6 @@ struct PageDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
-                // One button per row, full width, so long labels (e.g. in Finnish) aren't cut.
-                VStack(alignment: .leading, spacing: 6) {
-                    Button(action: onRescan) {
-                        Label("Rescan", systemImage: "scanner")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    Button(action: onReadAgain) {
-                        Label("Read Again", systemImage: "text.viewfinder")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .disabled(set.reading.contains(page.id) || set.isImageMissing(page.id))
-                    Button(action: onImproveWithAI) {
-                        Group {
-                            if set.improving.contains(page.id) {
-                                HStack(spacing: 6) {
-                                    ProgressView().controlSize(.small)
-                                    Text("Improving…")
-                                }
-                            } else {
-                                Label("Improve with AI", systemImage: "sparkles")
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .disabled(set.improving.contains(page.id) || set.reading.contains(page.id) || set.isImageMissing(page.id))
-                    .help("Send this page image to Claude to read the text, for example handwriting")
-                }
             }
             .padding(12)
             .frame(width: 260, alignment: .leading)
@@ -375,6 +356,7 @@ struct PageDetailView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 if let aiText = page.aiText {
+                    if !set.isCombined {
                     Picker("", selection: $textMode) {
                         Text("Your text").tag(TextMode.yours)
                         Text("Compare with AI").tag(TextMode.compare)
@@ -382,7 +364,8 @@ struct PageDetailView: View {
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .fixedSize()
-                    if textMode == .compare {
+                    }
+                    if textMode == .compare && !set.isCombined {
                         compareView(page, aiText: aiText)
                     } else {
                         textEditor(page)
@@ -432,6 +415,53 @@ struct PageDetailView: View {
 
     @ViewBuilder
     private func textEditor(_ page: Page) -> some View {
+        if set.isCombined {
+            combinedText(page)
+        } else {
+            editableText(page)
+        }
+    }
+
+    /// After combining: this page's part of the document text, read-only; it's edited in the
+    /// document text.
+    @ViewBuilder
+    private func combinedText(_ page: Page) -> some View {
+        let text = set.documentSlices[page.id] ?? page.finalText
+        HStack(spacing: 8) {
+            Text("Text").font(.headline)
+            Text("The text is now edited in the document text. This is this page's part of it.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            Button("Edit in Document", action: onOpenInDocument)
+                .controlSize(.small)
+                .help("Open the document text at this page")
+            PreviewToggle(preview: $showPreview)
+                .controlSize(.small)
+        }
+        ZStack {
+            DocumentEditor(text: .constant(text), language: set.textLanguage, tools: textTools,
+                           figuresWithArea: Set(page.figureList.map(\.id)),
+                           onCursorFigure: { id in if !showPreview { cursorFigure = id } },
+                           isActive: !showPreview, isEditable: false)
+                .opacity(showPreview ? 0 : 1)
+                .allowsHitTesting(!showPreview)
+            if showPreview {
+                MarkdownPreview(text: text, images: previewImages, highlightedFigure: cursorFigure,
+                                onSelectFigure: { cursorFigure = $0 })
+            }
+        }
+        .onChange(of: showPreview) { cursorFigure = nil }
+        .border(Color(nsColor: .separatorColor))
+        .task(id: FigureThumbnails.sources(for: page, imageURL: set.url(for: page))) {
+            let sources = FigureThumbnails.sources(for: page, imageURL: set.url(for: page))
+            previewImages = await FigureThumbnails.make(sources, maxSide: 900)
+                .compactMapValues { $0.cgImage(forProposedRect: nil, context: nil, hints: nil) }
+        }
+    }
+
+    @ViewBuilder
+    private func editableText(_ page: Page) -> some View {
         HStack {
             Text("Text").font(.headline)
             if page.editedText != nil {
@@ -586,5 +616,55 @@ struct PagePreview: View {
                     .cgImage(forProposedRect: nil, context: nil, hints: nil)
             }.value
         }
+    }
+}
+
+/// What can be done to the page shown on a scan pane.
+struct PageActions {
+    var rescan: (UUID) -> Void = { _ in }
+    var readAgain: (UUID) -> Void = { _ in }
+    var improveWithAI: (UUID) -> Void = { _ in }
+}
+
+/// Skannaa uudelleen, Lue uudelleen and Paranna tekoälyllä for the page on the scan pane, as a
+/// small bar over the scan (in the page view and in the document view alike).
+struct ScanPageToolbar: View {
+    @ObservedObject var set: DocumentSet
+    let pageID: UUID
+    let actions: PageActions
+
+    var body: some View {
+        let reading = set.reading.contains(pageID), missing = set.isImageMissing(pageID)
+        let improving = set.improving.contains(pageID)
+        HStack(spacing: 2) {
+            Button { actions.rescan(pageID) } label: {
+                Label("Rescan", systemImage: "scanner")
+            }
+            .help("Scan this page again")
+            Button { actions.readAgain(pageID) } label: {
+                Label("Read Again", systemImage: "text.viewfinder")
+            }
+            .disabled(reading || missing)
+            .help("Read this page's text from its scan again")
+            Button { actions.improveWithAI(pageID) } label: {
+                if improving {
+                    HStack(spacing: 4) {
+                        ProgressView().controlSize(.mini)
+                        Text("Improving…")
+                    }
+                } else {
+                    Label("Improve with AI", systemImage: "sparkles")
+                }
+            }
+            .disabled(improving || reading || missing)
+            .help("Send this page image to Claude to read the text, for example handwriting")
+        }
+        .buttonStyle(.borderless)
+        .labelStyle(.titleAndIcon)
+        .controlSize(.small)
+        .padding(.horizontal, 8).padding(.vertical, 4)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+        .padding(8)
+        .onHover { inside in (inside ? NSCursor.arrow : NSCursor.openHand).set() }
     }
 }

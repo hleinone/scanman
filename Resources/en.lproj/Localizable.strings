@@ -300,3 +300,16 @@
 "Export a PDF from the document text. The arrow next to the button offers a searchable PDF of the scans, Markdown with images, and a website." = "Export a PDF from the document text. The arrow next to the button offers a searchable PDF of the scans, Markdown with images, and a website.";
 "Join the lines again?" = "Join the lines again?";
 "The document text is made anew from the pages. Everything you have edited in the document text (headings, paragraphs, images, corrections) is replaced. Undo (⌘Z) brings it back." = "The document text is made anew from the pages. Everything you have edited in the document text (headings, paragraphs, images, corrections) is replaced. Undo (⌘Z) brings it back.";
+"Open Page" = "Open Page";
+"Scan this page again" = "Scan this page again";
+"Read this page's text from its scan again" = "Read this page's text from its scan again";
+"The text is now edited in the document text. This is this page's part of it." = "The text is now edited in the document text. This is this page's part of it.";
+"Edit in Document" = "Edit in Document";
+"Open the document text at this page" = "Open the document text at this page";
+"Update page %lld in the document text?" = "Update page %lld in the document text?";
+"Page %lld is read again, and its part of the document text (between its page marks) is replaced with the new text. Your other edits stay. Undo (⌘Z) brings the old text back." = "Page %lld is read again, and its part of the document text (between its page marks) is replaced with the new text. Your other edits stay. Undo (⌘Z) brings the old text back.";
+"Page %lld is sent to Claude, and its part of the document text (between its page marks) is replaced with Claude's text. Your other edits stay. Undo (⌘Z) brings the old text back." = "Page %lld is sent to Claude, and its part of the document text (between its page marks) is replaced with Claude's text. Your other edits stay. Undo (⌘Z) brings the old text back.";
+"The new scan of page %lld is being read. Should its text also replace the page's part of the document text (between its page marks)? Your other edits stay." = "The new scan of page %lld is being read. Should its text also replace the page's part of the document text (between its page marks)? Your other edits stay.";
+"Replace in Document" = "Replace in Document";
+"Keep Document as It Is" = "Keep Document as It Is";
+"Update Page Text" = "Update Page Text";
