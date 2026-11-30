@@ -29,6 +29,8 @@ struct SetView: View {
     /// "Open Page" from a page's context menu: the page view, even after combining.
     @State private var openingPage: UUID?
     @Environment(\.undoManager) private var undoManager
+    /// The page the document view's scan shows: marked in the page list (not observed here).
+    @State private var currentPage = CurrentPage()
 
     private struct DocumentRefreshRequest: Identifiable {
         enum Kind { case readAgain, ai, rescanned }
@@ -51,7 +53,7 @@ struct SetView: View {
             .onDisappear { SetSpellLanguage.shared.release(owner: spellOwner) }
             .onAppear {
                 set.onDocumentSliceReplaced = { before in registerDocumentUndo(before) }
-                if selectedPage == nil { selectedPage = set.pages.first?.id }
+                if selectedPage == nil { selectedPage = set.initialSelection }
                 set.checkImages()
                 set.readUnreadPages()
                 set.measureTextStyles()
@@ -80,7 +82,8 @@ struct SetView: View {
     @ViewBuilder
     private var detail: some View {
         if selectedPage == DocumentSet.documentRowID {
-            DocumentTextView(set: set, pageRequest: documentPageRequest, pageActions: pageActions, onCombine: combine) { pageID in
+            DocumentTextView(set: set, pageRequest: documentPageRequest, pageActions: pageActions, onCombine: combine,
+                             onShownPage: { currentPage.id = $0 }) { pageID in
                 gapFillRequest = pageID
                 openPage(pageID)
             }
@@ -188,6 +191,7 @@ struct SetView: View {
     // MARK: Page list
 
     private var pageList: some View {
+        ScrollViewReader { proxy in
         List(selection: listSelection) {
             // Once combined the document text is the main working view: its row is on top.
             if set.isCombined {
@@ -198,14 +202,19 @@ struct SetView: View {
             }
             Section {
             ForEach(Array(set.pages.enumerated()), id: \.element.id) { index, page in
-                PageRow(
-                    number: index + 1,
-                    page: page,
-                    imageURL: set.url(for: page),
-                    isReading: set.reading.contains(page.id),
-                    isImageMissing: set.isImageMissing(page.id)
-                )
+                CurrentPageMarked(current: currentPage, pageID: page.id,
+                                  enabled: selectedPage == DocumentSet.documentRowID) { isCurrent in
+                    PageRow(
+                        number: index + 1,
+                        page: page,
+                        imageURL: set.url(for: page),
+                        isReading: set.reading.contains(page.id),
+                        isImageMissing: set.isImageMissing(page.id),
+                        isCurrent: isCurrent
+                    )
+                }
                 .tag(page.id)
+                .id(page.id)
                 .contextMenu {
                     if set.isCombined {
                         Button("Open Page") { openPage(page.id) }
@@ -234,6 +243,8 @@ struct SetView: View {
                         .listRowSeparator(.hidden)
                 }
             }
+        }
+        .background(CurrentPageScroller(current: currentPage, proxy: proxy))
         }
         .onDeleteCommand {
             if let id = selectedPage, id != DocumentSet.documentRowID { remove(id) }

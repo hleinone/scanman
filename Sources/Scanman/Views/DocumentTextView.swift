@@ -13,6 +13,8 @@ struct DocumentTextView: View {
     var pageActions = PageActions()
     /// Yhdistä asiakirjaksi: makes the document text (for a set not combined yet).
     var onCombine: () -> Void = {}
+    /// The page the scan shows changed (for the page list's mark).
+    var onShownPage: (UUID) -> Void = { _ in }
     /// Open the gap filler on this page.
     let onFillGaps: (UUID) -> Void
 
@@ -288,6 +290,7 @@ struct DocumentTextView: View {
                 }
                 ScanPageToolbar(set: set, pageID: pageID, actions: pageActions)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                    .onChange(of: pageID, initial: true) { onShownPage(pageID) }
                 Text("Page \(number)")
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 8).padding(.vertical, 3)

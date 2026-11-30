@@ -43,6 +43,10 @@ extension Page {
 }
 
 extension DocumentSet {
+    /// What the page list selects when a set is opened: the document text once combined (its
+    /// main view), else the first page.
+    var initialSelection: UUID? { isCombined ? Self.documentRowID : pages.first?.id }
+
     /// Every page is checked: the set is ready to be combined into a document.
     var allPagesChecked: Bool {
         !pages.isEmpty && pages.allSatisfy { $0.isChecked(reading: reading.contains($0.id), imageMissing: isImageMissing($0.id)) }

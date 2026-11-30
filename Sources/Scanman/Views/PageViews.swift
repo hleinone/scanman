@@ -7,12 +7,15 @@ struct PageRow: View {
     let imageURL: URL
     let isReading: Bool
     var isImageMissing = false
+    /// The page the document view's scan shows: a quiet mark (an accent bar and number),
+    /// lighter than the list's selection.
+    var isCurrent = false
 
     var body: some View {
         HStack(spacing: 10) {
             Text("\(number)")
-                .font(.title3.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .font(.title3.monospacedDigit().weight(isCurrent ? .semibold : .regular))
+                .foregroundStyle(isCurrent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
                 .frame(width: 28, alignment: .trailing)
             Group {
                 if isImageMissing {
@@ -41,6 +44,16 @@ struct PageRow: View {
             Spacer(minLength: 0)
         }
         .padding(.vertical, 3)
+        // A faint tint and an accent bar at the edge: lighter than the list's selection.
+        .background(alignment: .leading) {
+            if isCurrent {
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 5).fill(Color.accentColor.opacity(0.12))
+                    Capsule().fill(Color.accentColor).frame(width: 3).padding(.vertical, 4)
+                }
+                .padding(.horizontal, -6)
+            }
+        }
     }
 
     private var snippet: String {

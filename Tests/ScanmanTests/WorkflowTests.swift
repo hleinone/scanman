@@ -62,8 +62,10 @@ final class WorkflowTests: XCTestCase {
         XCTAssertFalse(set.isCombined)
         XCTAssertEqual(set.joinedPreview, "Eka rivi.")
         XCTAssertFalse(set.isCombined, "the preview doesn't combine")
+        XCTAssertEqual(set.initialSelection, set.pages.first?.id, "not combined: the first page opens")
         set.joinLines()
         XCTAssertTrue(set.isCombined)
         XCTAssertEqual(set.workflowStep, .finish)
+        XCTAssertEqual(set.initialSelection, DocumentSet.documentRowID, "combined: the document text opens")
     }
 }
