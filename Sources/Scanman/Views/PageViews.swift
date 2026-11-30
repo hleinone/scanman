@@ -117,9 +117,12 @@ struct PageDetailView: View {
     @State private var showDismissed = false
     @State private var gapFilling: GapFillSession?
     @StateObject private var textTools = DocumentEditorTools()
-    /// The area whose placeholder line has the text cursor, highlighted on the image.
+    /// The area whose image tag has the text cursor: selected and editable on the scan.
     @State private var cursorFigure: String?
-    @State private var thumbnails: [String: NSImage] = [:]
+    /// The image tag Add Image put in the text, waiting for its area to be drawn.
+    @State private var addingImage: String?
+    /// A typed tag without an area whose drawing was cancelled with Esc (until the cursor moves).
+    @State private var drawDismissed: String?
     @State private var previewImages: [String: CGImage] = [:]
     @AppStorage("markdownPreview") private var showPreview = false
     @Environment(\.undoManager) private var undoManager
@@ -222,13 +225,53 @@ struct PageDetailView: View {
                             },
                             onRemove: { id in editFigures(String(localized: "Remove Image Area")) { set.removeFigure(id, page: pageID) } },
                             onKeep: { id in editFigures(String(localized: "Keep Image Area")) { set.keepFigure(id, page: pageID) } },
-                            highlighted: cursorFigure,
+                            active: cursorFigure,
+                            drawing: drawingFigure(page),
+                            onDrawn: { id, rect in
+                                editFigures(String(localized: "Add Image Area")) { set.addFigure(rect, id: id, page: pageID) }
+                                addingImage = nil
+                            },
                             onSelect: { id in if let id { textTools.revealFigure(id) } })
                     // A new page (or a new image) starts at the last chosen fit.
                     .id("\(page.id)#\(page.imageVersion)")
                     .padding(16)
             }
         }
+    }
+
+    // MARK: Image tags and their areas
+
+    /// The image tag whose area the next drag on the scan draws: the one Add Image just put in
+    /// the text, or a tag with the cursor in it whose figure has no area.
+    private func drawingFigure(_ page: Page) -> String? {
+        if let id = addingImage { return DocumentSet.lines(draft, referTo: id) ? id : nil }
+        guard let id = cursorFigure, id != drawDismissed, !page.figureList.contains(where: { $0.id == id }) else { return nil }
+        return id
+    }
+
+    /// Puts a new image tag at the cursor and waits for its area to be drawn on the scan; again
+    /// (or Esc) takes the tag back out.
+    private func addImage() {
+        if addingImage != nil { cancelAddingImage(); return }
+        var used = set.figureIDs
+        for line in draft.components(separatedBy: "\n") {
+            if let id = Markdown.figureID(inLine: line) { used.insert(id) }
+        }
+        let id = Figure.newID(avoiding: used)
+        textTools.insertImageTag(id: id, description: String(localized: "Image"))
+        addingImage = id
+    }
+
+    private func cancelAddingImage() {
+        if let id = addingImage { textTools.removeImageTag(id: id) }
+        addingImage = nil
+    }
+
+    /// Esc in the text: stops drawing an image's area.
+    private func escapeInText() -> Bool {
+        if addingImage != nil { cancelAddingImage(); return true }
+        if let page, let id = drawingFigure(page) { drawDismissed = id; return true }
+        return false
     }
 
     // MARK: Check result and text
@@ -385,6 +428,22 @@ struct PageDetailView: View {
             }
             Spacer()
             if !showPreview {
+                let suggestions = page.figureList.filter { $0.source == .vision }
+                if let first = suggestions.first {
+                    Button(suggestions.count == 1 ? String(localized: "1 suggested image")
+                                                  : String(localized: "\(suggestions.count) suggested images")) {
+                        cursorFigure = first.id
+                    }
+                    .buttonStyle(.link)
+                    .foregroundStyle(.orange)
+                    .help("Show the first image area found on the scan that isn't in the text yet")
+                }
+                Toggle(isOn: Binding(get: { addingImage != nil }, set: { _ in addImage() })) {
+                    Label("Add Image", systemImage: "photo.badge.plus")
+                }
+                .toggleStyle(.button)
+                .labelStyle(.iconOnly)
+                .help("Add an image tag at the cursor, then drag on the scan to mark the image")
                 TextToolButtons(tools: textTools)
                     .labelStyle(.iconOnly)
             }
@@ -394,10 +453,12 @@ struct PageDetailView: View {
         // The same editor as the document text: find and replace, spell checking in the set's language.
         ZStack {
         DocumentEditor(text: $draft, language: set.textLanguage, tools: textTools,
-                       thumbnails: thumbnails,
-                       ghosts: DocumentSet.suggestionAnchors(for: page, text: draft).map { .init(id: $0.id, beforeLine: $0.beforeLine) },
-                       onKeepSuggestion: { id in editFigures(String(localized: "Keep Image Area")) { set.keepFigure(id, page: pageID) } },
-                       onCursorFigure: { cursorFigure = $0 })
+                       figuresWithArea: Set(page.figureList.map(\.id)),
+                       onCursorFigure: { id in
+                           cursorFigure = id
+                           if id != drawDismissed { drawDismissed = nil }
+                       },
+                       onEscape: escapeInText)
             // Kept (hidden) under the preview, so its cursor and scroll stay where they were.
             .opacity(showPreview ? 0 : 1)
             .allowsHitTesting(!showPreview)
@@ -408,7 +469,6 @@ struct PageDetailView: View {
             .border(Color(nsColor: .separatorColor))
             .task(id: FigureThumbnails.sources(for: page, imageURL: set.url(for: page))) {
                 let sources = FigureThumbnails.sources(for: page, imageURL: set.url(for: page))
-                thumbnails = await FigureThumbnails.make(sources)
                 previewImages = await FigureThumbnails.make(sources, maxSide: 900)
                     .compactMapValues { $0.cgImage(forProposedRect: nil, context: nil, hints: nil) }
             }
@@ -475,7 +535,9 @@ private struct PagePreview: View {
     let onSnap: (String) -> Void
     let onRemove: (String) -> Void
     let onKeep: (String) -> Void
-    let highlighted: String?
+    let active: String?
+    let drawing: String?
+    let onDrawn: (String, CGRect) -> Void
     let onSelect: (String?) -> Void
     @State private var image: CGImage?
     @AppStorage("editingImageAreas") private var editingFigures = false
@@ -490,9 +552,20 @@ private struct PagePreview: View {
                                   figures: figures, editingFigures: editingFigures,
                                   onFigureAdded: onAdd, onFigureChanged: onChange, onFigureSnap: onSnap,
                                   onFigureRemoved: onRemove, onFigureKept: onKeep,
-                                  highlightedFigure: highlighted, onFigureSelected: onSelect)
+                                  activeFigure: active, drawFigure: drawing, onFigureDrawn: onDrawn,
+                                  onFigureSelected: onSelect)
                     .overlay(alignment: .topTrailing) {
                         ZoomFitButtons(command: $command, editingFigures: $editingFigures)
+                    }
+                    .overlay(alignment: .top) {
+                        if drawing != nil {
+                            Label("Drag on the scan to mark the image", systemImage: "crop")
+                                .font(.callout)
+                                .padding(.horizontal, 10).padding(.vertical, 5)
+                                .background(.regularMaterial, in: Capsule())
+                                .padding(.top, 8)
+                                .allowsHitTesting(false)
+                        }
                     }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -274,3 +274,11 @@
 "Zoom In" = "Lähennä";
 "Zoom Out" = "Loitonna";
 "— Page %lld —" = "— Sivu %lld —";
+
+/* Image tags in the Markdown source */
+"Add Image" = "Lisää kuva";
+"Add an image tag at the cursor, then drag on the scan to mark the image" = "Lisää kuvatagi kursorin kohdalle ja rajaa kuva sitten vetämällä skannauksen päällä";
+"Drag on the scan to mark the image" = "Rajaa kuva vetämällä";
+"1 suggested image" = "1 ehdotettu kuva";
+"%lld suggested images" = "%lld ehdotettua kuvaa";
+"Show the first image area found on the scan that isn't in the text yet" = "Näytä ensimmäinen skannauksesta löytynyt kuva-alue, jota ei vielä ole tekstissä";

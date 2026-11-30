@@ -9,11 +9,10 @@ struct DocumentTextView: View {
 
     @State private var draft = ""
     @StateObject private var tools = DocumentEditorTools()
-    @State private var thumbnails: [String: NSImage] = [:]
     @State private var previewImages: [String: CGImage] = [:]
     @AppStorage("markdownPreview") private var showPreview = false
 
-    /// Every page's image areas, for the placeholders' thumbnails.
+    /// Every page's image areas, for the preview's pictures.
     private var thumbnailSources: [FigureThumbnails.Source] {
         self.set.pages.filter { !self.set.isImageMissing($0.id) }
             .flatMap { FigureThumbnails.sources(for: $0, imageURL: self.set.url(for: $0)) }
@@ -40,7 +39,7 @@ struct DocumentTextView: View {
                     }
                     toolRow
                     ZStack {
-                        DocumentEditor(text: $draft, language: set.textLanguage, tools: tools, thumbnails: thumbnails)
+                        DocumentEditor(text: $draft, language: set.textLanguage, tools: tools)
                             .opacity(showPreview ? 0 : 1)
                             .allowsHitTesting(!showPreview)
                         if showPreview {
@@ -48,7 +47,6 @@ struct DocumentTextView: View {
                         }
                     }
                     .task(id: thumbnailSources) {
-                        thumbnails = await FigureThumbnails.make(thumbnailSources)
                         previewImages = await FigureThumbnails.make(thumbnailSources, maxSide: 900)
                             .compactMapValues { $0.cgImage(forProposedRect: nil, context: nil, hints: nil) }
                     }
@@ -164,13 +162,13 @@ struct DocumentEditor: NSViewRepresentable {
     /// The set's text language (a Vision code such as "fi-FI"), for spell checking.
     let language: String
     let tools: DocumentEditorTools
-    /// Thumbnails of image areas, by figure id, drawn next to their placeholder lines.
-    var thumbnails: [String: NSImage] = [:]
-    /// Suggested areas shown where their placeholder would go (page text only).
-    var ghosts: [EditorTextView.Ghost] = []
-    var onKeepSuggestion: (String) -> Void = { _ in }
-    /// The figure whose placeholder line the cursor is on (nil when it's on another line).
+    /// Figure ids that have an area. An image tag whose id isn't among them is shown orange;
+    /// nil when not known (the tags are then all shown alike).
+    var figuresWithArea: Set<String>? = nil
+    /// The figure whose image tag line the cursor is on (nil when it's on another line).
     var onCursorFigure: (String?) -> Void = { _ in }
+    /// Esc in the text (cancels drawing a new image's area).
+    var onEscape: () -> Bool = { false }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: DocumentEditor
@@ -223,6 +221,15 @@ struct DocumentEditor: NSViewRepresentable {
         }
 
         private var lastCursorFigure: String??
+        var styledFigures: Set<String>?
+
+        /// Esc while drawing a new image's area cancels it.
+        func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            if selector == #selector(NSResponder.cancelOperation(_:)) || selector == #selector(NSTextView.complete(_:)) {
+                return parent.onEscape()
+            }
+            return false
+        }
 
         /// No spelling marks on image placeholder lines: their targets aren't words.
         func textView(_ textView: NSTextView, shouldSetSpellingState value: Int, range: NSRange) -> Int {
@@ -254,53 +261,15 @@ struct DocumentEditor: NSViewRepresentable {
             for line in DocumentEditor.lineRanges(in: string) {
                 let text = string.substring(with: line)
                 if let level = Markdown.headingLevel(text) {
+                    // Headings in bold, their hashes dimmed; the same size, so nothing moves.
                     storage.addAttribute(.font, value: DocumentEditor.headingFont(level: level), range: line)
-                } else if Markdown.isTableLine(text) {
-                    // A table's columns line up in a monospaced font.
-                    let size = (DocumentEditor.bodyAttributes[.font] as? NSFont)?.pointSize ?? 13
-                    storage.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: size * 0.92, weight: .regular), range: line)
+                    storage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor,
+                                         range: NSRange(location: line.location, length: min(level, line.length)))
                 } else if Markdown.isImageLine(text) {
-                    storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: line)
-                    // Room for the thumbnail the view draws in front of the line.
-                    if Markdown.figureID(inLine: text) != nil {
-                        let style = NSMutableParagraphStyle()
-                        style.minimumLineHeight = EditorTextView.placeholderLineHeight
-                        style.maximumLineHeight = EditorTextView.placeholderLineHeight
-                        style.firstLineHeadIndent = EditorTextView.placeholderIndent
-                        style.headIndent = EditorTextView.placeholderIndent
-                        storage.addAttribute(.paragraphStyle, value: style,
-                                             range: string.paragraphRange(for: NSRange(location: line.location, length: 0)))
-                        // Centre the text on the thumbnail.
-                        let font = DocumentEditor.bodyAttributes[.font] as? NSFont
-                        let textHeight = font.map { $0.ascender - $0.descender } ?? 17
-                        storage.addAttribute(.baselineOffset, value: (EditorTextView.placeholderLineHeight - textHeight) / 2, range: line)
-                    }
-                }
-            }
-            // Room for suggested areas' ghost lines, after the line before where each would go
-            // (TextKit ignores space before a text's first paragraph, so line 0 uses the inset).
-            if let editor = view as? EditorTextView {
-                let roomAtTop = CGFloat(editor.ghosts.filter { $0.beforeLine == 0 }.count)
-                    * (EditorTextView.ghostHeight + EditorTextView.ghostGap)
-                let inset = NSSize(width: 6, height: 6 + roomAtTop)
-                if editor.textContainerInset != inset { editor.textContainerInset = inset }
-            }
-            if let editor = view as? EditorTextView, !editor.ghosts.isEmpty {
-                let lines = DocumentEditor.lineRanges(in: string)
-                var counts: [Int: Int] = [:]
-                for ghost in editor.ghosts { counts[ghost.beforeLine, default: 0] += 1 }
-                let step = EditorTextView.ghostHeight + EditorTextView.ghostGap
-                for (before, count) in counts {
-                    let room = CGFloat(count) * step + EditorTextView.ghostGap
-                    if before == 0 {
-                        continue // in the top inset
-                    } else if let previous = lines[safe: min(before, lines.count) - 1] {
-                        let range = string.paragraphRange(for: NSRange(location: previous.location, length: 0))
-                        let style = ((storage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle)?
-                            .mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
-                        style.paragraphSpacing = room
-                        storage.addAttribute(.paragraphStyle, value: style, range: range)
-                    }
+                    // A tag whose figure has no area yet is orange, others dimmed.
+                    let id = Markdown.figureID(inLine: text)
+                    let missing = id != nil && view.isEditable && (parent.figuresWithArea.map { !$0.contains(id!) } ?? false)
+                    storage.addAttribute(.foregroundColor, value: missing ? NSColor.systemOrange : NSColor.secondaryLabelColor, range: line)
                 }
             }
             for marker in DocumentEditor.markerLineRanges(in: storage.string as NSString) {
@@ -314,8 +283,9 @@ struct DocumentEditor: NSViewRepresentable {
         }
     }
 
+    /// The Markdown source is shown in the system's monospaced font, at the body text size.
     static let bodyAttributes: [NSAttributedString.Key: Any] = [
-        .font: NSFont.preferredFont(forTextStyle: .body),
+        .font: NSFont.monospacedSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .body).pointSize, weight: .regular),
         .foregroundColor: NSColor.textColor,
     ]
 
@@ -358,9 +328,7 @@ struct DocumentEditor: NSViewRepresentable {
     }
 
     static func headingFont(level: Int) -> NSFont {
-        let body = NSFont.preferredFont(forTextStyle: .body)
-        let size = body.pointSize * (level == 1 ? 1.35 : level == 2 ? 1.2 : 1.08)
-        return NSFont.boldSystemFont(ofSize: size)
+        NSFont.monospacedSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .body).pointSize, weight: .bold)
     }
 
     /// Every line's range, without its line break.
@@ -478,10 +446,9 @@ struct DocumentEditor: NSViewRepresentable {
             needsRestyle = true
             tools.textChanged()
         }
-        if let editor = view as? EditorTextView {
-            if editor.thumbnails != thumbnails { editor.thumbnails = thumbnails }
-            if editor.ghosts != ghosts { editor.ghosts = ghosts; needsRestyle = true }
-            editor.onKeepGhost = onKeepSuggestion
+        if context.coordinator.styledFigures != figuresWithArea {
+            context.coordinator.styledFigures = figuresWithArea
+            needsRestyle = true
         }
         if needsRestyle { context.coordinator.restyle(view) }
         tools.setLanguage(language)
@@ -529,6 +496,15 @@ final class DocumentEditorTools: ObservableObject {
             self?.count()
         }
     }
+
+    func insertImageTag(id: String, description: String) {
+        guard let view = view as? EditorTextView else { return }
+        view.window?.makeFirstResponder(view)
+        view.insertImageTag(id: id, description: description)
+    }
+
+    @discardableResult
+    func removeImageTag(id: String) -> Bool { (view as? EditorTextView)?.removeImageTag(id: id) ?? false }
 
     /// Scrolls the text to figure `id`'s placeholder line and selects it.
     func revealFigure(_ id: String) {

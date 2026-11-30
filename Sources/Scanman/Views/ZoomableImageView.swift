@@ -56,7 +56,12 @@ struct ZoomableImageView: NSViewRepresentable {
     var onFigureRemoved: (String) -> Void = { _ in }
     var onFigureKept: (String) -> Void = { _ in }
     /// An area to highlight (its placeholder line has the text cursor).
-    var highlightedFigure: String? = nil
+    /// The area whose image tag has the text cursor: selected and editable even when not
+    /// editing image areas, and scrolled into view.
+    var activeFigure: String? = nil
+    /// An image tag without an area: the next drag on the page draws its area.
+    var drawFigure: String? = nil
+    var onFigureDrawn: (String, CGRect) -> Void = { _, _ in }
     /// The area selected while editing, or nil.
     var onFigureSelected: (String?) -> Void = { _ in }
 
@@ -122,7 +127,9 @@ struct ZoomableImageView: NSViewRepresentable {
         page.onRemove = onFigureRemoved
         page.onKeep = onFigureKept
         page.onSelect = onFigureSelected
-        if page.highlightedID != highlightedFigure { page.highlightedID = highlightedFigure }
+        page.onDrawn = onFigureDrawn
+        if page.drawID != drawFigure { page.drawID = drawFigure }
+        if page.activeID != activeFigure { page.activeID = activeFigure }
         let coordinator = context.coordinator
         page.onDoubleClick = { [weak scroll, weak coordinator] point in
             guard let scroll, let page = scroll.documentView else { return }
@@ -303,12 +310,16 @@ struct ZoomableImageView: NSViewRepresentable {
                     pendingSelection = nil
                 }
                 if let id = selectedID, !figures.contains(where: { $0.id == id }) { selectedID = nil }
+                // The active area just got drawn (or came back with Undo).
+                if selectedID == nil, let id = activeID, drag == nil, figures.contains(where: { $0.id == id }) {
+                    quietly { selectedID = id }
+                }
                 needsDisplay = true
             }
         }
         var editing = false {
             didSet {
-                if !editing { selectedID = nil; drag = nil; live = nil }
+                if !editing { quietly { selectedID = activeID }; drag = nil; live = nil }
                 needsDisplay = true
                 window?.invalidateCursorRects(for: self)
             }
@@ -319,13 +330,64 @@ struct ZoomableImageView: NSViewRepresentable {
         var onRemove: (String) -> Void = { _ in }
         var onKeep: (String) -> Void = { _ in }
         var onSelect: (String?) -> Void = { _ in }
-        var highlightedID: String? { didSet { needsDisplay = true } }
+        var onDrawn: (String, CGRect) -> Void = { _, _ in }
+
+        /// The area whose tag has the text cursor. It becomes the selected one (without
+        /// telling `onSelect`, the text already knows) and is scrolled into view.
+        var activeID: String? {
+            didSet {
+                guard activeID != oldValue else { return }
+                // Leaving the tag mid-drag keeps the area being dragged.
+                if drag == nil { quietly { selectedID = activeID.flatMap { id in figures.contains { $0.id == id } ? id : nil } } }
+                if let id = activeID, let figure = figures.first(where: { $0.id == id }) { reveal(figure.rect) }
+                needsDisplay = true
+            }
+        }
+
+        /// While set, a drag draws the area of this (area-less) figure.
+        var drawID: String? {
+            didSet {
+                if drawID == nil, case .draw = drag { drag = nil; live = nil }
+                needsDisplay = true
+                window?.invalidateCursorRects(for: self)
+            }
+        }
+
+        private var notifiesSelection = true
+        private func quietly(_ change: () -> Void) {
+            notifiesSelection = false
+            change()
+            notifiesSelection = true
+        }
 
         private(set) var selectedID: String? {
             didSet {
                 needsDisplay = true
-                if selectedID != oldValue { onSelect(selectedID) }
+                if selectedID != oldValue, notifiesSelection { onSelect(selectedID) }
             }
+        }
+
+        /// Whether area `id` can be changed: all of them while editing, else the active one.
+        private func isEditable(_ id: String) -> Bool { editing || id == activeID }
+
+        /// Scrolls (zooming out if needed) so that `rect` (normalized) is on screen.
+        private func reveal(_ rect: CGRect) {
+            guard let scroll = enclosingScrollView, bounds.width > 0 else { return }
+            let clip = scroll.contentView
+            let target = viewRect(rect)
+            let margin = min(target.width, target.height) * 0.1 + 12 / magnification
+            let wanted = target.insetBy(dx: -margin, dy: -margin)
+            if clip.bounds.contains(target) { return }
+            if wanted.width > clip.bounds.width || wanted.height > clip.bounds.height {
+                let m = min(clip.frame.width / wanted.width, clip.frame.height / wanted.height)
+                scroll.setMagnification(max(min(m, scroll.maxMagnification), scroll.minMagnification),
+                                        centeredAt: CGPoint(x: wanted.midX, y: wanted.midY))
+                (scroll as? ZoomScrollView)?.onManualZoom()
+            }
+            var b = clip.bounds
+            b.origin = CGPoint(x: wanted.midX - b.width / 2, y: wanted.midY - b.height / 2)
+            clip.setBoundsOrigin(clip.constrainBoundsRect(b).origin)
+            scroll.reflectScrolledClipView(clip)
         }
         private enum Drag {
             case pan
@@ -389,7 +451,7 @@ struct ZoomableImageView: NSViewRepresentable {
         }
 
         private func button(at event: NSEvent) -> (Button, String)? {
-            guard editing, let id = selectedID, let figure = figures.first(where: { $0.id == id }) else { return nil }
+            guard drawID == nil, let id = selectedID, isEditable(id), let figure = figures.first(where: { $0.id == id }) else { return nil }
             let p = convert(event.locationInWindow, from: nil)
             let radius = Self.buttonSize / magnification * 0.6
             return buttonCenters(for: figure).first { hypot(p.x - $0.1.x, p.y - $0.1.y) <= radius }.map { ($0.0, id) }
@@ -398,7 +460,8 @@ struct ZoomableImageView: NSViewRepresentable {
         /// The area and its part under the pointer: the selected one first, then the topmost.
         private func figurePart(at point: CGPoint) -> (Figure, FigureEditing.Part)? {
             let grab = normalizedSize(5)
-            let ordered = figures.filter { $0.id == selectedID } + figures.reversed().filter { $0.id != selectedID }
+            let ordered = (figures.filter { $0.id == selectedID } + figures.reversed().filter { $0.id != selectedID })
+                .filter { isEditable($0.id) }
             for figure in ordered {
                 if let part = FigureEditing.part(at: point, of: figure.quad, grab: grab) { return (figure, part) }
             }
@@ -423,9 +486,10 @@ struct ZoomableImageView: NSViewRepresentable {
         override func mouseExited(with event: NSEvent) { NSCursor.arrow.set() }
 
         private func cursor(for event: NSEvent) -> NSCursor {
-            guard editing, !event.modifierFlags.contains(.option) else { return .openHand }
+            guard !event.modifierFlags.contains(.option) else { return .openHand }
+            if drawID != nil { return .crosshair }
             if button(at: event) != nil { return .arrow }
-            guard let (_, part) = figurePart(at: normalized(event)) else { return .crosshair }
+            guard let (_, part) = figurePart(at: normalized(event)) else { return editing ? .crosshair : .openHand }
             switch part {
             case .body:
                 return .openHand
@@ -444,18 +508,27 @@ struct ZoomableImageView: NSViewRepresentable {
 
         override func mouseDown(with event: NSEvent) {
             let point = normalized(event)
-            let onFigure = editing ? figurePart(at: point) : nil
-            if event.clickCount == 2 && onFigure == nil {
+            let option = event.modifierFlags.contains(.option)
+            // Drawing an image tag's area: the text keeps the keyboard.
+            if drawID != nil, !option {
+                drag = .draw(start: point)
+                return
+            }
+            let onFigure = option ? nil : figurePart(at: point)
+            let onButton = option ? nil : button(at: event)
+            if event.clickCount == 2 && onFigure == nil && onButton == nil {
                 onDoubleClick(convert(event.locationInWindow, from: nil))
                 return
             }
-            guard editing, !event.modifierFlags.contains(.option) else {
+            guard editing || onFigure != nil || onButton != nil, !option else {
                 drag = .pan
                 NSCursor.closedHand.set()
                 return
             }
-            window?.makeFirstResponder(self)
-            if let (kind, id) = button(at: event) {
+            // Only while editing image areas; the active area is changed without taking the
+            // keyboard from the text.
+            if editing { window?.makeFirstResponder(self) }
+            if let (kind, id) = onButton {
                 switch kind {
                 case .remove: selectedID = nil; onRemove(id)
                 case .keep: onKeep(id)
@@ -514,7 +587,7 @@ struct ZoomableImageView: NSViewRepresentable {
             case .draw:
                 if let rect = live?.quad.boundingBox, FigureEditing.isBigEnough(rect) {
                     pendingSelection = rect
-                    onAdd(rect)
+                    if let id = drawID { onDrawn(id, rect) } else { onAdd(rect) }
                 }
             case .grab(let id, _, _, let original):
                 if let quad = live?.quad, quad != original { onChange(id, quad) }
@@ -558,18 +631,17 @@ struct ZoomableImageView: NSViewRepresentable {
                 shape.move(to: points[0])
                 for p in points.dropFirst() { shape.line(to: p) }
                 shape.close()
-                let selected = editing && figure.id == selectedID
-                let highlighted = figure.id == highlightedID
+                let selected = figure.id == selectedID && isEditable(figure.id)
                 let suggestion = figure.source == .vision
                 let color: NSColor = suggestion ? .systemOrange : .controlAccentColor
-                if editing || highlighted {
-                    color.withAlphaComponent(selected || highlighted ? 0.18 : 0.1).setFill()
+                if editing || selected {
+                    color.withAlphaComponent(selected ? 0.18 : 0.1).setFill()
                     shape.fill()
                 }
                 let path = shape
-                path.lineWidth = (highlighted ? 3 : editing ? (selected ? 2.5 : 1.5) : 1) / m
+                path.lineWidth = (selected ? 2.5 : editing ? 1.5 : 1) / m
                 if suggestion { path.setLineDash([5 / m, 3 / m], count: 2, phase: 0) }
-                color.withAlphaComponent(editing || highlighted ? 0.9 : 0.45).setStroke()
+                color.withAlphaComponent(editing || selected ? 0.9 : 0.45).setStroke()
                 path.stroke()
                 if selected { drawHandles(points, color: color, figure: figure) }
             }

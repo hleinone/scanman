@@ -132,4 +132,61 @@ final class ImageAreaEditingViewTests: XCTestCase {
         XCTAssertTrue(added.isEmpty)
         XCTAssertFalse(page.acceptsFirstResponder)
     }
+
+    func testActiveAreaIsEditableWithoutEditingOrFocus() throws {
+        let figure = Figure(id: "f1", rect: CGRect(x: 0.2, y: 0.2, width: 0.4, height: 0.3), source: .user)
+        let other = Figure(id: "f2", rect: CGRect(x: 0.2, y: 0.6, width: 0.4, height: 0.2), source: .user)
+        try host(figures: [figure, other], editing: false)
+        var selections: [String?] = []
+        page.onSelect = { selections.append($0) }
+        page.activeID = "f1"
+        XCTAssertEqual(page.selectedID, "f1")
+        // The text already knows: no round trip.
+        XCTAssertTrue(selections.isEmpty)
+        drag(from: CGPoint(x: 0.4, y: 0.35), to: CGPoint(x: 0.5, y: 0.45))
+        XCTAssertEqual(changed.last?.0, "f1")
+        XCTAssertFalse(page.acceptsFirstResponder)
+        XCTAssertFalse(window.firstResponder === page)
+        // Other areas still only pan.
+        let count = changed.count
+        drag(from: CGPoint(x: 0.4, y: 0.7), to: CGPoint(x: 0.5, y: 0.75))
+        XCTAssertEqual(changed.count, count)
+        // The cursor leaving the tag deselects.
+        page.activeID = nil
+        XCTAssertNil(page.selectedID)
+    }
+
+    func testDrawingATagsArea() throws {
+        let figure = Figure(id: "f1", rect: CGRect(x: 0.2, y: 0.2, width: 0.4, height: 0.3), source: .user)
+        try host(figures: [figure], editing: false)
+        var drawn: [(String, CGRect)] = []
+        page.onDrawn = { drawn.append(($0, $1)) }
+        page.drawID = "new001"
+        // Even over an existing area, the drag draws the new one.
+        drag(from: CGPoint(x: 0.3, y: 0.3), to: CGPoint(x: 0.7, y: 0.9))
+        XCTAssertEqual(drawn.first?.0, "new001")
+        XCTAssertEqual(drawn.first?.1.minX ?? 0, 0.3, accuracy: 0.01)
+        XCTAssertEqual(drawn.first?.1.maxY ?? 0, 0.9, accuracy: 0.01)
+        XCTAssertTrue(added.isEmpty)
+        XCTAssertTrue(changed.isEmpty)
+        // Once it arrives with that id while its tag has the cursor, it's the selected one.
+        page.activeID = "new001"
+        page.drawID = nil
+        page.figures = [figure, Figure(id: "new001", rect: drawn[0].1, source: .user)]
+        XCTAssertEqual(page.selectedID, "new001")
+    }
+
+    func testActiveAreaIsScrolledIntoView() throws {
+        let figure = Figure(id: "f1", rect: CGRect(x: 0.7, y: 0.8, width: 0.2, height: 0.1), source: .user)
+        try host(figures: [figure], editing: false)
+        let scroll = try XCTUnwrap(page.enclosingScrollView)
+        scroll.magnification = 4
+        scroll.contentView.scroll(to: .zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
+        page.activeID = "f1"
+        let visible = scroll.contentView.bounds
+        let area = CGRect(x: 0.7 * page.bounds.width, y: 0.8 * page.bounds.height,
+                          width: 0.2 * page.bounds.width, height: 0.1 * page.bounds.height)
+        XCTAssertTrue(visible.contains(area), "\(visible) should show \(area)")
+    }
 }

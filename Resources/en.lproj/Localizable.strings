@@ -274,3 +274,11 @@
 "Zoom In" = "Zoom In";
 "Zoom Out" = "Zoom Out";
 "— Page %lld —" = "— Page %lld —";
+
+/* Image tags in the Markdown source */
+"Add Image" = "Add Image";
+"Add an image tag at the cursor, then drag on the scan to mark the image" = "Add an image tag at the cursor, then drag on the scan to mark the image";
+"Drag on the scan to mark the image" = "Drag on the scan to mark the image";
+"1 suggested image" = "1 suggested image";
+"%lld suggested images" = "%lld suggested images";
+"Show the first image area found on the scan that isn't in the text yet" = "Show the first image area found on the scan that isn't in the text yet";
