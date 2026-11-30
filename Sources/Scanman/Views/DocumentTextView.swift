@@ -399,15 +399,31 @@ struct DocumentEditor: NSViewRepresentable {
             if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
         }
 
-        func scrolled(_ scroll: SyncScrollView) {
+        /// The text was loaded: put the cursor at its start (setting the text leaves it at the
+        /// end, which would show the last page), and once laid out, the scan shows the text at
+        /// the reading line; the visible text wins over the cursor.
+        var loaded = false
+        func textLoaded(_ view: NSTextView, scroll: NSScrollView) {
+            guard !loaded else { return }
+            loaded = true
+            DispatchQueue.main.async { [weak self, weak view, weak scroll] in
+                guard let self, let view, let scroll = scroll as? SyncScrollView else { return }
+                if NSMaxRange(view.selectedRange()) == (view.string as NSString).length {
+                    view.setSelectedRange(NSRange(location: 0, length: 0))
+                }
+                self.scrolled(scroll, force: true)
+            }
+        }
+
+        func scrolled(_ scroll: SyncScrollView, force: Bool = false) {
             guard parent.isActive, let onScroll = parent.onScroll, let view = scroll.documentView as? NSTextView else { return }
             let string = view.string as NSString
             let line = view.readingLine
             let reading = view.visibleCharacter(at: line)
             onScroll(ScrollSync.point(at: view.topVisibleCharacter, in: string),
-                     ScrollSync.Reading(position: ScrollSync.pagePosition(at: reading, in: string),
+                     ScrollSync.Reading(position: ScrollSync.readingPosition(at: reading, in: string, atTop: view.isScrolledToTop),
                                         snippet: view.snippet(at: reading), line: line),
-                     scroll.isUserScrolling)
+                     force || scroll.isUserScrolling)
         }
 
         init(_ parent: DocumentEditor) { self.parent = parent }
@@ -740,6 +756,7 @@ struct DocumentEditor: NSViewRepresentable {
             view.string = Self.display(text)
             needsRestyle = true
             tools.textChanged()
+            if !text.isEmpty { context.coordinator.textLoaded(view, scroll: scroll) }
         }
         if context.coordinator.styledFigures != figuresWithArea {
             context.coordinator.styledFigures = figuresWithArea

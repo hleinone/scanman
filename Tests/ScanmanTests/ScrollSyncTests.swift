@@ -64,6 +64,17 @@ final class ScrollSyncTests: XCTestCase {
         XCTAssertEqual(ScrollSync.pagePosition(at: shown.range(of: "Kahdestoista").location, in: shown).page, 12)
     }
 
+    func testScrolledToTheTopIsAlwaysPageOne() {
+        // Even when the text starts with a page marker (page 1 has no text of its own).
+        let text = "\(marker2)\nToka sivu.\n\(marker3)\nKolmas." as NSString
+        XCTAssertEqual(ScrollSync.readingPosition(at: 0, in: text, atTop: true), .init(page: 1, fraction: 0))
+        XCTAssertEqual(ScrollSync.readingPosition(at: 0, in: text, atTop: false).page, 2)
+        // Text before the first marker is page 1 anyway.
+        let plain = "Alku.\n\(marker2)\nToka." as NSString
+        XCTAssertEqual(ScrollSync.readingPosition(at: 2, in: plain, atTop: false).page, 1)
+        XCTAssertEqual(ScrollSync.readingPosition(at: 2, in: plain, atTop: true), .init(page: 1, fraction: 0))
+    }
+
     func testScanYGoesThroughTheRecognizedLinesByCharacters() {
         // Two lines, top-down: the first (10 characters) from 0.1 to 0.2 of the page, the
         // second (30 characters) from 0.5 to 0.6. Vision boxes have their origin bottom-left.

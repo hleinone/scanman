@@ -113,11 +113,24 @@ extension NSTextView {
     /// only part of it shows.
     var topVisibleCharacter: Int { visibleCharacter(at: 0) }
 
+    /// How far the text is scrolled, and how far it can be.
+    private var scrollExtent: (offset: Double, range: Double, visible: Double)? {
+        guard let scroll = enclosingScrollView else { return nil }
+        let clip = scroll.contentView
+        let document = clip.documentRect
+        let minY = document.minY - clip.contentInsets.top
+        let maxY = document.maxY + clip.contentInsets.bottom - clip.bounds.height
+        return (clip.bounds.minY - minY, max(maxY - minY, 0), clip.bounds.height)
+    }
+
+    /// Scrolled to the very top: its first line fully shows (the margin above it may not).
+    var isScrolledToTop: Bool { (scrollExtent?.offset ?? 0) <= textContainerInset.height + 0.5 }
+
     /// The reading line's place in the visible text (`ScrollSync.readingLine`).
     var readingLine: Double {
-        guard let clip = enclosingScrollView?.contentView else { return ScrollSync.readingLineBase }
-        return ScrollSync.readingLine(scrollOffset: clip.bounds.minY, contentHeight: frame.height,
-                                      visibleHeight: clip.bounds.height)
+        guard let extent = scrollExtent else { return ScrollSync.readingLineBase }
+        return ScrollSync.readingLine(scrollOffset: extent.offset, contentHeight: extent.range + extent.visible,
+                                      visibleHeight: extent.visible)
     }
 
     /// The character starting the line at `fraction` of the visible height (0 the top).

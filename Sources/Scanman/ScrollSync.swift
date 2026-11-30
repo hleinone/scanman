@@ -112,6 +112,12 @@ enum ScrollSync {
         return PagePosition(page: page, fraction: min(max(fraction, 0), 1))
     }
 
+    /// Where the eye reads at `offset`: `pagePosition`, except that scrolled to the very top
+    /// it is always the start of page 1, even when the text starts with a page marker.
+    static func readingPosition(at offset: Int, in text: NSString, atTop: Bool) -> PagePosition {
+        atTop ? PagePosition(page: 1, fraction: 0) : pagePosition(at: offset, in: text)
+    }
+
     /// Where on the scan (normalized, 0 at the top) the text `snippet` is, the text `fraction`
     /// of the way through the page: the recognized line where the snippet's words are (the
     /// one nearest the fraction if they're on several), else by the fraction alone.
