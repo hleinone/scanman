@@ -114,3 +114,27 @@ final class DocumentToolsTests: XCTestCase {
         XCTAssertEqual(matches, 12 * 15)
     }
 }
+
+@MainActor
+final class AreaSelectedOnScanTests: XCTestCase {
+    /// Under the preview, an area selected on the scan is marked there and the hidden editor
+    /// isn't touched; while the editor shows, the editor goes to the tag instead.
+    func testUnderThePreviewTheSelectionGoesToThePreview() throws {
+        let tools = DocumentEditorTools()
+        let view = EditorTextView(usingTextLayoutManager: false)
+        view.string = "Teksti\n![Kuva](figure:abc123)\nLoppu"
+        tools.attach(view, language: "fi-FI")
+        var selected: [String?] = []
+
+        tools.isHidden = true
+        tools.areaSelectedOnScan("abc123") { selected.append($0) }
+        tools.areaSelectedOnScan(nil) { selected.append($0) }
+        XCTAssertEqual(selected, ["abc123", nil])
+        XCTAssertEqual(view.selectedRange(), NSRange(location: view.string.utf16.count, length: 0), "hidden editor untouched")
+
+        tools.isHidden = false
+        tools.areaSelectedOnScan("abc123") { selected.append($0) }
+        XCTAssertEqual(selected.count, 2, "the editor's own selection reports it")
+        XCTAssertEqual((view.string as NSString).substring(with: view.selectedRange()), "![Kuva](figure:abc123)")
+    }
+}

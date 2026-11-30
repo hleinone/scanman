@@ -180,11 +180,7 @@ struct DocumentTextView: View {
                                 active: cursorFigure,
                                 drawing: drawingFigure,
                                 onDrawn: { id, rect in addImage(rect: rect, id: id, page: pageID) },
-                                onSelect: { id in
-                                    // In the preview the image is highlighted there; the
-                                    // hidden Markdown isn't touched.
-                                    if showPreview { cursorEnteredFigure(id) } else if let id { tools.revealFigure(id) }
-                                },
+                                onSelect: { id in tools.areaSelectedOnScan(id, select: cursorEnteredFigure) },
                                 follow: target.flatMap { target in
                                     target.page == number
                                         ? .init(y: ScrollSync.scanY(snippet: target.snippet, fraction: target.fraction,
@@ -845,6 +841,13 @@ final class DocumentEditorTools: ObservableObject {
     /// The editor is hidden under the preview: nothing is to be shown of it.
     var isHidden = false
 
+    /// An image area was selected on the scan (nil: none). While the editor shows, the text
+    /// goes to its tag (which selects it); under the preview, `select` marks it there, and the
+    /// hidden editor isn't touched (its find indicator would show the raw tag over the preview).
+    func areaSelectedOnScan(_ id: String?, select: (String?) -> Void) {
+        if isHidden { select(id) } else if let id { revealFigure(id) }
+    }
+
     /// Scrolls the text to figure `id`'s placeholder line and selects it.
     @discardableResult
     func revealFigure(_ id: String, focus: Bool = false) -> Bool {
@@ -874,7 +877,7 @@ final class DocumentEditorTools: ObservableObject {
         view.window?.makeFirstResponder(view)
         view.setSelectedRange(range)
         view.scrollRangeToVisible(range)
-        view.showFindIndicator(for: range)
+        if !isHidden { view.showFindIndicator(for: range) }
     }
 
     private func count() {

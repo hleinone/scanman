@@ -226,7 +226,7 @@ struct PageDetailView: View {
                             onDrawn: { id, rect in
                                 editFigures(String(localized: "Add Image Area")) { set.addFigure(rect, id: id, page: pageID) }
                             },
-                            onSelect: { id in if let id { textTools.revealFigure(id) } })
+                            onSelect: { id in textTools.areaSelectedOnScan(id) { cursorFigure = $0 } })
                     // A new page (or a new image) starts at the last chosen fit.
                     .id("\(page.id)#\(page.imageVersion)")
                     .padding(16)
@@ -469,12 +469,14 @@ struct PageDetailView: View {
         ZStack {
         DocumentEditor(text: $draft, language: set.textLanguage, tools: textTools,
                        figuresWithArea: Set(page.figureList.map(\.id)),
-                       onCursorFigure: { cursorFigure = $0 })
+                       onCursorFigure: { cursorFigure = $0 },
+                       isActive: !showPreview)
             // Kept (hidden) under the preview, so its cursor and scroll stay where they were.
             .opacity(showPreview ? 0 : 1)
             .allowsHitTesting(!showPreview)
             if showPreview {
-                MarkdownPreview(text: draft, images: previewImages)
+                MarkdownPreview(text: draft, images: previewImages, highlightedFigure: cursorFigure,
+                                onSelectFigure: { cursorFigure = $0 })
             }
         }
             .border(Color(nsColor: .separatorColor))
