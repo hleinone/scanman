@@ -39,12 +39,12 @@ final class EditorTextView: NSTextView {
     /// Selects the image tag line of figure `id` and scrolls it into view, without taking
     /// the keyboard. Returns false if the text has no such line.
     @discardableResult
-    func reveal(figure id: String) -> Bool {
+    func reveal(figure id: String, indicate: Bool = true) -> Bool {
         let s = string as NSString
         guard let line = lines().first(where: { Markdown.figureID(inLine: s.substring(with: $0)) == id }) else { return false }
         setSelectedRange(line)
         scrollRangeToVisible(line)
-        showFindIndicator(for: line)
+        if indicate { showFindIndicator(for: line) }
         return true
     }
 

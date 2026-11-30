@@ -50,6 +50,26 @@ enum ScrollSync {
         return base
     }
 
+    // MARK: Images in the preview
+
+    /// Where each figure's image is in the preview's text (its attachment character).
+    static func figureRanges(in preview: NSAttributedString) -> [String: NSRange] {
+        var ranges: [String: NSRange] = [:]
+        preview.enumerateAttribute(RichExport.figureIDKey, in: NSRange(location: 0, length: preview.length)) { value, range, _ in
+            if let id = value as? String, ranges[id] == nil { ranges[id] = range }
+        }
+        return ranges
+    }
+
+    /// The scroll offset that shows `rect` whole, moving as little as needed (nil when it
+    /// already shows whole); a rect taller than the view shows from its top.
+    static func offsetRevealing(_ rect: CGRect, visible: CGRect, margin: CGFloat = 12) -> CGFloat? {
+        let wanted = rect.insetBy(dx: 0, dy: -margin)
+        if visible.minY <= rect.minY && rect.maxY <= visible.maxY { return nil }
+        if wanted.height >= visible.height || wanted.minY < visible.minY { return wanted.minY }
+        return wanted.maxY - visible.height
+    }
+
     // MARK: Lines and columns
 
     static func point(at offset: Int, in text: NSString) -> SourcePoint {

@@ -12,6 +12,37 @@ struct MarkdownPreview: NSViewRepresentable {
     /// The preview scrolled: the Markdown now at the top, its page and how far into it, and
     /// whether the user scrolled.
     var onScroll: ((ScrollSync.SourcePoint, ScrollSync.Reading, Bool) -> Void)? = nil
+    /// The image to show selected (its area is selected on the scan), scrolled into view.
+    var highlightedFigure: String? = nil
+    /// An image was clicked (its figure id), or somewhere else in the text (nil).
+    var onSelectFigure: ((String?) -> Void)? = nil
+
+    /// The preview's text view: tells where it was clicked.
+    final class PreviewTextView: NSTextView {
+        var onClick: (CGPoint) -> Void = { _ in }
+
+        override func mouseDown(with event: NSEvent) {
+            onClick(convert(event.locationInWindow, from: nil))
+            super.mouseDown(with: event)
+        }
+    }
+
+    /// The ring around the selected image.
+    final class HighlightView: NSView {
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+            layer?.borderWidth = 3
+            layer?.cornerRadius = 4
+        }
+
+        required init?(coder: NSCoder) { fatalError("not used") }
+
+        override func updateLayer() { layer?.borderColor = NSColor.controlAccentColor.cgColor }
+        override var wantsUpdateLayer: Bool { true }
+        // Clicks go through to the text.
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
 
     /// What the preview was rendered from: the text and the very images (a changed image area
     /// gives its figure a new crop under the same id).
@@ -34,11 +65,53 @@ struct MarkdownPreview: NSViewRepresentable {
         var source: NSString = ""
         var started = false
         var scrollObserver: NSObjectProtocol?
+        var resizeObserver: NSObjectProtocol?
+        /// Where each figure's image is in the preview.
+        var figures: [String: NSRange] = [:]
+        let highlight = HighlightView(frame: .zero)
+        var highlighted: String?
+
+        /// The rectangle of figure `id`'s image in the text view.
+        func rect(of id: String, in view: NSTextView) -> CGRect? {
+            guard let range = figures[id], let layoutManager = view.layoutManager, let container = view.textContainer else { return nil }
+            let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            var rect = layoutManager.boundingRect(forGlyphRange: glyphs, in: container)
+            rect.origin.x += view.textContainerOrigin.x
+            rect.origin.y += view.textContainerOrigin.y
+            return rect.isEmpty ? nil : rect
+        }
+
+        /// The figure whose image is at `point` in the text view.
+        func figure(at point: CGPoint, in view: NSTextView) -> String? {
+            figures.keys.first { rect(of: $0, in: view)?.contains(point) == true }
+        }
+
+        /// Puts the ring around figure `id`'s image (none for nil), scrolling it into view
+        /// when it newly got it.
+        func showHighlight(_ id: String?, in view: NSTextView, reveal: Bool) {
+            let changed = id != highlighted
+            highlighted = id
+            guard let id, let rect = rect(of: id, in: view) else {
+                highlight.removeFromSuperview()
+                return
+            }
+            if highlight.superview !== view { view.addSubview(highlight) }
+            highlight.frame = rect.insetBy(dx: -4, dy: -4)
+            guard reveal, changed, let scroll = view.enclosingScrollView else { return }
+            let clip = scroll.contentView
+            if let y = ScrollSync.offsetRevealing(highlight.frame, visible: clip.bounds) {
+                var bounds = clip.bounds
+                bounds.origin.y = y
+                clip.setBoundsOrigin(clip.constrainBoundsRect(bounds).origin)
+                scroll.reflectScrolledClipView(clip)
+            }
+        }
 
         init(_ parent: MarkdownPreview) { self.parent = parent }
 
         deinit {
             if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
+            if let resizeObserver { NotificationCenter.default.removeObserver(resizeObserver) }
         }
 
         func scrolled(_ scroll: SyncScrollView, force: Bool = false) {
@@ -63,7 +136,20 @@ struct MarkdownPreview: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = DocumentEditor.textKit1ScrollView()
+        let preview = PreviewTextView(usingTextLayoutManager: false)
+        let scroll = DocumentEditor.textKit1ScrollView(preview)
+        // The text wraps anew when the view's width changes: the ring follows its image.
+        preview.postsFrameChangedNotifications = true
+        context.coordinator.resizeObserver = NotificationCenter.default.addObserver(
+            forName: NSView.frameDidChangeNotification, object: preview, queue: .main
+        ) { [weak preview, weak coordinator = context.coordinator] _ in
+            guard let preview, let coordinator else { return }
+            coordinator.showHighlight(coordinator.highlighted, in: preview, reveal: false)
+        }
+        preview.onClick = { [weak preview, weak coordinator = context.coordinator] point in
+            guard let preview, let coordinator else { return }
+            coordinator.parent.onSelectFigure?(coordinator.figure(at: point, in: preview))
+        }
         if let view = scroll.documentView as? NSTextView {
             view.isEditable = false
             view.isSelectable = true
@@ -86,7 +172,10 @@ struct MarkdownPreview: NSViewRepresentable {
         coordinator.parent = self
         guard let view = scroll.documentView as? NSTextView else { return }
         let key = RenderKey(text: text, images: images)
-        guard coordinator.rendered != key else { return }
+        guard coordinator.rendered != key else {
+            coordinator.showHighlight(highlightedFigure, in: view, reveal: true)
+            return
+        }
         coordinator.rendered = key
         // Keep the scroll position when the text changes underneath.
         let origin = scroll.contentView.bounds.origin
@@ -94,10 +183,13 @@ struct MarkdownPreview: NSViewRepresentable {
         let rendered = RichExport.attributed(blocks.map(\.block), images: images, title: "", style: .screen,
                                              sourceRanges: blocks.map(\.source))
         coordinator.spans = ScrollSync.spans(in: rendered)
+        coordinator.figures = ScrollSync.figureRanges(in: rendered)
         coordinator.source = text as NSString
         view.textStorage?.setAttributedString(rendered)
         scroll.contentView.scroll(to: origin)
         scroll.reflectScrolledClipView(scroll.contentView)
+        view.layoutManager?.ensureLayout(for: view.textContainer!)
+        coordinator.showHighlight(highlightedFigure, in: view, reveal: coordinator.started)
         guard !coordinator.started else { return }
         // Opening: once laid out at its width, show the place the Markdown was showing.
         let start = startAt

@@ -91,7 +91,8 @@ struct DocumentTextView: View {
                             .allowsHitTesting(!showPreview)
                         if showPreview {
                             MarkdownPreview(text: draft, images: previewImages, startAt: sync.topSource,
-                                            onScroll: textScrolled)
+                                            onScroll: textScrolled, highlightedFigure: cursorFigure,
+                                            onSelectFigure: cursorEnteredFigure)
                         }
                     }
                     .onChange(of: showPreview) { _, preview in
@@ -179,7 +180,11 @@ struct DocumentTextView: View {
                                 active: cursorFigure,
                                 drawing: drawingFigure,
                                 onDrawn: { id, rect in addImage(rect: rect, id: id, page: pageID) },
-                                onSelect: { id in if let id { tools.revealFigure(id) } },
+                                onSelect: { id in
+                                    // In the preview the image is highlighted there; the
+                                    // hidden Markdown isn't touched.
+                                    if showPreview { cursorEnteredFigure(id) } else if let id { tools.revealFigure(id) }
+                                },
                                 follow: target.flatMap { target in
                                     target.page == number
                                         ? .init(y: ScrollSync.scanY(snippet: target.snippet, fraction: target.fraction,
@@ -744,11 +749,10 @@ struct DocumentEditor: NSViewRepresentable {
     /// A scrolling plain-text view on TextKit 1 with contiguous layout. With TextKit 2 (the
     /// default), the find bar doesn't paint its yellow match highlights, and long text could
     /// be left partly undrawn after the find bar scrolled to a match.
-    static func textKit1ScrollView() -> NSScrollView {
+    static func textKit1ScrollView(_ view: NSTextView = EditorTextView(usingTextLayoutManager: false)) -> NSScrollView {
         let scroll = SyncScrollView()
         scroll.hasVerticalScroller = true
         scroll.borderType = .noBorder
-        let view = EditorTextView(usingTextLayoutManager: false)
         view.minSize = .zero
         view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         view.isVerticallyResizable = true
@@ -766,6 +770,7 @@ struct DocumentEditor: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
+        tools.isHidden = !isActive
         guard let view = scroll.documentView as? NSTextView else { return }
         var needsRestyle = false
         if Self.stored(view.string) != text {
@@ -837,10 +842,15 @@ final class DocumentEditorTools: ObservableObject {
         view.scrollToTop(character: ScrollSync.offset(of: point, in: view.string as NSString))
     }
 
+    /// The editor is hidden under the preview: nothing is to be shown of it.
+    var isHidden = false
+
     /// Scrolls the text to figure `id`'s placeholder line and selects it.
     @discardableResult
     func revealFigure(_ id: String, focus: Bool = false) -> Bool {
-        guard let view = view as? EditorTextView, view.reveal(figure: id) else { return false }
+        // The find indicator is drawn over the window, so a hidden editor's would show its
+        // raw tag on top of the preview.
+        guard let view = view as? EditorTextView, view.reveal(figure: id, indicate: !isHidden) else { return false }
         if focus { view.window?.makeFirstResponder(view) }
         return true
     }

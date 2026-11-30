@@ -215,3 +215,39 @@ final class ScrollSyncTests: XCTestCase {
         XCTAssertEqual(ScrollSync.sourceOffset(forPreview: 3, spans: []), 0)
     }
 }
+
+final class PreviewFigureTests: XCTestCase {
+    private func image() -> CGImage {
+        let ctx = CGContext(data: nil, width: 40, height: 30, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+        return ctx.makeImage()!
+    }
+
+    /// The preview knows where each figure's image is, to highlight it and to know which was
+    /// clicked; never as the raw tag.
+    func testFigureImagesAreFoundInThePreview() {
+        let text = "Teksti.\n\n![Kuva](figure:4gksqk)\nKuvateksti.\n\n![Toinen](figure:sne9ar)"
+        let blocks = DocumentText.blocks(of: text, markPageBreaks: true)
+        let preview = RichExport.attributed(blocks, images: ["4gksqk": image(), "sne9ar": image()], title: "", style: .screen)
+        let ranges = ScrollSync.figureRanges(in: preview)
+        XCTAssertEqual(Set(ranges.keys), ["4gksqk", "sne9ar"])
+        for range in ranges.values {
+            XCTAssertNotNil(preview.attribute(.attachment, at: range.location, effectiveRange: nil))
+        }
+        XCTAssertLessThan(ranges["4gksqk"]!.location, ranges["sne9ar"]!.location)
+        XCTAssertFalse(preview.string.contains("figure:"))
+        XCTAssertFalse(preview.string.contains("!["))
+    }
+
+    func testRevealingAnImageScrollsNoMoreThanNeeded() {
+        let visible = CGRect(x: 0, y: 1000, width: 500, height: 600)
+        // Already whole on screen: no scrolling.
+        XCTAssertNil(ScrollSync.offsetRevealing(CGRect(x: 0, y: 1100, width: 300, height: 200), visible: visible))
+        // Cut off at the bottom: just enough to show its bottom (with a margin).
+        XCTAssertEqual(ScrollSync.offsetRevealing(CGRect(x: 0, y: 1500, width: 300, height: 200), visible: visible), 1112)
+        // Cut off at the top, or below: its top comes to the top.
+        XCTAssertEqual(ScrollSync.offsetRevealing(CGRect(x: 0, y: 950, width: 300, height: 200), visible: visible), 938)
+        // Taller than the view: from its top.
+        XCTAssertEqual(ScrollSync.offsetRevealing(CGRect(x: 0, y: 1300, width: 300, height: 900), visible: visible), 1288)
+    }
+}

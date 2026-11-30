@@ -594,8 +594,13 @@ enum RichExport {
         let attachment = NSTextAttachment()
         attachment.image = NSImage(cgImage: image, size: shown)
         attachment.bounds = CGRect(origin: .zero, size: shown)
-        return NSAttributedString(attachment: attachment)
+        let result = NSMutableAttributedString(attachment: attachment)
+        result.addAttribute(figureIDKey, value: name, range: NSRange(location: 0, length: result.length))
+        return result
     }
+
+    /// The figure id of an image's attachment character, for the preview to find and select it.
+    static let figureIDKey = NSAttributedString.Key("ScanmanFigureID")
 
     /// An image on its own centred line, scaled to fit, embedded as a JPEG file.
     static func imageParagraph(_ image: CGImage, name: String, style: Style) -> NSAttributedString {
@@ -612,6 +617,7 @@ enum RichExport {
         p.paragraphSpacingBefore = 6
         p.paragraphSpacing = 10
         let result = NSMutableAttributedString(attachment: attachment)
+        result.addAttribute(figureIDKey, value: name, range: NSRange(location: 0, length: result.length))
         result.append(NSAttributedString(string: "\n"))
         result.addAttribute(.paragraphStyle, value: p, range: NSRange(location: 0, length: result.length))
         return result
