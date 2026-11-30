@@ -70,6 +70,11 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         // could point at any file, which Remove, Rescan or Rotate would then trash or delete.
         // Pages whose image is just missing are kept (with their text) and marked instead, since
         // the folder may only be out of reach for a moment.
+        // A document from before its pages were kept: keep them now, while they still match.
+        if set.document != nil, set.document?.pageIDs == nil {
+            set.document?.pageIDs = set.documentPageIDs
+            migrated = true
+        }
         let before = set.pages.count
         set.pages.removeAll { !isPlainFileName($0.fileName) }
         set.checkImages()
@@ -271,8 +276,66 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     /// (the pages' own texts are read-only).
     var isCombined: Bool { document != nil }
 
-    /// The pages in the order the document's markers number them.
-    var documentPageIDs: [UUID] { document?.pageIDs ?? pages.map(\.id) }
+    /// The pages in the order the document's markers number them. A document joined before
+    /// this was kept has as many pages as its highest marker, in the pages' current order.
+    var documentPageIDs: [UUID] {
+        if let ids = document?.pageIDs { return ids }
+        guard let text = document?.text else { return pages.map(\.id) }
+        let highest = text.components(separatedBy: "\n").compactMap(DocumentText.page(ofMarkerLine:)).max() ?? 1
+        return Array(pages.map(\.id).prefix(highest))
+    }
+
+    /// Pages added after combining, not in the document text yet (in page order).
+    var pagesNotInDocument: [UUID] {
+        guard isCombined else { return [] }
+        let inDocument = Set(documentPageIDs)
+        return pages.map(\.id).filter { !inDocument.contains($0) }
+    }
+
+    /// Pages removed after combining whose sections are still in the document text.
+    var removedPagesInDocument: [UUID] {
+        guard isCombined else { return [] }
+        let present = Set(pages.map(\.id))
+        return documentPageIDs.filter { !present.contains($0) }
+    }
+
+    /// Lisää asiakirjaan: the new pages' texts, lines joined, go into the document text, each
+    /// after the page before it, with its marker. Returns the document before, for undo.
+    @discardableResult
+    func addNewPagesToDocument() -> JoinedDocument? {
+        guard var doc = document else { return nil }
+        let new = pagesNotInDocument.compactMap { id in page(id).map { (id: id, text: joinedText(of: $0.finalText)) } }
+        guard !new.isEmpty else { return nil }
+        let before = doc
+        let result = DocumentText.addingPages(new, to: doc.text, pageIDs: documentPageIDs, pageOrder: pages.map(\.id))
+        doc.text = result.text
+        doc.pageIDs = result.pageIDs
+        doc.fingerprint = pagesFingerprint
+        document = doc
+        saveReportingErrors()
+        return before
+    }
+
+    /// Poista asiakirjasta: removed pages' sections (and markers) go from the document text.
+    @discardableResult
+    func removeRemovedPagesFromDocument() -> JoinedDocument? {
+        guard var doc = document else { return nil }
+        let removed = removedPagesInDocument
+        guard !removed.isEmpty else { return nil }
+        let before = doc
+        let result = DocumentText.removingPages(Set(removed), from: doc.text, pageIDs: documentPageIDs)
+        doc.text = result.text
+        doc.pageIDs = result.pageIDs
+        doc.fingerprint = pagesFingerprint
+        document = doc
+        saveReportingErrors()
+        return before
+    }
+
+    /// A page's text with its lines joined into paragraphs, as combining does.
+    private func joinedText(of text: String) -> String {
+        LineJoining.plan(text, prefersHyphen: LineJoining.spellCheckerPreference(language: textLanguage)).result
+    }
 
     /// Each page's part of the document text (`DocumentText.pageSlices`); empty before combining.
     var documentSlices: [UUID: String] {

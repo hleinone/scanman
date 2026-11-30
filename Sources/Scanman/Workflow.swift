@@ -1,36 +1,22 @@
 import Foundation
 
-/// The steps of making a set into a document, in order: shown in the set's header, the current
-/// one highlighted. Pure, unit tested.
-enum WorkflowStep: CaseIterable {
-    case scan, check, combine, finish, export
+/// The two stages of working on a set: Sivut (scan, check and read the pages, improve them with
+/// AI) and Viimeistely (the combined document text: structure, spelling, export). Pure, unit
+/// tested.
+enum SetStage: String {
+    case pages, finishing
 
-    var title: String {
-        switch self {
-        case .scan: String(localized: "Scan")
-        case .check: String(localized: "Check")
-        case .combine: String(localized: "Combine")
-        case .finish: String(localized: "Finish")
-        case .export: String(localized: "Export")
-        }
+    /// The stage a set opens in: the last one used, if it can be; else Viimeistely once
+    /// combined, Sivut before.
+    static func initial(saved: SetStage?, combined: Bool) -> SetStage {
+        if let saved, saved == .pages || combined { return saved }
+        return combined ? .finishing : .pages
     }
 
-    /// The step the set is at: no pages → Skannaa; pages not all checked → Tarkista; all
-    /// checked but not combined → Yhdistä; combined → Viimeistele. Vie is never the current
-    /// step: it's done when the user chooses to.
-    static func current(pageCount: Int, allPagesChecked: Bool, combined: Bool) -> WorkflowStep {
-        if combined { return .finish }
-        if pageCount == 0 { return .scan }
-        return allPagesChecked ? .combine : .check
-    }
-
-    /// Whether the step can be gone to now: Vie only once combined.
-    static func isAvailable(_ step: WorkflowStep, pageCount: Int, combined: Bool) -> Bool {
-        switch step {
-        case .scan: true
-        case .check, .combine: pageCount > 0
-        case .finish, .export: combined
-        }
+    /// Switching to `target`: Viimeistely for a set not combined yet combines it first (after
+    /// asking).
+    static func needsCombining(toEnter target: SetStage, combined: Bool) -> Bool {
+        target == .finishing && !combined
     }
 }
 
@@ -43,23 +29,17 @@ extension Page {
 }
 
 extension DocumentSet {
-    /// What the page list selects when a set is opened: the document text once combined (its
-    /// main view), else the first page.
-    var initialSelection: UUID? { isCombined ? Self.documentRowID : pages.first?.id }
+    /// The stage last used for this set, remembered on this Mac.
+    var savedStage: SetStage? {
+        get { UserDefaults.standard.string(forKey: "setStage:" + folder.path).flatMap(SetStage.init(rawValue:)) }
+        set { UserDefaults.standard.set(newValue?.rawValue, forKey: "setStage:" + folder.path) }
+    }
 
     /// Every page is checked: the set is ready to be combined into a document.
     var allPagesChecked: Bool {
         !pages.isEmpty && pages.allSatisfy { $0.isChecked(reading: reading.contains($0.id), imageMissing: isImageMissing($0.id)) }
     }
 
-    /// The first page that isn't checked yet.
-    var firstUncheckedPage: UUID? {
-        pages.first { !$0.isChecked(reading: reading.contains($0.id), imageMissing: isImageMissing($0.id)) }?.id
-    }
-
-    var workflowStep: WorkflowStep {
-        WorkflowStep.current(pageCount: pages.count, allPagesChecked: allPagesChecked, combined: isCombined)
-    }
 }
 
 extension ExportFormat {

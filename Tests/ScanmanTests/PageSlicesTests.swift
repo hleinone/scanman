@@ -166,3 +166,87 @@ final class CombinedEditingTests: XCTestCase {
         XCTAssertTrue(set.page(p2)?.figureList.contains { $0.id == id } == true)
     }
 }
+
+final class AddingAndRemovingPagesTests: XCTestCase {
+    private let a = UUID(), b = UUID(), c = UUID(), n = UUID()
+    private func m(_ x: Int) -> String { DocumentText.markerLine(page: x) }
+
+    func testANewPageGoesAfterThePageBeforeIt() {
+        let text = "# Eka\n\nEka.\n\n\(m(2))\n\nToka, muokattu.\n\n\(m(3))\n\nKolmas."
+        // Scanned after combining, moved between pages 2 and 3.
+        let result = DocumentText.addingPages([(n, "Uusi sivu.")], to: text, pageIDs: [a, b, c], pageOrder: [a, b, n, c])
+        XCTAssertEqual(result.pageIDs, [a, b, n, c])
+        XCTAssertEqual(result.text, "# Eka\n\nEka.\n\n\(m(2))\n\nToka, muokattu.\n\n\(m(3))\n\nUusi sivu.\n\n\(m(4))\n\nKolmas.")
+        let slices = DocumentText.pageSlices(of: result.text, pageIDs: result.pageIDs)
+        XCTAssertEqual(slices[n], "Uusi sivu.")
+        XCTAssertEqual(slices[b], "Toka, muokattu.")
+        XCTAssertEqual(slices[c], "Kolmas.")
+    }
+
+    func testANewPageAtTheEndAndAtTheStart() {
+        let text = "Eka.\n\n\(m(2))\n\nToka."
+        let end = DocumentText.addingPages([(n, "Loppu.")], to: text, pageIDs: [a, b], pageOrder: [a, b, n])
+        XCTAssertEqual(end.text, "Eka.\n\n\(m(2))\n\nToka.\n\n\(m(3))\n\nLoppu.\n")
+        let start = DocumentText.addingPages([(n, "Alku.")], to: text, pageIDs: [a, b], pageOrder: [n, a, b])
+        XCTAssertEqual(start.pageIDs, [n, a, b])
+        XCTAssertEqual(start.text, "Alku.\n\n\(m(2))\n\nEka.\n\n\(m(3))\n\nToka.")
+        XCTAssertEqual(DocumentText.pageSlices(of: start.text, pageIDs: start.pageIDs)[a], "Eka.")
+    }
+
+    func testARemovedPagesSectionGoes() {
+        let text = "Eka.\n\n\(m(2))\n\nToka.\n\n\(m(3))\n\nKolmas."
+        let middle = DocumentText.removingPages([b], from: text, pageIDs: [a, b, c])
+        XCTAssertEqual(middle.pageIDs, [a, c])
+        XCTAssertEqual(middle.text, "Eka.\n\n\(m(2))\n\nKolmas.")
+        let first = DocumentText.removingPages([a], from: text, pageIDs: [a, b, c])
+        XCTAssertEqual(first.text, "Toka.\n\n\(m(2))\n\nKolmas.")
+        XCTAssertEqual(DocumentText.pageSlices(of: first.text, pageIDs: first.pageIDs)[c], "Kolmas.")
+    }
+}
+
+/// Pages added or removed after combining, and the banners' actions.
+final class PagesAfterCombiningTests: XCTestCase {
+    func testNewAndRemovedPagesAndTheirSections() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ScanmanTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("pages"), withIntermediateDirectories: true)
+        let p1 = UUID(), p2 = UUID(), p3 = UUID()
+        func page(_ id: UUID, _ file: String, _ text: String) -> String {
+            #"{"id":"\#(id.uuidString)","fileName":"\#(file)","addedAt":"2026-11-01T10:00:00Z","imageVersion":0,"editedText":"\#(text)"}"#
+        }
+        let manifest = #"{"version":1,"name":"T","createdAt":"2026-11-01T10:00:00Z","pages":["#
+            + [page(p1, "a.png", "Eka sivu.\\n"), page(p2, "b.png", "Toka sivu.\\n")].joined(separator: ",") + "]}"
+        try Data(manifest.utf8).write(to: folder.appendingPathComponent(DocumentSet.manifestName))
+        let set = try DocumentSet.open(folder: folder)
+        XCTAssertTrue(set.pagesNotInDocument.isEmpty, "not combined: nothing to add")
+        set.joinLines()
+        set.saveDocumentText("# Otsikko\n\n" + set.document!.text)   // edited by hand
+        XCTAssertTrue(set.pagesNotInDocument.isEmpty)
+
+        // A page scanned after combining, and moved to the middle.
+        let pages = folder.appendingPathComponent("pages")
+        try Data("x".utf8).write(to: pages.appendingPathComponent("c.png"))
+        let new = try set.addPage(imageAt: pages.appendingPathComponent("c.png"), move: false)
+        set.setEditedText("Uusi sivu.", for: new.id)
+        set.move(fromOffsets: [2], toOffset: 1)
+        XCTAssertEqual(set.pagesNotInDocument, [new.id])
+        XCTAssertNotNil(set.addNewPagesToDocument())
+        XCTAssertTrue(set.pagesNotInDocument.isEmpty)
+        XCTAssertEqual(set.documentPageIDs, [p1, new.id, p2])
+        XCTAssertEqual(set.documentSlices[new.id], "Uusi sivu.")
+        XCTAssertEqual(set.documentSlices[p1], "# Otsikko\n\nEka sivu.", "the edit stays")
+        XCTAssertEqual(set.documentSlices[p2], "Toka sivu.")
+        _ = p3
+
+        // A page removed: its section stays until removed from the document.
+        set.remove(p1)
+        XCTAssertEqual(set.removedPagesInDocument, [p1])
+        XCTAssertTrue(set.document!.text.contains("Eka sivu."))
+        XCTAssertNotNil(set.removeRemovedPagesFromDocument())
+        XCTAssertTrue(set.removedPagesInDocument.isEmpty)
+        XCTAssertFalse(set.document!.text.contains("Eka sivu."))
+        XCTAssertEqual(set.documentSlices[new.id], "Uusi sivu.")
+        XCTAssertEqual(set.documentSlices[p2], "Toka sivu.")
+    }
+}

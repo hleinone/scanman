@@ -26,8 +26,10 @@ struct SetView: View {
     @State private var confirmDocumentRefresh: DocumentRefreshRequest?
     /// After combining, a clicked page thumbnail goes to that page in the document text.
     @State private var documentPageRequest: DocumentTextView.PageRequest?
-    /// "Open Page" from a page's context menu: the page view, even after combining.
-    @State private var openingPage: UUID?
+    /// Sivut (the pages) or Viimeistely (the document text).
+    @State private var stage: SetStage = .pages
+    /// Viimeistely asked for while the set isn't combined: combining is confirmed first.
+    @State private var confirmCombine = false
     @Environment(\.undoManager) private var undoManager
     /// The page the document view's scan shows: marked in the page list (not observed here).
     @State private var currentPage = CurrentPage()
@@ -53,7 +55,8 @@ struct SetView: View {
             .onDisappear { SetSpellLanguage.shared.release(owner: spellOwner) }
             .onAppear {
                 set.onDocumentSliceReplaced = { before in registerDocumentUndo(before) }
-                if selectedPage == nil { selectedPage = set.initialSelection }
+                stage = SetStage.initial(saved: set.savedStage, combined: set.isCombined)
+                if selectedPage == nil { selectedPage = set.pages.first?.id }
                 set.checkImages()
                 set.readUnreadPages()
                 set.measureTextStyles()
@@ -81,8 +84,8 @@ struct SetView: View {
 
     @ViewBuilder
     private var detail: some View {
-        if selectedPage == DocumentSet.documentRowID {
-            DocumentTextView(set: set, pageRequest: documentPageRequest, pageActions: pageActions, onCombine: combine,
+        if stage == .finishing, set.isCombined {
+            DocumentTextView(set: set, pageRequest: documentPageRequest, pageActions: pageActions,
                              onShownPage: { currentPage.id = $0 }) { pageID in
                 gapFillRequest = pageID
                 openPage(pageID)
@@ -95,7 +98,7 @@ struct SetView: View {
                 onReadAgain: { readAgain(id) },
                 onImproveWithAI: { improveWithAI(id) },
                 onOpenInDocument: { openDocument(at: id) },
-                onCombine: set.isCombined || !set.allPagesChecked ? nil : combine,
+                onFinish: set.isCombined || !set.allPagesChecked ? nil : { requestStage(.finishing) },
                 gapFillRequested: gapFillRequest == id,
                 onGapFillRequestHandled: { gapFillRequest = nil }
             )
@@ -142,6 +145,12 @@ struct SetView: View {
                        role: .cancel) {}
             } message: { request in
                 Text(refreshMessage(request))
+            }
+            .confirmationDialog("Move to Finishing?", isPresented: $confirmCombine) {
+                Button("Combine and Continue", action: combine)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The pages are combined into one document text. From now on the text is edited in Finishing, and the pages' texts in Pages are read-only. Read Again and Improve with AI still update a page's part of the document.")
             }
             .alert("Add an API key first", isPresented: $showNoAPIKey) {
                 Button("Open Settings") { openSettings() }
@@ -193,17 +202,10 @@ struct SetView: View {
     private var pageList: some View {
         ScrollViewReader { proxy in
         List(selection: listSelection) {
-            // Once combined the document text is the main working view: its row is on top.
-            if set.isCombined {
-                Section {
-                    DocumentRow(set: set)
-                        .tag(DocumentSet.documentRowID)
-                }
-            }
             Section {
             ForEach(Array(set.pages.enumerated()), id: \.element.id) { index, page in
                 CurrentPageMarked(current: currentPage, pageID: page.id,
-                                  enabled: selectedPage == DocumentSet.documentRowID) { isCurrent in
+                                  enabled: stage == .finishing) { isCurrent in
                     PageRow(
                         number: index + 1,
                         page: page,
@@ -216,7 +218,7 @@ struct SetView: View {
                 .tag(page.id)
                 .id(page.id)
                 .contextMenu {
-                    if set.isCombined {
+                    if stage == .finishing {
                         Button("Open Page") { openPage(page.id) }
                         Divider()
                     }
@@ -235,19 +237,11 @@ struct SetView: View {
             }
             .onMove { set.move(fromOffsets: $0, toOffset: $1) }
             }
-            // The next step after the pages: combining them into the document.
-            if !set.isCombined && !set.pages.isEmpty {
-                Section {
-                    CombineStepButton(ready: set.allPagesChecked, action: combine)
-                        .selectionDisabled()
-                        .listRowSeparator(.hidden)
-                }
-            }
         }
         .background(CurrentPageScroller(current: currentPage, proxy: proxy))
         }
         .onDeleteCommand {
-            if let id = selectedPage, id != DocumentSet.documentRowID { remove(id) }
+            if stage == .pages, let id = selectedPage { remove(id) }
         }
         .onDrop(of: [.fileURL], isTargeted: nil, perform: dropFiles)
         .overlay {
@@ -287,13 +281,20 @@ struct SetView: View {
         ToolbarItem(placement: .navigation) {
             languageMenu
         }
-        ToolbarItem(placement: .navigation) {
-            WorkflowSteps(current: set.workflowStep, pageCount: set.pages.count, combined: set.isCombined,
-                          onSelect: goTo) {
-                exportMenuItems
+        // The two stages: purely a switch of view.
+        ToolbarItem(placement: .principal) {
+            Picker("Stage", selection: Binding(get: { stage }, set: requestStage)) {
+                Text("Pages").tag(SetStage.pages)
+                Text("Finishing").tag(SetStage.finishing)
             }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .disabled(set.pages.isEmpty)
+            .help("Pages: scan, check and read the pages. Finishing: the pages combined into one document text, to put its structure in place, fix spelling and export.")
         }
-        // Workflow order, one group per stage: capture | text | export.
+        // Each stage shows only its own actions.
+        if stage == .pages {
         ToolbarItemGroup {
             Button { scanPage() } label: {
                 Label("Scan Page", systemImage: "scanner")
@@ -313,13 +314,8 @@ struct SetView: View {
             }
             .disabled(set.pagesNeedingAI == 0)
             .help("Send the pages that have no AI text yet to Claude")
-
-            Button { selectedPage = DocumentSet.documentRowID } label: {
-                Label("Document Text", systemImage: "text.justify.left")
-            }
-            .disabled(set.pages.isEmpty)
-            .help("The whole set's text with the lines joined into paragraphs, for finishing touches before export")
         }
+        } else {
         ToolbarItemGroup {
             Menu {
                 exportMenuItems
@@ -332,11 +328,9 @@ struct SetView: View {
             } primaryAction: {
                 requestExport(.textPDF)
             }
-            // Exports are made from the document text: only once the set is combined.
             .disabled(!set.isCombined || set.pages.isEmpty || exporting)
-            .help(set.isCombined
-                  ? String(localized: "Export a PDF from the document text. The arrow next to the button offers a searchable PDF of the scans, Markdown with images, and a website.")
-                  : String(localized: "Combine into a document first"))
+            .help("Export a PDF from the document text. The arrow next to the button offers a searchable PDF of the scans, Markdown with images, and a website.")
+        }
         }
     }
 
@@ -408,44 +402,48 @@ struct SetView: View {
 
     // MARK: Page list and document navigation
 
-    /// The page list's selection. After combining, clicking a page goes to that page in the
-    /// document text (which stays open); "Open Page" in a page's context menu opens the page
-    /// view. Selections made by the app (a new scan, Fill Gaps) go straight through.
+    /// The page list's selection. In Sivut, the page opened in the page view. In Viimeistely
+    /// the list has no selection: clicking a page goes to it in the document text (the scan's
+    /// page is marked quietly instead).
     private var listSelection: Binding<UUID?> {
-        Binding(get: { selectedPage }, set: { new in
-            if let new, new != DocumentSet.documentRowID, set.isCombined, openingPage != new {
-                openDocument(at: new)
+        Binding(get: { stage == .pages ? selectedPage : nil }, set: { new in
+            if stage == .finishing {
+                if let new { openDocument(at: new) }
             } else {
                 selectedPage = new
             }
-            openingPage = nil
         })
     }
 
-    /// Yhdistä asiakirjaksi: the pages' lines joined into the document text, which opens.
-    private func combine() {
-        guard !set.pages.isEmpty else { return }
-        if !set.isCombined { set.joinLines() }
-        selectedPage = DocumentSet.documentRowID
-    }
-
-    /// A step in the header was clicked.
-    private func goTo(_ step: WorkflowStep) {
-        switch step {
-        case .scan: if scanner.isReady { scanPage() } else { importing = true }
-        case .check: if let page = set.firstUncheckedPage ?? set.pages.first?.id { openPage(page) }
-        case .combine, .finish: selectedPage = DocumentSet.documentRowID
-        case .export: break
+    /// Switches stage. Viimeistely for a set not combined yet asks first, then combines it.
+    private func requestStage(_ target: SetStage) {
+        if SetStage.needsCombining(toEnter: target, combined: set.isCombined) {
+            confirmCombine = true
+        } else {
+            setStage(target)
         }
     }
 
-    private func openDocument(at page: UUID) {
-        documentPageRequest = .init(page: page, token: (documentPageRequest?.token ?? 0) + 1)
-        selectedPage = DocumentSet.documentRowID
+    private func setStage(_ target: SetStage) {
+        stage = target
+        set.savedStage = target
     }
 
+    private func combine() {
+        guard !set.pages.isEmpty else { return }
+        if !set.isCombined { set.joinLines() }
+        setStage(.finishing)
+    }
+
+    /// A page in the document text (a thumbnail clicked, Muokkaa asiakirjassa).
+    private func openDocument(at page: UUID) {
+        documentPageRequest = .init(page: page, token: (documentPageRequest?.token ?? 0) + 1)
+        if set.isCombined { setStage(.finishing) }
+    }
+
+    /// A page in the page view (Avaa sivu, Täytä aukot): Sivut.
     private func openPage(_ id: UUID) {
-        openingPage = id
+        setStage(.pages)
         selectedPage = id
     }
 
@@ -747,44 +745,6 @@ struct SetView: View {
                     errorMessage = String(localized: "Export failed: \(error.localizedDescription)")
                 }
             }
-        }
-    }
-}
-
-/// "Document text" row above the pages: the set's joined text and whether it's up to date.
-private struct DocumentRow: View {
-    @ObservedObject var set: DocumentSet
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "doc.text")
-                .font(.title2)
-                .foregroundStyle(.secondary)
-                .frame(width: 28 + 56 + 10, alignment: .center)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Document Text").font(.body)
-                status
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, 3)
-    }
-
-    @ViewBuilder
-    private var status: some View {
-        if set.document == nil || (set.documentIsStale && set.document?.edited != true) {
-            // Joined again by itself when opened.
-            Label("Follows the pages", systemImage: "arrow.triangle.2.circlepath")
-                .foregroundStyle(.secondary).font(.caption)
-        } else if set.documentIsStale {
-            Label("Pages have changed", systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange).font(.caption)
-        } else if set.document?.edited == true {
-            Label("Edited by you", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green).font(.caption)
-        } else {
-            Label("Lines joined", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green).font(.caption)
         }
     }
 }

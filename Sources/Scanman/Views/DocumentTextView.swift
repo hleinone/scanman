@@ -11,8 +11,6 @@ struct DocumentTextView: View {
     var pageRequest: PageRequest? = nil
     /// The page actions on the scan pane, for the page it shows.
     var pageActions = PageActions()
-    /// Yhdistä asiakirjaksi: makes the document text (for a set not combined yet).
-    var onCombine: () -> Void = {}
     /// The page the scan shows changed (for the page list's mark).
     var onShownPage: (UUID) -> Void = { _ in }
     /// Open the gap filler on this page.
@@ -60,7 +58,8 @@ struct DocumentTextView: View {
                         .frame(minHeight: 240)
                 }
             } else {
-                uncombined
+                // Viimeistely opens only for a combined set.
+                ContentUnavailableView("Not combined yet", systemImage: "doc.on.doc")
             }
         }
         .onAppear(perform: joinIfNeeded)
@@ -85,34 +84,6 @@ struct DocumentTextView: View {
         .onChange(of: set.pagesFingerprint) { joinIfNeeded() }
     }
 
-    /// Not combined yet: what the document text would be, read-only, and the step that makes it.
-    private var uncombined: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Not combined yet").font(.headline)
-                    Text("This is what the document text will be. Combining joins the pages' lines into paragraphs over the whole set. After that the text is edited here in the document, and the pages' own texts become read-only.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer()
-                Button(action: onCombine) {
-                    Label("Combine into Document", systemImage: "doc.on.doc")
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-            }
-            MarkdownPreview(text: set.joinedPreview, images: previewImages)
-                .border(Color(nsColor: .separatorColor))
-                .task(id: thumbnailSources) {
-                    previewImages = await FigureThumbnails.make(thumbnailSources, maxSide: 900)
-                        .compactMapValues { $0.cgImage(forProposedRect: nil, context: nil, hints: nil) }
-                }
-        }
-        .padding(12)
-    }
-
     private func textPane(_ document: JoinedDocument) -> some View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
@@ -133,6 +104,7 @@ struct DocumentTextView: View {
                     if set.documentIsStale {
                         staleBanner
                     }
+                    pagesBanners
                     let gaps = set.pagesWithGaps
                     if !gaps.isEmpty {
                         gapsNote(gaps)
@@ -371,14 +343,15 @@ struct DocumentTextView: View {
         Self.registerUndo(undoManager, set: set, restoring: before)
     }
 
-    private static func registerUndo(_ undoManager: UndoManager?, set: DocumentSet, restoring document: JoinedDocument?) {
+    private static func registerUndo(_ undoManager: UndoManager?, set: DocumentSet, restoring document: JoinedDocument?,
+                                     actionName: String = String(localized: "Join Again")) {
         guard let undoManager else { return }
         undoManager.registerUndo(withTarget: set) { set in
             let current = set.document
             set.restoreDocument(document)
-            registerUndo(undoManager, set: set, restoring: current)
+            registerUndo(undoManager, set: set, restoring: current, actionName: actionName)
         }
-        undoManager.setActionName(String(localized: "Join Again"))
+        undoManager.setActionName(actionName)
     }
 
     /// Find & Replace and spell checking, for tidying up before export.
@@ -412,6 +385,48 @@ struct DocumentTextView: View {
                 .help("Make the document text anew from the pages. Your edits here are replaced (Undo brings them back).")
             Button("Ignore") { save(); set.acceptDocumentAsIs() }
                 .help("Keep this text as it is")
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    /// Pages added or removed after combining: their sections aren't in the document text yet
+    /// (or are still there), until the user says so.
+    @ViewBuilder
+    private var pagesBanners: some View {
+        let new = set.pagesNotInDocument.count, removed = set.removedPagesInDocument.count
+        if new > 0 {
+            banner(new == 1 ? String(localized: "1 new page isn't in the document yet")
+                            : String(localized: "\(new) new pages aren't in the document yet"),
+                   systemImage: "doc.badge.plus", button: String(localized: "Add to Document"),
+                   help: String(localized: "Add the new pages' texts to the document text, each after the page before it, with its page mark. Undo (⌘Z) takes them out again.")) {
+                save()
+                if let before = set.addNewPagesToDocument() {
+                    Self.registerUndo(undoManager, set: set, restoring: before, actionName: String(localized: "Add to Document"))
+                }
+            }
+        }
+        if removed > 0 {
+            banner(removed == 1 ? String(localized: "The text of 1 removed page is still in the document")
+                                : String(localized: "The text of \(removed) removed pages is still in the document"),
+                   systemImage: "doc.badge.minus", button: String(localized: "Remove from Document"),
+                   help: String(localized: "Remove the removed pages' parts, with their page marks, from the document text. Undo (⌘Z) brings them back.")) {
+                save()
+                if let before = set.removeRemovedPagesFromDocument() {
+                    Self.registerUndo(undoManager, set: set, restoring: before, actionName: String(localized: "Remove from Document"))
+                }
+            }
+        }
+    }
+
+    private func banner(_ text: String, systemImage: String, button: String, help: String,
+                        action: @escaping () -> Void) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: systemImage).foregroundStyle(.secondary)
+            Text(text).font(.callout)
+            Spacer()
+            Button(button, action: action).help(help)
         }
         .controlSize(.small)
         .padding(.horizontal, 8).padding(.vertical, 5)

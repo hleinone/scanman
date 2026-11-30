@@ -2,25 +2,19 @@ import XCTest
 @testable import Scanman
 
 final class WorkflowTests: XCTestCase {
-    func testTheCurrentStep() {
-        XCTAssertEqual(WorkflowStep.current(pageCount: 0, allPagesChecked: false, combined: false), .scan)
-        XCTAssertEqual(WorkflowStep.current(pageCount: 3, allPagesChecked: false, combined: false), .check)
-        XCTAssertEqual(WorkflowStep.current(pageCount: 3, allPagesChecked: true, combined: false), .combine)
-        XCTAssertEqual(WorkflowStep.current(pageCount: 3, allPagesChecked: false, combined: true), .finish)
-        XCTAssertEqual(WorkflowStep.current(pageCount: 3, allPagesChecked: true, combined: true), .finish)
-        // Vie is never the current step.
-        for pages in [0, 3] { for checked in [false, true] { for combined in [false, true] {
-            XCTAssertNotEqual(WorkflowStep.current(pageCount: pages, allPagesChecked: checked, combined: combined), .export)
-        } } }
+    func testTheStageASetOpensIn() {
+        XCTAssertEqual(SetStage.initial(saved: nil, combined: false), .pages)
+        XCTAssertEqual(SetStage.initial(saved: nil, combined: true), .finishing)
+        XCTAssertEqual(SetStage.initial(saved: .pages, combined: true), .pages, "the last stage used")
+        XCTAssertEqual(SetStage.initial(saved: .finishing, combined: true), .finishing)
+        XCTAssertEqual(SetStage.initial(saved: .finishing, combined: false), .pages, "not combined (any more): Sivut")
     }
 
-    func testWhichStepsCanBeGoneTo() {
-        XCTAssertTrue(WorkflowStep.isAvailable(.scan, pageCount: 0, combined: false))
-        XCTAssertFalse(WorkflowStep.isAvailable(.check, pageCount: 0, combined: false))
-        XCTAssertTrue(WorkflowStep.isAvailable(.combine, pageCount: 2, combined: false))
-        XCTAssertFalse(WorkflowStep.isAvailable(.finish, pageCount: 2, combined: false))
-        XCTAssertFalse(WorkflowStep.isAvailable(.export, pageCount: 2, combined: false), "Vie waits for combining")
-        XCTAssertTrue(WorkflowStep.isAvailable(.export, pageCount: 2, combined: true))
+    func testOnlyEnteringFinishingUncombinedCombines() {
+        XCTAssertTrue(SetStage.needsCombining(toEnter: .finishing, combined: false))
+        XCTAssertFalse(SetStage.needsCombining(toEnter: .finishing, combined: true))
+        XCTAssertFalse(SetStage.needsCombining(toEnter: .pages, combined: false))
+        XCTAssertFalse(SetStage.needsCombining(toEnter: .pages, combined: true))
     }
 
     /// Every export, the PDF of the scans too, needs the set combined (and pages).
@@ -62,10 +56,7 @@ final class WorkflowTests: XCTestCase {
         XCTAssertFalse(set.isCombined)
         XCTAssertEqual(set.joinedPreview, "Eka rivi.")
         XCTAssertFalse(set.isCombined, "the preview doesn't combine")
-        XCTAssertEqual(set.initialSelection, set.pages.first?.id, "not combined: the first page opens")
         set.joinLines()
         XCTAssertTrue(set.isCombined)
-        XCTAssertEqual(set.workflowStep, .finish)
-        XCTAssertEqual(set.initialSelection, DocumentSet.documentRowID, "combined: the document text opens")
     }
 }
