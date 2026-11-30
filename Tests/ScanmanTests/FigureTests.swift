@@ -112,18 +112,21 @@ final class FigureTests: XCTestCase {
 
     // MARK: Into the set
 
-    func testSuggestionsReplaceEarlierOnesAndSkipKeptAreas() {
+    func testDetectedAreasAreAddedExceptExistingAndDismissedOnes() {
         let kept = Figure(id: "user01", rect: CGRect(x: 0.1, y: 0.1, width: 0.4, height: 0.3), source: .user)
         let old = Figure(id: "old001", rect: CGRect(x: 0.5, y: 0.6, width: 0.3, height: 0.3), source: .vision)
-        var ids: Set<String> = ["user01", "old001"]
-        let figures = DocumentSet.figures([kept, old], withSuggestions: [
+        let dismissed = Figure(id: "gone01", rect: CGRect(x: 0.1, y: 0.45, width: 0.3, height: 0.1), source: .vision)
+        var ids: Set<String> = ["user01", "old001", "gone01"]
+        let figures = DocumentSet.figures([kept, old], withDetected: [
             CGRect(x: 0.11, y: 0.1, width: 0.4, height: 0.3),   // the kept one again
-            CGRect(x: 0.2, y: 0.6, width: 0.5, height: 0.3),    // new
-        ], ids: &ids)
-        XCTAssertEqual(figures.count, 2)
-        XCTAssertEqual(figures[0], kept)
-        XCTAssertEqual(figures[1].source, .vision)
-        XCTAssertNotEqual(figures[1].id, "old001")
+            CGRect(x: 0.5, y: 0.61, width: 0.3, height: 0.3),   // the earlier detected one again
+            CGRect(x: 0.1, y: 0.46, width: 0.3, height: 0.1),   // the one the user removed
+            CGRect(x: 0.6, y: 0.1, width: 0.3, height: 0.2),    // new
+        ], dismissed: [dismissed], ids: &ids)
+        XCTAssertEqual(figures.count, 3)
+        XCTAssertEqual(Array(figures.prefix(2)), [kept, old])
+        XCTAssertEqual(figures[2].source, .vision)
+        XCTAssertFalse(["user01", "old001", "gone01"].contains(figures[2].id))
     }
 
     func testAITranscriptionLinksPlaceholdersToFigures() {

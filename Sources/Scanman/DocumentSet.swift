@@ -64,7 +64,8 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
             manifest = SetManifest(name: folder.lastPathComponent)
         }
         let set = DocumentSet(folder: folder, manifest: manifest)
-        let migrated = set.migratePerPageJoining()
+        var migrated = set.migratePerPageJoining()
+        if manifest.detectedFiguresInText != true, set.addDetectedFiguresToText() > 0 { migrated = true }
         // Drop pages whose file name isn't a plain name in `pages/`: a manifest from elsewhere
         // could point at any file, which Remove, Rescan or Rotate would then trash or delete.
         // Pages whose image is just missing are kept (with their text) and marked instead, since
@@ -107,7 +108,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     func save() throws {
         try FileManager.default.createDirectory(at: pagesFolder, withIntermediateDirectories: true)
         let manifest = SetManifest(name: name, createdAt: createdAt, textLanguage: textLanguage,
-                                   pages: pages, document: document)
+                                   pages: pages, document: document, detectedFiguresInText: true)
         try Self.encoder.encode(manifest).write(to: manifestURL, options: .atomic)
     }
 
@@ -185,8 +186,24 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     func setEditedText(_ text: String?, for id: UUID) {
         guard let index = pages.firstIndex(where: { $0.id == id }) else { return }
+        let before = Self.figureIDs(in: pages[index].finalText)
         pages[index].editedText = text
+        let after = Self.figureIDs(in: pages[index].finalText)
+        // A detected area whose tag line was deleted is dismissed, as if removed on the scan;
+        // its tag coming back (Undo, paste) brings it back.
+        for figure in pages[index].figureList where figure.source == .vision
+            && before.contains(figure.id) && !after.contains(figure.id) {
+            dismiss(figure.id, at: index)
+        }
+        for figure in pages[index].dismissedFigures ?? [] where after.contains(figure.id) && !before.contains(figure.id) {
+            pages[index].dismissedFigures?.removeAll { $0.id == figure.id }
+            pages[index].figures = pages[index].figureList + [figure]
+        }
         saveReportingErrors()
+    }
+
+    static func figureIDs(in text: String) -> Set<String> {
+        Set(text.components(separatedBy: "\n").compactMap(Markdown.figureID(inLine:)))
     }
 
     // MARK: Joined document text
@@ -232,6 +249,21 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     /// Lines used to be joined per page, which broke words and paragraphs that continue on
     /// the next page. Put such pages back to their line-by-line text. Returns true if any.
+    /// Detected areas used to be only suggested, outside the text, until kept. Now they're in
+    /// the text like any other area: those left from before get their tags. Returns how many.
+    @discardableResult
+    func addDetectedFiguresToText() -> Int {
+        var count = 0
+        for index in pages.indices {
+            for figure in pages[index].figureList where figure.source == .vision {
+                insertPlaceholder(for: figure.id, at: index)
+                count += 1
+            }
+            if pages[index].figureList.contains(where: { $0.source == .vision }) { dropRecognizedTextInsideAreas(at: index) }
+        }
+        return count
+    }
+
     private func migratePerPageJoining() -> Bool {
         var changed = false
         for index in pages.indices {
@@ -299,8 +331,13 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
             pages[index].ocrLines = analysis.lines
             pages[index].textStyleVersion = TextStyleAnalysis.version
             var ids = figureIDs
-            pages[index].figures = Self.figures(pages[index].figureList, withSuggestions: analysis.figureSuggestions,
-                                                ids: &ids)
+            let before = Set(pages[index].figureList.map(\.id))
+            pages[index].figures = Self.figures(pages[index].figureList, withDetected: analysis.figureSuggestions,
+                                                dismissed: pages[index].dismissedFigures ?? [], ids: &ids)
+            // New detected areas go into the text (hand-edited text too: it's only an addition).
+            let added = pages[index].figureList.filter { !before.contains($0.id) }
+            for figure in added { insertPlaceholder(for: figure.id, at: index) }
+            if !added.isEmpty { dropRecognizedTextInsideAreas(at: index) }
             saveReportingErrors()
         case .failure(let error):
             lastError = String(localized: "Couldn't read page \(index + 1): \(error.localizedDescription)")
@@ -409,8 +446,15 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         case .success(let transcription):
             var ids = figureIDs
             let applied = Self.applying(transcription, to: pages[index], keeping: document?.text ?? "", ids: &ids)
-            pages[index].aiText = applied.text
             pages[index].figures = applied.figures
+            // Detected areas Claude didn't mark itself keep their tags in its text too.
+            var text = applied.text
+            for figure in applied.figures where figure.source == .vision && !Self.lines(text, referTo: figure.id) {
+                let lines = text.isEmpty ? [] : text.components(separatedBy: "\n")
+                let placeholder = Markdown.placeholder(id: figure.id, description: figure.caption ?? String(localized: "Image"))
+                text = Self.inserting(placeholder, at: insertionIndex(for: figure, on: pages[index], lines: lines), into: lines)
+            }
+            pages[index].aiText = text
             saveReportingErrors()
         case .failure(let error):
             lastError = String(localized: "Couldn't improve page \(index + 1) with AI: \(error.localizedDescription)")
@@ -422,11 +466,12 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     /// Every figure id used in the set, so new ones don't clash.
     var figureIDs: Set<String> { Set(pages.flatMap { $0.figureList.map(\.id) }) }
 
-    /// The page's figures with on-device suggestions refreshed: earlier suggestions are
-    /// replaced, and new ones that overlap a kept figure are left out.
-    static func figures(_ current: [Figure], withSuggestions suggestions: [CGRect], ids: inout Set<String>) -> [Figure] {
-        var figures = current.filter { $0.source != .vision }
-        for rect in suggestions where !figures.contains(where: { Figure.overlap($0.rect, rect) > 0.3 }) {
+    /// The page's figures with newly detected areas added: ones that overlap an area already
+    /// there, or one the user removed (`dismissed`), are left out.
+    static func figures(_ current: [Figure], withDetected detected: [CGRect], dismissed: [Figure],
+                        ids: inout Set<String>) -> [Figure] {
+        var figures = current
+        for rect in detected where !(figures + dismissed).contains(where: { Figure.overlap($0.rect, rect) > 0.3 }) {
             let id = Figure.newID(avoiding: ids)
             ids.insert(id)
             figures.append(Figure(id: id, rect: rect, source: .vision))
@@ -442,6 +487,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         let inUse = Set((page.editedText ?? "").components(separatedBy: "\n").compactMap(Markdown.figureID(inLine:))
             + documentText.components(separatedBy: "\n").compactMap(Markdown.figureID(inLine:)))
         var figures = page.figureList.filter { $0.source == .user || ($0.source == .ai && inUse.contains($0.id)) }
+        let detected = page.figureList.filter { $0.source == .vision }
         var numbers: [String: String] = [:]
         for figure in transcription.figures {
             let id = Figure.newID(avoiding: ids)
@@ -451,10 +497,8 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
             figures.append(Figure(id: id, rect: figure.rect, source: .ai, caption: caption.isEmpty ? nil : caption))
         }
         let aiRects = figures.filter { $0.source == .ai }.map(\.rect)
-        let suggestions = page.figureList.filter { s in
-            s.source == .vision && !aiRects.contains { Figure.overlap($0, s.rect) > 0.3 }
-        }
-        figures += suggestions
+        // Detected areas stay, unless one of Claude's is the same picture.
+        figures += detected.filter { s in inUse.contains(s.id) || !aiRects.contains { Figure.overlap($0, s.rect) > 0.3 } }
         let text = transcription.text.components(separatedBy: "\n").map { line -> String in
             guard let number = Markdown.figureID(inLine: line), let id = numbers[number],
                   let description = Markdown.image(inLine: line)?.description else { return line }
@@ -468,6 +512,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     /// A page's image areas and the texts that refer to them, for undo.
     struct FigureSnapshot {
         var figures: [Figure]?
+        var dismissed: [Figure]?
         var editedText: String?
         var aiText: String?
         var document: JoinedDocument?
@@ -475,12 +520,13 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     func figureSnapshot(_ pageID: UUID) -> FigureSnapshot? {
         guard let page = page(pageID) else { return nil }
-        return FigureSnapshot(figures: page.figures, editedText: page.editedText, aiText: page.aiText, document: document)
+        return FigureSnapshot(figures: page.figures, dismissed: page.dismissedFigures, editedText: page.editedText, aiText: page.aiText, document: document)
     }
 
     func restore(_ snapshot: FigureSnapshot, page pageID: UUID) {
         guard let index = pages.firstIndex(where: { $0.id == pageID }) else { return }
         pages[index].figures = snapshot.figures
+        pages[index].dismissedFigures = snapshot.dismissed
         pages[index].editedText = snapshot.editedText
         pages[index].aiText = snapshot.aiText
         document = snapshot.document
@@ -496,36 +542,40 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         // A given id is one whose tag is already in the text (Add Image, or a typed tag).
         let id = given ?? Figure.newID(avoiding: figureIDs)
         pages[index].figures = pages[index].figureList + [Figure(id: id, rect: rect, source: .user)]
-        insertPlaceholder(for: id, at: index)
+        let final = insertPlaceholder(for: id, at: index)
         dropRecognizedTextInsideAreas(at: index)
         saveReportingErrors()
-        return id
+        return final
     }
 
-    /// A moved or resized area. A suggestion that's changed counts as kept.
+    /// A moved or resized area.
     func updateFigure(_ id: String, rect: CGRect, page pageID: UUID) {
         updateFigure(id, quad: Quad(rect: rect), page: pageID)
     }
 
-    /// An area whose corners were moved. A suggestion that's changed counts as kept.
+    /// An area whose corners were moved.
     func updateFigure(_ id: String, quad: Quad, page pageID: UUID) {
         guard let index = pages.firstIndex(where: { $0.id == pageID }),
               let f = pages[index].figureList.firstIndex(where: { $0.id == id }) else { return }
         var figures = pages[index].figureList
         figures[f].quad = quad
-        let wasSuggestion = figures[f].source == .vision
-        if wasSuggestion { figures[f].source = .user }
         pages[index].figures = figures
-        if wasSuggestion { insertPlaceholder(for: id, at: index) }
         dropRecognizedTextInsideAreas(at: index)
         saveReportingErrors()
     }
 
-    /// Keeps a suggestion: it becomes the user's, with a placeholder in the text.
-    func keepFigure(_ id: String, page pageID: UUID) {
-        guard let figure = page(pageID)?.figureList.first(where: { $0.id == id }) else { return }
-        updateFigure(id, quad: figure.quad, page: pageID)
+    /// Brings back a detected area the user removed, with its tag at its place in the text.
+    func restoreDetectedFigure(_ id: String, page pageID: UUID) {
+        guard let index = pages.firstIndex(where: { $0.id == pageID }),
+              let figure = pages[index].dismissedFigures?.first(where: { $0.id == id }) else { return }
+        pages[index].dismissedFigures?.removeAll { $0.id == id }
+        if pages[index].dismissedFigures?.isEmpty == true { pages[index].dismissedFigures = nil }
+        pages[index].figures = pages[index].figureList + [figure]
+        insertPlaceholder(for: id, at: index)
+        dropRecognizedTextInsideAreas(at: index)
+        saveReportingErrors()
     }
+
 
     /// Sovita kulmat: moves the area's corners onto the edges of the photo or card Vision finds
     /// there, if it finds one close to the area. Returns false when it finds none.
@@ -541,11 +591,22 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     /// Removes an area and its placeholders from the page's texts and the document text.
     func removeFigure(_ id: String, page pageID: UUID) {
         guard let index = pages.firstIndex(where: { $0.id == pageID }) else { return }
+        let text = pages[index].finalText
+        dismiss(id, at: index)
+        if Self.lines(text, referTo: id) {
+            pages[index].editedText = pages[index].editedText(forDraft: Self.removingPlaceholders(of: id, from: text))
+        }
+        saveReportingErrors()
+    }
+
+    /// Takes the area off the page (a detected one is remembered as dismissed) and its tags out
+    /// of Claude's text and the document text. The page's own text is the caller's.
+    private func dismiss(_ id: String, at index: Int) {
+        if let figure = pages[index].figureList.first(where: { $0.id == id }), figure.source == .vision {
+            pages[index].dismissedFigures = (pages[index].dismissedFigures ?? []).filter { $0.id != id } + [figure]
+        }
         pages[index].figures = pages[index].figureList.filter { $0.id != id }
         let page = pages[index]
-        if Self.lines(page.finalText, referTo: id) {
-            pages[index].editedText = page.editedText(forDraft: Self.removingPlaceholders(of: id, from: page.finalText))
-        }
         if let ai = page.aiText, Self.lines(ai, referTo: id) {
             pages[index].aiText = Self.removingPlaceholders(of: id, from: ai)
         }
@@ -553,7 +614,6 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
             doc.text = Self.removingPlaceholders(of: id, from: doc.text)
             document = doc
         }
-        saveReportingErrors()
     }
 
     /// Text that's part of a picture leaves the page text. A page whose text is still the
@@ -570,19 +630,36 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         pages[index].editedText = page.editedText(forDraft: kept.joined(separator: "\n"))
     }
 
-    private func insertPlaceholder(for id: String, at index: Int) {
+    @discardableResult
+    private func insertPlaceholder(for id: String, at index: Int) -> String {
         let page = pages[index]
-        guard let figure = page.figureList.first(where: { $0.id == id }), !Self.lines(page.finalText, referTo: id) else { return }
+        guard let figure = page.figureList.first(where: { $0.id == id }), !Self.lines(page.finalText, referTo: id) else { return id }
         let lines = page.finalText.isEmpty ? [] : page.finalText.components(separatedBy: "\n")
+        let at = insertionIndex(for: figure, on: page, lines: lines)
+        // A tag already there with no area (typed, or from Add Image) right where this one
+        // would go is taken to mean this picture: the area gets its id instead of a second tag.
+        let used = figureIDs.union((page.dismissedFigures ?? []).map(\.id))
+        let waiting = lines.enumerated().compactMap { i, line in
+            Markdown.figureID(inLine: line).flatMap { used.contains($0) ? nil : (i, $0) }
+        }
+        if let (_, tagID) = waiting.filter({ abs($0.0 - at) <= 2 }).min(by: { abs($0.0 - at) < abs($1.0 - at) }) {
+            pages[index].figures = page.figureList.map { $0.id == id ? Figure(id: tagID, quad: $0.quad, source: $0.source, caption: $0.caption) : $0 }
+            return tagID
+        }
+        let placeholder = Markdown.placeholder(id: id, description: figure.caption ?? String(localized: "Image"))
+        pages[index].editedText = page.editedText(forDraft: Self.inserting(placeholder, at: at, into: lines))
+        return id
+    }
+
+    /// Where `figure`'s tag goes among `lines`: before the line nearest the area's top.
+    private func insertionIndex(for figure: Figure, on page: Page, lines: [String]) -> Int {
         var rows: [CGRect] = []
         if let image = try? ImageFiles.load(url(for: page)),
            let gray = ImageFiles.grayscalePixels(image, maxSide: 1400) {
             rows = Gaps.detectRows(pixels: gray.pixels, width: gray.width, height: gray.height)
         }
-        let at = Gaps.insertionIndex(forTop: figure.rect.minY, textLines: lines,
-                                     ocrLines: (page.ocrLines ?? []).map { ($0.text, $0.box) }, rows: rows)
-        let placeholder = Markdown.placeholder(id: id, description: figure.caption ?? String(localized: "Image"))
-        pages[index].editedText = page.editedText(forDraft: Self.inserting(placeholder, at: at, into: lines))
+        return Gaps.insertionIndex(forTop: figure.rect.minY, textLines: lines,
+                                   ocrLines: (page.ocrLines ?? []).map { ($0.text, $0.box) }, rows: rows)
     }
 
     /// Text with `line` inserted before line `index` (or at the end).

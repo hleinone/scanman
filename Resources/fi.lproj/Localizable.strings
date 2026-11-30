@@ -279,6 +279,9 @@
 "Add Image" = "Lisää kuva";
 "Add an image tag at the cursor, then drag on the scan to mark the image" = "Lisää kuvatagi kursorin kohdalle ja rajaa kuva sitten vetämällä skannauksen päällä";
 "Drag on the scan to mark the image" = "Rajaa kuva vetämällä";
-"1 suggested image" = "1 ehdotettu kuva";
-"%lld suggested images" = "%lld ehdotettua kuvaa";
-"Show the first image area found on the scan that isn't in the text yet" = "Näytä ensimmäinen skannauksesta löytynyt kuva-alue, jota ei vielä ole tekstissä";
+"Image has no area" = "Kuvalta puuttuu rajaus";
+"Drag on the scan to mark the image for this tag" = "Rajaa tämän tagin kuva vetämällä skannauksen päällä";
+"Restore Detected Image" = "Palauta tunnistettu kuva";
+"Restore Detected Image %lld" = "Palauta tunnistettu kuva %lld";
+"Draw New Image" = "Rajaa uusi kuva";
+"Add an image, or bring back one found on the scan that was removed" = "Lisää kuva tai palauta poistettu, skannauksesta tunnistettu kuva";

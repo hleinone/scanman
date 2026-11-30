@@ -226,12 +226,9 @@ final class FigureEditingTests: XCTestCase {
         // Lines 0...5 at tops 0.10, 0.18, ... 0.50; a picture over lines 2 and 3.
         let (set, pageID) = try makeSet(text: ["Otsikko", "Kuvateksti alla", "JÄSENKORTTI", "Omistajan nimi", "Kuvan selitys.", "Loppu"]
             .joined(separator: "\n"))
-        // A suggestion changes nothing.
-        let suggestion = Figure(id: "sug001", rect: CGRect(x: 0.05, y: 0.25, width: 0.9, height: 0.14), source: .vision)
-        set.restore(DocumentSet.FigureSnapshot(figures: [suggestion], editedText: nil, aiText: nil, document: nil), page: pageID)
-        XCTAssertTrue(set.page(pageID)!.finalText.contains("JÄSENKORTTI"))
-        // Kept, its text goes and the placeholder takes its place; captions stay.
-        set.keepFigure("sug001", page: pageID)
+        // A detected area: its text goes and the placeholder takes its place; captions stay.
+        let detected = Figure(id: "sug001", rect: CGRect(x: 0.05, y: 0.25, width: 0.9, height: 0.14), source: .vision)
+        set.restore(DocumentSet.FigureSnapshot(figures: [detected], editedText: nil, aiText: nil, document: nil), page: pageID)
         let page = try XCTUnwrap(set.page(pageID))
         XCTAssertNil(page.editedText)
         XCTAssertEqual(page.finalText.components(separatedBy: "\n"),
@@ -260,18 +257,72 @@ final class FigureEditingTests: XCTestCase {
         XCTAssertFalse(set.page(pageID)!.finalText.contains("JÄSENKORTTI"))
     }
 
-    func testKeepingASuggestionAddsItsPlaceholderAndMovingKeepsIt() throws {
-        let suggestion = Figure(id: "sug001", rect: CGRect(x: 0.1, y: 0.05, width: 0.3, height: 0.1), source: .vision)
-        let (set, pageID) = try makeSet(text: "rivi 0\nrivi 1", figures: [suggestion])
-        XCTAssertFalse(DocumentSet.lines(set.page(pageID)!.finalText, referTo: "sug001"))
-        set.updateFigure("sug001", rect: CGRect(x: 0.1, y: 0.05, width: 0.4, height: 0.1), page: pageID)
+    func testDetectedAreasFromBeforeGetTheirTagsWhenTheSetIsOpened() throws {
+        let detected = Figure(id: "sug001", rect: CGRect(x: 0.1, y: 0.05, width: 0.3, height: 0.04), source: .vision)
+        var page = Page(fileName: "p.png")
+        try Data().write(to: folder.appendingPathComponent("pages/p.png"))
+        page.ocrLines = [TextLine(text: "rivi 0", box: CGRect(x: 0.1, y: 0.8, width: 0.8, height: 0.03), confidence: 1)]
+        page.figures = [detected]
+        page.editedText = "rivi 0 (korjattu)"
+        var manifest = SetManifest(name: "Testi")
+        manifest.pages = [page]
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(manifest).write(to: folder.appendingPathComponent(DocumentSet.manifestName))
+        let set = try DocumentSet.open(folder: folder)
+        let lines = set.pages[0].finalText.components(separatedBy: "\n")
+        XCTAssertEqual(lines.map { Markdown.figureID(inLine: $0) }, ["sug001", nil])
+        XCTAssertEqual(lines[1], "rivi 0 (korjattu)")
+        // Once: after that, removing the tag by hand isn't undone by opening the set again.
+        set.setEditedText("rivi 0 (korjattu)", for: set.pages[0].id)
+        let again = try DocumentSet.open(folder: folder)
+        XCTAssertEqual(again.pages[0].finalText, "rivi 0 (korjattu)")
+        XCTAssertEqual(again.pages[0].dismissedFigures?.map(\.id), ["sug001"])
+    }
+
+    func testRemovingADetectedAreaRemembersItAndRestoringBringsItBack() throws {
+        let detected = Figure(id: "sug001", rect: CGRect(x: 0.1, y: 0.05, width: 0.3, height: 0.04), source: .vision)
+        let (set, pageID) = try makeSet(text: "rivi 0\nrivi 1", figures: [detected])
+        set.setEditedText("![Kuva](figure:sug001)\nrivi 0 (korjattu)\nrivi 1", for: pageID)
+        set.removeFigure("sug001", page: pageID)
         var page = try XCTUnwrap(set.page(pageID))
-        XCTAssertEqual(page.figureList.first?.source, .user)
-        XCTAssertEqual(page.finalText.components(separatedBy: "\n").first.flatMap(Markdown.figureID(inLine:)), "sug001")
-        // Moving again doesn't add a second placeholder.
-        set.updateFigure("sug001", rect: CGRect(x: 0.5, y: 0.5, width: 0.4, height: 0.1), page: pageID)
+        XCTAssertEqual(page.figureList, [])
+        XCTAssertEqual(page.dismissedFigures, [detected])
+        XCTAssertEqual(page.finalText, "rivi 0 (korjattu)\nrivi 1")
+        // Restored: the area and its tag at its place.
+        set.restoreDetectedFigure("sug001", page: pageID)
         page = try XCTUnwrap(set.page(pageID))
-        XCTAssertEqual(page.finalText.components(separatedBy: "\n").filter { Markdown.figureID(inLine: $0) == "sug001" }.count, 1)
+        XCTAssertEqual(page.figureList, [detected])
+        XCTAssertNil(page.dismissedFigures)
+        XCTAssertEqual(page.finalText.components(separatedBy: "\n").first.flatMap(Markdown.figureID(inLine:)), "sug001")
+        // A drawn area removed is just gone.
+        let drawn = try XCTUnwrap(set.addFigure(CGRect(x: 0.5, y: 0.6, width: 0.3, height: 0.2), page: pageID))
+        set.removeFigure(drawn, page: pageID)
+        XCTAssertNil(set.page(pageID)?.dismissedFigures)
+    }
+
+    func testDeletingADetectedAreasTagLineDismissesItAndUndoingBringsItBack() throws {
+        let detected = Figure(id: "sug001", rect: CGRect(x: 0.1, y: 0.05, width: 0.3, height: 0.04), source: .vision)
+        let (set, pageID) = try makeSet(text: "rivi 0\nrivi 1", figures: [detected])
+        let withTag = set.page(pageID)!.finalText
+        XCTAssertTrue(DocumentSet.lines(withTag, referTo: "sug001"), "detected areas are in the automatic text")
+        set.setEditedText("rivi 0\nrivi 1", for: pageID)
+        XCTAssertEqual(set.page(pageID)?.figureList, [])
+        XCTAssertEqual(set.page(pageID)?.dismissedFigures, [detected])
+        set.setEditedText(withTag, for: pageID)
+        XCTAssertEqual(set.page(pageID)?.figureList, [detected])
+        XCTAssertEqual(set.page(pageID)?.dismissedFigures, [])
+    }
+
+    func testAnAreaGoesToATagWithoutOneRightThere() throws {
+        let (set, pageID) = try makeSet(text: (0..<6).map { "rivi \($0)" }.joined(separator: "\n"))
+        // A tag typed by hand before line 3, with no area yet.
+        set.setEditedText("rivi 0\nrivi 1\nrivi 2\n![Kuva](figure:typed1)\nrivi 3\nrivi 4\nrivi 5", for: pageID)
+        let id = set.addFigure(CGRect(x: 0.2, y: 0.295, width: 0.5, height: 0.04), page: pageID)
+        XCTAssertEqual(id, "typed1")
+        let page = try XCTUnwrap(set.page(pageID))
+        XCTAssertEqual(page.figureList.map(\.id), ["typed1"])
+        XCTAssertEqual(page.finalText.components(separatedBy: "\n").compactMap(Markdown.figureID(inLine:)), ["typed1"])
     }
 
     func testRemovingAnAreaRemovesItsPlaceholdersEverywhereAndUndoRestores() throws {

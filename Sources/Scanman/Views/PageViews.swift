@@ -123,6 +123,7 @@ struct PageDetailView: View {
     @State private var addingImage: String?
     /// A typed tag without an area whose drawing was cancelled with Esc (until the cursor moves).
     @State private var drawDismissed: String?
+    @State private var dismissedThumbnails: [String: NSImage] = [:]
     @State private var previewImages: [String: CGImage] = [:]
     @AppStorage("markdownPreview") private var showPreview = false
     @Environment(\.undoManager) private var undoManager
@@ -224,7 +225,6 @@ struct PageDetailView: View {
                                 }
                             },
                             onRemove: { id in editFigures(String(localized: "Remove Image Area")) { set.removeFigure(id, page: pageID) } },
-                            onKeep: { id in editFigures(String(localized: "Keep Image Area")) { set.keepFigure(id, page: pageID) } },
                             active: cursorFigure,
                             drawing: drawingFigure(page),
                             onDrawn: { id, rect in
@@ -260,6 +260,52 @@ struct PageDetailView: View {
         let id = Figure.newID(avoiding: used)
         textTools.insertImageTag(id: id, description: String(localized: "Image"))
         addingImage = id
+    }
+
+    /// Add Image: a button that adds a tag and waits for its area, or, when detected images
+    /// were removed from this page, a menu that can also bring them back.
+    @ViewBuilder
+    private func addImageControl(_ page: Page) -> some View {
+        let dismissed = (page.dismissedFigures ?? []).sorted { ($0.rect.minY, $0.rect.minX) < ($1.rect.minY, $1.rect.minX) }
+        if dismissed.isEmpty || addingImage != nil {
+            Toggle(isOn: Binding(get: { addingImage != nil }, set: { _ in addImage() })) {
+                Label("Add Image", systemImage: "photo.badge.plus")
+            }
+            .toggleStyle(.button)
+            .labelStyle(.iconOnly)
+            .help("Add an image tag at the cursor, then drag on the scan to mark the image")
+        } else {
+            Menu {
+                ForEach(Array(dismissed.enumerated()), id: \.element.id) { number, figure in
+                    Button {
+                        editFigures(String(localized: "Restore Detected Image")) {
+                            set.restoreDetectedFigure(figure.id, page: pageID)
+                        }
+                    } label: {
+                        Label {
+                            Text(dismissed.count == 1 ? String(localized: "Restore Detected Image")
+                                                      : String(localized: "Restore Detected Image \(number + 1)"))
+                        } icon: {
+                            if let thumbnail = dismissedThumbnails[figure.id] { Image(nsImage: thumbnail) }
+                        }
+                    }
+                }
+                Divider()
+                Button("Draw New Image") { addImage() }
+            } label: {
+                Label("Add Image", systemImage: "photo.badge.plus")
+            }
+            .menuIndicator(.visible)
+            .fixedSize()
+            .labelStyle(.iconOnly)
+            .help("Add an image, or bring back one found on the scan that was removed")
+            .task(id: dismissed.map(\.id)) {
+                let sources = dismissed.map {
+                    FigureThumbnails.Source(id: $0.id, imageURL: set.url(for: page), imageVersion: page.imageVersion, quad: $0.quad)
+                }
+                dismissedThumbnails = await FigureThumbnails.make(sources, maxSide: 32)
+            }
+        }
     }
 
     private func cancelAddingImage() {
@@ -428,22 +474,14 @@ struct PageDetailView: View {
             }
             Spacer()
             if !showPreview {
-                let suggestions = page.figureList.filter { $0.source == .vision }
-                if let first = suggestions.first {
-                    Button(suggestions.count == 1 ? String(localized: "1 suggested image")
-                                                  : String(localized: "\(suggestions.count) suggested images")) {
-                        cursorFigure = first.id
-                    }
-                    .buttonStyle(.link)
-                    .foregroundStyle(.orange)
-                    .help("Show the first image area found on the scan that isn't in the text yet")
+                if addingImage == nil, drawingFigure(page) != nil {
+                    // The cursor is in a tag (typed by hand) whose picture isn't marked yet.
+                    Text("Image has no area")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .help("Drag on the scan to mark the image for this tag")
                 }
-                Toggle(isOn: Binding(get: { addingImage != nil }, set: { _ in addImage() })) {
-                    Label("Add Image", systemImage: "photo.badge.plus")
-                }
-                .toggleStyle(.button)
-                .labelStyle(.iconOnly)
-                .help("Add an image tag at the cursor, then drag on the scan to mark the image")
+                addImageControl(page)
                 TextToolButtons(tools: textTools)
                     .labelStyle(.iconOnly)
             }
@@ -453,7 +491,6 @@ struct PageDetailView: View {
         // The same editor as the document text: find and replace, spell checking in the set's language.
         ZStack {
         DocumentEditor(text: $draft, language: set.textLanguage, tools: textTools,
-                       figuresWithArea: Set(page.figureList.map(\.id)),
                        onCursorFigure: { id in
                            cursorFigure = id
                            if id != drawDismissed { drawDismissed = nil }
@@ -534,7 +571,6 @@ private struct PagePreview: View {
     let onChange: (String, Quad) -> Void
     let onSnap: (String) -> Void
     let onRemove: (String) -> Void
-    let onKeep: (String) -> Void
     let active: String?
     let drawing: String?
     let onDrawn: (String, CGRect) -> Void
@@ -551,7 +587,7 @@ private struct PagePreview: View {
                                   marks: marks, doubleClickZoom: 2.5, preferredFit: $fit,
                                   figures: figures, editingFigures: editingFigures,
                                   onFigureAdded: onAdd, onFigureChanged: onChange, onFigureSnap: onSnap,
-                                  onFigureRemoved: onRemove, onFigureKept: onKeep,
+                                  onFigureRemoved: onRemove,
                                   activeFigure: active, drawFigure: drawing, onFigureDrawn: onDrawn,
                                   onFigureSelected: onSelect)
                     .overlay(alignment: .topTrailing) {

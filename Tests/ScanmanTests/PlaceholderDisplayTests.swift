@@ -28,33 +28,13 @@ final class PlaceholderDisplayTests: XCTestCase {
         return p
     }
 
-    // MARK: Keeping a suggestion
-
-    func testKeepingASuggestionOnHandEditedTextInsertsItsPlaceholder() throws {
-        var manifest = SetManifest(name: "Testi")
-        manifest.pages = [page(["eka", "toka", "kolmas"],
-                               figures: [Figure(id: "sug001", rect: CGRect(x: 0.1, y: 0.15, width: 0.5, height: 0.02), source: .vision)],
-                               edited: "eka (korjattu)\ntoka\nkolmas\noma lisäys")]
-        try Data().write(to: folder.appendingPathComponent("pages/p.png"))
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        try encoder.encode(manifest).write(to: folder.appendingPathComponent(DocumentSet.manifestName))
-        let set = try DocumentSet.open(folder: folder)
-        let id = set.pages[0].id
-        set.keepFigure("sug001", page: id)
-        let lines = set.page(id)!.finalText.components(separatedBy: "\n")
-        // The edits are kept, and the placeholder is in, before the first line below the area.
-        XCTAssertEqual(lines, ["eka (korjattu)", Markdown.placeholder(id: "sug001", description: String(localized: "Image")),
-                               "toka", "kolmas", "oma lisäys"])
-    }
-
     // MARK: The text view
 
-    private func makeView(text: String, withArea: Set<String>? = nil, onEscape: @escaping () -> Bool = { false })
+    private func makeView(text: String, onEscape: @escaping () -> Bool = { false })
         throws -> (EditorTextView, NSWindow, () -> String) {
         var model = text
         let editor = DocumentEditor(text: Binding(get: { model }, set: { model = $0 }), language: "fi-FI",
-                                    tools: DocumentEditorTools(), figuresWithArea: withArea, onEscape: onEscape)
+                                    tools: DocumentEditorTools(), onEscape: onEscape)
         let host = NSHostingView(rootView: editor.frame(width: 500, height: 600))
         host.frame = CGRect(x: 0, y: 0, width: 500, height: 600)
         let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
@@ -73,7 +53,7 @@ final class PlaceholderDisplayTests: XCTestCase {
 
     func testSourceIsMonospacedPlainText() throws {
         let text = "# Otsikko\n![Kuva](figure:abc123)\n![Uusi](figure:new001)\nTeksti *alla*"
-        let (view, _, _) = try makeView(text: text, withArea: ["abc123"])
+        let (view, _, _) = try makeView(text: text)
         XCTAssertEqual(view.string, text)
         // One monospaced size everywhere: headings only bold, nothing indented or raised.
         let body: NSFont = try XCTUnwrap(attribute(.font, in: view, of: "Teksti"))
@@ -85,10 +65,10 @@ final class PlaceholderDisplayTests: XCTestCase {
         let style: NSParagraphStyle? = attribute(.paragraphStyle, in: view, of: "![Kuva]")
         XCTAssertEqual(style?.headIndent ?? 0, 0)
         XCTAssertNil(view.textStorage?.attribute(.baselineOffset, at: 12, effectiveRange: nil))
-        // A tag whose figure has no area is orange; one with an area is dimmed.
+        // Every image tag is dimmed alike, with an area or not.
         let missing: NSColor? = attribute(.foregroundColor, in: view, of: "![Uusi]")
         let present: NSColor? = attribute(.foregroundColor, in: view, of: "![Kuva]")
-        XCTAssertEqual(missing, .systemOrange)
+        XCTAssertEqual(missing, .secondaryLabelColor)
         XCTAssertEqual(present, .secondaryLabelColor)
     }
 

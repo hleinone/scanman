@@ -11,7 +11,6 @@ final class ImageAreaEditingViewTests: XCTestCase {
     private var added: [CGRect] = []
     private var changed: [(String, Quad)] = []
     private var removed: [String] = []
-    private var kept: [String] = []
 
     private func pageImage() -> CGImage {
         let ctx = CGContext(data: nil, width: 1000, height: 1000, bitsPerComponent: 8, bytesPerRow: 0,
@@ -29,8 +28,7 @@ final class ImageAreaEditingViewTests: XCTestCase {
             figures: figures, editingFigures: editing,
             onFigureAdded: { [unowned self] in added.append($0) },
             onFigureChanged: { [unowned self] in changed.append(($0, $1)) },
-            onFigureRemoved: { [unowned self] in removed.append($0) },
-            onFigureKept: { [unowned self] in kept.append($0) })
+            onFigureRemoved: { [unowned self] in removed.append($0) })
         let hosting = NSHostingView(rootView: view.frame(width: 500, height: 500))
         hosting.frame = CGRect(x: 0, y: 0, width: 500, height: 500)
         window = NSWindow(contentRect: hosting.frame, styleMask: [.titled], backing: .buffered, defer: false)

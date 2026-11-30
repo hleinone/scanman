@@ -168,7 +168,8 @@ struct Figure: Codable, Hashable, Identifiable {
     enum Source: String, Codable {
         /// Found by Claude along with the transcription.
         case ai
-        /// Suggested by on-device detection; not in the text until the user keeps it.
+        /// Found by on-device detection. Added to the text like the others; removing it
+        /// remembers it (`Page.dismissedFigures`) so reading the page again doesn't bring it back.
         case vision
         /// Drawn or kept by the user.
         case user
@@ -263,6 +264,9 @@ struct Page: Codable, Identifiable, Hashable {
     var aiText: String?
     /// Image areas on the page. Missing in manifests from before image areas.
     var figures: [Figure]?
+    /// Detected areas the user removed: left out when the page is read again, and offered
+    /// back by Add Image.
+    var dismissedFigures: [Figure]?
     /// Which version of `TextStyleAnalysis` measured the lines (nil: none yet).
     var textStyleVersion: Int?
     /// Legacy: from when lines could be joined per page, the text before joining. Pages are
@@ -277,7 +281,6 @@ struct Page: Codable, Identifiable, Hashable {
     /// area (text that's part of a picture, like a printed form or a sign), with a placeholder
     /// line for each confirmed area where it is on the page, tables as Markdown tables, and
     /// headings marked.
-    /// Areas only suggested change nothing.
     var recognizedText: String {
         let lines = ocrLines ?? []
         let areas = confirmedFigures
@@ -327,8 +330,9 @@ struct Page: Codable, Identifiable, Hashable {
         return out.flatMap { $0 }.joined(separator: "\n")
     }
 
-    /// Image areas that count: Claude's, the user's, and suggestions the user kept.
-    var confirmedFigures: [Figure] { figureList.filter { $0.source != .vision } }
+    /// Image areas that count: all of them (detected ones too, since they're no longer only
+    /// suggested).
+    var confirmedFigures: [Figure] { figureList }
 
     /// Recognized lines that lie inside a confirmed image area.
     var recognizedLinesInsideAreas: [String] {
@@ -373,10 +377,13 @@ struct SetManifest: Codable {
     var pages: [Page] = []
     /// The whole set's text with lines joined into paragraphs, if made.
     var document: JoinedDocument?
+    /// Set once detected areas from before they were added to the text automatically have
+    /// been given their tags (`DocumentSet.open`).
+    var detectedFiguresInText: Bool?
 
     /// `textLanguage` keeps its original key, so existing sets open unchanged.
     enum CodingKeys: String, CodingKey {
-        case version, name, createdAt, pages, document
+        case version, name, createdAt, pages, document, detectedFiguresInText
         case textLanguage = "ocrLanguage"
     }
 }

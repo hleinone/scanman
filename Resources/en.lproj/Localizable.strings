@@ -279,6 +279,9 @@
 "Add Image" = "Add Image";
 "Add an image tag at the cursor, then drag on the scan to mark the image" = "Add an image tag at the cursor, then drag on the scan to mark the image";
 "Drag on the scan to mark the image" = "Drag on the scan to mark the image";
-"1 suggested image" = "1 suggested image";
-"%lld suggested images" = "%lld suggested images";
-"Show the first image area found on the scan that isn't in the text yet" = "Show the first image area found on the scan that isn't in the text yet";
+"Image has no area" = "Image has no area";
+"Drag on the scan to mark the image for this tag" = "Drag on the scan to mark the image for this tag";
+"Restore Detected Image" = "Restore Detected Image";
+"Restore Detected Image %lld" = "Restore Detected Image %lld";
+"Draw New Image" = "Draw New Image";
+"Add an image, or bring back one found on the scan that was removed" = "Add an image, or bring back one found on the scan that was removed";

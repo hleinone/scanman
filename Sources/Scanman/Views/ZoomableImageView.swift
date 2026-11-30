@@ -54,7 +54,6 @@ struct ZoomableImageView: NSViewRepresentable {
     /// Sovita kulmat: fit the selected area's corners to the photo's edges.
     var onFigureSnap: (String) -> Void = { _ in }
     var onFigureRemoved: (String) -> Void = { _ in }
-    var onFigureKept: (String) -> Void = { _ in }
     /// An area to highlight (its placeholder line has the text cursor).
     /// The area whose image tag has the text cursor: selected and editable even when not
     /// editing image areas, and scrolled into view.
@@ -125,7 +124,6 @@ struct ZoomableImageView: NSViewRepresentable {
         page.onChange = onFigureChanged
         page.onSnap = onFigureSnap
         page.onRemove = onFigureRemoved
-        page.onKeep = onFigureKept
         page.onSelect = onFigureSelected
         page.onDrawn = onFigureDrawn
         if page.drawID != drawFigure { page.drawID = drawFigure }
@@ -328,7 +326,6 @@ struct ZoomableImageView: NSViewRepresentable {
         var onChange: (String, Quad) -> Void = { _, _ in }
         var onSnap: (String) -> Void = { _ in }
         var onRemove: (String) -> Void = { _ in }
-        var onKeep: (String) -> Void = { _ in }
         var onSelect: (String?) -> Void = { _ in }
         var onDrawn: (String, CGRect) -> Void = { _, _ in }
 
@@ -437,16 +434,16 @@ struct ZoomableImageView: NSViewRepresentable {
 
         private static let buttonSize: CGFloat = 20
 
-        private enum Button { case remove, keep, snap }
+        private enum Button { case remove, snap }
 
         /// Centres (view coordinates) of the selected area's buttons, right to left: remove,
-        /// keep (suggestions only), and fit corners.
+        /// and fit corners.
         private func buttonCenters(for figure: Figure) -> [(Button, CGPoint)] {
             let r = viewRect(figure.rect)
             let s = Self.buttonSize / magnification
             // Above the top-right corner, or just inside it at the top of the page.
             let y = r.minY - s * 0.8 >= 0 ? r.minY - s * 0.8 : r.minY + s * 0.8
-            let kinds: [Button] = figure.source == .vision ? [.remove, .keep, .snap] : [.remove, .snap]
+            let kinds: [Button] = [.remove, .snap]
             return kinds.enumerated().map { i, kind in (kind, CGPoint(x: r.maxX - s * 0.5 - CGFloat(i) * s * 1.25, y: y)) }
         }
 
@@ -531,7 +528,6 @@ struct ZoomableImageView: NSViewRepresentable {
             if let (kind, id) = onButton {
                 switch kind {
                 case .remove: selectedID = nil; onRemove(id)
-                case .keep: onKeep(id)
                 case .snap: onSnap(id)
                 }
                 drag = nil
@@ -632,15 +628,13 @@ struct ZoomableImageView: NSViewRepresentable {
                 for p in points.dropFirst() { shape.line(to: p) }
                 shape.close()
                 let selected = figure.id == selectedID && isEditable(figure.id)
-                let suggestion = figure.source == .vision
-                let color: NSColor = suggestion ? .systemOrange : .controlAccentColor
+                let color = NSColor.controlAccentColor
                 if editing || selected {
                     color.withAlphaComponent(selected ? 0.18 : 0.1).setFill()
                     shape.fill()
                 }
                 let path = shape
                 path.lineWidth = (selected ? 2.5 : editing ? 1.5 : 1) / m
-                if suggestion { path.setLineDash([5 / m, 3 / m], count: 2, phase: 0) }
                 color.withAlphaComponent(editing || selected ? 0.9 : 0.45).setStroke()
                 path.stroke()
                 if selected { drawHandles(points, color: color, figure: figure) }
@@ -677,7 +671,6 @@ struct ZoomableImageView: NSViewRepresentable {
             for (kind, center) in buttonCenters(for: figure) {
                 switch kind {
                 case .remove: drawButton(at: center, symbol: "xmark", color: .systemRed)
-                case .keep: drawButton(at: center, symbol: "checkmark", color: .systemGreen)
                 case .snap: drawButton(at: center, symbol: "perspective", color: .systemBlue)
                 }
             }

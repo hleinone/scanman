@@ -162,9 +162,6 @@ struct DocumentEditor: NSViewRepresentable {
     /// The set's text language (a Vision code such as "fi-FI"), for spell checking.
     let language: String
     let tools: DocumentEditorTools
-    /// Figure ids that have an area. An image tag whose id isn't among them is shown orange;
-    /// nil when not known (the tags are then all shown alike).
-    var figuresWithArea: Set<String>? = nil
     /// The figure whose image tag line the cursor is on (nil when it's on another line).
     var onCursorFigure: (String?) -> Void = { _ in }
     /// Esc in the text (cancels drawing a new image's area).
@@ -221,7 +218,6 @@ struct DocumentEditor: NSViewRepresentable {
         }
 
         private var lastCursorFigure: String??
-        var styledFigures: Set<String>?
 
         /// Esc while drawing a new image's area cancels it.
         func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -266,10 +262,7 @@ struct DocumentEditor: NSViewRepresentable {
                     storage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor,
                                          range: NSRange(location: line.location, length: min(level, line.length)))
                 } else if Markdown.isImageLine(text) {
-                    // A tag whose figure has no area yet is orange, others dimmed.
-                    let id = Markdown.figureID(inLine: text)
-                    let missing = id != nil && view.isEditable && (parent.figuresWithArea.map { !$0.contains(id!) } ?? false)
-                    storage.addAttribute(.foregroundColor, value: missing ? NSColor.systemOrange : NSColor.secondaryLabelColor, range: line)
+                    storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: line)
                 }
             }
             for marker in DocumentEditor.markerLineRanges(in: storage.string as NSString) {
@@ -445,10 +438,6 @@ struct DocumentEditor: NSViewRepresentable {
             view.string = Self.display(text)
             needsRestyle = true
             tools.textChanged()
-        }
-        if context.coordinator.styledFigures != figuresWithArea {
-            context.coordinator.styledFigures = figuresWithArea
-            needsRestyle = true
         }
         if needsRestyle { context.coordinator.restyle(view) }
         tools.setLanguage(language)
