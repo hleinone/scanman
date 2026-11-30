@@ -16,6 +16,9 @@ struct MarkdownPreview: NSViewRepresentable {
     var highlightedFigure: String? = nil
     /// An image was clicked (its figure id), or somewhere else in the text (nil).
     var onSelectFigure: ((String?) -> Void)? = nil
+    /// Text (not an image) was clicked: the Markdown there, its page and how far into it, and
+    /// where its line is in the view.
+    var onTextClicked: ((ScrollSync.Reading) -> Void)? = nil
 
     /// The preview's text view: tells where it was clicked.
     final class PreviewTextView: NSTextView {
@@ -86,6 +89,15 @@ struct MarkdownPreview: NSViewRepresentable {
             return rect.isEmpty ? nil : rect
         }
 
+        /// What the scan follows for a click at `point`: the clicked line.
+        func reading(at point: CGPoint, in view: NSTextView) -> ScrollSync.Reading? {
+            guard view.string.utf16.count > 0, !spans.isEmpty else { return nil }
+            let line = view.lineStart(ofCharacter: view.characterIndexForInsertion(at: point))
+            let offset = ScrollSync.sourceOffset(forPreview: line, spans: spans)
+            return ScrollSync.Reading(position: ScrollSync.pagePosition(at: offset, in: source),
+                                      snippet: view.snippet(at: line), line: view.visibleFraction(ofCharacter: line))
+        }
+
         /// The figure whose image is at `point` in the text view.
         func figure(at point: CGPoint, in view: NSTextView) -> String? {
             figures.keys.first { rect(of: $0, in: view)?.contains(point) == true }
@@ -107,8 +119,11 @@ struct MarkdownPreview: NSViewRepresentable {
             if let y = ScrollSync.offsetRevealing(highlight.frame, visible: clip.bounds) {
                 var bounds = clip.bounds
                 bounds.origin.y = y
-                clip.setBoundsOrigin(clip.constrainBoundsRect(bounds).origin)
-                scroll.reflectScrolledClipView(clip)
+                let apply = {
+                    clip.setBoundsOrigin(clip.constrainBoundsRect(bounds).origin)
+                    scroll.reflectScrolledClipView(clip)
+                }
+                if let scroll = scroll as? SyncScrollView { scroll.scrollProgrammatically(apply) } else { apply() }
             }
         }
 
@@ -154,7 +169,11 @@ struct MarkdownPreview: NSViewRepresentable {
         preview.onEscape = { [weak coordinator = context.coordinator] in coordinator?.parent.onSelectFigure?(nil) }
         preview.onClick = { [weak preview, weak coordinator = context.coordinator] point in
             guard let preview, let coordinator else { return }
-            coordinator.parent.onSelectFigure?(coordinator.figure(at: point, in: preview))
+            let figure = coordinator.figure(at: point, in: preview)
+            coordinator.parent.onSelectFigure?(figure)
+            if figure == nil, let reading = coordinator.reading(at: point, in: preview) {
+                coordinator.parent.onTextClicked?(reading)
+            }
         }
         if let view = scroll.documentView as? NSTextView {
             view.isEditable = false

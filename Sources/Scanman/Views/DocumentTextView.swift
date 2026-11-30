@@ -88,14 +88,16 @@ struct DocumentTextView: View {
                                            if !showPreview { sync.cursorMoved(toPage: page) }
                                        },
                                        onScroll: textScrolled,
-                                       isActive: !showPreview)
+                                       isActive: !showPreview,
+                                       onTextClicked: { sync.textClicked($0) })
                             .opacity(showPreview ? 0 : 1)
                             .allowsHitTesting(!showPreview)
                         if showPreview {
                             ScrollSyncReader(sync: sync) { sync in
                                 MarkdownPreview(text: draft, images: previewImages, startAt: sync.topSource,
                                                 onScroll: textScrolled, highlightedFigure: sync.selection.figure,
-                                                onSelectFigure: selectFigure)
+                                                onSelectFigure: selectFigure,
+                                                onTextClicked: { sync.textClicked($0) })
                             }
                         }
                     }
@@ -400,6 +402,9 @@ struct DocumentEditor: NSViewRepresentable {
     var onScroll: ((ScrollSync.SourcePoint, ScrollSync.Reading, Bool) -> Void)? = nil
     /// False while the editor is hidden (under the preview).
     var isActive = true
+    /// The user clicked text that isn't an image tag: the clicked line, its page and how far
+    /// into it, and where the line is in the view.
+    var onTextClicked: ((ScrollSync.Reading) -> Void)? = nil
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: DocumentEditor
@@ -424,9 +429,11 @@ struct DocumentEditor: NSViewRepresentable {
                                                                           length: (view.string as NSString).length,
                                                                           opening: first))
                 if !first {
-                    scroll.contentView.setBoundsOrigin(scroll.contentView.constrainBoundsRect(
-                        CGRect(origin: origin, size: scroll.contentView.bounds.size)).origin)
-                    scroll.reflectScrolledClipView(scroll.contentView)
+                    scroll.scrollProgrammatically {
+                        scroll.contentView.setBoundsOrigin(scroll.contentView.constrainBoundsRect(
+                            CGRect(origin: origin, size: scroll.contentView.bounds.size)).origin)
+                        scroll.reflectScrolledClipView(scroll.contentView)
+                    }
                 }
                 self.scrolled(scroll, force: true)
             }
@@ -523,6 +530,15 @@ struct DocumentEditor: NSViewRepresentable {
             if lastCursorPage != page {
                 lastCursorPage = page
                 parent.onCursorPage(page)
+            }
+            // A click in the text (not a tag): the scan goes to the clicked line's place.
+            if figure == nil, parent.isActive, let onTextClicked = parent.onTextClicked,
+               let event = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp].contains(event.type),
+               event.window === view.window,
+               view.visibleRect.contains(view.convert(event.locationInWindow, from: nil)) {
+                let line = view.lineStart(ofCharacter: cursor)
+                onTextClicked(ScrollSync.Reading(position: ScrollSync.pagePosition(at: line, in: string),
+                                                 snippet: view.snippet(at: line), line: view.visibleFraction(ofCharacter: line)))
             }
         }
 

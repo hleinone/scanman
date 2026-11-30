@@ -11,7 +11,11 @@ import CoreGraphics
 ///   clears it in both; so does the Markdown cursor leaving the tag.
 /// - Switching between Markdown and Esikatselu clears it.
 /// - Scrolling the text so that the scan follows it to another page clears it; scrolling
-///   within the selected image's page keeps it.
+///   within the selected image's page keeps it. Only the user's own scrolling counts: what the
+///   app scrolls (bringing the selected image into view) doesn't, and selecting cancels a
+///   follow still waiting to happen.
+/// - Clicking text (not an image) in the preview or the Markdown clears it; the scan goes to
+///   the clicked text's page.
 struct FigureSelection: Equatable {
     private(set) var figure: String?
     /// The selected image's page (1-based): the scan shows it while it's selected.
@@ -34,6 +38,8 @@ struct FigureSelection: Equatable {
     }
 
     mutating func modeSwitched() { clear() }
+
+    mutating func textClicked() { clear() }
 
     /// The page the scan shows: the selected image's, else the one it follows.
     func shownPage(following page: Int) -> Int { self.page ?? page }

@@ -1,4 +1,5 @@
 import XCTest
+import AppKit
 @testable import Scanman
 
 final class FigureSelectionTests: XCTestCase {
@@ -21,6 +22,13 @@ final class FigureSelectionTests: XCTestCase {
         XCTAssertEqual(s, FigureSelection())
         // An id without a page (no such image) is no selection either.
         s.select("zzzzzz", page: nil)
+        XCTAssertEqual(s, FigureSelection())
+    }
+
+    func testClickingTextClears() {
+        var s = FigureSelection()
+        s.select("4gksqk", page: 6)
+        s.textClicked()
         XCTAssertEqual(s, FigureSelection())
     }
 
@@ -85,6 +93,42 @@ final class TextScrollSyncSelectionTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertNil(sync.selection.figure)
         XCTAssertEqual(sync.shownPage, 6)
+    }
+
+    /// Clicking an image whose page the scan doesn't show: a follow still waiting from the
+    /// scrolling before must not take the scan back and clear the selection.
+    func testASelectionCancelsAFollowStillWaiting() async throws {
+        let sync = TextScrollSync()
+        sync.textScrolled(to: reading(page: 5))   // waits to switch pages
+        sync.select("64cyhv", page: 7)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(sync.selection.figure, "64cyhv")
+        XCTAssertEqual(sync.shownPage, 7)
+    }
+
+    /// Clicking text: the scan goes to its page at once, aligned there, and a selected image
+    /// is let go.
+    func testClickingTextGoesToItsPageAndClearsTheSelection() {
+        let sync = TextScrollSync()
+        sync.select("64cyhv", page: 7)
+        sync.textClicked(.init(position: .init(page: 4, fraction: 0.3), snippet: "Klikattu rivi", line: 0.6))
+        XCTAssertNil(sync.selection.figure)
+        XCTAssertEqual(sync.shownPage, 4)
+        XCTAssertEqual(sync.target?.page, 4)
+        XCTAssertEqual(sync.target?.snippet, "Klikattu rivi")
+        XCTAssertEqual(sync.target?.line, 0.6)
+    }
+
+    /// What the app scrolls (bringing a selected image into view) isn't the user's scrolling.
+    func testTheAppsOwnScrollingIsNotTheUsers() throws {
+        let scroll = SyncScrollView(frame: CGRect(x: 0, y: 0, width: 200, height: 200))
+        let cg = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 0, wheel2: 0, wheel3: 0))
+        scroll.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: cg)))
+        XCTAssertTrue(scroll.isUserScrolling)
+        var inside: Bool?
+        scroll.scrollProgrammatically { inside = scroll.isUserScrolling }
+        XCTAssertEqual(inside, false)
+        XCTAssertTrue(scroll.isUserScrolling)
     }
 
     func testSelectingAndClearingAndSwitchingModes() {

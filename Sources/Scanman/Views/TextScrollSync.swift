@@ -54,6 +54,8 @@ final class TextScrollSync: ObservableObject {
 
     /// Selects image `figure` on page `page` (nil clears): the scan shows that page.
     func select(_ figure: String?, page: Int?) {
+        // An explicit selection wins over a follow still waiting to happen.
+        pending?.cancel()
         selection.select(figure, page: page)
         if let page = selection.page { cursorMoved(toPage: page) }
     }
@@ -62,6 +64,14 @@ final class TextScrollSync: ObservableObject {
 
     /// The page the scan shows: the selected image's, else the followed one.
     var shownPage: Int { selection.shownPage(following: page) }
+
+    /// The user clicked the text (not an image): the scan goes to the clicked text's page,
+    /// aligned as when following, and an image selection ends; until the text is scrolled.
+    func textClicked(_ reading: ScrollSync.Reading) {
+        pending?.cancel()
+        selection.textClicked()
+        show(reading)
+    }
 
     /// The cursor moved to another page: the scan shows it, as before.
     func cursorMoved(toPage page: Int) {
@@ -89,14 +99,31 @@ final class SyncScrollView: NSScrollView {
         super.scrollWheel(with: event)
     }
 
+    /// While set, scrolling is the app's own (showing a selected image, keeping the place).
+    private var programmatic = 0
+
+    /// Runs `scroll`, which scrolls the text for the app, not counting as the user's.
+    func scrollProgrammatically(_ scroll: () -> Void) {
+        programmatic += 1
+        defer { programmatic -= 1 }
+        scroll()
+    }
+
     /// The scrolling now comes from the user: the scroll wheel or trackpad (with its
-    /// momentum), the scroll bar, a drag in the text, or the page keys.
+    /// momentum), dragging the scroll bar, dragging in the text past its edge, or the page
+    /// keys. A click doesn't scroll by itself: what it makes the app scroll (bringing a
+    /// selected image into view) is the app's.
     var isUserScrolling: Bool {
+        guard programmatic == 0 else { return false }
         if Date().timeIntervalSince(lastScrollWheel) < 0.3 { return true }
         guard let event = NSApp.currentEvent, event.window === window else { return false }
+        let point = convert(event.locationInWindow, from: nil)
         switch event.type {
-        case .leftMouseDown, .leftMouseDragged, .leftMouseUp, .swipe, .magnify:
-            return bounds.contains(convert(event.locationInWindow, from: nil))
+        case .leftMouseDown, .leftMouseUp:
+            // On the scroll bar's track.
+            return verticalScroller.map { $0.frame.contains(point) } ?? false
+        case .leftMouseDragged, .swipe:
+            return bounds.contains(point)
         case .keyDown:
             // Home, Page Up, End, Page Down.
             guard [115, 116, 119, 121].contains(event.keyCode),
@@ -161,6 +188,25 @@ extension NSTextView {
         return min(character, layoutManager.characterIndexForGlyph(at: line.location))
     }
 
+    /// Where the line with character `index` is in the visible text (0 the top, 1 the bottom).
+    func visibleFraction(ofCharacter index: Int) -> Double {
+        guard let layoutManager, textContainer != nil, (string as NSString).length > 0 else { return 0 }
+        let glyph = layoutManager.glyphIndexForCharacter(at: min(max(index, 0), (string as NSString).length - 1))
+        let line = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        let visible = visibleRect
+        guard visible.height > 0 else { return 0 }
+        return min(max((line.minY + textContainerOrigin.y - visible.minY) / visible.height, 0), 1)
+    }
+
+    /// The start of the line with character `index`.
+    func lineStart(ofCharacter index: Int) -> Int {
+        guard let layoutManager, (string as NSString).length > 0 else { return 0 }
+        let glyph = layoutManager.glyphIndexForCharacter(at: min(max(index, 0), (string as NSString).length - 1))
+        var line = NSRange()
+        layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: &line)
+        return layoutManager.characterIndexForGlyph(at: line.location)
+    }
+
     /// Scrolls so that the line with character `index` is at the top.
     func scrollToTop(character index: Int) {
         guard let layoutManager, let textContainer, let scroll = enclosingScrollView else { return }
@@ -173,7 +219,10 @@ extension NSTextView {
         var bounds = clip.bounds
         bounds.origin.y = line.minY + textContainerOrigin.y
         if line.minY <= 0 { bounds.origin.y = 0 }
-        clip.setBoundsOrigin(clip.constrainBoundsRect(bounds).origin)
-        scroll.reflectScrolledClipView(clip)
+        let apply = {
+            clip.setBoundsOrigin(clip.constrainBoundsRect(bounds).origin)
+            scroll.reflectScrolledClipView(clip)
+        }
+        if let scroll = scroll as? SyncScrollView { scroll.scrollProgrammatically(apply) } else { apply() }
     }
 }
