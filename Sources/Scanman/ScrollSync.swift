@@ -112,6 +112,13 @@ enum ScrollSync {
         return PagePosition(page: page, fraction: min(max(fraction, 0), 1))
     }
 
+    /// The cursor after the editor's text was set from outside (which leaves it at the end):
+    /// at the start when opening, else where it was, within the new text.
+    static func cursorAfterReplacingText(selection: NSRange, length: Int, opening: Bool) -> NSRange {
+        guard !opening, selection.location != NSNotFound else { return NSRange(location: 0, length: 0) }
+        return NSRange(location: min(max(selection.location, 0), length), length: 0)
+    }
+
     /// Where the eye reads at `offset`: `pagePosition`, except that scrolled to the very top
     /// it is always the start of page 1, even when the text starts with a page marker.
     static func readingPosition(at offset: Int, in text: NSString, atTop: Bool) -> PagePosition {

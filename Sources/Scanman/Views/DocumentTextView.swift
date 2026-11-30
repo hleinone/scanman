@@ -399,17 +399,23 @@ struct DocumentEditor: NSViewRepresentable {
             if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
         }
 
-        /// The text was loaded: put the cursor at its start (setting the text leaves it at the
-        /// end, which would show the last page), and once laid out, the scan shows the text at
-        /// the reading line; the visible text wins over the cursor.
+        /// The text was set from outside (opening, or joined again): setting it leaves the
+        /// cursor at its end, which would show the last page. Put the cursor back (at the start
+        /// when opening) and the scroll position too, and once laid out, the scan shows the text
+        /// at the reading line: the visible text wins over the cursor.
         var loaded = false
-        func textLoaded(_ view: NSTextView, scroll: NSScrollView) {
-            guard !loaded else { return }
+        func textReplaced(_ view: NSTextView, scroll: NSScrollView, selection: NSRange, origin: CGPoint) {
+            let first = !loaded
             loaded = true
             DispatchQueue.main.async { [weak self, weak view, weak scroll] in
                 guard let self, let view, let scroll = scroll as? SyncScrollView else { return }
-                if NSMaxRange(view.selectedRange()) == (view.string as NSString).length {
-                    view.setSelectedRange(NSRange(location: 0, length: 0))
+                view.setSelectedRange(ScrollSync.cursorAfterReplacingText(selection: selection,
+                                                                          length: (view.string as NSString).length,
+                                                                          opening: first))
+                if !first {
+                    scroll.contentView.setBoundsOrigin(scroll.contentView.constrainBoundsRect(
+                        CGRect(origin: origin, size: scroll.contentView.bounds.size)).origin)
+                    scroll.reflectScrolledClipView(scroll.contentView)
                 }
                 self.scrolled(scroll, force: true)
             }
@@ -753,10 +759,13 @@ struct DocumentEditor: NSViewRepresentable {
         guard let view = scroll.documentView as? NSTextView else { return }
         var needsRestyle = false
         if Self.stored(view.string) != text {
+            let selection = view.selectedRange(), origin = scroll.contentView.bounds.origin
             view.string = Self.display(text)
             needsRestyle = true
             tools.textChanged()
-            if !text.isEmpty { context.coordinator.textLoaded(view, scroll: scroll) }
+            if !text.isEmpty {
+                context.coordinator.textReplaced(view, scroll: scroll, selection: selection, origin: origin)
+            }
         }
         if context.coordinator.styledFigures != figuresWithArea {
             context.coordinator.styledFigures = figuresWithArea

@@ -75,6 +75,17 @@ final class ScrollSyncTests: XCTestCase {
         XCTAssertEqual(ScrollSync.readingPosition(at: 2, in: plain, atTop: true), .init(page: 1, fraction: 0))
     }
 
+    func testCursorAfterTheTextIsSetFromOutside() {
+        // Opening: at the start, wherever setting the text left it.
+        XCTAssertEqual(ScrollSync.cursorAfterReplacingText(selection: NSRange(location: 900, length: 0), length: 900, opening: true),
+                       NSRange(location: 0, length: 0))
+        // Joined again: where it was, within the new text.
+        XCTAssertEqual(ScrollSync.cursorAfterReplacingText(selection: NSRange(location: 120, length: 5), length: 900, opening: false),
+                       NSRange(location: 120, length: 0))
+        XCTAssertEqual(ScrollSync.cursorAfterReplacingText(selection: NSRange(location: 1200, length: 0), length: 900, opening: false),
+                       NSRange(location: 900, length: 0))
+    }
+
     func testScanYGoesThroughTheRecognizedLinesByCharacters() {
         // Two lines, top-down: the first (10 characters) from 0.1 to 0.2 of the page, the
         // second (30 characters) from 0.5 to 0.6. Vision boxes have their origin bottom-left.
