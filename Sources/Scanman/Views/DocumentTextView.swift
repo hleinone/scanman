@@ -15,6 +15,10 @@ struct DocumentTextView: View {
     @State private var previewImages: [String: CGImage] = [:]
     @AppStorage("markdownPreview") private var showPreview = false
     @Environment(\.undoManager) private var undoManager
+    /// The page the cursor is on (1-based), shown above the text.
+    @State private var cursorPage = 1
+    /// The area whose image tag has the cursor: selected and editable on its page's scan.
+    @State private var cursorFigure: String?
 
     /// Every page's image areas, for the preview's pictures.
     private var thumbnailSources: [FigureThumbnails.Source] {
@@ -31,6 +35,21 @@ struct DocumentTextView: View {
                     Text("The document text is made from the pages, with their lines joined into paragraphs, once there are some.")
                 }
             } else if let document = set.document {
+                VSplitView {
+                    scanPane
+                        .frame(minHeight: 160, idealHeight: 380)
+                    textPane(document)
+                        .frame(minHeight: 240)
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .onAppear(perform: joinIfNeeded)
+        .onChange(of: set.pagesFingerprint) { joinIfNeeded() }
+    }
+
+    private func textPane(_ document: JoinedDocument) -> some View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text("Document Text").font(.headline)
@@ -56,7 +75,10 @@ struct DocumentTextView: View {
                     }
                     toolRow
                     ZStack {
-                        DocumentEditor(text: $draft, language: set.textLanguage, tools: tools)
+                        DocumentEditor(text: $draft, language: set.textLanguage, tools: tools,
+                                       figuresWithArea: set.figureIDs,
+                                       onCursorFigure: { cursorFigure = $0 },
+                                       onCursorPage: { cursorPage = $0 })
                             .opacity(showPreview ? 0 : 1)
                             .allowsHitTesting(!showPreview)
                         if showPreview {
@@ -81,12 +103,108 @@ struct DocumentTextView: View {
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                     save()
                 }
-            } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: The scan of the page the cursor is on
+
+    /// The page shown: the one whose area has the cursor in its tag, else the cursor's page.
+    private var shownPage: Page? {
+        if let id = cursorFigure, let page = set.pages.first(where: { $0.figureList.contains { $0.id == id } }) { return page }
+        return set.pages[safe: cursorPage - 1] ?? set.pages.first
+    }
+
+    @ViewBuilder
+    private var scanPane: some View {
+        ZStack(alignment: .topLeading) {
+            Color(nsColor: .underPageBackgroundColor)
+            if let page = shownPage {
+                let pageID = page.id
+                let number = (set.pages.firstIndex { $0.id == pageID } ?? 0) + 1
+                if set.isImageMissing(pageID) {
+                    ContentUnavailableView("Image missing", systemImage: "photo.badge.exclamationmark")
+                } else {
+                    PagePreview(url: set.url(for: page), version: page.imageVersion, marks: PageMarks(check: page.check),
+                                figures: page.figureList,
+                                onAdd: { rect in
+                                    addImage(rect: rect, page: pageID)
+                                },
+                                onChange: { id, quad in
+                                    editFigures(String(localized: "Change Image Area"), page: pageID) { set.updateFigure(id, quad: quad, page: pageID) }
+                                },
+                                onSnap: { id in
+                                    editFigures(String(localized: "Fit Corners"), page: pageID) {
+                                        if !set.fitFigureCorners(id, page: pageID) { NSSound.beep() }
+                                    }
+                                },
+                                onRemove: { id in
+                                    editFigures(String(localized: "Remove Image Area"), page: pageID) { set.removeFigure(id, page: pageID) }
+                                },
+                                active: cursorFigure,
+                                drawing: drawingFigure,
+                                onDrawn: { id, rect in addImage(rect: rect, id: id, page: pageID) },
+                                onSelect: { id in if let id { tools.revealFigure(id) } })
+                        .id("\(pageID)#\(page.imageVersion)")
+                        .padding(16)
+                }
+                Text("Page \(number)")
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(8)
             }
         }
-        .onAppear(perform: joinIfNeeded)
-        .onChange(of: set.pagesFingerprint) { joinIfNeeded() }
+    }
+
+    /// A tag with the cursor in it whose figure has no area (typed by hand): the next drag on
+    /// the scan marks its area.
+    private var drawingFigure: String? {
+        guard let id = cursorFigure, !set.figureIDs.contains(id) else { return nil }
+        return id
+    }
+
+    /// Add Image here: the area goes on the cursor's page (estimated, to adjust), the tag into
+    /// the text at the cursor and into the page's text.
+    private func addImageAtCursor() {
+        guard let page = set.pages[safe: cursorPage - 1] else { return }
+        addImage(rect: nil, page: page.id)
+    }
+
+    private func addImage(rect: CGRect?, id: String? = nil, page pageID: UUID) {
+        let line = tools.tagInsertionLine ?? 0
+        var added: String?
+        editFigures(String(localized: id == nil ? "Add Image" : "Add Image Area"), page: pageID, followDocument: false) {
+            added = set.addImageFromDocument(rect: rect, id: id, beforeLine: line, page: pageID)
+        }
+        guard let added else { return }
+        // Once the text has the tag, put the cursor in it, which selects the area on the scan.
+        func reveal(_ tries: Int) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                if !tools.revealFigure(added, focus: true), tries > 0 { reveal(tries - 1) }
+            }
+        }
+        reveal(5)
+    }
+
+    /// An undoable change of a page's areas from here. The document text's tags stay; a text
+    /// not edited by hand follows the pages.
+    private func editFigures(_ actionName: String, page: UUID, followDocument: Bool = true, _ change: () -> Void) {
+        save()
+        guard let before = set.figureSnapshot(page) else { return }
+        let wasCurrent = !set.documentIsStale
+        change()
+        if followDocument { set.documentFollowsAreaChange(wasCurrent: wasCurrent) }
+        Self.registerFigureUndo(undoManager, set: set, page: page, restoring: before, actionName: actionName)
+    }
+
+    private static func registerFigureUndo(_ undoManager: UndoManager?, set: DocumentSet, page: UUID,
+                                           restoring snapshot: DocumentSet.FigureSnapshot, actionName: String) {
+        guard let undoManager else { return }
+        undoManager.registerUndo(withTarget: set) { set in
+            guard let current = set.figureSnapshot(page) else { return }
+            set.restore(snapshot, page: page)
+            registerFigureUndo(undoManager, set: set, page: page, restoring: current, actionName: actionName)
+        }
+        undoManager.setActionName(actionName)
     }
 
     /// Joins the lines by itself while the text here hasn't been edited by hand.
@@ -116,7 +234,14 @@ struct DocumentTextView: View {
     /// Find & Replace and spell checking, for tidying up before export.
     private var toolRow: some View {
         HStack(spacing: 8) {
-            if !showPreview { TextToolButtons(tools: tools) }
+            if !showPreview {
+                Button(action: addImageAtCursor) {
+                    Label("Add Image", systemImage: "photo.badge.plus")
+                }
+                .labelStyle(.iconOnly)
+                .help("Add an image at the cursor, with an estimated area on the page's scan to adjust")
+                TextToolButtons(tools: tools)
+            }
             Spacer()
             PreviewToggle(preview: $showPreview)
         }
@@ -223,6 +348,8 @@ struct DocumentEditor: NSViewRepresentable {
     var figuresWithArea: Set<String>? = nil
     /// The figure whose image tag line the cursor is on (nil when it's on another line).
     var onCursorFigure: (String?) -> Void = { _ in }
+    /// The source page (1-based) the cursor is on, from the page marker lines (document text).
+    var onCursorPage: (Int) -> Void = { _ in }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: DocumentEditor
@@ -277,6 +404,7 @@ struct DocumentEditor: NSViewRepresentable {
         private var lastCursorFigure: String??
 
         var styledFigures: Set<String>?
+        private var lastCursorPage: Int?
 
         /// No spelling marks on image placeholder lines: their targets aren't words.
         func textView(_ textView: NSTextView, shouldSetSpellingState value: Int, range: NSRange) -> Int {
@@ -292,6 +420,16 @@ struct DocumentEditor: NSViewRepresentable {
             if lastCursorFigure != .some(figure) {
                 lastCursorFigure = .some(figure)
                 parent.onCursorFigure(figure)
+            }
+            let string = view.string as NSString
+            let cursor = view.selectedRange().location
+            var page = 1
+            for marker in DocumentEditor.markerLineRanges(in: string) where marker.location <= cursor {
+                page = DocumentText.page(ofMarkerLine: string.substring(with: marker)) ?? page
+            }
+            if lastCursorPage != page {
+                lastCursorPage = page
+                parent.onCursorPage(page)
             }
         }
 

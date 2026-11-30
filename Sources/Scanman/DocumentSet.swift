@@ -607,23 +607,89 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         let page = pages[index]
         var lines = page.finalText.isEmpty ? [] : page.finalText.components(separatedBy: "\n")
         let at = min(max(line, 0), lines.count)
-        let id = Figure.newID(avoiding: figureIDs.union((page.dismissedFigures ?? []).map(\.id))
-            .union(Self.figureIDs(in: page.finalText)))
-        let top = Self.estimatedTop(beforeLine: at, of: lines, on: page)
-        var figure: Figure
-        if let near = (page.dismissedFigures ?? []).filter({ abs($0.rect.minY - top) < 0.12 })
-            .min(by: { abs($0.rect.minY - top) < abs($1.rect.minY - top) }) {
-            figure = Figure(id: id, quad: near.quad, source: .vision, caption: near.caption)
-            pages[index].dismissedFigures?.removeAll { $0.id == near.id }
-            if pages[index].dismissedFigures?.isEmpty == true { pages[index].dismissedFigures = nil }
-        } else {
-            figure = Figure(id: id, rect: Self.estimatedArea(top: top, on: page), source: .user)
-        }
+        let id = newFigureID(also: page.finalText)
+        let figure = estimatedFigure(id: id, top: Self.estimatedTop(beforeLine: at, of: lines, on: page), at: index)
         lines.insert(Markdown.placeholder(id: id, description: String(localized: "Image")), at: at)
-        pages[index].figures = page.figureList + [figure]
+        pages[index].figures = pages[index].figureList + [figure]
         pages[index].editedText = page.editedText(forDraft: lines.joined(separator: "\n"))
         saveReportingErrors()
         return id
+    }
+
+    /// An id used nowhere in the set, nor in `text`, nor by a dismissed area.
+    private func newFigureID(also text: String) -> String {
+        Figure.newID(avoiding: figureIDs.union(pages.flatMap { ($0.dismissedFigures ?? []).map(\.id) })
+            .union(Self.figureIDs(in: text)).union(Self.figureIDs(in: document?.text ?? "")))
+    }
+
+    /// A new image's area on page `index` from `top` down: a removed detected area near there
+    /// (taken back), else the text column, a quarter of the page tall.
+    private func estimatedFigure(id: String, top: CGFloat, at index: Int) -> Figure {
+        let page = pages[index]
+        if let near = (page.dismissedFigures ?? []).filter({ abs($0.rect.minY - top) < 0.12 })
+            .min(by: { abs($0.rect.minY - top) < abs($1.rect.minY - top) }) {
+            pages[index].dismissedFigures?.removeAll { $0.id == near.id }
+            if pages[index].dismissedFigures?.isEmpty == true { pages[index].dismissedFigures = nil }
+            return Figure(id: id, quad: near.quad, source: .vision, caption: near.caption)
+        }
+        return Figure(id: id, rect: Self.estimatedArea(top: top, on: page), source: .user)
+    }
+
+    // MARK: Image areas from the document text
+
+    /// The lines of page `number`'s part of the document text (1-based), and where they start.
+    static func documentSection(page number: Int, in lines: [String]) -> Range<Int> {
+        var start = 0, end = lines.count
+        for (i, line) in lines.enumerated() {
+            guard let page = DocumentText.page(ofMarkerLine: line) else { continue }
+            if page <= number { start = i + 1 } else { end = i; break }
+        }
+        return start..<max(start, end)
+    }
+
+    /// An image area made from the document text, on page `pageID`: drawn on the scan (`rect`),
+    /// or estimated from where line `line` of the document text is on that page. A tag `id`
+    /// already in the document text gets the area; otherwise a new tag goes before `line`.
+    /// The page's own text gets the tag too. A document text not edited by hand is joined
+    /// again from the pages instead; one edited by hand stays up to date if it was.
+    @discardableResult
+    func addImageFromDocument(rect: CGRect?, id given: String? = nil, beforeLine line: Int, page pageID: UUID) -> String? {
+        guard let index = pages.firstIndex(where: { $0.id == pageID }), var doc = document else { return nil }
+        let wasCurrent = !documentIsStale
+        var lines = doc.text.components(separatedBy: "\n")
+        let at = min(max(line, 0), lines.count)
+        let id = given ?? newFigureID(also: pages[index].finalText)
+        let figure: Figure
+        if let rect {
+            figure = Figure(id: id, rect: rect, source: .user)
+        } else {
+            let section = Self.documentSection(page: index + 1, in: lines)
+            let local = Array(lines[section])
+            let top = Self.estimatedTop(beforeLine: min(max(at - section.lowerBound, 0), local.count), of: local, on: pages[index])
+            figure = estimatedFigure(id: id, top: top, at: index)
+        }
+        pages[index].figures = pages[index].figureList + [figure]
+        let final = insertPlaceholder(for: id, at: index, adopting: given == nil)
+        if rect != nil { dropRecognizedTextInsideAreas(at: index) }
+        if doc.edited {
+            if given == nil {
+                lines.insert(Markdown.placeholder(id: final, description: String(localized: "Image")), at: at)
+                doc.text = lines.joined(separator: "\n")
+            }
+            if wasCurrent { doc.fingerprint = pagesFingerprint }
+            document = doc
+            saveReportingErrors()
+        } else {
+            joinLines()
+        }
+        return final
+    }
+
+    /// After an area was changed from the document text: a document text not edited by hand
+    /// follows the pages; one edited by hand stays up to date if it was.
+    func documentFollowsAreaChange(wasCurrent: Bool) {
+        guard let doc = document else { return }
+        if !doc.edited { joinLines() } else if wasCurrent { acceptDocumentAsIs() }
     }
 
     /// Where on the scan (normalized, from the top) the text before line `at` ends: below the
@@ -638,6 +704,11 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
             }
             let k = key(lines[i])
             guard k.count >= 3 else { return nil }
+            // A paragraph of joined lines: from its first recognized line to its last.
+            let inside = ocr.filter { $0.key.count >= 6 && k.contains($0.key) }
+            if inside.count >= 2, let first = inside.min(by: { $0.top < $1.top }), let last = inside.max(by: { $0.bottom < $1.bottom }) {
+                return (first.top, last.bottom)
+            }
             return ocr.first { $0.key == k || (min($0.key.count, k.count) >= 6 && ($0.key.hasPrefix(k) || k.hasPrefix($0.key))) }
                 .map { ($0.top, $0.bottom) }
         }
@@ -723,7 +794,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     }
 
     @discardableResult
-    private func insertPlaceholder(for id: String, at index: Int) -> String {
+    private func insertPlaceholder(for id: String, at index: Int, adopting: Bool = true) -> String {
         let page = pages[index]
         guard let figure = page.figureList.first(where: { $0.id == id }), !Self.lines(page.finalText, referTo: id) else { return id }
         let lines = page.finalText.isEmpty ? [] : page.finalText.components(separatedBy: "\n")
@@ -734,7 +805,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         let waiting = lines.enumerated().compactMap { i, line in
             Markdown.figureID(inLine: line).flatMap { used.contains($0) ? nil : (i, $0) }
         }
-        if let (_, tagID) = waiting.filter({ abs($0.0 - at) <= 2 }).min(by: { abs($0.0 - at) < abs($1.0 - at) }) {
+        if adopting, let (_, tagID) = waiting.filter({ abs($0.0 - at) <= 2 }).min(by: { abs($0.0 - at) < abs($1.0 - at) }) {
             pages[index].figures = page.figureList.map { $0.id == id ? Figure(id: tagID, quad: $0.quad, source: $0.source, caption: $0.caption) : $0 }
             return tagID
         }

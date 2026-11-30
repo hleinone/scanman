@@ -349,6 +349,46 @@ final class FigureEditingTests: XCTestCase {
         XCTAssertNil(page.dismissedFigures)
     }
 
+    func testDocumentSectionsFollowPageMarkers() {
+        let lines = ["eka", "toka", DocumentText.markerLine(page: 2), "kolmas", DocumentText.markerLine(page: 3), "neljäs"]
+        XCTAssertEqual(DocumentSet.documentSection(page: 1, in: lines), 0..<2)
+        XCTAssertEqual(DocumentSet.documentSection(page: 2, in: lines), 3..<4)
+        XCTAssertEqual(DocumentSet.documentSection(page: 3, in: lines), 5..<6)
+    }
+
+    func testAddImageFromAJoinedParagraphEstimatesBelowIt() throws {
+        // Lines 0...5 at tops 0.10 ... 0.50; the first three joined into one paragraph.
+        let (set, pageID) = try makeSet(text: ["Ensimmäinen rivi tekstiä", "toinen rivi jatkaa", "kolmas rivi loppuu.", "Neljäs", "Viides", "Kuudes"]
+            .joined(separator: "\n"))
+        set.joinLines()
+        set.saveDocumentText("Ensimmäinen rivi tekstiä toinen rivi jatkaa kolmas rivi loppuu.\n\nNeljäs\n\n# Viides\nKuudes")
+        // Edited by hand: the tag goes where the cursor is, the area below the paragraph.
+        let id = try XCTUnwrap(set.addImageFromDocument(rect: nil, beforeLine: 1, page: pageID))
+        let doc = try XCTUnwrap(set.document)
+        XCTAssertEqual(doc.text.components(separatedBy: "\n")[1], Markdown.placeholder(id: id, description: String(localized: "Image")))
+        XCTAssertTrue(doc.edited)
+        XCTAssertFalse(set.documentIsStale, "the page's text got the tag too, and the document stays up to date")
+        let page = try XCTUnwrap(set.page(pageID))
+        XCTAssertTrue(DocumentSet.lines(page.finalText, referTo: id))
+        // Below "kolmas rivi loppuu." (bottom 0.29).
+        XCTAssertEqual(try XCTUnwrap(page.figureList.first { $0.id == id }).rect.minY, 0.30, accuracy: 0.005)
+    }
+
+    func testAreaFromAnUneditedDocumentJoinsAgain() throws {
+        let (set, pageID) = try makeSet(text: (0..<6).map { "rivi \($0)" }.joined(separator: "\n"))
+        set.joinLines()
+        let id = try XCTUnwrap(set.addImageFromDocument(rect: CGRect(x: 0.2, y: 0.295, width: 0.5, height: 0.04), beforeLine: 0, page: pageID))
+        let doc = try XCTUnwrap(set.document)
+        XCTAssertFalse(doc.edited)
+        XCTAssertFalse(set.documentIsStale)
+        XCTAssertTrue(DocumentSet.lines(doc.text, referTo: id), doc.text)
+        // A typed tag in the document gets its area under its own id.
+        set.saveDocumentText(doc.text + "\n![Oma](figure:typed1)")
+        XCTAssertEqual(set.addImageFromDocument(rect: CGRect(x: 0.2, y: 0.6, width: 0.5, height: 0.2), id: "typed1", beforeLine: 0, page: pageID), "typed1")
+        XCTAssertEqual(set.document?.text.components(separatedBy: "\n").filter { Markdown.figureID(inLine: $0) == "typed1" }.count, 1)
+        XCTAssertTrue(set.page(pageID)!.figureList.contains { $0.id == "typed1" })
+    }
+
     func testAnAreaGoesToATagWithoutOneRightThere() throws {
         let (set, pageID) = try makeSet(text: (0..<6).map { "rivi \($0)" }.joined(separator: "\n"))
         // A tag typed by hand before line 3, with no area yet.

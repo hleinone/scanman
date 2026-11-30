@@ -536,7 +536,7 @@ struct PageDetailView: View {
 /// Shows the page image fitted to the space and hands the overlay the image's displayed size.
 /// The page image, zoomable: drag to move, scroll or pinch to zoom, double-click to zoom in
 /// or back out. Never takes keyboard focus from the text.
-private struct PagePreview: View {
+struct PagePreview: View {
     let url: URL
     let version: Int
     let marks: PageMarks

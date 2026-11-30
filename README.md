@@ -126,14 +126,18 @@ The text is Markdown: plain text is valid as it is, and **Improve with AI** mark
 *image areas* on the page, and the text refers to each with a line of its own,
 `![description](figure:ID)`.
 
-- Claude returns the areas it finds with its transcription. On pages Claude hasn't seen, reading
-  the page suggests areas on its own (dense blocks of ink that aren't text); suggestions are
-  orange and dashed, and aren't in the text until kept.
-- **Image Areas** in the page image's corner switches to editing them: drag on the paper to
-  add one, drag one to move it or its edges to resize it, select one and press Delete (or its
-  ✕) to remove it, or its ✓ to keep a suggestion. Option-drag moves the page. Adding or keeping
-  an area puts its line into the page text where the area is; removing it removes the line. All
-  of it can be undone.
+- Claude returns the areas it finds with its transcription, and reading a page finds areas on
+  its own (dense blocks of ink that aren't text). Both go into the text right away, at their
+  place; areas you remove stay removed when the page is read again.
+- With the cursor in an image line, its area is selected on the scan, to move, resize (each
+  corner on its own), fit to the photo's corners, or remove (✕ or Delete). **Image Areas** in
+  the page image's corner shows them all for editing, and a drag on the paper adds one.
+- **Add Image** (the picture-with-plus button) adds an image at the cursor with an estimated
+  area, to adjust on the scan. Its menu also brings back detected areas you removed.
+- An image line typed by hand whose area isn't marked yet is red; with the cursor in it, drag
+  on the scan to mark it.
+- The document text shows the scan of the page the cursor is on above the text, and images can
+  be added and edited there the same way. All of it can be undone.
 
 ## Export
 
