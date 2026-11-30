@@ -13,8 +13,21 @@ struct MarkdownPreview: NSViewRepresentable {
     /// whether the user scrolled.
     var onScroll: ((ScrollSync.SourcePoint, ScrollSync.Reading, Bool) -> Void)? = nil
 
+    /// What the preview was rendered from: the text and the very images (a changed image area
+    /// gives its figure a new crop under the same id).
+    struct RenderKey: Equatable {
+        var text: String
+        /// Kept, so an identical-looking new crop can't take an old one's place in memory.
+        var images: [String: CGImage]
+
+        static func == (a: RenderKey, b: RenderKey) -> Bool {
+            a.text == b.text && a.images.count == b.images.count
+                && a.images.allSatisfy { id, image in b.images[id].map { $0 === image } ?? false }
+        }
+    }
+
     final class Coordinator {
-        var rendered: (String, Int)?
+        var rendered: RenderKey?
         var parent: MarkdownPreview
         /// The rendered blocks' places in the Markdown and in the preview.
         var spans: [ScrollSync.Span] = []
@@ -72,8 +85,8 @@ struct MarkdownPreview: NSViewRepresentable {
         let coordinator = context.coordinator
         coordinator.parent = self
         guard let view = scroll.documentView as? NSTextView else { return }
-        let key = (text, images.keys.sorted().joined().hashValue)
-        guard coordinator.rendered.map({ $0 != key }) ?? true else { return }
+        let key = RenderKey(text: text, images: images)
+        guard coordinator.rendered != key else { return }
         coordinator.rendered = key
         // Keep the scroll position when the text changes underneath.
         let origin = scroll.contentView.bounds.origin

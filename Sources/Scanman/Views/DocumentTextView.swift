@@ -80,7 +80,7 @@ struct DocumentTextView: View {
                     ZStack {
                         DocumentEditor(text: $draft, language: set.textLanguage, tools: tools,
                                        figuresWithArea: set.figureIDs,
-                                       onCursorFigure: { cursorFigure = $0 },
+                                       onCursorFigure: cursorEnteredFigure,
                                        onCursorPage: { page in
                                            cursorPage = page
                                            sync.cursorMoved(toPage: page)
@@ -127,11 +127,21 @@ struct DocumentTextView: View {
         if byUser { sync.textScrolled(to: reading) }
     }
 
-    /// The page shown: the one whose area has the cursor in its tag, else the page at the top
-    /// of the text after scrolling, or the cursor's page after the cursor moved.
+    /// The cursor went into an image tag (or out of one): its area is selected on the scan,
+    /// and the scan shows its page, until the text is scrolled or the cursor moves on. (The
+    /// tag's page used to win over scrolling for as long as the cursor stayed in the tag, which
+    /// in the preview, where the cursor doesn't move, kept the scan on that page for good.)
+    private func cursorEnteredFigure(_ id: String?) {
+        cursorFigure = id
+        if let id, let index = set.pages.firstIndex(where: { $0.figureList.contains { $0.id == id } }) {
+            sync.cursorMoved(toPage: index + 1)
+        }
+    }
+
+    /// The page shown: the page at the reading line after scrolling, or the cursor's page (or
+    /// its image tag's) after the cursor moved, whichever happened last.
     private func shownPage(_ followed: Int) -> Page? {
-        if let id = cursorFigure, let page = set.pages.first(where: { $0.figureList.contains { $0.id == id } }) { return page }
-        return set.pages[safe: followed - 1] ?? set.pages.first
+        set.pages[safe: followed - 1] ?? set.pages.first
     }
 
     private var scanPane: some View {

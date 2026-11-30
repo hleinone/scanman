@@ -21,3 +21,24 @@ final class PreviewTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(cells, 2)
     }
 }
+
+final class PreviewRenderKeyTests: XCTestCase {
+    private func image(_ gray: CGFloat) -> CGImage {
+        let ctx = CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+        ctx.setFillColor(gray: gray, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        return ctx.makeImage()!
+    }
+
+    /// A changed image area gives its figure a new crop under the same id: the preview renders
+    /// again; the same crops don't make it.
+    func testANewCropForTheSameFigureRendersAgain() {
+        let first = image(0.2)
+        let a = MarkdownPreview.RenderKey(text: "![](figure:ab12cd)", images: ["ab12cd": first])
+        XCTAssertEqual(a, MarkdownPreview.RenderKey(text: "![](figure:ab12cd)", images: ["ab12cd": first]))
+        XCTAssertNotEqual(a, MarkdownPreview.RenderKey(text: "![](figure:ab12cd)", images: ["ab12cd": image(0.2)]))
+        XCTAssertNotEqual(a, MarkdownPreview.RenderKey(text: "![](figure:ab12cd)", images: [:]))
+        XCTAssertNotEqual(a, MarkdownPreview.RenderKey(text: "Muu", images: ["ab12cd": first]))
+    }
+}
