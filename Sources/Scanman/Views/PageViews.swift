@@ -110,6 +110,8 @@ struct PageDetailView: View {
     let onImproveWithAI: () -> Void
     /// After combining: open the document text at this page.
     var onOpenInDocument: () -> Void = {}
+    /// Set when every page is checked and the set isn't combined: Yhdistä asiakirjaksi.
+    var onCombine: (() -> Void)? = nil
     /// Set by the set view to open the gap filler for this page (from Join Lines…).
     var gapFillRequested = false
     var onGapFillRequestHandled: () -> Void = {}
@@ -320,6 +322,16 @@ struct PageDetailView: View {
     // MARK: Check result and text
 
     private func bottomPanel(_ page: Page) -> some View {
+        VStack(spacing: 0) {
+            if let onCombine {
+                AllCheckedBanner(onCombine: onCombine)
+                    .padding([.horizontal, .top], 12)
+            }
+            pagePanel(page)
+        }
+    }
+
+    private func pagePanel(_ page: Page) -> some View {
         HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Page \(number)").font(.headline)

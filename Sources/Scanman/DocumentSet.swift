@@ -229,8 +229,9 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     /// it joined.
     @discardableResult
     func joinLinesIfNeeded() -> Bool {
-        guard !pages.isEmpty else { return false }
-        if let document, document.edited || !documentIsStale { return false }
+        // Combining is the user's step: only a document already made follows the pages.
+        guard !pages.isEmpty, let document else { return false }
+        if document.edited || !documentIsStale { return false }
         joinLines()
         return true
     }
@@ -238,8 +239,12 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     /// Joins the pages' lines over the whole set, replacing the document text. Hyphens at line
     /// ends are removed unless the spell checker knows the word with its hyphen.
     func joinLines() {
-        let plan = LineJoining.plan(combinedPageText, prefersHyphen: LineJoining.spellCheckerPreference(language: textLanguage))
-        setJoinedDocument(plan.result)
+        setJoinedDocument(joinedPreview)
+    }
+
+    /// The pages' lines joined as combining would, without saving or combining the set.
+    var joinedPreview: String {
+        LineJoining.plan(combinedPageText, prefersHyphen: LineJoining.spellCheckerPreference(language: textLanguage)).result
     }
 
     /// Keeps the hand-edited document text although pages have changed since joining.

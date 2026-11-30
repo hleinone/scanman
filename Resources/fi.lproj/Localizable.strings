@@ -295,7 +295,6 @@
 "A folder with the document text as a web page (index.html) and its images in a subfolder. The folder can be moved as a whole and opened in any browser." = "Kansio, jossa on asiakirjan teksti verkkosivuna (index.html) ja sen kuvat alikansiossa. Kansion voi siirtää kokonaisena ja avata millä tahansa selaimella.";
 "%@ (Markdown)" = "%@ (Markdown)";
 "%@ (website)" = "%@ (verkkosivusto)";
-"Export a searchable PDF of the scans. The arrow next to the button offers a PDF made from the document text, Markdown with images, and a website." = "Vie skannauksista haettava PDF. Napin vieressä olevasta nuolesta saat myös PDF:n asiakirjan tekstistä, Markdownin kuvineen ja verkkosivuston.";
 "Grey “— Page —” lines mark where each scanned page starts. Exports made from the text leave them out." = "Harmaat ”— Sivu —” -rivit merkitsevät, mistä kukin skannattu sivu alkaa. Tekstistä tehdyistä vienneistä ne jätetään pois.";
 "Export a PDF from the document text. The arrow next to the button offers a searchable PDF of the scans, Markdown with images, and a website." = "Vie PDF asiakirjan tekstistä. Napin vieressä olevasta nuolesta saat myös haettavan PDF:n skannatuista sivuista, Markdownin kuvineen ja verkkosivuston.";
 "Join the lines again?" = "Yhdistetäänkö rivit uudelleen?";
@@ -315,3 +314,17 @@
 "Update Page Text" = "Päivitä sivun teksti";
 "Fill in the words marked [?] in this page's part of the document text, with the matching part of the scan shown" = "Täydennä [?]-merkityt sanat tämän sivun osuudessa asiakirjan tekstistä; skannauksen vastaava kohta näytetään.";
 "The last paragraph of the page before continues on this page, so words at the page boundary may be repeated or missing; it's selected in the document text afterwards for you to check." = "Edellisen sivun viimeinen kappale jatkuu tälle sivulle, joten sivujen rajalla voi toistua tai puuttua sanoja. Raja valitaan asiakirjan tekstissä korvaamisen jälkeen tarkistettavaksi.";
+"Scan" = "Skannaa";
+"Check" = "Tarkista";
+"Combine" = "Yhdistä";
+"Finish" = "Viimeistele";
+"Export" = "Vie";
+"Combine into Document" = "Yhdistä asiakirjaksi";
+"Combine into a document first" = "Yhdistä ensin asiakirjaksi";
+"Join the pages' lines into paragraphs over the whole set, as the document text. After that the text is edited in the document, and the pages' own texts become read-only." = "Yhdistä sivujen rivit kappaleiksi koko kokoelman yli asiakirjan tekstiksi. Sen jälkeen tekstiä muokataan asiakirjassa, ja sivujen omat tekstit muuttuvat vain luettaviksi.";
+"All pages are checked: next, combine them into a document." = "Kaikki sivut on tarkistettu: yhdistä ne seuraavaksi asiakirjaksi.";
+"Next step, once the pages are checked." = "Seuraava vaihe, kun sivut on tarkistettu.";
+"Where the set is: scan the pages, check them, combine them into a document, finish the document, and export it." = "Missä vaiheessa kokoelma on: skannaa sivut, tarkista ne, yhdistä ne asiakirjaksi, viimeistele asiakirja ja vie se.";
+"All pages are checked." = "Kaikki sivut on tarkistettu.";
+"Not combined yet" = "Ei vielä yhdistetty";
+"This is what the document text will be. Combining joins the pages' lines into paragraphs over the whole set. After that the text is edited here in the document, and the pages' own texts become read-only." = "Tältä asiakirjan teksti tulee näyttämään. Yhdistäminen liittää sivujen rivit kappaleiksi koko kokoelman yli. Sen jälkeen tekstiä muokataan täällä asiakirjassa, ja sivujen omat tekstit muuttuvat vain luettaviksi.";

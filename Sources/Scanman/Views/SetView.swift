@@ -80,7 +80,7 @@ struct SetView: View {
     @ViewBuilder
     private var detail: some View {
         if selectedPage == DocumentSet.documentRowID {
-            DocumentTextView(set: set, pageRequest: documentPageRequest, pageActions: pageActions) { pageID in
+            DocumentTextView(set: set, pageRequest: documentPageRequest, pageActions: pageActions, onCombine: combine) { pageID in
                 gapFillRequest = pageID
                 openPage(pageID)
             }
@@ -92,6 +92,7 @@ struct SetView: View {
                 onReadAgain: { readAgain(id) },
                 onImproveWithAI: { improveWithAI(id) },
                 onOpenInDocument: { openDocument(at: id) },
+                onCombine: set.isCombined || !set.allPagesChecked ? nil : combine,
                 gapFillRequested: gapFillRequest == id,
                 onGapFillRequestHandled: { gapFillRequest = nil }
             )
@@ -188,7 +189,8 @@ struct SetView: View {
 
     private var pageList: some View {
         List(selection: listSelection) {
-            if !set.pages.isEmpty {
+            // Once combined the document text is the main working view: its row is on top.
+            if set.isCombined {
                 Section {
                     DocumentRow(set: set)
                         .tag(DocumentSet.documentRowID)
@@ -223,6 +225,14 @@ struct SetView: View {
                 }
             }
             .onMove { set.move(fromOffsets: $0, toOffset: $1) }
+            }
+            // The next step after the pages: combining them into the document.
+            if !set.isCombined && !set.pages.isEmpty {
+                Section {
+                    CombineStepButton(ready: set.allPagesChecked, action: combine)
+                        .selectionDisabled()
+                        .listRowSeparator(.hidden)
+                }
             }
         }
         .onDeleteCommand {
@@ -266,6 +276,12 @@ struct SetView: View {
         ToolbarItem(placement: .navigation) {
             languageMenu
         }
+        ToolbarItem(placement: .navigation) {
+            WorkflowSteps(current: set.workflowStep, pageCount: set.pages.count, combined: set.isCombined,
+                          onSelect: goTo) {
+                exportMenuItems
+            }
+        }
         // Workflow order, one group per stage: capture | text | export.
         ToolbarItemGroup {
             Button { scanPage() } label: {
@@ -295,10 +311,7 @@ struct SetView: View {
         }
         ToolbarItemGroup {
             Menu {
-                ForEach(ExportFormat.allCases, id: \.self) { format in
-                    Button(format.title) { requestExport(format) }
-                        .help(format.help)
-                }
+                exportMenuItems
             } label: {
                 if exporting {
                     ProgressView().controlSize(.small)
@@ -306,13 +319,23 @@ struct SetView: View {
                     Label("Export PDF", systemImage: "doc.richtext")
                 }
             } primaryAction: {
-                // Once combined, the document text is the result.
-                requestExport(set.isCombined ? .textPDF : .scansPDF)
+                requestExport(.textPDF)
             }
-            .disabled(set.pages.isEmpty || exporting)
+            // Exports are made from the document text: only once the set is combined.
+            .disabled(!set.isCombined || set.pages.isEmpty || exporting)
             .help(set.isCombined
                   ? String(localized: "Export a PDF from the document text. The arrow next to the button offers a searchable PDF of the scans, Markdown with images, and a website.")
-                  : String(localized: "Export a searchable PDF of the scans. The arrow next to the button offers a PDF made from the document text, Markdown with images, and a website."))
+                  : String(localized: "Combine into a document first"))
+        }
+    }
+
+    /// The four exports; the ones made from the document text wait for combining.
+    @ViewBuilder
+    private var exportMenuItems: some View {
+        ForEach(ExportFormat.allCases, id: \.self) { format in
+            Button(format.title) { requestExport(format) }
+                .disabled(!format.isAvailable(combined: set.isCombined, hasPages: !set.pages.isEmpty))
+                .help(format.help)
         }
     }
 
@@ -386,6 +409,23 @@ struct SetView: View {
             }
             openingPage = nil
         })
+    }
+
+    /// Yhdistä asiakirjaksi: the pages' lines joined into the document text, which opens.
+    private func combine() {
+        guard !set.pages.isEmpty else { return }
+        if !set.isCombined { set.joinLines() }
+        selectedPage = DocumentSet.documentRowID
+    }
+
+    /// A step in the header was clicked.
+    private func goTo(_ step: WorkflowStep) {
+        switch step {
+        case .scan: if scanner.isReady { scanPage() } else { importing = true }
+        case .check: if let page = set.firstUncheckedPage ?? set.pages.first?.id { openPage(page) }
+        case .combine, .finish: selectedPage = DocumentSet.documentRowID
+        case .export: break
+        }
     }
 
     private func openDocument(at page: UUID) {
@@ -576,6 +616,7 @@ struct SetView: View {
     /// The exports made from the text use the joined document text; ask first if it's
     /// missing or stale (edited by hand, so not joined again by itself).
     private func requestExport(_ format: ExportFormat) {
+        guard format.isAvailable(combined: set.isCombined, hasPages: !set.pages.isEmpty) else { return }
         pendingExport = format
         textExportLineByLine = false
         guard format.usesDocumentText else { return startExport(format) }

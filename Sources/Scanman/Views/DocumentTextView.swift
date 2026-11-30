@@ -11,6 +11,8 @@ struct DocumentTextView: View {
     var pageRequest: PageRequest? = nil
     /// The page actions on the scan pane, for the page it shows.
     var pageActions = PageActions()
+    /// Yhdistä asiakirjaksi: makes the document text (for a set not combined yet).
+    var onCombine: () -> Void = {}
     /// Open the gap filler on this page.
     let onFillGaps: (UUID) -> Void
 
@@ -56,7 +58,7 @@ struct DocumentTextView: View {
                         .frame(minHeight: 240)
                 }
             } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                uncombined
             }
         }
         .onAppear(perform: joinIfNeeded)
@@ -79,6 +81,34 @@ struct DocumentTextView: View {
             Text("The document text is made anew from the pages. Everything you have edited in the document text (headings, paragraphs, images, corrections) is replaced. Undo (⌘Z) brings it back.")
         }
         .onChange(of: set.pagesFingerprint) { joinIfNeeded() }
+    }
+
+    /// Not combined yet: what the document text would be, read-only, and the step that makes it.
+    private var uncombined: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Not combined yet").font(.headline)
+                    Text("This is what the document text will be. Combining joins the pages' lines into paragraphs over the whole set. After that the text is edited here in the document, and the pages' own texts become read-only.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Button(action: onCombine) {
+                    Label("Combine into Document", systemImage: "doc.on.doc")
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+            }
+            MarkdownPreview(text: set.joinedPreview, images: previewImages)
+                .border(Color(nsColor: .separatorColor))
+                .task(id: thumbnailSources) {
+                    previewImages = await FigureThumbnails.make(thumbnailSources, maxSide: 900)
+                        .compactMapValues { $0.cgImage(forProposedRect: nil, context: nil, hints: nil) }
+                }
+        }
+        .padding(12)
     }
 
     private func textPane(_ document: JoinedDocument) -> some View {

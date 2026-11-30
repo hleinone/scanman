@@ -95,7 +95,10 @@ final class DocumentTextTests: XCTestCase {
     func testLinesAreJoinedByThemselvesUnlessEditedByHand() throws {
         let a = UUID(), b = UUID()
         let set = try makeSet([(a, "Ensimmäinen kappale jatkuu\nseuraavalla rivillä.", nil), (b, "Toinen sivu.", nil)])
-        XCTAssertTrue(set.joinLinesIfNeeded())
+        // Combining is the user's step: nothing until then.
+        XCTAssertFalse(set.joinLinesIfNeeded())
+        XCTAssertNil(set.document)
+        set.joinLines()
         XCTAssertTrue(set.document!.text.hasPrefix("Ensimmäinen kappale jatkuu seuraavalla rivillä."), set.document!.text)
         XCTAssertTrue(set.document!.text.contains(DocumentText.markerLine(page: 2)))
         XCTAssertFalse(set.joinLinesIfNeeded(), "up to date")
