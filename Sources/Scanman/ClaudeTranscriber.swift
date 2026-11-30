@@ -16,8 +16,9 @@ enum ClaudeTranscriber {
         Mark a word you cannot read as [?].
 
         Write the transcription as Markdown, marking only structure that is really on the page: \
-        a # heading only for a real heading or title, "- " or "1. " for list items, and *emphasis* \
-        or **bold** only where the writing is clearly underlined, bold or otherwise emphasized. \
+        a # heading only for a real heading or title, ## for a subheading, "- " or "1. " for list items, \
+        **bold** only where the writing is clearly bold, *italic* only where it is clearly slanted \
+        or set in italics, and <u>text</u> only where it is clearly underlined. \
         Keep each line of the page as its own line; don't join lines and don't escape characters. \
         Write a table on the page as a Markdown pipe table, one row per line, a blank cell where \
         the page has none; give it a header row only if the table has one, else an empty one.

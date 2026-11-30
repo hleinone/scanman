@@ -77,6 +77,9 @@ final class ClaudeTranscriberTests: XCTestCase {
         let schema = try XCTUnwrap(format["schema"] as? [String: Any])
         XCTAssertEqual(schema["required"] as? [String], ["transcription", "figures"])
         XCTAssertEqual(schema["additionalProperties"] as? Bool, false)
+        // Emphasis in the same syntax the app renders: **bold**, *italic*, <u>underline</u>.
+        let system = try XCTUnwrap(body["system"] as? String)
+        XCTAssertTrue(system.contains("**bold**") && system.contains("*italic*") && system.contains("<u>text</u>"))
         for forbidden in ["thinking", "temperature", "tool_choice"] { XCTAssertNil(body[forbidden], forbidden) }
         let messages = try XCTUnwrap(body["messages"] as? [[String: Any]])
         XCTAssertEqual(messages.count, 1)
