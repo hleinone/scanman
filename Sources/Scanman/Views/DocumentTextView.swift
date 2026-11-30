@@ -19,6 +19,9 @@ struct DocumentTextView: View {
     @State private var cursorPage = 1
     /// The area whose image tag has the cursor: selected and editable on its page's scan.
     @State private var cursorFigure: String?
+    /// The page the scan shows and where, following the text; not observed here, so
+    /// scrolling the text redraws only the scan.
+    @State private var sync = TextScrollSync()
 
     /// Every page's image areas, for the preview's pictures.
     private var thumbnailSources: [FigureThumbnails.Source] {
@@ -78,12 +81,23 @@ struct DocumentTextView: View {
                         DocumentEditor(text: $draft, language: set.textLanguage, tools: tools,
                                        figuresWithArea: set.figureIDs,
                                        onCursorFigure: { cursorFigure = $0 },
-                                       onCursorPage: { cursorPage = $0 })
+                                       onCursorPage: { page in
+                                           cursorPage = page
+                                           sync.cursorMoved(toPage: page)
+                                       },
+                                       onScroll: textScrolled,
+                                       isActive: !showPreview)
                             .opacity(showPreview ? 0 : 1)
                             .allowsHitTesting(!showPreview)
                         if showPreview {
-                            MarkdownPreview(text: draft, images: previewImages)
+                            MarkdownPreview(text: draft, images: previewImages, startAt: sync.topSource,
+                                            onScroll: textScrolled)
                         }
+                    }
+                    .onChange(of: showPreview) { _, preview in
+                        // Back to the Markdown at the place the preview was showing. (The
+                        // preview opens at the Markdown's place by itself.)
+                        if !preview, let top = sync.topSource { tools.scroll(to: top) }
                     }
                     .task(id: thumbnailSources) {
                         previewImages = await FigureThumbnails.make(thumbnailSources, maxSide: 900)
@@ -105,19 +119,33 @@ struct DocumentTextView: View {
                 }
     }
 
-    // MARK: The scan of the page the cursor is on
+    // MARK: The scan of the page at the top of the text, or the cursor's
 
-    /// The page shown: the one whose area has the cursor in its tag, else the cursor's page.
-    private var shownPage: Page? {
+    /// The text scrolled: remember the place, and if the user scrolled, the scan follows.
+    private func textScrolled(_ top: ScrollSync.SourcePoint, _ position: ScrollSync.PagePosition,
+                              snippet: String, byUser: Bool) {
+        sync.topSource = top
+        if byUser { sync.textScrolled(to: position, snippet: snippet) }
+    }
+
+    /// The page shown: the one whose area has the cursor in its tag, else the page at the top
+    /// of the text after scrolling, or the cursor's page after the cursor moved.
+    private func shownPage(_ followed: Int) -> Page? {
         if let id = cursorFigure, let page = set.pages.first(where: { $0.figureList.contains { $0.id == id } }) { return page }
-        return set.pages[safe: cursorPage - 1] ?? set.pages.first
+        return set.pages[safe: followed - 1] ?? set.pages.first
+    }
+
+    private var scanPane: some View {
+        ScrollSyncReader(sync: sync) { sync in
+            scanPane(followed: sync.page, target: sync.target)
+        }
     }
 
     @ViewBuilder
-    private var scanPane: some View {
+    private func scanPane(followed: Int, target: TextScrollSync.Target?) -> some View {
         ZStack(alignment: .topLeading) {
             Color(nsColor: .underPageBackgroundColor)
-            if let page = shownPage {
+            if let page = shownPage(followed) {
                 let pageID = page.id
                 let number = (set.pages.firstIndex { $0.id == pageID } ?? 0) + 1
                 if set.isImageMissing(pageID) {
@@ -142,7 +170,13 @@ struct DocumentTextView: View {
                                 active: cursorFigure,
                                 drawing: drawingFigure,
                                 onDrawn: { id, rect in addImage(rect: rect, id: id, page: pageID) },
-                                onSelect: { id in if let id { tools.revealFigure(id) } })
+                                onSelect: { id in if let id { tools.revealFigure(id) } },
+                                follow: target.flatMap { target in
+                                    target.page == number
+                                        ? .init(y: ScrollSync.scanY(snippet: target.snippet, fraction: target.fraction,
+                                                                         lines: page.ocrLines ?? []), token: target.token)
+                                        : nil
+                                })
                         .id("\(pageID)#\(page.imageVersion)")
                         .padding(16)
                 }
@@ -350,10 +384,28 @@ struct DocumentEditor: NSViewRepresentable {
     var onCursorFigure: (String?) -> Void = { _ in }
     /// The source page (1-based) the cursor is on, from the page marker lines (document text).
     var onCursorPage: (Int) -> Void = { _ in }
+    /// The text scrolled: the Markdown now at the top, its page and how far into it, and
+    /// whether the user scrolled (rather than the program). Only while `isActive`.
+    var onScroll: ((ScrollSync.SourcePoint, ScrollSync.PagePosition, String, Bool) -> Void)? = nil
+    /// False while the editor is hidden (under the preview).
+    var isActive = true
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: DocumentEditor
         var restyling = false
+        var scrollObserver: NSObjectProtocol?
+
+        deinit {
+            if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
+        }
+
+        func scrolled(_ scroll: SyncScrollView) {
+            guard parent.isActive, let onScroll = parent.onScroll, let view = scroll.documentView as? NSTextView else { return }
+            let string = view.string as NSString
+            let top = view.topVisibleCharacter
+            onScroll(ScrollSync.point(at: top, in: string), ScrollSync.pagePosition(at: top, in: string),
+                     view.topVisibleSnippet, scroll.isUserScrolling)
+        }
 
         init(_ parent: DocumentEditor) { self.parent = parent }
 
@@ -644,6 +696,13 @@ struct DocumentEditor: NSViewRepresentable {
             view.isGrammarCheckingEnabled = false
             tools.attach(view, language: language)
         }
+        if let scroll = scroll as? SyncScrollView {
+            let coordinator = context.coordinator
+            coordinator.scrollObserver = scroll.observeScrolling { [weak scroll, weak coordinator] in
+                guard let scroll else { return }
+                coordinator?.scrolled(scroll)
+            }
+        }
         return scroll
     }
 
@@ -651,7 +710,7 @@ struct DocumentEditor: NSViewRepresentable {
     /// default), the find bar doesn't paint its yellow match highlights, and long text could
     /// be left partly undrawn after the find bar scrolled to a match.
     static func textKit1ScrollView() -> NSScrollView {
-        let scroll = NSScrollView()
+        let scroll = SyncScrollView()
         scroll.hasVerticalScroller = true
         scroll.borderType = .noBorder
         let view = EditorTextView(usingTextLayoutManager: false)
@@ -732,6 +791,12 @@ final class DocumentEditorTools: ObservableObject {
 
     /// The line a new image tag goes before (see `EditorTextView.tagInsertionLine`).
     var tagInsertionLine: Int? { (view as? EditorTextView)?.tagInsertionLine }
+
+    /// Scrolls so that the Markdown at `point` is at the top.
+    func scroll(to point: ScrollSync.SourcePoint) {
+        guard let view else { return }
+        view.scrollToTop(character: ScrollSync.offset(of: point, in: view.string as NSString))
+    }
 
     /// Scrolls the text to figure `id`'s placeholder line and selects it.
     @discardableResult

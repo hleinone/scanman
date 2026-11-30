@@ -549,6 +549,8 @@ struct PagePreview: View {
     let drawing: String?
     let onDrawn: (String, CGRect) -> Void
     let onSelect: (String?) -> Void
+    /// Where to scroll to, following the text.
+    var follow: ZoomableImageView.Follow? = nil
     @State private var image: CGImage?
     @AppStorage("editingImageAreas") private var editingFigures = false
     @State private var command = ZoomableImageView.Command(kind: .none, token: 0)
@@ -563,7 +565,7 @@ struct PagePreview: View {
                                   onFigureAdded: onAdd, onFigureChanged: onChange, onFigureSnap: onSnap,
                                   onFigureRemoved: onRemove,
                                   activeFigure: active, drawFigure: drawing, onFigureDrawn: onDrawn,
-                                  onFigureSelected: onSelect)
+                                  onFigureSelected: onSelect, follow: follow)
                     .overlay(alignment: .topTrailing) {
                         ZoomFitButtons(command: $command, editingFigures: $editingFigures)
                     }

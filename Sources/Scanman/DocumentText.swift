@@ -52,17 +52,41 @@ enum DocumentText {
     /// Where source page `number` (1-based) starts, between blocks; the rest is the text's
     /// Markdown, parsed as CommonMark with GitHub's extensions (`MarkdownBlocks`).
     static func blocks(of text: String, markPageBreaks: Bool) -> [Block] {
-        var blocks: [Block] = []
+        sourcedBlocks(of: text, markPageBreaks: markPageBreaks).map(\.block)
+    }
+
+    /// `blocks(of:markPageBreaks:)` with the range of `text` (UTF-16, as in `NSString`) each
+    /// block was made from: its lines, without the last line break. The preview uses them to
+    /// keep its place in step with the Markdown.
+    static func sourcedBlocks(of text: String, markPageBreaks: Bool) -> [(block: Block, source: NSRange)] {
+        let lines = text.components(separatedBy: "\n")
+        var starts: [Int] = []
+        var location = 0
+        for line in lines {
+            starts.append(location)
+            location += (line as NSString).length + 1
+        }
+        func range(_ first: Int, _ last: Int) -> NSRange {
+            let last = min(max(last, first), lines.count - 1)
+            return NSRange(location: starts[first], length: starts[last] + (lines[last] as NSString).length - starts[first])
+        }
+        var blocks: [(block: Block, source: NSRange)] = []
         var segment: [String] = []
+        var segmentStart = 0
         func flush() {
-            if !segment.isEmpty { blocks += MarkdownBlocks.parse(segment.joined(separator: "\n")) }
+            if !segment.isEmpty {
+                for (block, span) in MarkdownBlocks.parseWithLines(segment.joined(separator: "\n")) {
+                    blocks.append((block, range(segmentStart + span.lowerBound, segmentStart + span.upperBound)))
+                }
+            }
             segment = []
         }
-        for line in text.components(separatedBy: "\n") {
+        for (index, line) in lines.enumerated() {
             if let page = page(ofMarkerLine: line) {
                 flush()
-                if markPageBreaks { blocks.append(.pageMarker(page)) }
+                if markPageBreaks { blocks.append((.pageMarker(page), range(index, index))) }
             } else {
+                if segment.isEmpty { segmentStart = index }
                 segment.append(line)
             }
         }

@@ -100,18 +100,43 @@ enum MarkdownBlocks {
     typealias Inline = DocumentText.Inline
 
     static func parse(_ text: String) -> [Block] {
+        parseWithLines(text).map(\.block)
+    }
+
+    /// The top-level blocks with the lines of `text` (0-based, inclusive) each was made from.
+    /// The blocks one paragraph is split into share its lines.
+    static func parseWithLines(_ text: String) -> [(block: Block, lines: ClosedRange<Int>)] {
+        let (apart, origin) = setApartMapped(text)
         // Straight quotes and dashes stay as typed.
-        let document = Document(parsing: setApart(text), options: [.disableSmartOpts])
-        return blocks(document.children)
+        let document = Document(parsing: apart, options: [.disableSmartOpts])
+        func original(_ line: Int) -> Int { origin[min(max(line - 1, 0), origin.count - 1)] }
+        var result: [(block: Block, lines: ClosedRange<Int>)] = []
+        var last = 0
+        for child in document.children {
+            var lines = last...last
+            if let range = child.range {
+                let first = original(range.lowerBound.line)
+                lines = first...max(first, original(range.upperBound.line))
+            }
+            last = lines.upperBound
+            for block in block(child) { result.append((block, lines)) }
+        }
+        return result
     }
 
     /// The text's own conventions made explicit for the parser: an image placeholder on a line
     /// of its own (not indented) is a block of its own, even right under a list item or a
     /// caption, and a table starts a block of its own. Code is left as it is.
-    static func setApart(_ text: String) -> String {
+    static func setApart(_ text: String) -> String { setApartMapped(text).text }
+
+    /// `setApart`, with each output line's line in `text` (0-based); an added blank line
+    /// counts as the line it was added for.
+    static func setApartMapped(_ text: String) -> (text: String, origin: [Int]) {
         var out: [String] = []
+        var origin: [Int] = []
         var fence: Character?
-        for line in text.components(separatedBy: "\n") {
+        for (index, line) in text.components(separatedBy: "\n").enumerated() {
+            defer { while origin.count < out.count { origin.append(index) } }
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if let open = fence {
                 out.append(line)
@@ -135,7 +160,7 @@ enum MarkdownBlocks {
                 out.append(line)
             }
         }
-        return out.joined(separator: "\n")
+        return (out.joined(separator: "\n"), origin)
     }
 
     static func imageTargets(_ inlines: [Inline]) -> [String] {

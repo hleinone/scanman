@@ -1,0 +1,185 @@
+import Foundation
+
+/// Keeping the document text's views in step: the scan follows the page at the top of the
+/// text, and the Markdown and its preview keep the same place when switching between them.
+/// Offsets are UTF-16 offsets, as in `NSString`. Pure, unit tested.
+enum ScrollSync {
+    /// A place in the Markdown by line and column, the same in the stored text and in the
+    /// editor's (whose page marker lines read differently, so offsets differ).
+    struct SourcePoint: Equatable {
+        var line: Int
+        var column: Int
+    }
+
+    /// Source page `page` (1-based), and how far into its text (0 at its start, 1 at its end).
+    struct PagePosition: Equatable {
+        var page: Int
+        var fraction: Double
+    }
+
+    /// A rendered block of the preview: its range in the Markdown and in the preview's text.
+    struct Span: Equatable {
+        var source: NSRange
+        var preview: NSRange
+    }
+
+    // MARK: Lines and columns
+
+    static func point(at offset: Int, in text: NSString) -> SourcePoint {
+        let offset = min(max(offset, 0), text.length)
+        var line = 0
+        var start = 0
+        while start < text.length {
+            let range = text.lineRange(for: NSRange(location: start, length: 0))
+            if offset < NSMaxRange(range) { break }
+            if NSMaxRange(range) == text.length, !isLineBreak(text.character(at: text.length - 1)) { break }
+            // The very end of text that ends with a line break is on the (empty) next line.
+            line += 1
+            start = NSMaxRange(range)
+        }
+        return SourcePoint(line: line, column: offset - start)
+    }
+
+    /// The offset of `point`, its column kept within its line.
+    static func offset(of point: SourcePoint, in text: NSString) -> Int {
+        var start = 0
+        for _ in 0..<max(point.line, 0) {
+            guard start < text.length else { return text.length }
+            start = NSMaxRange(text.lineRange(for: NSRange(location: start, length: 0)))
+        }
+        guard start < text.length else { return text.length }
+        var content = text.lineRange(for: NSRange(location: start, length: 0))
+        while content.length > 0, isLineBreak(text.character(at: NSMaxRange(content) - 1)) { content.length -= 1 }
+        return start + min(max(point.column, 0), content.length)
+    }
+
+    private static func isLineBreak(_ c: unichar) -> Bool { c == 0x0A || c == 0x0D || c == 0x2028 || c == 0x2029 }
+
+    // MARK: Pages
+
+    /// The page whose text has `offset`: the last page marker line at or before it (page 1
+    /// before any marker), and how far `offset` is between that marker and the next one, by
+    /// characters. Works on the stored text and on the editor's alike.
+    static func pagePosition(at offset: Int, in text: NSString) -> PagePosition {
+        var page = 1
+        var bodyStart = 0
+        var bodyEnd = text.length
+        var start = 0
+        while start < text.length {
+            let line = text.lineRange(for: NSRange(location: start, length: 0))
+            if text.character(at: start) == 0xE000 {
+                if start <= offset {
+                    let content = text.substring(with: line).trimmingCharacters(in: .newlines)
+                    page = DocumentText.page(ofMarkerLine: content) ?? page
+                    bodyStart = NSMaxRange(line)
+                } else {
+                    bodyEnd = start
+                    break
+                }
+            }
+            start = NSMaxRange(line)
+        }
+        let length = bodyEnd - bodyStart
+        guard length > 0 else { return PagePosition(page: page, fraction: 0) }
+        let fraction = Double(offset - bodyStart) / Double(length)
+        return PagePosition(page: page, fraction: min(max(fraction, 0), 1))
+    }
+
+    /// Where on the scan (normalized, 0 at the top) the text `snippet` is, the text `fraction`
+    /// of the way through the page: the recognized line where the snippet's words are (the
+    /// one nearest the fraction if they're on several), else by the fraction alone.
+    static func scanY(snippet: String, fraction: Double, lines: [TextLine]) -> Double {
+        let estimate = scanY(fraction: fraction, lines: lines)
+        // Letters and digits only, so line breaks, hyphenation and Markdown don't matter.
+        func letters(_ s: String) -> [Character] { s.lowercased().filter { $0.isLetter || $0.isNumber } }
+        var text: [Character] = []
+        var lineOf: [Int] = []
+        for (index, line) in lines.enumerated() {
+            let l = letters(line.text)
+            text += l
+            lineOf += Array(repeating: index, count: l.count)
+        }
+        let wanted = letters(snippet)
+        for length in [24, 16, 10] where wanted.count >= length {
+            let needle = Array(wanted.prefix(length))
+            var best: Double?
+            var start = 0
+            while start + length <= text.count {
+                if text[start] == needle[0], Array(text[start..<start + length]) == needle {
+                    let box = lines[lineOf[start]].box
+                    let y = 1 - Double(box.maxY)
+                    if best.map({ abs(y - estimate) < abs($0 - estimate) }) ?? true { best = y }
+                }
+                start += 1
+            }
+            if let best { return min(max(best, 0), 1) }
+        }
+        return estimate
+    }
+
+    /// Where on the scan (normalized, 0 at the top) the text `fraction` of the way through a
+    /// page is: through the recognized lines, by their characters, so margins and big
+    /// letters count as they are on paper. Without lines, the same fraction of the page.
+    static func scanY(fraction: Double, lines: [TextLine]) -> Double {
+        let f = min(max(fraction, 0), 1)
+        let weighted = lines.map { (top: 1 - Double($0.box.maxY), bottom: 1 - Double($0.box.minY), weight: Double(max($0.text.count, 1))) }
+        let total = weighted.reduce(0) { $0 + $1.weight }
+        guard total > 0 else { return f }
+        let target = f * total
+        var sum = 0.0
+        for line in weighted {
+            if sum + line.weight >= target {
+                let within = (target - sum) / line.weight
+                return min(max(line.top + within * (line.bottom - line.top), 0), 1)
+            }
+            sum += line.weight
+        }
+        return min(max(weighted.last!.bottom, 0), 1)
+    }
+
+    // MARK: Markdown and preview
+
+    /// The preview's blocks, from the source ranges `RichExport.attributed` marks them with.
+    static func spans(in preview: NSAttributedString) -> [Span] {
+        var spans: [Span] = []
+        preview.enumerateAttribute(RichExport.sourceRangeKey, in: NSRange(location: 0, length: preview.length)) { value, range, _ in
+            guard let source = (value as? NSValue)?.rangeValue else { return }
+            // A block's text can come in several runs (an image, a table's cells).
+            if let last = spans.last, last.source == source, NSMaxRange(last.preview) == range.location {
+                spans[spans.count - 1].preview.length += range.length
+            } else {
+                spans.append(Span(source: source, preview: range))
+            }
+        }
+        return spans
+    }
+
+    /// Where the Markdown at `offset` is in the preview: in its block, as far in as it is in
+    /// the block's source. Between blocks (blank lines), the start of the next block.
+    static func previewOffset(forSource offset: Int, spans: [Span]) -> Int {
+        guard let first = spans.first else { return 0 }
+        if offset < first.source.location { return first.preview.location }
+        for (index, span) in spans.enumerated() {
+            if offset <= NSMaxRange(span.source) || index == spans.count - 1 {
+                if offset > NSMaxRange(span.source) { return NSMaxRange(span.preview) }
+                return interpolate(offset, from: span.source, to: span.preview)
+            }
+            if offset < spans[index + 1].source.location { return spans[index + 1].preview.location }
+        }
+        return 0
+    }
+
+    /// Where the preview's text at `offset` comes from in the Markdown.
+    static func sourceOffset(forPreview offset: Int, spans: [Span]) -> Int {
+        guard let first = spans.first else { return 0 }
+        if offset < first.preview.location { return first.source.location }
+        let span = spans.last { $0.preview.location <= offset } ?? first
+        return interpolate(offset, from: span.preview, to: span.source)
+    }
+
+    private static func interpolate(_ offset: Int, from a: NSRange, to b: NSRange) -> Int {
+        guard a.length > 0 else { return b.location }
+        let fraction = min(max(Double(offset - a.location) / Double(a.length), 0), 1)
+        return b.location + Int((fraction * Double(b.length)).rounded(.down))
+    }
+}

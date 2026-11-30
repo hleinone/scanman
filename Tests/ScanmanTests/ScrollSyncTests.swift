@@ -1,0 +1,157 @@
+import XCTest
+import AppKit
+@testable import Scanman
+
+final class ScrollSyncTests: XCTestCase {
+    private let marker2 = DocumentText.markerLine(page: 2)
+    private let marker3 = DocumentText.markerLine(page: 3)
+
+    // MARK: Lines and columns
+
+    func testPointAndOffsetRoundTrip() {
+        let text = "Eka rivi\nToka\n\nNeljäs" as NSString
+        XCTAssertEqual(ScrollSync.point(at: 0, in: text), .init(line: 0, column: 0))
+        XCTAssertEqual(ScrollSync.point(at: 11, in: text), .init(line: 1, column: 2))
+        XCTAssertEqual(ScrollSync.point(at: 14, in: text), .init(line: 2, column: 0))
+        XCTAssertEqual(ScrollSync.point(at: text.length, in: text), .init(line: 3, column: 6))
+        for offset in 0...text.length {
+            XCTAssertEqual(ScrollSync.offset(of: ScrollSync.point(at: offset, in: text), in: text), offset)
+        }
+    }
+
+    func testOffsetKeepsTheColumnWithinItsLine() {
+        let text = "abc\nde\nfgh" as NSString
+        XCTAssertEqual(ScrollSync.offset(of: .init(line: 1, column: 10), in: text), 6)
+        XCTAssertEqual(ScrollSync.offset(of: .init(line: 9, column: 0), in: text), text.length)
+    }
+
+    /// The editor shows marker lines with a longer label, so the same place has another
+    /// offset there; by line and column it's the same.
+    func testPointIsTheSameInTheStoredAndTheEditorText() {
+        let stored = "Eka sivu.\n\(marker2)\nToka sivu." as NSString
+        let shown = DocumentEditor.display(stored as String) as NSString
+        XCTAssertNotEqual(stored.length, shown.length)
+        let inStored = stored.range(of: "sivu.", options: .backwards).location
+        let inShown = shown.range(of: "sivu.", options: .backwards).location
+        XCTAssertEqual(ScrollSync.point(at: inStored, in: stored), ScrollSync.point(at: inShown, in: shown))
+    }
+
+    // MARK: Pages
+
+    func testPageOneBeforeAnyMarker() {
+        let text = "Alku.\n\(marker2)\nToinen." as NSString
+        XCTAssertEqual(ScrollSync.pagePosition(at: 0, in: text), .init(page: 1, fraction: 0))
+        XCTAssertEqual(ScrollSync.pagePosition(at: 3, in: text).page, 1)
+        XCTAssertEqual(ScrollSync.pagePosition(at: 3, in: text).fraction, 0.5, accuracy: 0.01)
+    }
+
+    func testPageAndFractionBetweenMarkers() {
+        let body = String(repeating: "x", count: 99) + "\n"
+        let text = ("Eka.\n\(marker2)\n" + body + "\(marker3)\nKolmas.") as NSString
+        let start = text.range(of: body).location
+        XCTAssertEqual(ScrollSync.pagePosition(at: start, in: text), .init(page: 2, fraction: 0))
+        let middle = ScrollSync.pagePosition(at: start + 50, in: text)
+        XCTAssertEqual(middle.page, 2)
+        XCTAssertEqual(middle.fraction, 0.5, accuracy: 0.001)
+        // The marker line itself starts its page.
+        XCTAssertEqual(ScrollSync.pagePosition(at: text.range(of: marker3).location, in: text), .init(page: 3, fraction: 0))
+        XCTAssertEqual(ScrollSync.pagePosition(at: text.length, in: text), .init(page: 3, fraction: 1))
+    }
+
+    func testPagesFromTheEditorsMarkerLabels() {
+        let shown = DocumentEditor.display("Eka.\n\(marker2)\nToka.\n\(DocumentText.markerLine(page: 12))\nKahdestoista.") as NSString
+        XCTAssertEqual(ScrollSync.pagePosition(at: shown.range(of: "Toka").location, in: shown).page, 2)
+        XCTAssertEqual(ScrollSync.pagePosition(at: shown.range(of: "Kahdestoista").location, in: shown).page, 12)
+    }
+
+    func testScanYGoesThroughTheRecognizedLinesByCharacters() {
+        // Two lines, top-down: the first (10 characters) from 0.1 to 0.2 of the page, the
+        // second (30 characters) from 0.5 to 0.6. Vision boxes have their origin bottom-left.
+        let lines = [
+            TextLine(text: String(repeating: "a", count: 10), box: CGRect(x: 0.1, y: 0.8, width: 0.8, height: 0.1), confidence: 1),
+            TextLine(text: String(repeating: "b", count: 30), box: CGRect(x: 0.1, y: 0.4, width: 0.8, height: 0.1), confidence: 1),
+        ]
+        XCTAssertEqual(ScrollSync.scanY(fraction: 0, lines: lines), 0.1, accuracy: 0.0001)
+        XCTAssertEqual(ScrollSync.scanY(fraction: 0.25, lines: lines), 0.2, accuracy: 0.0001)
+        XCTAssertEqual(ScrollSync.scanY(fraction: 0.625, lines: lines), 0.55, accuracy: 0.0001)
+        XCTAssertEqual(ScrollSync.scanY(fraction: 1, lines: lines), 0.6, accuracy: 0.0001)
+        // Without recognized lines, the same fraction of the page.
+        XCTAssertEqual(ScrollSync.scanY(fraction: 0.3, lines: []), 0.3, accuracy: 0.0001)
+    }
+
+    func testScanYFindsTheTopTextOnTheScan() {
+        func line(_ text: String, top: Double) -> TextLine {
+            TextLine(text: text, box: CGRect(x: 0.1, y: 1 - top - 0.03, width: 0.8, height: 0.03), confidence: 1)
+        }
+        let lines = [
+            line("Ensimmäinen kappale, joka on lyhyt.", top: 0.1),
+            line("Sen jälkeen rannalle raken-", top: 0.4),
+            line("nettiin uusi venevaja kesäksi jo.", top: 0.44),
+            line("Sen jälkeen rannalle tuli muuta.", top: 0.8),
+        ]
+        // Found across a hyphenated line break and Markdown, whatever the fraction says.
+        XCTAssertEqual(ScrollSync.scanY(snippet: "**rakennettiin** uusi venevaja", fraction: 0.9, lines: lines), 0.4, accuracy: 0.0001)
+        // On several lines: the one nearest the fraction.
+        XCTAssertEqual(ScrollSync.scanY(snippet: "Sen jälkeen rannalle", fraction: 0.95, lines: lines), 0.8, accuracy: 0.0001)
+        XCTAssertEqual(ScrollSync.scanY(snippet: "Sen jälkeen rannalle", fraction: 0.3, lines: lines), 0.4, accuracy: 0.0001)
+        // Not on the scan: by the fraction.
+        XCTAssertEqual(ScrollSync.scanY(snippet: "— Page 3 —", fraction: 0, lines: lines), 0.1, accuracy: 0.0001)
+    }
+
+    // MARK: Markdown and preview
+
+    func testSourcedBlocksKnowTheirLines() {
+        let text = "# Otsikko\n\nEka kappale\njatkuu.\n![Kuva](figure:ab12cd)\nKuvateksti.\n\(marker2)\n- yksi\n- kaksi"
+        let ns = text as NSString
+        let blocks = DocumentText.sourcedBlocks(of: text, markPageBreaks: true)
+        XCTAssertEqual(blocks.map(\.block), DocumentText.blocks(of: text, markPageBreaks: true))
+        let sources = blocks.map { ns.substring(with: $0.source) }
+        XCTAssertEqual(sources, [
+            "# Otsikko",
+            "Eka kappale\njatkuu.",
+            "![Kuva](figure:ab12cd)",
+            "Kuvateksti.",
+            marker2,
+            "- yksi\n- kaksi",
+        ])
+    }
+
+    func testSourceOffsetMapsToItsPreviewBlockAndBack() {
+        let text = "# Otsikko\n\nEka kappale.\n\n\(marker2)\n## Toinen\n\nToinen kappale, pidempi."
+        let ns = text as NSString
+        let blocks = DocumentText.sourcedBlocks(of: text, markPageBreaks: true)
+        let preview = RichExport.attributed(blocks.map(\.block), images: [:], title: "", style: .screen,
+                                            sourceRanges: blocks.map(\.source))
+        let spans = ScrollSync.spans(in: preview)
+        XCTAssertEqual(spans.count, blocks.count)
+        let shown = preview.string as NSString
+
+        // A block's start goes to its start in the preview, and back.
+        for heading in ["Toinen\n", "Eka kappale."] {
+            let source = ns.range(of: heading.hasPrefix("Toinen") ? "## Toinen" : heading).location
+            let previewOffset = ScrollSync.previewOffset(forSource: source, spans: spans)
+            XCTAssertEqual(previewOffset, shown.range(of: heading).location, heading)
+            XCTAssertEqual(ScrollSync.sourceOffset(forPreview: previewOffset, spans: spans), source, heading)
+        }
+        // A blank line between blocks goes to the start of the next block.
+        let blank = ns.range(of: "\n\nToinen kappale").location + 1
+        XCTAssertEqual(ScrollSync.previewOffset(forSource: blank, spans: spans), shown.range(of: "Toinen kappale").location)
+        // Within a paragraph, as far in as in the Markdown.
+        let inside = ns.range(of: "pidempi").location
+        let mapped = ScrollSync.previewOffset(forSource: inside, spans: spans)
+        XCTAssertEqual(shown.substring(with: NSRange(location: mapped, length: 7)), "pidempi")
+        // The page marker's block in the preview comes back to page 2.
+        let markerInPreview = shown.range(of: "2 —").location
+        XCTAssertNotEqual(markerInPreview, NSNotFound)
+        let back = ScrollSync.sourceOffset(forPreview: markerInPreview, spans: spans)
+        XCTAssertEqual(ScrollSync.pagePosition(at: back, in: ns).page, 2)
+    }
+
+    func testNoSourceRangesWithoutAskingForThem() {
+        let blocks = DocumentText.blocks(of: "# A\n\nB.", markPageBreaks: true)
+        let text = RichExport.attributed(blocks, images: [:], title: "", style: .screen)
+        XCTAssertTrue(ScrollSync.spans(in: text).isEmpty)
+        XCTAssertEqual(ScrollSync.previewOffset(forSource: 3, spans: []), 0)
+        XCTAssertEqual(ScrollSync.sourceOffset(forPreview: 3, spans: []), 0)
+    }
+}

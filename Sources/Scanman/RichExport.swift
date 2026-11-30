@@ -315,16 +315,28 @@ enum RichExport {
 
     /// The text as attributed text with headings, quotes, lists, code, tables and images.
     /// `images` are the crops by figure id.
+    /// With `sourceRanges` (one per block), each block's text is marked with its range in the
+    /// Markdown (`sourceRangeKey`), for the preview to keep its place in step with the text.
     static func attributed(_ blocks: [DocumentText.Block], images: [String: CGImage], title: String,
-                           style: Style = Style()) -> NSAttributedString {
+                           style: Style = Style(), sourceRanges: [NSRange]? = nil) -> NSAttributedString {
         let renderer = AttributedRenderer(images: images, style: style)
         if !title.isEmpty {
             renderer.paragraph([.text(title)], base: renderer.font(renderer.body.withSize(style.bodySize * 1.65), bold: true, italic: false),
                                context: Context(), after: 14)
         }
-        renderer.render(blocks, context: Context())
+        for (index, block) in blocks.enumerated() {
+            let start = renderer.out.length
+            renderer.render(block, context: Context())
+            if let source = sourceRanges?[safe: index], renderer.out.length > start {
+                renderer.out.addAttribute(sourceRangeKey, value: NSValue(range: source),
+                                          range: NSRange(location: start, length: renderer.out.length - start))
+            }
+        }
         return renderer.out
     }
+
+    /// A block's range in the Markdown it was rendered from (an `NSValue` of an `NSRange`).
+    static let sourceRangeKey = NSAttributedString.Key("ScanmanSourceRange")
 
     private final class AttributedRenderer {
         let out = NSMutableAttributedString()

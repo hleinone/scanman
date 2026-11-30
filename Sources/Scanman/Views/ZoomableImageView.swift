@@ -32,6 +32,13 @@ struct ZoomableImageView: NSViewRepresentable {
         var token: Int
     }
 
+    /// Scroll so that `y` (normalized, 0 at the top of the page) is near the top of the view,
+    /// at the same zoom; only when the page is taller than the view. A new `token` asks again.
+    struct Follow: Equatable {
+        var y: Double
+        var token: Int
+    }
+
     let image: CGImage
     /// Normalized, origin bottom-left.
     let focus: CGPoint?
@@ -63,6 +70,8 @@ struct ZoomableImageView: NSViewRepresentable {
     var onFigureDrawn: (String, CGRect) -> Void = { _, _ in }
     /// The area selected while editing, or nil.
     var onFigureSelected: (String?) -> Void = { _ in }
+    /// Where to scroll to, following the text.
+    var follow: Follow? = nil
 
     static let gapZoom: CGFloat = 2.75
     /// Most zoom, relative to fitting the whole page.
@@ -74,6 +83,9 @@ struct ZoomableImageView: NSViewRepresentable {
         var started = false
         var mode: FitMode = .page
         var resizeObserver: NSObjectProtocol?
+        var followToken: Int?
+        /// A follow not yet done (the view had no size yet).
+        var pendingFollow: Double?
 
         deinit {
             if let resizeObserver { NotificationCenter.default.removeObserver(resizeObserver) }
@@ -142,10 +154,15 @@ struct ZoomableImageView: NSViewRepresentable {
             }
         }
         let command = command, focusToken = focusToken, preferredFit = $preferredFit
+        if let follow, follow.token != coordinator.followToken {
+            coordinator.followToken = follow.token
+            coordinator.pendingFollow = follow.y
+        }
         // Sizes are known only after layout, so act on the next run loop turn.
         DispatchQueue.main.async {
             // Before the first layout the view has no size yet; the first resize starts it.
             guard Self.sizeChanged(scroll, coordinator) else { return }
+            Self.applyFollow(scroll, coordinator)
             let fit = Self.fitMagnification(scroll)
             if command.token != coordinator.commandToken {
                 coordinator.commandToken = command.token
@@ -184,7 +201,22 @@ struct ZoomableImageView: NSViewRepresentable {
         let first = !coordinator.started
         coordinator.started = true
         apply(coordinator.mode, to: scroll, animated: false, fromFit: first)
+        if first { applyFollow(scroll, coordinator) }
         return true
+    }
+
+    /// Scrolls to the pending follow: the page's `y` a little below the top of the view. Not
+    /// while the user is moving or zooming the page, and not when the whole height shows.
+    private static func applyFollow(_ scroll: NSScrollView, _ coordinator: Coordinator) {
+        guard let y = coordinator.pendingFollow, let page = scroll.documentView, page.bounds.height > 0 else { return }
+        coordinator.pendingFollow = nil
+        if (scroll as? ZoomScrollView)?.isInteracting == true { return }
+        let clip = scroll.contentView
+        guard page.bounds.height * scroll.magnification > clip.frame.height + 1 else { return }
+        var bounds = clip.bounds
+        bounds.origin.y = y * page.bounds.height - bounds.height * 0.08
+        clip.setBoundsOrigin(clip.constrainBoundsRect(bounds).origin)
+        scroll.reflectScrolledClipView(clip)
     }
 
     /// Zoom limits: from the whole page to `maxZoom` times that.
@@ -262,6 +294,11 @@ struct ZoomableImageView: NSViewRepresentable {
     final class ZoomScrollView: NSScrollView {
         /// Called when the user zooms with the scroll wheel or a pinch.
         var onManualZoom: () -> Void = {}
+        /// The mouse is down on the page (moving it, or an image area).
+        var dragging = false
+        private var gestureUntil = Date.distantPast
+        /// The user is moving or zooming the page right now.
+        var isInteracting: Bool { dragging || Date() < gestureUntil }
 
         // Marks keep their on-screen size, so redraw them after zooming.
         override var magnification: CGFloat {
@@ -274,6 +311,7 @@ struct ZoomableImageView: NSViewRepresentable {
         }
 
         override func magnify(with event: NSEvent) {
+            gestureUntil = Date().addingTimeInterval(0.4)
             onManualZoom()
             super.magnify(with: event)
             if event.phase == .ended || event.phase == .cancelled { documentView?.needsDisplay = true }
@@ -283,6 +321,7 @@ struct ZoomableImageView: NSViewRepresentable {
             var dy = event.scrollingDeltaY
             if event.isDirectionInvertedFromDevice { dy = -dy }
             guard dy != 0 else { return }
+            gestureUntil = Date().addingTimeInterval(0.4)
             // Trackpads send many small pixel deltas, mouse wheels a few line steps.
             let rate: CGFloat = event.hasPreciseScrollingDeltas ? 0.01 : 0.12
             let m = min(max(magnification * exp(dy * rate), minMagnification), maxMagnification)
@@ -504,6 +543,7 @@ struct ZoomableImageView: NSViewRepresentable {
         // MARK: Mouse and keys
 
         override func mouseDown(with event: NSEvent) {
+            (enclosingScrollView as? ZoomScrollView)?.dragging = true
             let point = normalized(event)
             let option = event.modifierFlags.contains(.option)
             // Drawing an image tag's area: the text keeps the keyboard.
@@ -573,6 +613,7 @@ struct ZoomableImageView: NSViewRepresentable {
         }
 
         override func mouseUp(with event: NSEvent) {
+            (enclosingScrollView as? ZoomScrollView)?.dragging = false
             defer {
                 drag = nil
                 live = nil
