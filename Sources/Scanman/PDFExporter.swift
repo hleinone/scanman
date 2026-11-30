@@ -45,7 +45,8 @@ enum PDFExporter {
             ctx.interpolationQuality = .high
             ctx.draw(image, in: box)
             if let edited = page.editedText {
-                drawInvisibleFlowing(edited, in: box, ctx: ctx)
+                // Hand-edited or AI text is Markdown: searched and copied as plain text.
+                drawInvisibleFlowing(PlainText.of(markdown: edited), in: box, ctx: ctx)
             } else {
                 drawInvisible(lines: page.lines, in: box, ctx: ctx)
             }
