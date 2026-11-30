@@ -50,6 +50,12 @@ open build/Scanman.app
 
 Or open `Package.swift` in Xcode and press Run.
 
+The script signs the app with your "Apple Development" (or "Developer ID Application")
+identity when the keychain has exactly one, so macOS remembers the app's permissions, such
+as access to the Documents folder, across rebuilds. Set `CODESIGN_IDENTITY` to choose an
+identity, or to `-` for an ad-hoc signature. Without an identity the app is signed ad-hoc,
+and macOS asks for folder access again after every build.
+
 Run the tests with `swift test`.
 
 The app icon's master is `design/icon-source-v7-1.jpg`. Run

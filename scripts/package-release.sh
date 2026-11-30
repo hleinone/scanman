@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds build/Scanman-<version>.zip for GitHub Releases and the Homebrew cask.
 #
-# Unsigned by default (ad-hoc, like build-app.sh). To make a release that passes
+# Unsigned by default (ad-hoc). To make a release that passes
 # Gatekeeper, set CODESIGN_IDENTITY to a "Developer ID Application: …" identity and
 # either NOTARY_PROFILE (a notarytool keychain profile) or NOTARY_KEY, NOTARY_KEY_ID
 # and NOTARY_ISSUER (an App Store Connect API key). The release workflow does this.
@@ -19,7 +19,8 @@ notary_key_id="${NOTARY_KEY_ID:-}"
 notary_issuer="${NOTARY_ISSUER:-}"
 notarize=false
 
-./scripts/build-app.sh
+# Ad-hoc unless an identity is given; signed properly below.
+CODESIGN_IDENTITY="${identity:--}" ./scripts/build-app.sh
 
 if [[ -n "$identity" ]]; then
     echo "Signing with $identity..."
