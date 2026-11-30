@@ -99,7 +99,8 @@ enum RichExport {
     /// The Markdown file's text: the document text as written, with figure placeholders
     /// pointing at the crops in the images folder (unresolved ones left out) and without the
     /// page markers. Code blocks are kept as they are.
-    static func markdown(_ text: String, resolved: [String: ResolvedFigure]) -> String {
+    /// `metadata`, if given, goes first as YAML front matter.
+    static func markdown(_ text: String, resolved: [String: ResolvedFigure], metadata: DocumentMetadata? = nil) -> String {
         var out: [String] = []
         var fence: String?
         // Page markers are left out: the text flows over the page boundaries.
@@ -125,7 +126,7 @@ enum RichExport {
         // Never more than one blank line in a row (outside code, where it doesn't matter much).
         var text = out.joined(separator: "\n")
         while text.contains("\n\n\n") { text = text.replacingOccurrences(of: "\n\n\n", with: "\n\n") }
-        return text.trimmingCharacters(in: .newlines) + "\n"
+        return (metadata?.yamlFrontMatter ?? "") + text.trimmingCharacters(in: .newlines) + "\n"
     }
 
     // MARK: HTML
@@ -238,17 +239,21 @@ enum RichExport {
     }
 
     /// A standalone web page; images point at the crops in the images folder.
-    static func html(_ blocks: [DocumentText.Block], resolved: [String: ResolvedFigure], title: String, language: String) -> String {
-        // The set's name is the page's title only: the document text has its own heading.
+    /// `metadata`, if given, gives the page's title, language and details in its <head>.
+    static func html(_ blocks: [DocumentText.Block], resolved: [String: ResolvedFigure], title: String, language: String,
+                     metadata: DocumentMetadata? = nil) -> String {
+        // The title is the page's title only: the document text has its own heading.
         let body = blocksHTML(blocks, resolved: resolved)
-        let lang = String(language.prefix { $0 != "-" && $0 != "_" })
+        let title = metadata?.title ?? title
+        let lang = DocumentMetadata.languageCode(metadata?.language ?? language)
+        let details = (metadata?.htmlMetaTags ?? []).map { $0 + "\n" }.joined()
         return """
         <!DOCTYPE html>
         <html\(lang.isEmpty ? "" : " lang=\"\(escape(lang))\"")>
         <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>\(escape(title))</title>
+        \(details)<title>\(escape(title))</title>
         <style>
         body { font-family: Georgia, "Times New Roman", serif; line-height: 1.55; max-width: 40em; margin: 2em auto; padding: 0 1em; color: #222; }
         figure { margin: 1.5em 0; text-align: center; }

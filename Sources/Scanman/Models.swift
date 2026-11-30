@@ -380,10 +380,12 @@ struct SetManifest: Codable {
     /// Set once detected areas from before they were added to the text automatically have
     /// been given their tags (`DocumentSet.open`).
     var detectedFiguresInText: Bool?
+    /// The document's details (Tiedot), if any were set.
+    var metadata: DocumentMetadata?
 
     /// `textLanguage` keeps its original key, so existing sets open unchanged.
     enum CodingKeys: String, CodingKey {
-        case version, name, createdAt, pages, document, detectedFiguresInText
+        case version, name, createdAt, pages, document, detectedFiguresInText, metadata
         case textLanguage = "ocrLanguage"
     }
 }

@@ -675,7 +675,7 @@ struct SetView: View {
         let folder = set.folder.appendingPathComponent(
             markdown ? String(localized: "\(base) (Markdown)") : String(localized: "\(base) (website)"), isDirectory: true)
         let file = folder.appendingPathComponent(markdown ? base + ".md" : "index.html")
-        let title = set.name, language = set.textLanguage
+        let title = set.name, metadata = set.exportMetadata, language = set.textLanguage
         exporting = true
         Task.detached(priority: .userInitiated) {
             let result = Result {
@@ -685,8 +685,8 @@ struct SetView: View {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 if !resolved.isEmpty { try RichExport.writeCrops(resolved, to: images) }
                 let output = markdown
-                    ? RichExport.markdown(text, resolved: resolved)
-                    : RichExport.html(blocks, resolved: resolved, title: title, language: language)
+                    ? RichExport.markdown(text, resolved: resolved, metadata: metadata)
+                    : RichExport.html(blocks, resolved: resolved, title: title, language: language, metadata: metadata)
                 try output.write(to: file, atomically: true, encoding: .utf8)
             }
             await MainActor.run {
@@ -704,11 +704,11 @@ struct SetView: View {
         let resolved = RichExport.resolve(blocks, pages: figureSources)
         let base = Library.folderName(for: set.name)
         let url = set.folder.appendingPathComponent(String(localized: "\(base) (text).pdf"))
-        let title = set.name
+        let title = set.name, metadata = set.exportMetadata
         exporting = true
         Task.detached(priority: .userInitiated) {
             let result = Result {
-                try TextPDFExporter.export(blocks: blocks, images: RichExport.crops(resolved), title: title, to: url)
+                try TextPDFExporter.export(blocks: blocks, images: RichExport.crops(resolved), title: title, metadata: metadata, to: url)
             }
             await MainActor.run {
                 exporting = false
@@ -729,11 +729,11 @@ struct SetView: View {
         }
         let base = Library.folderName(for: set.name)
         let pdfURL = set.folder.appendingPathComponent(base + ".pdf")
-        let title = set.name
+        let title = set.name, metadata = set.exportMetadata
         exporting = true
         Task.detached(priority: .userInitiated) {
             let result = Result {
-                try PDFExporter.export(pages: inputs, title: title, to: pdfURL)
+                try PDFExporter.export(pages: inputs, title: title, metadata: metadata, to: pdfURL)
             }
             await MainActor.run {
                 exporting = false

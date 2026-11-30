@@ -106,8 +106,8 @@ final class PageBoundaryTests: XCTestCase {
 
     /// Joining moved the start of page 2's text to the end of page 1's part.
     func testAParagraphContinuingAcrossTheBreakIsNoticed() {
-        let previous = "Ensimmäinen kappale.\n\nKoskinen pyöräili vielä Lahteen ja jatkoi sieltä edelleen Hollolaan."
-        XCTAssertTrue(DocumentText.paragraphContinuesFromPrevious(pageText: "sieltä edelleen Hollolaan.\nToinen rivi.",
+        let previous = "Ensimmäinen kappale.\n\nAino matkusti vielä Tampereelle ja jatkoi sieltä edelleen Turkuun."
+        XCTAssertTrue(DocumentText.paragraphContinuesFromPrevious(pageText: "sieltä edelleen Turkuun.\nToinen rivi.",
                                                                     previousPart: previous))
         XCTAssertFalse(DocumentText.paragraphContinuesFromPrevious(pageText: "Uusi kappale alkaa tästä.",
                                                                      previousPart: previous))

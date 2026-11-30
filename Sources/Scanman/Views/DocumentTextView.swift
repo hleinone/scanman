@@ -33,6 +33,7 @@ struct DocumentTextView: View {
     /// The page the scan shows and where, following the text; not observed here, so
     /// scrolling the text redraws only the scan.
     @State private var sync = TextScrollSync()
+    @State private var showMetadata = false
     /// Asking before joining again over text edited by hand.
     @State private var confirmJoinAgain = false
 
@@ -366,6 +367,13 @@ struct DocumentTextView: View {
                 TextToolButtons(tools: tools)
             }
             Spacer()
+            Button { showMetadata = true } label: {
+                Label("Details", systemImage: "info.circle")
+            }
+            .help("The document's details (title, author, date…), written into the exports' metadata")
+            .popover(isPresented: $showMetadata, arrowEdge: .bottom) {
+                MetadataEditor(set: set)
+            }
             PreviewToggle(preview: $showPreview)
         }
         .controlSize(.small)

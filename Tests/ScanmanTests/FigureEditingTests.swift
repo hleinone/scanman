@@ -245,11 +245,11 @@ final class FigureEditingTests: XCTestCase {
     func testHandEditedTextLosesOnlyExactInAreaLines() throws {
         let (set, pageID) = try makeSet(text: ["Otsikko", "Kuvateksti", "JÄSENKORTTI", "Omistajan nimi", "Loppu"].joined(separator: "\n"))
         // The user corrected "Omistajan nimi" and added a line.
-        set.setEditedText("Otsikko\nKuvateksti\nJÄSENKORTTI\nOmistajan nimi: Eino\nLoppu\nOma lisäys", for: pageID)
+        set.setEditedText("Otsikko\nKuvateksti\nJÄSENKORTTI\nOmistajan nimi: Matti\nLoppu\nOma lisäys", for: pageID)
         let id = try XCTUnwrap(set.addFigure(CGRect(x: 0.05, y: 0.25, width: 0.9, height: 0.14), page: pageID))
         let lines = set.page(pageID)!.finalText.components(separatedBy: "\n")
         XCTAssertFalse(lines.contains("JÄSENKORTTI"), "exactly the OCR line: removed")
-        XCTAssertTrue(lines.contains("Omistajan nimi: Eino"), "edited by hand: kept")
+        XCTAssertTrue(lines.contains("Omistajan nimi: Matti"), "edited by hand: kept")
         XCTAssertTrue(lines.contains("Oma lisäys"))
         XCTAssertEqual(lines.filter { Markdown.figureID(inLine: $0) == id }.count, 1)
         // Removing the area puts nothing back.

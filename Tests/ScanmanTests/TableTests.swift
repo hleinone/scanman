@@ -7,14 +7,14 @@ final class TableTests: XCTestCase {
         (text, CGRect(x: x, y: 1 - top - 0.014, width: width, height: 0.014))
     }
 
-    /// Role | rank | name, with a second officer under one role, as on a personnel list.
+    /// Role | title | name, with a second person under one role, as on a list of members.
     private var personnel: [TableDetection.Line] {
         let rows: [(String?, String, String)] = [
-            ("Puheenjohtaja", "kalastaja", "Koskinen"), ("Jäsen", "maanviljelijä", "Salo"),
-            ("Rahastonhoitaja", "opettaja", "Nieminen"), (nil, "sihteeri", "Lehtonen"),
-            ("Venekunta I", "kippari", "Heikkinen"),
+            ("Puheenjohtaja", "toimitusjohtaja", "Virtanen"), ("Sihteeri", "kamreeri", "Koskinen"),
+            ("Rahastonhoitaja", "kirjanpitäjä", "Laine"), (nil, "tilintarkastaja", "Heikkinen"),
+            ("Jäsen", "opettaja", "Järvinen"),
         ]
-        var lines = [line("Jäsenluettelo seuran alkuvuosina", top: 0.07, x: 0.19, width: 0.6)]
+        var lines = [line("Jäsenluettelo kyläyhdistyksestä", top: 0.07, x: 0.19, width: 0.6)]
         for (i, row) in rows.enumerated() {
             let top = 0.11 + CGFloat(i) * 0.016
             // Columns' tops differ a little, as on a slightly tilted scan.
@@ -31,17 +31,17 @@ final class TableTests: XCTestCase {
         XCTAssertEqual(tables.count, 1)
         let table = try XCTUnwrap(tables.first)
         XCTAssertEqual(table.rows.count, 5)
-        XCTAssertEqual(table.rows[0], ["Puheenjohtaja", "kalastaja", "Koskinen"])
-        XCTAssertEqual(table.rows[3], ["", "sihteeri", "Lehtonen"])
+        XCTAssertEqual(table.rows[0], ["Puheenjohtaja", "toimitusjohtaja", "Virtanen"])
+        XCTAssertEqual(table.rows[3], ["", "tilintarkastaja", "Heikkinen"])
         XCTAssertFalse(table.hasHeader)
         // The title and the note after it aren't part of it.
         XCTAssertFalse(table.lineIndices.contains(0))
         XCTAssertFalse(table.lineIndices.contains(personnel.count - 1))
         XCTAssertEqual(TableDetection.markdown(table), [
             "|  |  |  |", "| --- | --- | --- |",
-            "| Puheenjohtaja | kalastaja | Koskinen |", "| Jäsen | maanviljelijä | Salo |",
-            "| Rahastonhoitaja | opettaja | Nieminen |", "|  | sihteeri | Lehtonen |",
-            "| Venekunta I | kippari | Heikkinen |",
+            "| Puheenjohtaja | toimitusjohtaja | Virtanen |", "| Sihteeri | kamreeri | Koskinen |",
+            "| Rahastonhoitaja | kirjanpitäjä | Laine |", "|  | tilintarkastaja | Heikkinen |",
+            "| Jäsen | opettaja | Järvinen |",
         ])
     }
 
@@ -73,24 +73,24 @@ final class TableTests: XCTestCase {
         page.ocrLines = personnel.map { TextLine(text: $0.text, box: $0.box, confidence: 1) }
         let text = page.recognizedText
         let lines = text.components(separatedBy: "\n")
-        XCTAssertEqual(lines.first, "Jäsenluettelo seuran alkuvuosina")
+        XCTAssertEqual(lines.first, "Jäsenluettelo kyläyhdistyksestä")
         XCTAssertEqual(lines[1], "|  |  |  |")
         XCTAssertEqual(lines.last, "Lähde: arkisto, jossa lista on säilytetty.")
         // Join Lines leaves the table as it is, as a block of its own.
         let joined = LineJoining.join(text)
-        XCTAssertTrue(joined.contains("|  |  |  |\n| --- | --- | --- |\n| Puheenjohtaja | kalastaja | Koskinen |"), joined)
-        XCTAssertTrue(joined.contains("Jäsenluettelo seuran alkuvuosina\n\n|"), joined)
+        XCTAssertTrue(joined.contains("|  |  |  |\n| --- | --- | --- |\n| Puheenjohtaja | toimitusjohtaja | Virtanen |"), joined)
+        XCTAssertTrue(joined.contains("Jäsenluettelo kyläyhdistyksestä\n\n|"), joined)
         // Export blocks: a table without a header.
         let blocks = DocumentText.blocks(of: joined, markPageBreaks: false)
         guard case .table(let table) = blocks[1] else { return XCTFail("\(blocks)") }
         XCTAssertTrue(table.header.isEmpty)
         XCTAssertEqual(table.rows.count, 5)
-        XCTAssertEqual(table.rows[3].map(\.plainText), ["", "sihteeri", "Lehtonen"])
+        XCTAssertEqual(table.rows[3].map(\.plainText), ["", "tilintarkastaja", "Heikkinen"])
         // Markdown export keeps it; HTML makes a table.
-        XCTAssertTrue(RichExport.markdown(joined, resolved: [:]).contains("|  | sihteeri | Lehtonen |"))
+        XCTAssertTrue(RichExport.markdown(joined, resolved: [:]).contains("|  | tilintarkastaja | Heikkinen |"))
         let html = RichExport.html(blocks, resolved: [:], title: "T", language: "fi")
         XCTAssertTrue(html.contains("<table>"))
-        XCTAssertTrue(html.contains("<tr><td></td><td>sihteeri</td><td>Lehtonen</td></tr>"))
+        XCTAssertTrue(html.contains("<tr><td></td><td>tilintarkastaja</td><td>Heikkinen</td></tr>"))
         XCTAssertFalse(html.contains("<thead>"))
     }
 

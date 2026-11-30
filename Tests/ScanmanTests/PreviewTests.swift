@@ -4,8 +4,8 @@ import AppKit
 
 final class PreviewTests: XCTestCase {
     func testPageListSnippetHidesMarkdownSyntax() {
-        let text = "# Otsikko\n![Kuva](figure:ab12cd)\nKuvateksti **lihava**.\n|  |  |\n| --- | --- |\n| Puheenjohtaja | Koskinen |"
-        XCTAssertEqual(Markdown.plainSnippet(text), "Otsikko Kuvateksti lihava. Puheenjohtaja Koskinen")
+        let text = "# Otsikko\n![Kuva](figure:ab12cd)\nKuvateksti **lihava**.\n|  |  |\n| --- | --- |\n| Puheenjohtaja | Virtanen |"
+        XCTAssertEqual(Markdown.plainSnippet(text), "Otsikko Kuvateksti lihava. Puheenjohtaja Virtanen")
     }
 
     func testScreenStyleRendersWithoutATitleAndInSystemColours() {

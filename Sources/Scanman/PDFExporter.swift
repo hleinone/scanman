@@ -23,9 +23,11 @@ enum PDFExporter {
         }
     }
 
-    static func export(pages: [PageInput], title: String, to url: URL, jpegQuality: CGFloat = 0.8) throws {
+    /// `metadata`, if given, is the PDF's document information (else just `title`).
+    static func export(pages: [PageInput], title: String, metadata: DocumentMetadata? = nil, to url: URL,
+                       jpegQuality: CGFloat = 0.8) throws {
         guard !pages.isEmpty else { throw ExportError.noPages }
-        let info: [CFString: Any] = [kCGPDFContextTitle: title, kCGPDFContextCreator: "Scanman"]
+        let info: [CFString: Any] = metadata?.pdfInfo ?? [kCGPDFContextTitle: title, kCGPDFContextCreator: "Scanman"]
         guard let ctx = CGContext(url as CFURL, mediaBox: nil, info as CFDictionary) else {
             throw ExportError.cannotCreate(url)
         }

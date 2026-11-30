@@ -23,6 +23,8 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     @Published private(set) var textLanguage: String
     /// The set's text with lines joined over all pages (Join Lines…), if made.
     @Published private(set) var document: JoinedDocument?
+    /// The document's details (Tiedot), as the user set them.
+    @Published private(set) var metadata = DocumentMetadata()
     @Published private(set) var reading: Set<UUID> = []
     /// Pages whose image file isn't in `pages/` (removed outside the app, or on a drive that's
     /// out of reach). Their text is kept; `checkImages()` looks again.
@@ -51,6 +53,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         self.pages = manifest.pages
         self.textLanguage = manifest.textLanguage ?? AppSettings.defaultTextLanguage
         self.document = manifest.document
+        self.metadata = manifest.metadata ?? DocumentMetadata()
         self.createdAt = manifest.createdAt
     }
 
@@ -113,7 +116,8 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     func save() throws {
         try FileManager.default.createDirectory(at: pagesFolder, withIntermediateDirectories: true)
         let manifest = SetManifest(name: name, createdAt: createdAt, textLanguage: textLanguage,
-                                   pages: pages, document: document, detectedFiguresInText: true)
+                                   pages: pages, document: document, detectedFiguresInText: true,
+                                   metadata: metadata == DocumentMetadata() ? nil : metadata)
         try Self.encoder.encode(manifest).write(to: manifestURL, options: .atomic)
     }
 
@@ -271,6 +275,15 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         document = JoinedDocument(text: text, fingerprint: pagesFingerprint, pageIDs: pages.map(\.id))
         saveReportingErrors()
     }
+
+    func setMetadata(_ new: DocumentMetadata) {
+        guard new != metadata else { return }
+        metadata = new
+        saveReportingErrors()
+    }
+
+    /// The details for the exports, with the defaults filled in.
+    var exportMetadata: DocumentMetadata { metadata.resolved(setName: name, textLanguage: textLanguage) }
 
     /// The set is combined: its document text exists, and is now the text that's edited
     /// (the pages' own texts are read-only).

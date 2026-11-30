@@ -62,7 +62,7 @@ final class HeadingTests: XCTestCase {
             ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
             let name = bold ? "Times New Roman Bold" : "Times New Roman"
             let font = CTFontCreateWithName(name as CFString, 40, nil)
-            let text = NSAttributedString(string: "Kalastusseuran puheenjohtaja", attributes: [
+            let text = NSAttributedString(string: "Lukupiirin puheenjohtaja", attributes: [
                 NSAttributedString.Key(kCTFontAttributeName as String): font,
                 NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 0, alpha: 1),
             ])

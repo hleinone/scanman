@@ -12,7 +12,8 @@ enum TextPDFExporter {
     /// Typesets the blocks (from `DocumentText.blocks`) into an A4 PDF; `images` are the
     /// crops for the blocks' image placeholders, by figure id. `title` is only the PDF's title
     /// in its metadata: the document text has its own heading. Safe to run off the main thread.
-    static func export(blocks: [DocumentText.Block], images: [String: CGImage] = [:], title: String, to url: URL) throws {
+    static func export(blocks: [DocumentText.Block], images: [String: CGImage] = [:], title: String,
+                       metadata: DocumentMetadata? = nil, to url: URL) throws {
         let frame = CGRect(x: margin, y: margin, width: pageSize.width - 2 * margin,
                            height: pageSize.height - 2 * margin - footer)
         var style = RichExport.Style()
@@ -39,7 +40,7 @@ enum TextPDFExporter {
         } while laidOut < layout.numberOfGlyphs && containers.count < 5000
 
         var mediaBox = CGRect(origin: .zero, size: pageSize)
-        let info: [CFString: Any] = [kCGPDFContextTitle: title, kCGPDFContextCreator: "Scanman"]
+        let info: [CFString: Any] = metadata?.pdfInfo ?? [kCGPDFContextTitle: title, kCGPDFContextCreator: "Scanman"]
         guard let ctx = CGContext(url as CFURL, mediaBox: &mediaBox, info as CFDictionary) else {
             throw PDFExporter.ExportError.cannotCreate(url)
         }

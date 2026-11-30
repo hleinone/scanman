@@ -10,13 +10,13 @@ final class PlainTextTests: XCTestCase {
     }
 
     func testImageTagsAreDroppedAndTheirCaptionsKept() {
-        XCTAssertEqual(plain("![Kuva](figure:4gksqk)\n1960-luvun kylänraittia."), "1960-luvun kylänraittia.")
+        XCTAssertEqual(plain("![Kuva](figure:ab12cd)\nKylän keskusta 1950-luvulla."), "Kylän keskusta 1950-luvulla.")
         XCTAssertEqual(plain("Teksti ![kuva](figure:ab12cd) jatkuu."), "Teksti jatkuu.")
     }
 
     func testTablesAreCellsWithoutPipesOrDelimiterRows() {
-        let table = "|  |  |  |\n| --- | --- | --- |\n| Puheenjohtaja | kalastaja | Koskinen |\n|  | sihteeri | Lehtonen |"
-        XCTAssertEqual(plain(table), "Puheenjohtaja\tkalastaja\tKoskinen\n\tsihteeri\tLehtonen")
+        let table = "|  |  |  |\n| --- | --- | --- |\n| Puheenjohtaja | toimitusjohtaja | Virtanen |\n|  | tilintarkastaja | Heikkinen |"
+        XCTAssertEqual(plain(table), "Puheenjohtaja\ttoimitusjohtaja\tVirtanen\n\ttilintarkastaja\tHeikkinen")
         XCTAssertEqual(plain("| A | B |\n| --- | --- |\n| 1 | 2 |"), "A\tB\n1\t2")
     }
 

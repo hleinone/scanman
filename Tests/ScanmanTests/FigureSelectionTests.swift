@@ -7,17 +7,17 @@ final class FigureSelectionTests: XCTestCase {
         var s = FigureSelection()
         XCTAssertNil(s.figure)
         XCTAssertEqual(s.shownPage(following: 3), 3)
-        s.select("64cyhv", page: 7)
-        XCTAssertEqual(s.figure, "64cyhv")
+        s.select("ef56gh", page: 7)
+        XCTAssertEqual(s.figure, "ef56gh")
         XCTAssertEqual(s.shownPage(following: 6), 7, "the scan shows the selected image's page")
     }
 
     func testClickingElsewhereOrEscapeClears() {
         var s = FigureSelection()
-        s.select("64cyhv", page: 7)
+        s.select("ef56gh", page: 7)
         s.select(nil, page: nil)
         XCTAssertEqual(s, FigureSelection())
-        s.select("64cyhv", page: 7)
+        s.select("ef56gh", page: 7)
         s.clear()
         XCTAssertEqual(s, FigureSelection())
         // An id without a page (no such image) is no selection either.
@@ -27,23 +27,23 @@ final class FigureSelectionTests: XCTestCase {
 
     func testClickingTextClears() {
         var s = FigureSelection()
-        s.select("4gksqk", page: 6)
+        s.select("ab12cd", page: 6)
         s.textClicked()
         XCTAssertEqual(s, FigureSelection())
     }
 
     func testSwitchingModesClears() {
         var s = FigureSelection()
-        s.select("4gksqk", page: 6)
+        s.select("ab12cd", page: 6)
         s.modeSwitched()
         XCTAssertEqual(s, FigureSelection())
     }
 
     func testScrollFollowToAnotherPageClearsWithinThePageKeeps() {
         var s = FigureSelection()
-        s.select("64cyhv", page: 7)
+        s.select("ef56gh", page: 7)
         s.scanFollowed(toPage: 7)
-        XCTAssertEqual(s.figure, "64cyhv")
+        XCTAssertEqual(s.figure, "ef56gh")
         s.scanFollowed(toPage: 6)
         XCTAssertEqual(s, FigureSelection())
         XCTAssertEqual(s.shownPage(following: 6), 6, "no image selected that the scan doesn't show")
@@ -51,9 +51,9 @@ final class FigureSelectionTests: XCTestCase {
 
     func testSelectingAnotherImageMovesTheSelection() {
         var s = FigureSelection()
-        s.select("4gksqk", page: 6)
-        s.select("64cyhv", page: 7)
-        XCTAssertEqual(s.figure, "64cyhv")
+        s.select("ab12cd", page: 6)
+        s.select("ef56gh", page: 7)
+        XCTAssertEqual(s.figure, "ef56gh")
         XCTAssertEqual(s.page, 7)
     }
 
@@ -83,11 +83,11 @@ final class TextScrollSyncSelectionTests: XCTestCase {
 
     func testTheScanFollowingToAnotherPageClearsTheSelection() async throws {
         let sync = TextScrollSync()
-        sync.select("64cyhv", page: 7)
+        sync.select("ef56gh", page: 7)
         XCTAssertEqual(sync.shownPage, 7)
         // Scrolling within page 7 keeps it.
         sync.textScrolled(to: reading(page: 7))
-        XCTAssertEqual(sync.selection.figure, "64cyhv")
+        XCTAssertEqual(sync.selection.figure, "ef56gh")
         // Scrolling on to page 6: once the scan follows there, the selection is gone.
         sync.textScrolled(to: reading(page: 6))
         try await Task.sleep(for: .milliseconds(300))
@@ -100,9 +100,9 @@ final class TextScrollSyncSelectionTests: XCTestCase {
     func testASelectionCancelsAFollowStillWaiting() async throws {
         let sync = TextScrollSync()
         sync.textScrolled(to: reading(page: 5))   // waits to switch pages
-        sync.select("64cyhv", page: 7)
+        sync.select("ef56gh", page: 7)
         try await Task.sleep(for: .milliseconds(300))
-        XCTAssertEqual(sync.selection.figure, "64cyhv")
+        XCTAssertEqual(sync.selection.figure, "ef56gh")
         XCTAssertEqual(sync.shownPage, 7)
     }
 
@@ -110,7 +110,7 @@ final class TextScrollSyncSelectionTests: XCTestCase {
     /// is let go.
     func testClickingTextGoesToItsPageAndClearsTheSelection() {
         let sync = TextScrollSync()
-        sync.select("64cyhv", page: 7)
+        sync.select("ef56gh", page: 7)
         sync.textClicked(.init(position: .init(page: 4, fraction: 0.3), snippet: "Klikattu rivi", line: 0.6))
         XCTAssertNil(sync.selection.figure)
         XCTAssertEqual(sync.shownPage, 4)
@@ -133,12 +133,12 @@ final class TextScrollSyncSelectionTests: XCTestCase {
 
     func testSelectingAndClearingAndSwitchingModes() {
         let sync = TextScrollSync()
-        sync.select("4gksqk", page: 6)
+        sync.select("ab12cd", page: 6)
         XCTAssertEqual(sync.page, 6)
         sync.select(nil, page: nil)
         XCTAssertNil(sync.selection.figure)
         XCTAssertEqual(sync.shownPage, 6, "the scan stays on the page")
-        sync.select("4gksqk", page: 6)
+        sync.select("ab12cd", page: 6)
         sync.modeSwitched()
         XCTAssertNil(sync.selection.figure)
     }

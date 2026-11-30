@@ -23,7 +23,7 @@ final class FullMarkdownTests: XCTestCase {
     Kappale, jossa on *kursiivia*, **lihavaa**, ***molempia***, ~~yliviivattua~~, <u>alleviivattua</u> \
     ja `koodia`. **Lihavan sisällä *kursiivia* ja ~~yliviivaus~~**.
     Rivinvaihto  
-    kovana, ja \\*tähti\\* ilman korostusta. Linkki [Satamaan](https://example.com/satama) ja \
+    kovana, ja \\*tähti\\* ilman korostusta. Linkki [Kylään](https://example.com/kyla) ja \
     automaattinen https://example.org sekä <https://example.net>.
 
     > Lainaus ensimmäisellä tasolla.
@@ -94,7 +94,7 @@ final class FullMarkdownTests: XCTestCase {
         XCTAssertTrue(inlines.contains(.strong([.text("Lihavan sisällä "), .emphasis([.text("kursiivia")]), .text(" ja "), .strikethrough([.text("yliviivaus")])])))
         XCTAssertTrue(inlines.contains(.lineBreak))
         XCTAssertTrue(inlines.plainText.contains("*tähti*"))
-        XCTAssertTrue(inlines.contains(.link(destination: "https://example.com/satama", [.text("Satamaan")])))
+        XCTAssertTrue(inlines.contains(.link(destination: "https://example.com/kyla", [.text("Kylään")])))
         XCTAssertTrue(inlines.contains(.link(destination: "https://example.org", [.text("https://example.org")])))
         XCTAssertTrue(inlines.contains(.link(destination: "https://example.net", [.text("https://example.net")])))
     }
@@ -105,7 +105,7 @@ final class FullMarkdownTests: XCTestCase {
             "<h1>Otsikko yksi</h1>", "<h1>Setext-otsikko</h1>", "<h2>Toinen setext</h2>", "<h3>Kolmas</h3>", "<h6>Kuudes</h6>",
             "<em>kursiivia</em>", "<strong>lihavaa</strong>", "<del>yliviivattua</del>", "<u>alleviivattua</u>", "<code>koodia</code>",
             "<strong>Lihavan sisällä <em>kursiivia</em> ja <del>yliviivaus</del></strong>",
-            "Rivinvaihto<br>", "*tähti*", "<a href=\"https://example.com/satama\">Satamaan</a>", "<a href=\"https://example.org\">",
+            "Rivinvaihto<br>", "*tähti*", "<a href=\"https://example.com/kyla\">Kylään</a>", "<a href=\"https://example.org\">",
             "<blockquote>\n<p>Lainaus ensimmäisellä tasolla.</p>\n<blockquote>",
             "<li>yksi</li>", "<li>kaksi\n<ul>\n<li>sisäkkäinen\n<ul>\n<li>syvempi</li>", "<ol start=\"3\">",
             "<input type=\"checkbox\" disabled checked> tehty", "<input type=\"checkbox\" disabled> tekemättä",
@@ -138,7 +138,7 @@ final class FullMarkdownTests: XCTestCase {
         XCTAssertNotNil(attribute(.underlineStyle, of: "alleviivattua"))
         XCTAssertTrue(font("koodia")!.isFixedPitch)
         XCTAssertTrue(font("sisennetty koodilohko")!.isFixedPitch)
-        XCTAssertEqual((attribute(.link, of: "Satamaan") as? URL)?.absoluteString, "https://example.com/satama")
+        XCTAssertEqual((attribute(.link, of: "Kylään") as? URL)?.absoluteString, "https://example.com/kyla")
         XCTAssertGreaterThan(font("Otsikko yksi")!.pointSize, font("Kuudes")!.pointSize)
         // Quotes sit in a block with a bar, nested ones in two.
         let outer = (attribute(.paragraphStyle, of: "Lainaus ensimmäisellä") as? NSParagraphStyle)?.textBlocks.count
@@ -167,7 +167,7 @@ final class FullMarkdownTests: XCTestCase {
         let text = try XCTUnwrap(PDFDocument(url: url)?.string)
         for part in ["Otsikko yksi", "Setext-otsikko", "Kuudes", "kursiivia", "yliviivattua", "koodia", "Lainaus ensimmäisellä",
                      "Sisäkkäinen lainaus", "lista lainauk", "syvempi", "sisällä", "kolmas", "tehty", "sisennetty koodilohko", "Keski", "22",
-                     "Satamaan", "*tähti*"] {
+                     "Kylään", "*tähti*"] {
             XCTAssertTrue(text.contains(part), "PDF misses: \(part)")
         }
     }

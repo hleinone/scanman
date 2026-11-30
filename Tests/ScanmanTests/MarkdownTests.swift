@@ -28,7 +28,7 @@ final class MarkdownTests: XCTestCase {
         päättyi syksyllä.
         ![Valokuva Eilasta](figure:1)
         Hän pyöräili Lahteen
-        ja sieltä Hollolaan.
+        ja sieltä Turkuun.
         - ensimmäinen kohta
         - toinen kohta
         """
@@ -48,9 +48,9 @@ final class MarkdownTests: XCTestCase {
     }
 
     func testHyphenJoinAcrossPagesStillWorks() {
-        let text = "Hän matkusti Lahden kaut-\n" + DocumentText.markerLine(page: 2) + "\nta Suomeen.\n![Leima](figure:2)"
+        let text = "Hän matkusti Tampereen kaut-\n" + DocumentText.markerLine(page: 2) + "\nta Turkuun.\n![Leima](figure:2)"
         let joined = LineJoining.join(text)
-        XCTAssertTrue(joined.hasPrefix("Hän matkusti Lahden kautta Suomeen."), joined)
+        XCTAssertTrue(joined.hasPrefix("Hän matkusti Tampereen kautta Turkuun."), joined)
         XCTAssertTrue(joined.contains(DocumentText.markerLine(page: 2)))
         XCTAssertTrue(joined.hasSuffix("\n\n![Leima](figure:2)"), joined)
     }

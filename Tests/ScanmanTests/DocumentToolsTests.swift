@@ -75,7 +75,7 @@ final class DocumentToolsTests: XCTestCase {
     /// only text near the visible part is laid out, so most matches in a long document had no
     /// rects and weren't highlighted; the editor uses TextKit 1 with contiguous layout.
     @MainActor func testEveryFindMatchInALongDocumentHasRects() throws {
-        let paragraph = "Koskinen pyöräili Lahteen ja sieltä Hollolaan.\n"
+        let paragraph = "Aino matkusti Tampereelle ja sieltä Turkuun.\n"
         let text = (1...12).map { DocumentText.markerLine(page: $0) + "\n" + String(repeating: paragraph, count: 15) }
             .joined(separator: "\n")
         let tools = DocumentEditorTools()
@@ -105,7 +105,7 @@ final class DocumentToolsTests: XCTestCase {
         var search = NSRange(location: 0, length: string.length)
         var matches = 0
         while true {
-            let match = string.range(of: "Koskinen", options: [], range: search)
+            let match = string.range(of: "Aino", options: [], range: search)
             if match.location == NSNotFound { break }
             matches += 1
             XCTAssertGreaterThan(rects(view, selector, match)?.count ?? 0, 0, "match at \(match.location)")

@@ -31,7 +31,7 @@ final class RichExportTests: XCTestCase {
     }
 
     private let text = """
-    # Seuran Venevaja
+    # Kylän koulu
     Kappale **lihavalla** ja *kursiivilla*.
     ![Valokuva talosta](figure:aa1111)
     - yksi
@@ -42,7 +42,7 @@ final class RichExportTests: XCTestCase {
     func testBlocks() {
         let blocks = DocumentText.blocks(of: text + "\n" + DocumentText.markerLine(page: 2) + "\n1. eka", markPageBreaks: true)
         XCTAssertEqual(blocks, [
-            .heading(level: 1, [.text("Seuran Venevaja")]),
+            .heading(level: 1, [.text("Kylän koulu")]),
             .paragraph([.text("Kappale "), .strong([.text("lihavalla")]), .text(" ja "), .emphasis([.text("kursiivilla")]), .text(".")]),
             .image(description: "Valokuva talosta", target: "figure:aa1111"),
             .list(.init(ordered: false, items: [.init(blocks: [.paragraph([.text("yksi")])]), .init(blocks: [.paragraph([.text("kaksi")])])])),
@@ -78,17 +78,17 @@ final class RichExportTests: XCTestCase {
         // image is left out.
         let markdown = RichExport.markdown(text, resolved: resolved)
         XCTAssertEqual(markdown, """
-        # Seuran Venevaja
+        # Kylän koulu
         Kappale **lihavalla** ja *kursiivilla*.
         ![Valokuva talosta](images/p1-fig1.jpg)
         - yksi
         - kaksi
 
         """)
-        let html = RichExport.html(blocks, resolved: resolved, title: "Seura & Venevaja", language: "fi-FI")
+        let html = RichExport.html(blocks, resolved: resolved, title: "Kylä & Koulu", language: "fi-FI")
         XCTAssertTrue(html.contains("<html lang=\"fi\">"))
-        XCTAssertTrue(html.contains("<title>Seura &amp; Venevaja</title>"))
-        XCTAssertTrue(html.contains("<h1>Seuran Venevaja</h1>"))
+        XCTAssertTrue(html.contains("<title>Kylä &amp; Koulu</title>"))
+        XCTAssertTrue(html.contains("<h1>Kylän koulu</h1>"))
         XCTAssertTrue(html.contains("<p>Kappale <strong>lihavalla</strong> ja <em>kursiivilla</em>.</p>"))
         XCTAssertTrue(html.contains("<img src=\"images/p1-fig1.jpg\" alt=\"Valokuva talosta\">"))
         XCTAssertTrue(html.contains("<ul>\n<li>yksi</li>\n<li>kaksi</li>\n</ul>"))
@@ -130,7 +130,7 @@ final class RichExportTests: XCTestCase {
 /// The set's name is the exports' name and title in their metadata only; the document text's
 /// own first heading is the only title inside.
 final class ExportTitleTests: XCTestCase {
-    private let text = "# Eilan kesä järvellä\n\nEnsimmäinen kappale."
+    private let text = "# Ainon matka Turkuun\n\nEnsimmäinen kappale."
 
     func testTheWebPageHasTheTitleOnce() {
         let blocks = DocumentText.blocks(of: text, markPageBreaks: false)
@@ -138,11 +138,11 @@ final class ExportTitleTests: XCTestCase {
         XCTAssertTrue(html.contains("<title>Kokoelman nimi</title>"))
         XCTAssertEqual(html.components(separatedBy: "Kokoelman nimi").count - 1, 1, "only in <title>")
         let body = html.components(separatedBy: "<body>").last ?? ""
-        XCTAssertTrue(body.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("<h1>Eilan kesä järvellä</h1>"), body)
+        XCTAssertTrue(body.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("<h1>Ainon matka Turkuun</h1>"), body)
     }
 
     func testTheMarkdownHasNoAddedTitle() {
-        XCTAssertTrue(RichExport.markdown(text, resolved: [:]).hasPrefix("# Eilan kesä järvellä\n"))
+        XCTAssertTrue(RichExport.markdown(text, resolved: [:]).hasPrefix("# Ainon matka Turkuun\n"))
     }
 
     func testThePDFStartsWithTheDocumentsOwnHeadingAndHasTheSetNameAsTitle() throws {
@@ -152,7 +152,7 @@ final class ExportTitleTests: XCTestCase {
         let pdf = try XCTUnwrap(PDFDocument(url: url))
         XCTAssertEqual(pdf.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String, "Kokoelman nimi")
         let first = try XCTUnwrap(pdf.page(at: 0)?.string)
-        XCTAssertTrue(first.hasPrefix("Eilan kesä järvellä"), first)
+        XCTAssertTrue(first.hasPrefix("Ainon matka Turkuun"), first)
         XCTAssertFalse(first.contains("Kokoelman nimi"))
     }
 }

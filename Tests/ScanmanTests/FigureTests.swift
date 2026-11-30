@@ -74,11 +74,11 @@ final class FigureTests: XCTestCase {
         // A region full of prose lines isn't a picture, however Vision rates it.
         let prose = (0..<8).map { i in
             (box: CGRect(x: 0.1, y: 0.2 + Double(i) * 0.05, width: 0.8, height: 0.02),
-             text: "Koskinen pyöräili Lahteen ja sieltä Hollolaan syksyllä")
+             text: "Aino matkusti Tampereelle ja sieltä Turkuun syksyllä")
         }
         XCTAssertEqual(FigureDetection.suggestions(candidates: [CGRect(x: 0.05, y: 0.15, width: 0.9, height: 0.5)], lines: prose), [])
         // A table: many short lines.
-        let table = (0..<30).map { i in (box: CGRect(x: 0.1, y: 0.1 + Double(i) * 0.02, width: 0.1, height: 0.01), text: "eversti") }
+        let table = (0..<30).map { i in (box: CGRect(x: 0.1, y: 0.1 + Double(i) * 0.02, width: 0.1, height: 0.01), text: "opettaja") }
         XCTAssertEqual(FigureDetection.suggestions(candidates: [CGRect(x: 0.05, y: 0.05, width: 0.9, height: 0.7)], lines: table), [])
         // A form with a few short entries still counts as a picture.
         let form = (0..<4).map { i in (box: CGRect(x: 0.3, y: 0.5 + Double(i) * 0.05, width: 0.1, height: 0.02), text: "1.2.1960") }
@@ -88,7 +88,7 @@ final class FigureTests: XCTestCase {
     func testCaptionAcrossTheEdgeIsTrimmedOffButFormTextStays() {
         // A picture from y 0.30 to 0.70 (origin bottom-left) whose ink ran into its caption,
         // a line from 0.28 to 0.32 across the bottom edge; and a form line wholly inside.
-        let caption = (box: CGRect(x: 0.1, y: 0.28, width: 0.8, height: 0.04), text: "17.8.1964 tulvan jälkiä")
+        let caption = (box: CGRect(x: 0.1, y: 0.28, width: 0.8, height: 0.04), text: "Kuva vanhasta koulurakennuksesta")
         let form = (box: CGRect(x: 0.3, y: 0.5, width: 0.2, height: 0.03), text: "No 9")
         let r = FigureDetection.trimmed(CGRect(x: 0.1, y: 0.30, width: 0.8, height: 0.40), lines: [caption, form])
         XCTAssertEqual(r.minY, 0.32, accuracy: 1e-9)
@@ -97,7 +97,7 @@ final class FigureTests: XCTestCase {
 
     func testWideCaptionJustInsideTheEdgeIsTrimmedOff() {
         // The caption lies just inside the bottom edge; a narrow form line lies along it too.
-        let caption = (box: CGRect(x: 0.15, y: 0.305, width: 0.6, height: 0.02), text: "17.8.1964 tulvan jälkiä")
+        let caption = (box: CGRect(x: 0.15, y: 0.305, width: 0.6, height: 0.02), text: "Kuva vanhasta koulurakennuksesta")
         let signature = (box: CGRect(x: 0.2, y: 0.33, width: 0.1, height: 0.03), text: "prani dii")
         let photo = FigureDetection.trimmed(CGRect(x: 0.1, y: 0.30, width: 0.8, height: 0.40), lines: [caption])
         XCTAssertEqual(photo.minY, 0.325, accuracy: 1e-9)

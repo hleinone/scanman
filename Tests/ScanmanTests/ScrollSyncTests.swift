@@ -226,15 +226,15 @@ final class PreviewFigureTests: XCTestCase {
     /// The preview knows where each figure's image is, to highlight it and to know which was
     /// clicked; never as the raw tag.
     func testFigureImagesAreFoundInThePreview() {
-        let text = "Teksti.\n\n![Kuva](figure:4gksqk)\nKuvateksti.\n\n![Toinen](figure:sne9ar)"
+        let text = "Teksti.\n\n![Kuva](figure:ab12cd)\nKuvateksti.\n\n![Toinen](figure:cd34ef)"
         let blocks = DocumentText.blocks(of: text, markPageBreaks: true)
-        let preview = RichExport.attributed(blocks, images: ["4gksqk": image(), "sne9ar": image()], title: "", style: .screen)
+        let preview = RichExport.attributed(blocks, images: ["ab12cd": image(), "cd34ef": image()], title: "", style: .screen)
         let ranges = ScrollSync.figureRanges(in: preview)
-        XCTAssertEqual(Set(ranges.keys), ["4gksqk", "sne9ar"])
+        XCTAssertEqual(Set(ranges.keys), ["ab12cd", "cd34ef"])
         for range in ranges.values {
             XCTAssertNotNil(preview.attribute(.attachment, at: range.location, effectiveRange: nil))
         }
-        XCTAssertLessThan(ranges["4gksqk"]!.location, ranges["sne9ar"]!.location)
+        XCTAssertLessThan(ranges["ab12cd"]!.location, ranges["cd34ef"]!.location)
         XCTAssertFalse(preview.string.contains("figure:"))
         XCTAssertFalse(preview.string.contains("!["))
     }
