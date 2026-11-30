@@ -7,6 +7,9 @@ struct TextLine: Codable, Hashable {
     var text: String
     var box: CGRect
     var confidence: Float
+    /// How thick the line's strokes are, relative to its height (`TextStyleAnalysis.stroke`):
+    /// bold text is thicker. Missing until measured.
+    var stroke: Double? = nil
 }
 
 /// Result of checking that a page was captured fully and cleanly.
@@ -267,7 +270,8 @@ struct Page: Codable, Identifiable, Hashable {
 
     /// The page's text from OCR: the recognized lines, except those inside a confirmed image
     /// area (text that's part of a picture, like a printed form or a sign), with a placeholder
-    /// line for each confirmed area where it is on the page, and tables as Markdown tables.
+    /// line for each confirmed area where it is on the page, tables as Markdown tables, and
+    /// headings marked.
     /// Areas only suggested change nothing.
     var recognizedText: String {
         let lines = ocrLines ?? []
@@ -277,11 +281,27 @@ struct Page: Codable, Identifiable, Hashable {
         let tables = TableDetection.tables(in: kept.map { ($0.text, $0.box) })
         var tableOf: [Int: Int] = [:]
         for (t, table) in tables.enumerated() { for i in table.lineIndices { tableOf[i] = t } }
+        // Headings (bold or larger, set-apart short lines) get Markdown hashes; a heading on
+        // several lines becomes one.
+        var headingOf: [Int: (level: Int, lines: [Int])] = [:]
+        let others = kept.indices.filter { tableOf[$0] == nil }
+        for heading in HeadingDetection.headings(in: others.map { (kept[$0].text, kept[$0].box, kept[$0].stroke) }) {
+            let members = heading.lines.map { others[$0] }
+            for m in members { headingOf[m] = (heading.level, members) }
+        }
         var items: [(lines: [String], center: CGFloat)] = []
         var placedTables: Set<Int> = []
         for (i, line) in kept.enumerated() {
             if let t = tableOf[i] {
                 if placedTables.insert(t).inserted { items.append((TableDetection.markdown(tables[t]), tables[t].top)) }
+                continue
+            }
+            if let heading = headingOf[i] {
+                // The whole heading goes where its first line is (in reading order).
+                guard i == heading.lines.min() else { continue }
+                let text = heading.lines.sorted { kept[$0].box.midY > kept[$1].box.midY }.map { kept[$0].text }
+                    .joined(separator: " ")
+                items.append(([String(repeating: "#", count: heading.level) + " " + text], 1 - line.box.midY))
                 continue
             }
             items.append(([line.text], 1 - line.box.midY))

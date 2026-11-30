@@ -310,6 +310,29 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         for page in pages where !page.hasBeenRead { read(page.id) }
     }
 
+    /// Pages read before text styles were measured get them now, from their scans, without
+    /// reading the text again (so headings can be found in their automatic text).
+    func measureTextStyles() {
+        for page in pages where !(page.ocrLines ?? []).isEmpty && page.ocrLines!.allSatisfy({ $0.stroke == nil })
+            && !missingImages.contains(page.id) {
+            let url = url(for: page), id = page.id, version = page.imageVersion, lines = page.ocrLines!
+            Task.detached(priority: .utility) { [weak self] in
+                guard let image = try? ImageFiles.load(url) else { return }
+                let measured = TextStyleAnalysis.measured(lines, in: image)
+                await self?.finishMeasuring(id: id, version: version, was: lines, measured: measured)
+            }
+        }
+    }
+
+    @MainActor
+    private func finishMeasuring(id: UUID, version: Int, was lines: [TextLine], measured: [TextLine]) {
+        // Only if nothing has read the page in the meantime.
+        guard let index = pages.firstIndex(where: { $0.id == id }),
+              pages[index].imageVersion == version, pages[index].ocrLines == lines else { return }
+        pages[index].ocrLines = measured
+        saveReportingErrors()
+    }
+
     func readAllAgain() {
         for page in pages { read(page.id) }
     }

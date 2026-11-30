@@ -46,6 +46,7 @@ struct SetView: View {
                 if selectedPage == nil { selectedPage = set.pages.first?.id }
                 set.checkImages()
                 set.readUnreadPages()
+                set.measureTextStyles()
             }
             // A missing image may have been put back in Finder meanwhile.
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in

@@ -79,6 +79,7 @@ enum PageAnalyzer {
         if let paper = paperRequest.results?.first, paper.confidence > 0.5 {
             check.paperOutline = [paper.topLeft, paper.topRight, paper.bottomRight, paper.bottomLeft]
         }
+        lines = TextStyleAnalysis.measured(lines, in: image)
         let suggestions = FigureDetection.suggestions(for: image, lines: lines.map { ($0.box, $0.text) })
         return Analysis(check: check, lines: lines, figureSuggestions: suggestions)
     }
