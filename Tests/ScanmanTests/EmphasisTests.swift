@@ -65,7 +65,7 @@ final class EmphasisTests: XCTestCase {
                        [.paragraph([.text("a "), .underline([.text("b")]), .text(" "), .strong([.text("c")])])])
         let blocks = DocumentText.blocks(of: "Tämä on <u>tärkeä</u>.", markPageBreaks: false)
         XCTAssertTrue(RichExport.html(blocks, resolved: [:], title: "T", language: "fi").contains("Tämä on <u>tärkeä</u>."))
-        XCTAssertTrue(RichExport.markdown("Tämä on <u>tärkeä</u>.", resolved: [:], markPageBreaks: false).contains("<u>tärkeä</u>"))
+        XCTAssertTrue(RichExport.markdown("Tämä on <u>tärkeä</u>.", resolved: [:]).contains("<u>tärkeä</u>"))
         let text = RichExport.attributed(blocks, images: [:], title: "")
         let range = (text.string as NSString).range(of: "tärkeä")
         XCTAssertEqual(text.attribute(.underlineStyle, at: range.location, effectiveRange: nil) as? Int, NSUnderlineStyle.single.rawValue)

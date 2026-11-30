@@ -6,7 +6,6 @@
 "%lld pages" = "%lld pages";
 "%lld pages are still being read. This continues by itself when they're done." = "%lld pages are still being read. This continues by itself when they're done.";
 "%lld unknown words" = "%lld unknown words";
-"--- Page %lld ---" = "--- Page %lld ---";
 "1 dismissed warning – Show" = "1 dismissed warning – Show";
 "1 needs attention" = "1 needs attention";
 "1 page" = "1 page";
@@ -72,17 +71,10 @@
 "Edit Document Set" = "Edit Document Set";
 "Edit Set…" = "Edit Set…";
 "edited by you" = "edited by you";
-"Export" = "Export";
-"Export a searchable PDF of the scans. Use the arrow next to the button to export a text-only PDF instead." = "Export a searchable PDF of the scans. Use the arrow next to the button to export a text-only PDF instead.";
 "Export Anyway" = "Export Anyway";
 "Export failed: %@" = "Export failed: %@";
 "Export Line by Line" = "Export Line by Line";
-"Export Markdown with Images" = "Export Markdown with Images";
 "Export PDF" = "Export PDF";
-"Export PDF with Scans" = "Export PDF with Scans";
-"Export Text-only PDF" = "Export Text-only PDF";
-"Export Text-only PDF…" = "Export Text-only PDF…";
-"Export Web Page with Images" = "Export Web Page with Images";
 "Fill Gaps" = "Fill Gaps";
 "Fill Gaps (%lld)" = "Fill Gaps (%lld)";
 "Fill Gaps First" = "Fill Gaps First";
@@ -98,7 +90,6 @@
 "Gaps are easiest to fill on the pages, where each one is shown on the scan." = "Gaps are easiest to fill on the pages, where each one is shown on the scan.";
 "General" = "General";
 "Grayscale" = "Grayscale";
-"Grey “— Page —” lines mark where each scanned page starts. They're used for the page marks in the text-only PDF." = "Grey “— Page —” lines mark where each scanned page starts. They're used for the page marks in the text-only PDF.";
 "Hide dismissed warnings" = "Hide dismissed warnings";
 "Hyphens at line ends" = "Hyphens at line ends";
 "Image" = "Image";
@@ -133,7 +124,6 @@
 "Looks complete" = "Looks complete";
 "macOS has no spelling dictionary for this language, so the language is detected automatically." = "macOS has no spelling dictionary for this language, so the language is detected automatically.";
 "Mark bold, italic and underlined words (experimental)" = "Mark bold, italic and underlined words (experimental)";
-"Mark original page breaks" = "Mark original page breaks";
 "Markdown" = "Markdown";
 "May be cut off" = "May be cut off";
 "Move to Bottom" = "Move to Bottom";
@@ -253,8 +243,6 @@
 "The scanner isn't ready yet. Wait a moment and try again." = "The scanner isn't ready yet. Wait a moment and try again.";
 "the scanner was disconnected" = "the scanner was disconnected";
 "The set has no pages to export." = "The set has no pages to export.";
-"The set's document text, with lines joined into paragraphs, typeset on A4 pages without the scans." = "The set's document text, with lines joined into paragraphs, typeset on A4 pages without the scans.";
-"The text of all pages, line by line as on the paper, typeset on A4 pages without the scans." = "The text of all pages, line by line as on the paper, typeset on A4 pages without the scans.";
 "The text was hard to read, which is common for handwriting. Check and correct the text on the right." = "The text was hard to read, which is common for handwriting. Check and correct the text on the right.";
 "The text-only PDF reads best with the lines joined into paragraphs over the whole set. Without it, each page's lines are kept as on the paper." = "The text-only PDF reads best with the lines joined into paragraphs over the whole set. Without it, each page's lines are kept as on the paper.";
 "There is ink right at the bottom edge. Check that nothing is cut off there." = "There is ink right at the bottom edge. Check that nothing is cut off there.";
@@ -297,3 +285,15 @@
 "Follows the pages" = "Follows the pages";
 "Pages have changed" = "Pages have changed";
 "Edited by you" = "Edited by you";
+"Searchable PDF of the Scans" = "Searchable PDF of the Scans";
+"PDF from the Document Text" = "PDF from the Document Text";
+"Markdown and Images (Folder)" = "Markdown and Images (Folder)";
+"Website (Folder)" = "Website (Folder)";
+"The original scanned pages as a PDF, with their text as an invisible layer so that the PDF can be searched and its text copied." = "The original scanned pages as a PDF, with their text as an invisible layer so that the PDF can be searched and its text copied.";
+"The document text typeset anew on A4 pages, with its headings, images and tables, without the scans." = "The document text typeset anew on A4 pages, with its headings, images and tables, without the scans.";
+"A folder with the document text as a Markdown file and its images in a subfolder. The folder can be moved as a whole." = "A folder with the document text as a Markdown file and its images in a subfolder. The folder can be moved as a whole.";
+"A folder with the document text as a web page (index.html) and its images in a subfolder. The folder can be moved as a whole and opened in any browser." = "A folder with the document text as a web page (index.html) and its images in a subfolder. The folder can be moved as a whole and opened in any browser.";
+"%@ (Markdown)" = "%@ (Markdown)";
+"%@ (website)" = "%@ (website)";
+"Export a searchable PDF of the scans. The arrow next to the button offers a PDF made from the document text, Markdown with images, and a website." = "Export a searchable PDF of the scans. The arrow next to the button offers a PDF made from the document text, Markdown with images, and a website.";
+"Grey “— Page —” lines mark where each scanned page starts. Exports made from the text leave them out." = "Grey “— Page —” lines mark where each scanned page starts. Exports made from the text leave them out.";

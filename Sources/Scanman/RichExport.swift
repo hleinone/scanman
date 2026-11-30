@@ -97,12 +97,13 @@ enum RichExport {
     // MARK: Markdown
 
     /// The Markdown file's text: the document text as written, with figure placeholders
-    /// pointing at the crops in the images folder (unresolved ones left out) and page markers
-    /// as HTML comments (or left out). Code blocks are kept as they are.
-    static func markdown(_ text: String, resolved: [String: ResolvedFigure], markPageBreaks: Bool) -> String {
+    /// pointing at the crops in the images folder (unresolved ones left out) and without the
+    /// page markers. Code blocks are kept as they are.
+    static func markdown(_ text: String, resolved: [String: ResolvedFigure]) -> String {
         var out: [String] = []
         var fence: String?
-        for line in text.components(separatedBy: "\n") {
+        // Page markers are left out: the text flows over the page boundaries.
+        for line in DocumentText.removingPageMarkers(text).components(separatedBy: "\n") {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if let open = fence {
                 out.append(line)
@@ -112,10 +113,6 @@ enum RichExport {
             if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
                 fence = String(trimmed.prefix { $0 == trimmed.first })
                 out.append(line)
-                continue
-            }
-            if let page = DocumentText.page(ofMarkerLine: line) {
-                if markPageBreaks { out += ["", "<!-- " + String(localized: "— Page \(page) —") + " -->", ""] }
                 continue
             }
             // A placeholder line whose image can't be cut out is left out.

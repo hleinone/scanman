@@ -87,7 +87,7 @@ final class TableTests: XCTestCase {
         XCTAssertEqual(table.rows.count, 5)
         XCTAssertEqual(table.rows[3].map(\.plainText), ["", "sihteeri", "Lehtonen"])
         // Markdown export keeps it; HTML makes a table.
-        XCTAssertTrue(RichExport.markdown(joined, resolved: [:], markPageBreaks: false).contains("|  | sihteeri | Lehtonen |"))
+        XCTAssertTrue(RichExport.markdown(joined, resolved: [:]).contains("|  | sihteeri | Lehtonen |"))
         let html = RichExport.html(blocks, resolved: [:], title: "T", language: "fi")
         XCTAssertTrue(html.contains("<table>"))
         XCTAssertTrue(html.contains("<tr><td></td><td>sihteeri</td><td>Lehtonen</td></tr>"))

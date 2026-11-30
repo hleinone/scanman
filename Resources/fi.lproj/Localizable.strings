@@ -6,7 +6,6 @@
 "%lld pages" = "%lld sivua";
 "%lld pages are still being read. This continues by itself when they're done." = "%lld sivua luetaan vielä. Tämä jatkuu itsestään, kun ne ovat valmiita.";
 "%lld unknown words" = "%lld tuntematonta sanaa";
-"--- Page %lld ---" = "--- Sivu %lld ---";
 "1 dismissed warning – Show" = "1 kuitattu varoitus – Näytä";
 "1 needs attention" = "1 vaatii huomiota";
 "1 page" = "1 sivu";
@@ -72,17 +71,10 @@
 "Edit Document Set" = "Muokkaa asiakirjakokoelmaa";
 "Edit Set…" = "Muokkaa kokoelmaa…";
 "edited by you" = "muokattu käsin";
-"Export" = "Vie";
-"Export a searchable PDF of the scans. Use the arrow next to the button to export a text-only PDF instead." = "Vie skannauksista haettava PDF. Napin vieressä olevasta nuolesta voit viedä sen sijaan pelkän tekstin PDF:n.";
 "Export Anyway" = "Vie silti";
 "Export failed: %@" = "Vienti epäonnistui: %@";
 "Export Line by Line" = "Vie rivi riviltä";
-"Export Markdown with Images" = "Vie Markdown ja kuvat";
 "Export PDF" = "Vie PDF";
-"Export PDF with Scans" = "Vie PDF (kuvat)";
-"Export Text-only PDF" = "Vie PDF (vain teksti)";
-"Export Text-only PDF…" = "Vie PDF (vain teksti)…";
-"Export Web Page with Images" = "Vie verkkosivu ja kuvat";
 "Fill Gaps" = "Täytä aukot";
 "Fill Gaps (%lld)" = "Täytä aukot (%lld)";
 "Fill Gaps First" = "Täytä aukot ensin";
@@ -98,7 +90,6 @@
 "Gaps are easiest to fill on the pages, where each one is shown on the scan." = "Aukot on helpointa täyttää sivuilla, joilla jokainen näytetään skannauksessa.";
 "General" = "Yleiset";
 "Grayscale" = "Harmaasävy";
-"Grey “— Page —” lines mark where each scanned page starts. They're used for the page marks in the text-only PDF." = "Harmaat ”— Sivu —” -rivit merkitsevät, mistä kukin skannattu sivu alkaa. Niistä tulevat sivumerkinnät pelkän tekstin PDF:ään.";
 "Hide dismissed warnings" = "Piilota kuitatut varoitukset";
 "Hyphens at line ends" = "Tavuviivat rivien lopussa";
 "Image" = "Kuva";
@@ -133,7 +124,6 @@
 "Looks complete" = "Näyttää kokonaiselta";
 "macOS has no spelling dictionary for this language, so the language is detected automatically." = "macOS:ssä ei ole tämän kielen oikolukusanastoa, joten kieli tunnistetaan automaattisesti.";
 "Mark bold, italic and underlined words (experimental)" = "Merkitse lihavoidut, kursivoidut ja alleviivatut sanat (kokeellinen)";
-"Mark original page breaks" = "Merkitse alkuperäiset sivunvaihdot";
 "Markdown" = "Markdown";
 "May be cut off" = "Voi olla rajautunut";
 "Move to Bottom" = "Siirrä viimeiseksi";
@@ -253,8 +243,6 @@
 "The scanner isn't ready yet. Wait a moment and try again." = "Skanneri ei ole vielä valmis. Odota hetki ja yritä uudelleen.";
 "the scanner was disconnected" = "skannerin yhteys katkesi";
 "The set has no pages to export." = "Kokoelmassa ei ole vietäviä sivuja.";
-"The set's document text, with lines joined into paragraphs, typeset on A4 pages without the scans." = "Kokoelman asiakirjan teksti kappaleiksi yhdistettynä, A4-sivuille ladottuna ilman skannauksia.";
-"The text of all pages, line by line as on the paper, typeset on A4 pages without the scans." = "Kaikkien sivujen teksti rivi riviltä kuten paperilla, A4-sivuille ladottuna ilman skannauksia.";
 "The text was hard to read, which is common for handwriting. Check and correct the text on the right." = "Tekstiä oli vaikea lukea, mikä on tavallista käsialalle. Tarkista ja korjaa teksti oikealla.";
 "The text-only PDF reads best with the lines joined into paragraphs over the whole set. Without it, each page's lines are kept as on the paper." = "Pelkän tekstin PDF on helpoin lukea, kun rivit on yhdistetty kappaleiksi koko kokoelman yli. Muuten sivujen rivit pysyvät kuten paperilla.";
 "There is ink right at the bottom edge. Check that nothing is cut off there." = "Aivan alareunassa on mustetta. Tarkista, ettei sieltä ole rajautunut mitään pois.";
@@ -297,3 +285,15 @@
 "Follows the pages" = "Seuraa sivuja";
 "Pages have changed" = "Sivuja on muutettu";
 "Edited by you" = "Muokattu käsin";
+"Searchable PDF of the Scans" = "Haettava PDF skannatuista sivuista";
+"PDF from the Document Text" = "PDF asiakirjan tekstistä";
+"Markdown and Images (Folder)" = "Markdown ja kuvat (kansio)";
+"Website (Folder)" = "Verkkosivusto (kansio)";
+"The original scanned pages as a PDF, with their text as an invisible layer so that the PDF can be searched and its text copied." = "Alkuperäiset skannatut sivut PDF:nä. Niiden teksti on näkymättömänä kerroksena, joten PDF:stä voi hakea ja tekstiä kopioida.";
+"The document text typeset anew on A4 pages, with its headings, images and tables, without the scans." = "Asiakirjan teksti ladottuna uudelleen A4-sivuille otsikoineen, kuvineen ja taulukkoineen, ilman skannauksia.";
+"A folder with the document text as a Markdown file and its images in a subfolder. The folder can be moved as a whole." = "Kansio, jossa on asiakirjan teksti Markdown-tiedostona ja sen kuvat alikansiossa. Kansion voi siirtää kokonaisena.";
+"A folder with the document text as a web page (index.html) and its images in a subfolder. The folder can be moved as a whole and opened in any browser." = "Kansio, jossa on asiakirjan teksti verkkosivuna (index.html) ja sen kuvat alikansiossa. Kansion voi siirtää kokonaisena ja avata millä tahansa selaimella.";
+"%@ (Markdown)" = "%@ (Markdown)";
+"%@ (website)" = "%@ (verkkosivusto)";
+"Export a searchable PDF of the scans. The arrow next to the button offers a PDF made from the document text, Markdown with images, and a website." = "Vie skannauksista haettava PDF. Napin vieressä olevasta nuolesta saat myös PDF:n asiakirjan tekstistä, Markdownin kuvineen ja verkkosivuston.";
+"Grey “— Page —” lines mark where each scanned page starts. Exports made from the text leave them out." = "Harmaat ”— Sivu —” -rivit merkitsevät, mistä kukin skannattu sivu alkaa. Tekstistä tehdyistä vienneistä ne jätetään pois.";

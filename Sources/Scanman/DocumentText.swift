@@ -51,8 +51,29 @@ enum DocumentText {
 
     /// Where source page `number` (1-based) starts, between blocks; the rest is the text's
     /// Markdown, parsed as CommonMark with GitHub's extensions (`MarkdownBlocks`).
+    /// Without `markPageBreaks` (the exports made from the text), the page marker lines are
+    /// left out altogether and the text flows over the page boundaries.
     static func blocks(of text: String, markPageBreaks: Bool) -> [Block] {
-        sourcedBlocks(of: text, markPageBreaks: markPageBreaks).map(\.block)
+        markPageBreaks ? sourcedBlocks(of: text, markPageBreaks: true).map(\.block)
+                       : MarkdownBlocks.parse(removingPageMarkers(text))
+    }
+
+    /// The text without its page marker lines, as if they had never been there: no blank
+    /// line is left in their place, and a paragraph cut by one flows on.
+    static func removingPageMarkers(_ text: String) -> String {
+        var out: [String] = []
+        let lines = text.components(separatedBy: "\n")
+        for (index, line) in lines.enumerated() {
+            guard page(ofMarkerLine: line) == nil else { continue }
+            // A blank line after a marker whose line before it was blank too would double it.
+            let blank = line.trimmingCharacters(in: .whitespaces).isEmpty
+            if blank, index > 0, page(ofMarkerLine: lines[index - 1]) != nil,
+               out.last.map({ $0.trimmingCharacters(in: .whitespaces).isEmpty }) ?? true {
+                continue
+            }
+            out.append(line)
+        }
+        return out.joined(separator: "\n")
     }
 
     /// `blocks(of:markPageBreaks:)` with the range of `text` (UTF-16, as in `NSString`) each
@@ -92,12 +113,5 @@ enum DocumentText {
         }
         flush()
         return blocks
-    }
-
-    /// Plain text for the .txt export: markers become "--- Page 4 ---" lines.
-    static func plainText(_ text: String) -> String {
-        text.components(separatedBy: "\n").map { line in
-            page(ofMarkerLine: line).map { String(localized: "--- Page \($0) ---") } ?? line
-        }.joined(separator: "\n") + "\n"
     }
 }

@@ -168,7 +168,32 @@ final class LineJoiningTests: XCTestCase {
         // Line by line, markers sit between lines without blank lines around them.
         XCTAssertEqual(DocumentText.blocks(of: DocumentText.combine(pages: ["a\nb", "c"]), markPageBreaks: true),
                        [.paragraph([.text("a"), .softBreak, .text("b")]), .pageMarker(2), .paragraph([.text("c")])])
-        XCTAssertEqual(DocumentText.plainText("a\n\(m(3))\nb"), "a\n--- Page 3 ---\nb\n")
+    }
+
+    // MARK: Exports made from the text leave the page markers out
+
+    func testExportsLeaveThePageMarkersOutWithoutBlankLines() {
+        // Between paragraphs, with blank lines around it: one blank line stays.
+        XCTAssertEqual(DocumentText.removingPageMarkers("Eka.\n\n\(m(2))\n\nToka."), "Eka.\n\nToka.")
+        // Cutting a paragraph (line by line): it flows on.
+        XCTAssertEqual(DocumentText.removingPageMarkers("alku\n\(m(2))\njatkuu"), "alku\njatkuu")
+        XCTAssertEqual(DocumentText.blocks(of: "alku\n\(m(2))\njatkuu", markPageBreaks: false),
+                       [.paragraph([.text("alku"), .softBreak, .text("jatkuu")])])
+        // At the very start and with a blank line on one side only.
+        XCTAssertEqual(DocumentText.removingPageMarkers("\(m(2))\nToka.\n\(m(3))\n\nKolmas."), "Toka.\n\nKolmas.")
+        XCTAssertEqual(DocumentText.removingPageMarkers("Eka.\n\n\(m(2))\nToka."), "Eka.\n\nToka.")
+        XCTAssertEqual(DocumentText.removingPageMarkers("Ei merkkejä.\n\nKappale."), "Ei merkkejä.\n\nKappale.")
+    }
+
+    func testMarkdownExportHasNoPageMarkers() {
+        let doc = "# Otsikko\n\nEka kappale.\n\n\(m(2))\n\nToka kappale\n\(m(3))\njatkuu."
+        let markdown = RichExport.markdown(doc, resolved: [:])
+        XCTAssertEqual(markdown, "# Otsikko\n\nEka kappale.\n\nToka kappale\njatkuu.\n")
+        XCTAssertFalse(markdown.contains("Page"))
+        XCTAssertFalse(markdown.contains(String(DocumentText.markerPrefix)))
+        let html = RichExport.html(DocumentText.blocks(of: doc, markPageBreaks: false), resolved: [:], title: "T", language: "fi-FI")
+        XCTAssertFalse(html.contains("Page"))
+        XCTAssertFalse(html.contains(String(DocumentText.markerPrefix)))
     }
 
     func testTextPDFIsWrittenAndPaginated() throws {

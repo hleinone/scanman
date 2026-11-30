@@ -104,7 +104,7 @@ struct DocumentTextView: View {
                             .compactMapValues { $0.cgImage(forProposedRect: nil, context: nil, hints: nil) }
                     }
                         .border(Color(nsColor: .separatorColor))
-                    Text("Grey “— Page —” lines mark where each scanned page starts. They're used for the page marks in the text-only PDF.")
+                    Text("Grey “— Page —” lines mark where each scanned page starts. Exports made from the text leave them out.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

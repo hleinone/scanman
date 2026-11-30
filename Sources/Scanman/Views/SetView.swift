@@ -11,15 +11,10 @@ struct SetView: View {
     @State private var importing = false
     @State private var exporting = false
     @State private var confirmExport = false
-    @State private var pendingExport: ExportKind = .scans
-    @State private var textExportOptions = false
-    @State private var textExportRequested = false
+    @State private var pendingExport: ExportFormat = .scansPDF
     @State private var gapFillRequest: UUID?
     @State private var askJoinBeforeTextExport = false
     @State private var textExportLineByLine = false
-    @AppStorage("textExportMarksPageBreaks") private var markPageBreaks = true
-
-    private enum ExportKind { case scans, textOnly, markdown, webPage }
     @State private var exportedURL: URL?
     @State private var showRereadNote = false
     @State private var errorMessage: String?
@@ -141,31 +136,20 @@ struct SetView: View {
                 Button("Join Again") {
                     set.joinLines()
                     textExportLineByLine = false
-                    textExportOptions = true
+                    startExport(pendingExport)
                 }
                 Button("Use the Document Text As It Is") {
                     set.acceptDocumentAsIs()
                     textExportLineByLine = false
-                    textExportOptions = true
+                    startExport(pendingExport)
                 }
                 Button("Export Line by Line") {
                     textExportLineByLine = true
-                    textExportOptions = true
+                    startExport(pendingExport)
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("The document text was edited by hand, so it isn't joined again by itself. Joining again replaces those edits.")
-            }
-            .sheet(isPresented: $textExportOptions, onDismiss: {
-                // Start once the sheet is gone, so a warning dialog can appear.
-                if textExportRequested {
-                    textExportRequested = false
-                    startExport(.textOnly)
-                }
-            }) {
-                TextExportSheet(markPageBreaks: $markPageBreaks, lineByLine: textExportLineByLine) {
-                    textExportRequested = true
-                }
             }
     }
 
@@ -276,11 +260,10 @@ struct SetView: View {
         }
         ToolbarItemGroup {
             Menu {
-                Button("Export PDF with Scans") { startExport(.scans) }
-                Button("Export Text-only PDF…") { startTextExport() }
-                Divider()
-                Button("Export Markdown with Images") { startExport(.markdown) }
-                Button("Export Web Page with Images") { startExport(.webPage) }
+                ForEach(ExportFormat.allCases, id: \.self) { format in
+                    Button(format.title) { requestExport(format) }
+                        .help(format.help)
+                }
             } label: {
                 if exporting {
                     ProgressView().controlSize(.small)
@@ -288,10 +271,10 @@ struct SetView: View {
                     Label("Export PDF", systemImage: "doc.richtext")
                 }
             } primaryAction: {
-                startExport(.scans)
+                requestExport(.scansPDF)
             }
             .disabled(set.pages.isEmpty || exporting)
-            .help("Export a searchable PDF of the scans. Use the arrow next to the button to export a text-only PDF instead.")
+            .help("Export a searchable PDF of the scans. The arrow next to the button offers a PDF made from the document text, Markdown with images, and a website.")
         }
     }
 
@@ -460,9 +443,9 @@ struct SetView: View {
         }
     }
 
-    private func exportWarning(_ kind: ExportKind) -> String {
+    private func exportWarning(_ kind: ExportFormat) -> String {
         let problems = set.pages.enumerated().compactMap { index, page -> String? in
-            if kind == .scans, set.isImageMissing(page.id) { return String(localized: "The image of page \(index + 1) is missing, so the PDF with scans leaves it out.") }
+            if kind == .scansPDF, set.isImageMissing(page.id) { return String(localized: "The image of page \(index + 1) is missing, so the PDF with scans leaves it out.") }
             if set.reading.contains(page.id) { return String(localized: "Page \(index + 1) is still being read.") }
             if page.check?.worst == .error { return String(localized: "Page \(index + 1) may be cut off.") }
             return nil
@@ -470,12 +453,15 @@ struct SetView: View {
         return problems.joined(separator: "\n")
     }
 
-    /// Text-only export uses the joined document text; ask first if it's missing or stale.
-    private func startTextExport() {
+    /// The exports made from the text use the joined document text; ask first if it's
+    /// missing or stale (edited by hand, so not joined again by itself).
+    private func requestExport(_ format: ExportFormat) {
+        pendingExport = format
+        textExportLineByLine = false
+        guard format.usesDocumentText else { return startExport(format) }
         set.joinLinesIfNeeded()
         if set.document != nil && !set.documentIsStale {
-            textExportLineByLine = false
-            textExportOptions = true
+            startExport(format)
         } else {
             askJoinBeforeTextExport = true
         }
@@ -487,19 +473,17 @@ struct SetView: View {
         return set.combinedPageText
     }
 
-    private func startExport(_ kind: ExportKind) {
-        // Exports use the document text when it's up to date; join first if that's free.
-        set.joinLinesIfNeeded()
+    private func startExport(_ kind: ExportFormat) {
         pendingExport = kind
         set.checkImages()
         if exportWarning(kind).isEmpty { export(kind) } else { confirmExport = true }
     }
 
-    private func export(_ kind: ExportKind) {
+    private func export(_ kind: ExportFormat) {
         switch kind {
-        case .scans: exportScans()
-        case .textOnly: exportTextOnly()
-        case .markdown, .webPage: exportWithImages(kind)
+        case .scansPDF: exportScans()
+        case .textPDF: exportTextOnly()
+        case .markdownFolder, .websiteFolder: exportWithImages(kind)
         }
     }
 
@@ -510,16 +494,18 @@ struct SetView: View {
         }
     }
 
-    /// Markdown or a web page, in a folder named after the set (inside the set's folder),
-    /// with the image areas' crops in an images folder next to it. The text is the joined
-    /// document text if it's up to date, else the pages one after another.
-    private func exportWithImages(_ kind: ExportKind) {
-        let text = set.document.flatMap { set.documentIsStale ? nil : $0.text } ?? set.combinedPageText
-        let blocks = DocumentText.blocks(of: text, markPageBreaks: kind == .markdown)
+    /// Markdown or a web site, in a folder of its own named after the set (inside the set's
+    /// folder), with the image areas' crops in an images folder in it, linked relatively: the
+    /// folder can be moved as a whole. The page markers are left out.
+    private func exportWithImages(_ kind: ExportFormat) {
+        let text = exportText
+        let blocks = DocumentText.blocks(of: text, markPageBreaks: false)
         let resolved = RichExport.resolve(blocks, pages: figureSources)
         let base = Library.folderName(for: set.name)
-        let folder = set.folder.appendingPathComponent(base, isDirectory: true)
-        let file = folder.appendingPathComponent(base + (kind == .markdown ? ".md" : ".html"))
+        let markdown = kind == .markdownFolder
+        let folder = set.folder.appendingPathComponent(
+            markdown ? String(localized: "\(base) (Markdown)") : String(localized: "\(base) (website)"), isDirectory: true)
+        let file = folder.appendingPathComponent(markdown ? base + ".md" : "index.html")
         let title = set.name, language = set.textLanguage
         exporting = true
         Task.detached(priority: .userInitiated) {
@@ -529,8 +515,8 @@ struct SetView: View {
                 try? FileManager.default.removeItem(at: images)
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 if !resolved.isEmpty { try RichExport.writeCrops(resolved, to: images) }
-                let output = kind == .markdown
-                    ? RichExport.markdown(text, resolved: resolved, markPageBreaks: true)
+                let output = markdown
+                    ? RichExport.markdown(text, resolved: resolved)
                     : RichExport.html(blocks, resolved: resolved, title: title, language: language)
                 try output.write(to: file, atomically: true, encoding: .utf8)
             }
@@ -545,7 +531,7 @@ struct SetView: View {
     }
 
     private func exportTextOnly() {
-        let blocks = DocumentText.blocks(of: exportText, markPageBreaks: markPageBreaks)
+        let blocks = DocumentText.blocks(of: exportText, markPageBreaks: false)
         let resolved = RichExport.resolve(blocks, pages: figureSources)
         let base = Library.folderName(for: set.name)
         let url = set.folder.appendingPathComponent(String(localized: "\(base) (text).pdf"))
@@ -571,16 +557,11 @@ struct SetView: View {
         }
         let base = Library.folderName(for: set.name)
         let pdfURL = set.folder.appendingPathComponent(base + ".pdf")
-        let textURL = set.folder.appendingPathComponent(base + ".txt")
-        // The .txt follows the joined document text when it's up to date.
-        let plain = set.document.flatMap { set.documentIsStale ? nil : DocumentText.plainText($0.text) }
-            ?? DocumentText.plainText(set.combinedPageText)
         let title = set.name
         exporting = true
         Task.detached(priority: .userInitiated) {
             let result = Result {
                 try PDFExporter.export(pages: inputs, title: title, to: pdfURL)
-                try plain.write(to: textURL, atomically: true, encoding: .utf8)
             }
             await MainActor.run {
                 exporting = false
@@ -592,41 +573,6 @@ struct SetView: View {
                 }
             }
         }
-    }
-}
-
-/// Options for the text-only PDF.
-private struct TextExportSheet: View {
-    @Binding var markPageBreaks: Bool
-    /// True when exporting the pages line by line instead of the joined document text.
-    let lineByLine: Bool
-    let onExport: () -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Export Text-only PDF").font(.headline)
-            Text(lineByLine
-                 ? String(localized: "The text of all pages, line by line as on the paper, typeset on A4 pages without the scans.")
-                 : String(localized: "The set's document text, with lines joined into paragraphs, typeset on A4 pages without the scans."))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Toggle("Mark original page breaks", isOn: $markPageBreaks)
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Export") {
-                    onExport()
-                    dismiss()
-                }
-                .keyboardShortcut(.defaultAction)
-            }
-        }
-        .toggleStyle(.checkbox)
-        .padding(20)
-        .frame(width: 420)
     }
 }
 

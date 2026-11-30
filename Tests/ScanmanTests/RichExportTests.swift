@@ -75,7 +75,7 @@ final class RichExportTests: XCTestCase {
         let resolved = RichExport.resolve(blocks, pages: [([figure], page)])
         // The Markdown as written, with the placeholders pointing at the crops; one without an
         // image is left out.
-        let markdown = RichExport.markdown(text, resolved: resolved, markPageBreaks: true)
+        let markdown = RichExport.markdown(text, resolved: resolved)
         XCTAssertEqual(markdown, """
         # Seuran Venevaja
         Kappale **lihavalla** ja *kursiivilla*.
