@@ -203,7 +203,11 @@ struct ZoomableImageView: NSViewRepresentable {
         let first = !coordinator.started
         coordinator.started = true
         apply(coordinator.mode, to: scroll, animated: false, fromFit: first)
-        if first { applyFollow(scroll, coordinator) }
+        if first {
+            (scroll as? ZoomScrollView)?.isSized = true
+            applyFollow(scroll, coordinator)
+            (scroll.documentView as? PageView)?.revealPending()
+        }
         return true
     }
 
@@ -298,6 +302,8 @@ struct ZoomableImageView: NSViewRepresentable {
         var onManualZoom: () -> Void = {}
         /// The mouse is down on the page (moving it, or an image area).
         var dragging = false
+        /// The page has been sized to its fit mode the first time.
+        var isSized = false
         private var gestureUntil = Date.distantPast
         /// The user is moving or zooming the page right now.
         var isInteracting: Bool { dragging || Date() < gestureUntil }
@@ -408,24 +414,28 @@ struct ZoomableImageView: NSViewRepresentable {
         /// Whether area `id` can be changed: all of them while editing, else the active one.
         private func isEditable(_ id: String) -> Bool { editing || id == activeID }
 
-        /// Scrolls (zooming out if needed) so that `rect` (normalized) is on screen.
+        /// An area to bring into view once the view has its size.
+        private var pendingReveal: CGRect?
+
+        /// Moves the page (never zooming, so the fit mode stays) so that `rect` (normalized)
+        /// is in view, as far as it fits. Before the view has its size (a new page), it waits
+        /// for `revealPending`.
         private func reveal(_ rect: CGRect) {
-            guard let scroll = enclosingScrollView, bounds.width > 0 else { return }
-            let clip = scroll.contentView
-            let target = viewRect(rect)
-            let margin = min(target.width, target.height) * 0.1 + 12 / magnification
-            let wanted = target.insetBy(dx: -margin, dy: -margin)
-            if clip.bounds.contains(target) { return }
-            if wanted.width > clip.bounds.width || wanted.height > clip.bounds.height {
-                let m = min(clip.frame.width / wanted.width, clip.frame.height / wanted.height)
-                scroll.setMagnification(max(min(m, scroll.maxMagnification), scroll.minMagnification),
-                                        centeredAt: CGPoint(x: wanted.midX, y: wanted.midY))
-                (scroll as? ZoomScrollView)?.onManualZoom()
+            guard let scroll = enclosingScrollView, bounds.width > 0, scroll.contentView.bounds.width > 0,
+                  (scroll as? ZoomScrollView)?.isSized ?? true else {
+                pendingReveal = rect
+                return
             }
-            var b = clip.bounds
-            b.origin = CGPoint(x: wanted.midX - b.width / 2, y: wanted.midY - b.height / 2)
-            clip.setBoundsOrigin(clip.constrainBoundsRect(b).origin)
+            pendingReveal = nil
+            let clip = scroll.contentView
+            guard let origin = ScrollSync.panRevealing(viewRect(rect), visible: clip.bounds, margin: 12 / magnification) else { return }
+            clip.setBoundsOrigin(clip.constrainBoundsRect(CGRect(origin: origin, size: clip.bounds.size)).origin)
             scroll.reflectScrolledClipView(clip)
+        }
+
+        /// The view got its size: bring the active area into view if it was waiting.
+        func revealPending() {
+            if let rect = pendingReveal { reveal(rect) }
         }
         private enum Drag {
             case pan

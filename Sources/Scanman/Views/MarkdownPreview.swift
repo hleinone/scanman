@@ -21,10 +21,15 @@ struct MarkdownPreview: NSViewRepresentable {
     final class PreviewTextView: NSTextView {
         var onClick: (CGPoint) -> Void = { _ in }
 
+        /// Escape: clears the selected image.
+        var onEscape: () -> Void = {}
+
         override func mouseDown(with event: NSEvent) {
             onClick(convert(event.locationInWindow, from: nil))
             super.mouseDown(with: event)
         }
+
+        override func cancelOperation(_ sender: Any?) { onEscape() }
     }
 
     /// The ring around the selected image.
@@ -146,6 +151,7 @@ struct MarkdownPreview: NSViewRepresentable {
             guard let preview, let coordinator else { return }
             coordinator.showHighlight(coordinator.highlighted, in: preview, reveal: false)
         }
+        preview.onEscape = { [weak coordinator = context.coordinator] in coordinator?.parent.onSelectFigure?(nil) }
         preview.onClick = { [weak preview, weak coordinator = context.coordinator] point in
             guard let preview, let coordinator else { return }
             coordinator.parent.onSelectFigure?(coordinator.figure(at: point, in: preview))

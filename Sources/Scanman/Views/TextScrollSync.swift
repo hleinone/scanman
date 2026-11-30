@@ -21,6 +21,8 @@ final class TextScrollSync: ObservableObject {
     /// The page the scan shows (1-based).
     @Published private(set) var page = 1
     @Published private(set) var target: Target?
+    /// The selected image, shown alike on the scan and in the preview (`FigureSelection`).
+    @Published private(set) var selection = FigureSelection()
     /// The Markdown at the top of the text, whichever way it's shown.
     var topSource: ScrollSync.SourcePoint?
 
@@ -44,10 +46,22 @@ final class TextScrollSync: ObservableObject {
 
     private func show(_ reading: ScrollSync.Reading) {
         token += 1
+        selection.scanFollowed(toPage: reading.position.page)
         page = reading.position.page
         target = Target(page: reading.position.page, fraction: reading.position.fraction, snippet: reading.snippet,
                         line: reading.line, token: token)
     }
+
+    /// Selects image `figure` on page `page` (nil clears): the scan shows that page.
+    func select(_ figure: String?, page: Int?) {
+        selection.select(figure, page: page)
+        if let page = selection.page { cursorMoved(toPage: page) }
+    }
+
+    func modeSwitched() { selection.modeSwitched() }
+
+    /// The page the scan shows: the selected image's, else the followed one.
+    var shownPage: Int { selection.shownPage(following: page) }
 
     /// The cursor moved to another page: the scan shows it, as before.
     func cursorMoved(toPage page: Int) {

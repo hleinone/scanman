@@ -181,10 +181,15 @@ final class ImageAreaEditingViewTests: XCTestCase {
         scroll.magnification = 4
         scroll.contentView.scroll(to: .zero)
         scroll.reflectScrolledClipView(scroll.contentView)
+        let zoom = scroll.magnification
         page.activeID = "f1"
         let visible = scroll.contentView.bounds
         let area = CGRect(x: 0.7 * page.bounds.width, y: 0.8 * page.bounds.height,
                           width: 0.2 * page.bounds.width, height: 0.1 * page.bounds.height)
-        XCTAssertTrue(visible.contains(area), "\(visible) should show \(area)")
+        // Moved to, never zoomed: the zoom (and so the fit mode) stays; an area bigger than
+        // the view shows from its top-left corner.
+        XCTAssertEqual(scroll.magnification, zoom, accuracy: 0.0001)
+        XCTAssertTrue(visible.contains(CGPoint(x: area.minX + 1, y: area.minY + 1)), "\(visible) should show the start of \(area)")
+        XCTAssertTrue(visible.intersects(area))
     }
 }

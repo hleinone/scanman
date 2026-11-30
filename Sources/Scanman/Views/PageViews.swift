@@ -469,7 +469,7 @@ struct PageDetailView: View {
         ZStack {
         DocumentEditor(text: $draft, language: set.textLanguage, tools: textTools,
                        figuresWithArea: Set(page.figureList.map(\.id)),
-                       onCursorFigure: { cursorFigure = $0 },
+                       onCursorFigure: { id in if !showPreview { cursorFigure = id } },
                        isActive: !showPreview)
             // Kept (hidden) under the preview, so its cursor and scroll stay where they were.
             .opacity(showPreview ? 0 : 1)
@@ -479,6 +479,8 @@ struct PageDetailView: View {
                                 onSelectFigure: { cursorFigure = $0 })
             }
         }
+        // The same rules as the document view (`FigureSelection`): switching clears it.
+        .onChange(of: showPreview) { cursorFigure = nil }
             .border(Color(nsColor: .separatorColor))
             .task(id: FigureThumbnails.sources(for: page, imageURL: set.url(for: page))) {
                 let sources = FigureThumbnails.sources(for: page, imageURL: set.url(for: page))

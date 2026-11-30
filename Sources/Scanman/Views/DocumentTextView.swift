@@ -80,22 +80,27 @@ struct DocumentTextView: View {
                     ZStack {
                         DocumentEditor(text: $draft, language: set.textLanguage, tools: tools,
                                        figuresWithArea: set.figureIDs,
-                                       onCursorFigure: cursorEnteredFigure,
+                                       // Under the preview the hidden editor's cursor drives
+                                       // nothing (it moves when the text is set again).
+                                       onCursorFigure: { id in if !showPreview { cursorEnteredFigure(id) } },
                                        onCursorPage: { page in
                                            cursorPage = page
-                                           sync.cursorMoved(toPage: page)
+                                           if !showPreview { sync.cursorMoved(toPage: page) }
                                        },
                                        onScroll: textScrolled,
                                        isActive: !showPreview)
                             .opacity(showPreview ? 0 : 1)
                             .allowsHitTesting(!showPreview)
                         if showPreview {
-                            MarkdownPreview(text: draft, images: previewImages, startAt: sync.topSource,
-                                            onScroll: textScrolled, highlightedFigure: cursorFigure,
-                                            onSelectFigure: cursorEnteredFigure)
+                            ScrollSyncReader(sync: sync) { sync in
+                                MarkdownPreview(text: draft, images: previewImages, startAt: sync.topSource,
+                                                onScroll: textScrolled, highlightedFigure: sync.selection.figure,
+                                                onSelectFigure: selectFigure)
+                            }
                         }
                     }
                     .onChange(of: showPreview) { _, preview in
+                        sync.modeSwitched()
                         // Back to the Markdown at the place the preview was showing. (The
                         // preview opens at the Markdown's place by itself.)
                         if !preview, let top = sync.topSource { tools.scroll(to: top) }
@@ -128,34 +133,29 @@ struct DocumentTextView: View {
         if byUser { sync.textScrolled(to: reading) }
     }
 
-    /// The cursor went into an image tag (or out of one): its area is selected on the scan,
-    /// and the scan shows its page, until the text is scrolled or the cursor moves on. (The
-    /// tag's page used to win over scrolling for as long as the cursor stayed in the tag, which
-    /// in the preview, where the cursor doesn't move, kept the scan on that page for good.)
+    /// The Markdown cursor went into an image tag (or out of one): that image is selected.
     private func cursorEnteredFigure(_ id: String?) {
         cursorFigure = id
-        if let id, let index = set.pages.firstIndex(where: { $0.figureList.contains { $0.id == id } }) {
-            sync.cursorMoved(toPage: index + 1)
-        }
+        selectFigure(id)
     }
 
-    /// The page shown: the page at the reading line after scrolling, or the cursor's page (or
-    /// its image tag's) after the cursor moved, whichever happened last.
-    private func shownPage(_ followed: Int) -> Page? {
-        set.pages[safe: followed - 1] ?? set.pages.first
+    /// Selects image `id` (nil clears) in both the scan and the preview (`FigureSelection`).
+    private func selectFigure(_ id: String?) {
+        let index = id.flatMap { id in set.pages.firstIndex { $0.figureList.contains { $0.id == id } } }
+        sync.select(index == nil ? nil : id, page: index.map { $0 + 1 })
     }
 
     private var scanPane: some View {
         ScrollSyncReader(sync: sync) { sync in
-            scanPane(followed: sync.page, target: sync.target)
+            scanPane(followed: sync.shownPage, target: sync.target, selected: sync.selection.figure)
         }
     }
 
     @ViewBuilder
-    private func scanPane(followed: Int, target: TextScrollSync.Target?) -> some View {
+    private func scanPane(followed: Int, target: TextScrollSync.Target?, selected: String?) -> some View {
         ZStack(alignment: .topLeading) {
             Color(nsColor: .underPageBackgroundColor)
-            if let page = shownPage(followed) {
+            if let page = set.pages[safe: followed - 1] ?? set.pages.first {
                 let pageID = page.id
                 let number = (set.pages.firstIndex { $0.id == pageID } ?? 0) + 1
                 if set.isImageMissing(pageID) {
@@ -177,10 +177,10 @@ struct DocumentTextView: View {
                                 onRemove: { id in
                                     editFigures(String(localized: "Remove Image Area"), page: pageID) { set.removeFigure(id, page: pageID) }
                                 },
-                                active: cursorFigure,
+                                active: selected,
                                 drawing: drawingFigure,
                                 onDrawn: { id, rect in addImage(rect: rect, id: id, page: pageID) },
-                                onSelect: { id in tools.areaSelectedOnScan(id, select: cursorEnteredFigure) },
+                                onSelect: { id in tools.areaSelectedOnScan(id, select: selectFigure) },
                                 follow: target.flatMap { target in
                                     target.page == number
                                         ? .init(y: ScrollSync.scanY(snippet: target.snippet, fraction: target.fraction,
@@ -845,7 +845,7 @@ final class DocumentEditorTools: ObservableObject {
     /// goes to its tag (which selects it); under the preview, `select` marks it there, and the
     /// hidden editor isn't touched (its find indicator would show the raw tag over the preview).
     func areaSelectedOnScan(_ id: String?, select: (String?) -> Void) {
-        if isHidden { select(id) } else if let id { revealFigure(id) }
+        if isHidden || id == nil { select(id) } else if let id { revealFigure(id) }
     }
 
     /// Scrolls the text to figure `id`'s placeholder line and selects it.
