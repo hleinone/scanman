@@ -97,6 +97,35 @@ enum DocumentText {
         return lines.joined(separator: "\n")
     }
 
+    /// Whether joining put the start of a page's own text (`pageText`) at the end of the part
+    /// before its marker (`previousPart`): a paragraph continued across the page break, so the
+    /// page's part of the document doesn't start where its own text does. Compared by letters
+    /// and digits only, so joined lines and hyphenation don't matter.
+    static func paragraphContinuesFromPrevious(pageText: String, previousPart: String) -> Bool {
+        func letters(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
+        let start = letters(pageText.components(separatedBy: "\n").first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? "")
+        guard start.count >= 8 else { return false }
+        let lastParagraph = previousPart.components(separatedBy: "\n\n").last { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? ""
+        return letters(lastParagraph).contains(String(start.prefix(24)))
+    }
+
+    /// The text around page `number`'s marker to check: from the start of the last paragraph
+    /// before it to the end of the first paragraph after it (UTF-16 range), or nil.
+    static func boundaryRange(page number: Int, in text: String) -> NSRange? {
+        guard number > 1, let marker = markerOffset(page: number, in: text) else { return nil }
+        let ns = text as NSString
+        let before = ns.substring(to: marker).trimmingCharacters(in: .newlines)
+        let paragraphStart = (before as NSString).range(of: "\n\n", options: .backwards)
+        let start = paragraphStart.location == NSNotFound ? 0 : NSMaxRange(paragraphStart)
+        let markerLine = ns.lineRange(for: NSRange(location: marker, length: 0))
+        var location = NSMaxRange(markerLine)
+        // Past blank lines, then to the end of the paragraph.
+        while location < ns.length, ns.character(at: location) == 0x0A { location += 1 }
+        let rest = ns.range(of: "\n\n", options: [], range: NSRange(location: location, length: ns.length - location))
+        let end = rest.location == NSNotFound ? ns.length : rest.location
+        return NSRange(location: start, length: max(end - start, 0))
+    }
+
     /// Fingerprint of the page texts and their order, to notice changes after joining.
     static func fingerprint(pages: [(id: UUID, text: String)]) -> String {
         var hasher = SHA256()

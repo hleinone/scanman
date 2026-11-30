@@ -280,6 +280,42 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         documentPageIDs.firstIndex(of: id).map { $0 + 1 }
     }
 
+    /// After combining, page `id`'s part of the document text set to `text` as it is (gaps
+    /// filled in it), the markers and the rest kept.
+    func setDocumentSlice(of id: UUID, to text: String) {
+        guard let doc = document, let number = documentPageNumber(of: id),
+              let new = DocumentText.replacingPageSlice(page: number, in: doc.text, with: text) else { return }
+        saveDocumentText(new)
+    }
+
+    /// Whether a paragraph of the page before page `id` continues into it, so replacing the
+    /// page's part may repeat or leave out words at the boundary (`paragraphContinuesFromPrevious`).
+    func paragraphContinuesIntoPage(_ id: UUID, pageText: String? = nil) -> Bool {
+        guard let number = documentPageNumber(of: id), number > 1, let page = page(id),
+              let previous = documentSlices[documentPageIDs[number - 2]] else { return false }
+        return DocumentText.paragraphContinuesFromPrevious(pageText: pageText ?? page.finalText, previousPart: previous)
+    }
+
+    /// The page boundary to check after a page's part of the document was replaced while a
+    /// paragraph continued across it: the document view selects it.
+    struct BoundaryCheck: Equatable {
+        var page: Int
+        var token: Int
+    }
+    @Published private(set) var boundaryToCheck: BoundaryCheck?
+
+    /// After combining, a new image area drawn on page `pageID`'s scan: its tag goes into the
+    /// page's part of the document text, where the area is on the page.
+    @discardableResult
+    func addFigureToDocument(_ rect: CGRect, id: String? = nil, page pageID: UUID) -> String? {
+        guard let page = page(pageID), let doc = document, let number = documentPageNumber(of: pageID) else { return nil }
+        let lines = doc.text.components(separatedBy: "\n")
+        let section = Self.documentSection(page: number, in: lines)
+        let local = Array(lines[section])
+        let at = section.lowerBound + insertionIndex(for: Figure(id: "", rect: rect, source: .user), on: page, lines: local)
+        return addImageFromDocument(rect: rect, id: id, beforeLine: at, page: pageID)
+    }
+
     /// How a page's new text is to go into the document text when it arrives (after combining).
     enum DocumentRefresh { case readAgain, ai }
     private var documentRefreshes: [UUID: (kind: DocumentRefresh, previousText: String)] = [:]
@@ -307,8 +343,12 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     private func refreshDocument(_ id: UUID, kind: DocumentRefresh, with text: String) {
         guard let refresh = documentRefreshes[id], refresh.kind == kind else { return }
         documentRefreshes[id] = nil
+        let crossing = paragraphContinuesIntoPage(id, pageText: refresh.previousText)
         if let before = replaceDocumentSlice(of: id, with: text, previousPageText: refresh.previousText) {
             onDocumentSliceReplaced?(before)
+            if crossing, let number = documentPageNumber(of: id) {
+                boundaryToCheck = BoundaryCheck(page: number, token: (boundaryToCheck?.token ?? 0) + 1)
+            }
         }
     }
 
@@ -342,9 +382,11 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     }
 
     /// Pages whose text still has [?] gaps: (page number, gap count).
+    /// After combining, the gaps in each page's part of the document text.
     var pagesWithGaps: [(number: Int, gaps: Int)] {
-        pages.enumerated().compactMap { index, page in
-            let gaps = Gaps.count(in: page.finalText)
+        let slices = documentSlices
+        return pages.enumerated().compactMap { index, page in
+            let gaps = Gaps.count(in: slices[page.id] ?? page.finalText)
             return gaps > 0 ? (index + 1, gaps) : nil
         }
     }
@@ -737,7 +779,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         if let rect {
             figure = Figure(id: id, rect: rect, source: .user)
         } else {
-            let section = Self.documentSection(page: index + 1, in: lines)
+            let section = Self.documentSection(page: documentPageNumber(of: pageID) ?? index + 1, in: lines)
             let local = Array(lines[section])
             let top = Self.estimatedTop(beforeLine: min(max(at - section.lowerBound, 0), local.count), of: local, on: pages[index])
             figure = estimatedFigure(id: id, top: top, at: index)

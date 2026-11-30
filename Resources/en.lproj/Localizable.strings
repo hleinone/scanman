@@ -313,3 +313,5 @@
 "Replace in Document" = "Replace in Document";
 "Keep Document as It Is" = "Keep Document as It Is";
 "Update Page Text" = "Update Page Text";
+"Fill in the words marked [?] in this page's part of the document text, with the matching part of the scan shown" = "Fill in the words marked [?] in this page's part of the document text, with the matching part of the scan shown";
+"The last paragraph of the page before continues on this page, so words at the page boundary may be repeated or missing; it's selected in the document text afterwards for you to check." = "The last paragraph of the page before continues on this page, so words at the page boundary may be repeated or missing; it's selected in the document text afterwards for you to check.";

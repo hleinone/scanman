@@ -412,6 +412,12 @@ struct SetView: View {
     private func pageNumber(_ id: UUID) -> Int { (set.pages.firstIndex { $0.id == id } ?? 0) + 1 }
 
     private func refreshMessage(_ request: DocumentRefreshRequest) -> String {
+        let message = refreshAction(request)
+        guard set.paragraphContinuesIntoPage(request.page) else { return message }
+        return message + " " + String(localized: "The last paragraph of the page before continues on this page, so words at the page boundary may be repeated or missing; it's selected in the document text afterwards for you to check.")
+    }
+
+    private func refreshAction(_ request: DocumentRefreshRequest) -> String {
         let number = pageNumber(request.page)
         switch request.kind {
         case .readAgain:

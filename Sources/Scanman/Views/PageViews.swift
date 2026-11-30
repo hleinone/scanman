@@ -154,6 +154,11 @@ struct PageDetailView: View {
             .onDisappear(perform: saveDraft)
             .sheet(item: $gapFilling) { session in
                 GapFillerSheet(session: session) { filled in
+                    // After combining, the gaps are filled in the page's part of the document.
+                    if set.isCombined {
+                        set.setDocumentSlice(of: pageID, to: filled)
+                        return
+                    }
                     draft = filled
                     if let page = self.set.page(pageID) {
                         set.setEditedText(page.editedText(forDraft: filled), for: page.id)
@@ -214,7 +219,7 @@ struct PageDetailView: View {
             } else {
                 PagePreview(url: set.url(for: page), version: page.imageVersion, marks: PageMarks(check: page.check),
                             figures: page.figureList,
-                            onAdd: { rect in editFigures(String(localized: "Add Image Area")) { set.addFigure(rect, page: pageID) } },
+                            onAdd: { rect in addArea(rect) },
                             onChange: { id, quad in
                                 editFigures(String(localized: "Change Image Area")) { set.updateFigure(id, quad: quad, page: pageID) }
                             },
@@ -227,7 +232,7 @@ struct PageDetailView: View {
                             active: cursorFigure,
                             drawing: drawingFigure(page),
                             onDrawn: { id, rect in
-                                editFigures(String(localized: "Add Image Area")) { set.addFigure(rect, id: id, page: pageID) }
+                                addArea(rect, id: id)
                             },
                             onSelect: { id in textTools.areaSelectedOnScan(id) { cursorFigure = $0 } })
                     // A new page (or a new image) starts at the last chosen fit.
@@ -379,7 +384,18 @@ struct PageDetailView: View {
     }
 
     private func openGapFiller(_ page: Page) {
-        gapFilling = GapFillSession(text: draft, ocrLines: page.ocrLines ?? [], imageURL: set.url(for: page))
+        let text = set.isCombined ? (set.documentSlices[page.id] ?? page.finalText) : draft
+        gapFilling = GapFillSession(text: text, ocrLines: page.ocrLines ?? [], imageURL: set.url(for: page))
+    }
+
+    /// A new image area drawn on the scan: after combining its tag goes into the document text
+    /// (the page's part of it), before into the page's text.
+    private func addArea(_ rect: CGRect, id: String? = nil) {
+        if set.isCombined {
+            editFigures(String(localized: "Add Image Area")) { set.addFigureToDocument(rect, id: id, page: pageID) }
+        } else {
+            editFigures(String(localized: "Add Image Area")) { set.addFigure(rect, id: id, page: pageID) }
+        }
     }
 
     private func issueRow(_ issue: PageCheck.Issue, index: Int, page: Page) -> some View {
@@ -433,6 +449,12 @@ struct PageDetailView: View {
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer()
+            let gaps = Gaps.count(in: text)
+            if gaps > 0 {
+                Button("Fill Gaps (\(gaps))") { openGapFiller(page) }
+                    .controlSize(.small)
+                    .help("Fill in the words marked [?] in this page's part of the document text, with the matching part of the scan shown")
+            }
             Button("Edit in Document", action: onOpenInDocument)
                 .controlSize(.small)
                 .help("Open the document text at this page")

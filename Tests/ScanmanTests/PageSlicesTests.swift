@@ -100,3 +100,69 @@ final class CombinedSetTests: XCTestCase {
         XCTAssertEqual(set.documentSlices[p2], "Uusi toka kahdella rivillä.")
     }
 }
+
+final class PageBoundaryTests: XCTestCase {
+    private func m(_ n: Int) -> String { DocumentText.markerLine(page: n) }
+
+    /// Joining moved the start of page 2's text to the end of page 1's part.
+    func testAParagraphContinuingAcrossTheBreakIsNoticed() {
+        let previous = "Ensimmäinen kappale.\n\nKoskinen pyöräili vielä Lahteen ja jatkoi sieltä edelleen Hollolaan."
+        XCTAssertTrue(DocumentText.paragraphContinuesFromPrevious(pageText: "sieltä edelleen Hollolaan.\nToinen rivi.",
+                                                                    previousPart: previous))
+        XCTAssertFalse(DocumentText.paragraphContinuesFromPrevious(pageText: "Uusi kappale alkaa tästä.",
+                                                                     previousPart: previous))
+        XCTAssertFalse(DocumentText.paragraphContinuesFromPrevious(pageText: "", previousPart: previous))
+    }
+
+    func testTheBoundaryToCheckSpansTheParagraphsAroundTheMarker() {
+        let text = "Eka.\n\nViimeinen kappale ennen.\n\n\(m(2))\n\nEnsimmäinen jälkeen.\n\nToinen."
+        let range = try! XCTUnwrap(DocumentText.boundaryRange(page: 2, in: text))
+        let selected = (text as NSString).substring(with: range)
+        XCTAssertTrue(selected.hasPrefix("Viimeinen kappale ennen."))
+        XCTAssertTrue(selected.hasSuffix("Ensimmäinen jälkeen."))
+        XCTAssertNil(DocumentText.boundaryRange(page: 1, in: text))
+        XCTAssertNil(DocumentText.boundaryRange(page: 5, in: text))
+    }
+}
+
+final class CombinedEditingTests: XCTestCase {
+    private func makeSet() throws -> (DocumentSet, UUID, UUID, URL) {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ScanmanTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("pages"), withIntermediateDirectories: true)
+        let p1 = UUID(), p2 = UUID()
+        let manifest = """
+            {"version":1,"name":"T","createdAt":"2026-11-01T10:00:00Z","pages":[
+              {"id":"\(p1.uuidString)","fileName":"a.png","addedAt":"2026-11-01T10:00:00Z","imageVersion":0,"editedText":"# Eka\\n\\nEka sivu.\\n"},
+              {"id":"\(p2.uuidString)","fileName":"b.png","addedAt":"2026-11-01T10:00:00Z","imageVersion":0,"editedText":"Toka [?] sivu."}
+            ]}
+            """
+        try Data(manifest.utf8).write(to: folder.appendingPathComponent(DocumentSet.manifestName))
+        return (try DocumentSet.open(folder: folder), p1, p2, folder)
+    }
+
+    /// After combining, gaps are counted and filled in the page's part of the document.
+    func testGapsAreFilledInTheDocument() throws {
+        let (set, _, p2, folder) = try makeSet()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        set.joinLines()
+        XCTAssertEqual(set.pagesWithGaps.map(\.number), [2])
+        set.setDocumentSlice(of: p2, to: "Toka täydennetty sivu.")
+        XCTAssertEqual(set.documentSlices[p2], "Toka täydennetty sivu.")
+        XCTAssertTrue(set.pagesWithGaps.isEmpty)
+        XCTAssertEqual(set.page(p2)?.editedText, "Toka [?] sivu.", "the page's own text isn't touched")
+    }
+
+    /// After combining, an area drawn on a page's scan puts its tag into that page's part of
+    /// the document text.
+    func testANewAreaGoesIntoTheDocument() throws {
+        let (set, p1, p2, folder) = try makeSet()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        set.joinLines()
+        set.saveDocumentText(set.document!.text + "\n")   // edited by hand
+        let id = try XCTUnwrap(set.addFigureToDocument(CGRect(x: 0.2, y: 0.1, width: 0.5, height: 0.3), page: p2))
+        XCTAssertTrue(set.documentSlices[p2]?.contains("figure:\(id)") == true)
+        XCTAssertFalse(set.documentSlices[p1]?.contains("figure:\(id)") == true)
+        XCTAssertTrue(set.page(p2)?.figureList.contains { $0.id == id } == true)
+    }
+}

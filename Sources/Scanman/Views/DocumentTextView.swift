@@ -60,6 +60,12 @@ struct DocumentTextView: View {
             }
         }
         .onAppear(perform: joinIfNeeded)
+        // A page's part was replaced while a paragraph continued across its marker: select the
+        // boundary for checking.
+        .onChange(of: set.boundaryToCheck) { _, check in
+            guard let check else { return }
+            DispatchQueue.main.async { showBoundary(page: check.page) }
+        }
         // A page thumbnail was clicked: go to its page in the text, once the text is laid out.
         .task(id: pageRequest) {
             guard let request = pageRequest else { return }
@@ -174,6 +180,19 @@ struct DocumentTextView: View {
             previewRequest = .init(point: point, token: request.token)
         } else {
             tools.scroll(to: point, fraction: ScrollSync.readingLineBase)
+        }
+    }
+
+    /// Selects the text around page `number`'s marker in the Markdown (in the preview, brings
+    /// the marker to the reading line), for checking after its part was replaced.
+    private func showBoundary(page number: Int) {
+        guard let range = DocumentText.boundaryRange(page: number, in: draft) else { return }
+        if showPreview {
+            guard let offset = DocumentText.markerOffset(page: number, in: draft) else { return }
+            previewRequest = .init(point: ScrollSync.point(at: offset, in: draft as NSString),
+                                   token: (previewRequest?.token ?? 0) + 1)
+        } else {
+            tools.selectSource(range, in: draft)
         }
     }
 
@@ -567,9 +586,18 @@ struct DocumentEditor: NSViewRepresentable {
             return Markdown.isImageLine(string.substring(with: line).trimmingCharacters(in: .newlines)) ? 0 : value
         }
 
+        static func isClick(in view: NSView) -> Bool {
+            guard let event = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp, .leftMouseDragged].contains(event.type),
+                  event.window === view.window else { return false }
+            return view.visibleRect.contains(view.convert(event.locationInWindow, from: nil))
+        }
+
         func textViewDidChangeSelection(_ notification: Notification) {
             guard let view = notification.object as? EditorTextView else { return }
-            let figure = view.figureAtCursor
+            var figure = view.figureAtCursor
+            // Read-only text: only a click into a tag selects its image (not where the cursor
+            // happens to start).
+            if !view.isEditable, figure != nil, !Self.isClick(in: view) { figure = nil }
             if lastCursorFigure != .some(figure) {
                 lastCursorFigure = .some(figure)
                 parent.onCursorFigure(figure)
@@ -906,6 +934,19 @@ final class DocumentEditorTools: ObservableObject {
     func scroll(to point: ScrollSync.SourcePoint, fraction: Double = 0) {
         guard let view else { return }
         view.scroll(character: ScrollSync.offset(of: point, in: view.string as NSString), toFraction: fraction)
+    }
+
+    /// Selects `range` of the stored text `stored` (as lines and columns, which the editor's
+    /// text shares) and scrolls it into view.
+    func selectSource(_ range: NSRange, in stored: String) {
+        guard let view else { return }
+        let s = stored as NSString, shown = view.string as NSString
+        let start = ScrollSync.offset(of: ScrollSync.point(at: range.location, in: s), in: shown)
+        let end = ScrollSync.offset(of: ScrollSync.point(at: NSMaxRange(range), in: s), in: shown)
+        let selection = NSRange(location: start, length: max(end - start, 0))
+        view.window?.makeFirstResponder(view)
+        view.setSelectedRange(selection)
+        view.scrollRangeToVisible(selection)
     }
 
     /// The editor is hidden under the preview: nothing is to be shown of it.

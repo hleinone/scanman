@@ -313,3 +313,5 @@
 "Replace in Document" = "Korvaa asiakirjassa";
 "Keep Document as It Is" = "Pidä asiakirja ennallaan";
 "Update Page Text" = "Päivitä sivun teksti";
+"Fill in the words marked [?] in this page's part of the document text, with the matching part of the scan shown" = "Täydennä [?]-merkityt sanat tämän sivun osuudessa asiakirjan tekstistä; skannauksen vastaava kohta näytetään.";
+"The last paragraph of the page before continues on this page, so words at the page boundary may be repeated or missing; it's selected in the document text afterwards for you to check." = "Edellisen sivun viimeinen kappale jatkuu tälle sivulle, joten sivujen rajalla voi toistua tai puuttua sanoja. Raja valitaan asiakirjan tekstissä korvaamisen jälkeen tarkistettavaksi.";
