@@ -283,3 +283,17 @@
 "This image has no area yet. With the cursor here, drag on the scan to mark it." = "Tällä kuvalla ei ole vielä rajausta. Kun kursori on tässä, rajaa kuva vetämällä skannauksen päällä.";
 "New Image" = "Uusi kuva";
 "Add an image at the cursor, with an estimated area on the scan to adjust" = "Lisää kuva kursorin kohdalle; sen arvioitua rajausta voi säätää skannauksen päällä";
+"The document text is made from the pages, with their lines joined into paragraphs, once there are some." = "Asiakirjan teksti tehdään sivuista, rivit kappaleiksi yhdistettyinä, kun sivuja on.";
+"Join Again" = "Yhdistä uudelleen";
+"Make the document text anew from the pages. Your edits here are replaced (Undo brings them back)." = "Tee asiakirjan teksti uudelleen sivuista. Tähän tekemäsi muutokset korvataan (Kumoa palauttaa ne).";
+"Pages have changed since the lines were joined" = "Sivuja on muutettu yhdistämisen jälkeen";
+"Ignore" = "Ohita";
+"Keep this text as it is" = "Pidä teksti tällaisena";
+"Gaps to fill:" = "Täytettäviä aukkoja:";
+"Fill the gaps on the page, with each one shown on the scan. The document text follows." = "Täytä aukot sivulla, jossa kukin näkyy skannauksessa. Asiakirjan teksti seuraa perässä.";
+"Use the Document Text As It Is" = "Käytä asiakirjan tekstiä sellaisenaan";
+"The document text was edited by hand, so it isn't joined again by itself. Joining again replaces those edits." = "Asiakirjan tekstiä on muokattu käsin, joten sitä ei yhdistetä uudelleen itsestään. Uudelleen yhdistäminen korvaa muokkaukset.";
+"The whole set's text with the lines joined into paragraphs, for finishing touches before export" = "Koko kokoelman teksti rivit kappaleiksi yhdistettyinä, viimeistelyä varten ennen vientiä";
+"Follows the pages" = "Seuraa sivuja";
+"Pages have changed" = "Sivuja on muutettu";
+"Edited by you" = "Muokattu käsin";

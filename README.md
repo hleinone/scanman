@@ -34,8 +34,9 @@ and notarized by Apple. Update with `brew upgrade --cask scanman`.
   uploaded. You can correct the text of each page by hand.
 - **AI assist (optional)**: for hard pages, such as handwriting, Claude can read the page too.
   You compare its text with yours and choose which to keep.
-- **Join lines**: when the set is done, turn the paper's line breaks into paragraphs over the
-  whole set, removing hyphenation at line ends, also across pages.
+- **Document text**: the paper's line breaks turned into paragraphs over the whole set, removing
+  hyphenation at line ends, also across pages. Made by itself from the pages, for finishing
+  touches before export.
 - **Export**: one searchable PDF per set (the scans with an invisible text layer), plus a `.txt`
   with all the text, or a text-only PDF typeset on A4. All are saved inside the set's folder.
 
@@ -98,25 +99,25 @@ Anthropic's Claude to read the page:
 ## Joining lines
 
 Page texts keep the line breaks of the paper, which is what gap filling and the scans PDF
-need. When all pages are scanned and checked, **Join Lines…** in the toolbar joins the lines
-into paragraphs over the whole set, as one document:
+need. The set's **Document Text** (the row above the pages, or **Document Text** in the toolbar)
+has the lines joined into paragraphs over the whole set, as one document. It's made by itself
+when opened (and before exports), and made again whenever the pages have changed:
 
 - Lines in a paragraph are joined with a space, and hyphenation at line ends is removed
   ("kirjas-" + "tossa" → "kirjastossa"), also when a word or paragraph continues on the next
   page. Real hyphens stay: before an uppercase letter ("Etelä-Suomi"), after an abbreviation
   ("EU-maat"), and in words the macOS spell checker knows only with a hyphen ("linja-auto").
-  The preview lists every removed hyphen with a checkbox, with the page(s) it's on.
 - Paragraphs are kept: at blank lines, and after a short line that ends a sentence when the next
   line starts like a new paragraph. List items (`-`, `•`, `*`, `+`, `1.`, `2)`) stay on their own
   lines, and Markdown headings (`# Title`) and image lines stay blocks of their own.
-- Before joining, Scanman lists pages that still have [?] gaps (and offers to fill them first)
-  and waits for pages that are still being read.
-- The result is saved as the set's **Document Text**, the row above the pages, where it can be
-  edited. Grey "— Page 4 —" lines mark where each scanned page starts; when a paragraph
-  continues on the next page, the mark comes after the paragraph.
-- If pages change afterwards (edits, gap filling, rescans, added, removed or reordered pages),
-  the document text is marked out of date. **Join Again…** makes it anew from the pages, and
-  warns first if you've edited it.
+- Pages that still have [?] gaps are listed above the text, with **Fill Gaps** to fill them on
+  the page, where each one is shown on the scan. The document text follows.
+- The document text can be edited: headings, emphasis and other finishing touches, with Find &
+  Replace, spell checking and a Markdown preview. Grey "— Page 4 —" lines mark where each scanned
+  page starts; when a paragraph continues on the next page, the mark comes after the paragraph.
+- Once edited by hand, it isn't made again by itself. If pages change afterwards (edits, gap
+  filling, rescans, added, removed or reordered pages), a note offers **Join Again** (which
+  replaces your edits; Undo brings them back) or **Ignore**.
 
 ## Markdown and image areas
 
@@ -140,9 +141,9 @@ The text is Markdown: plain text is valid as it is, and **Improve with AI** mark
   each page's text, so the PDF can be searched and copied, plus a `.txt` file (the document text
   if it's up to date, otherwise page by page).
 - **Export Text-only PDF…** (the arrow next to the button): the document text typeset on A4, with the set
-  name as the title and page numbers. Option: mark where each scanned page starts. If the lines
-  haven't been joined, or the document text is out of date, Scanman asks whether to join them
-  first or export the pages line by line. Saved as "<set name> (text).pdf" ("(teksti)" in Finnish).
+  name as the title and page numbers. Option: mark where each scanned page starts. If you've
+  edited the document text and pages have changed since, Scanman asks whether to join again, use
+  the text as it is, or export the pages line by line. Saved as "<set name> (text).pdf" ("(teksti)" in Finnish).
   Headings and lists are typeset, and image areas are included as images.
 - **Export Markdown with Images** and **Export Web Page with Images**: the text (the document text
   if it's up to date, otherwise page by page) as `<set name>.md` or `<set name>.html` in a folder

@@ -14,8 +14,6 @@ struct SetView: View {
     @State private var pendingExport: ExportKind = .scans
     @State private var textExportOptions = false
     @State private var textExportRequested = false
-    @State private var joiningDocument = false
-    @State private var gapFillAfterJoinSheet: UUID?
     @State private var gapFillRequest: UUID?
     @State private var askJoinBeforeTextExport = false
     @State private var textExportLineByLine = false
@@ -72,7 +70,10 @@ struct SetView: View {
     @ViewBuilder
     private var detail: some View {
         if selectedPage == DocumentSet.documentRowID {
-            DocumentTextView(set: set) { joiningDocument = true }
+            DocumentTextView(set: set) { pageID in
+                gapFillRequest = pageID
+                selectedPage = pageID
+            }
         } else if let id = selectedPage, set.page(id) != nil {
             PageDetailView(
                 set: set,
@@ -99,20 +100,6 @@ struct SetView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("The images go to Anthropic's Claude API and each page costs a small amount. Pages that already have AI text are skipped.")
-            }
-            .sheet(isPresented: $joiningDocument, onDismiss: {
-                // Open the gap filler once the sheet has gone.
-                if let id = gapFillAfterJoinSheet {
-                    gapFillAfterJoinSheet = nil
-                    gapFillRequest = id
-                    selectedPage = id
-                }
-            }) {
-                DocumentJoinSheet(set: set) { pageID in
-                    gapFillAfterJoinSheet = pageID
-                } onJoined: {
-                    selectedPage = DocumentSet.documentRowID
-                }
             }
             .confirmationDialog(
                 rescanTitle,
@@ -150,17 +137,24 @@ struct SetView: View {
             } message: {
                 Text(exportWarning(pendingExport))
             }
-            .confirmationDialog("Join lines first?", isPresented: $askJoinBeforeTextExport) {
-                Button("Join Lines…") { joiningDocument = true }
+            .confirmationDialog("Pages have changed since the lines were joined", isPresented: $askJoinBeforeTextExport) {
+                Button("Join Again") {
+                    set.joinLines()
+                    textExportLineByLine = false
+                    textExportOptions = true
+                }
+                Button("Use the Document Text As It Is") {
+                    set.acceptDocumentAsIs()
+                    textExportLineByLine = false
+                    textExportOptions = true
+                }
                 Button("Export Line by Line") {
                     textExportLineByLine = true
                     textExportOptions = true
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text(set.document == nil
-                     ? String(localized: "The text-only PDF reads best with the lines joined into paragraphs over the whole set. Without it, each page's lines are kept as on the paper.")
-                     : String(localized: "Pages have changed since lines were joined, so the document text is out of date. Join again, or export each page's lines as on the paper."))
+                Text("The document text was edited by hand, so it isn't joined again by itself. Joining again replaces those edits.")
             }
             .sheet(isPresented: $textExportOptions, onDismiss: {
                 // Start once the sheet is gone, so a warning dialog can appear.
@@ -274,11 +268,11 @@ struct SetView: View {
             .disabled(set.pagesNeedingAI == 0)
             .help("Send the pages that have no AI text yet to Claude")
 
-            Button { joiningDocument = true } label: {
-                Label("Join Lines…", systemImage: "text.justify.left")
+            Button { selectedPage = DocumentSet.documentRowID } label: {
+                Label("Document Text", systemImage: "text.justify.left")
             }
             .disabled(set.pages.isEmpty)
-            .help("When all pages are done: join the lines into paragraphs over the whole set")
+            .help("The whole set's text with the lines joined into paragraphs, for finishing touches before export")
         }
         ToolbarItemGroup {
             Menu {
@@ -478,6 +472,7 @@ struct SetView: View {
 
     /// Text-only export uses the joined document text; ask first if it's missing or stale.
     private func startTextExport() {
+        set.joinLinesIfNeeded()
         if set.document != nil && !set.documentIsStale {
             textExportLineByLine = false
             textExportOptions = true
@@ -493,6 +488,8 @@ struct SetView: View {
     }
 
     private func startExport(_ kind: ExportKind) {
+        // Exports use the document text when it's up to date; join first if that's free.
+        set.joinLinesIfNeeded()
         pendingExport = kind
         set.checkImages()
         if exportWarning(kind).isEmpty { export(kind) } else { confirmExport = true }
@@ -654,12 +651,16 @@ private struct DocumentRow: View {
 
     @ViewBuilder
     private var status: some View {
-        if set.document == nil {
-            Label("Lines not joined yet", systemImage: "circle.dashed")
+        if set.document == nil || (set.documentIsStale && set.document?.edited != true) {
+            // Joined again by itself when opened.
+            Label("Follows the pages", systemImage: "arrow.triangle.2.circlepath")
                 .foregroundStyle(.secondary).font(.caption)
         } else if set.documentIsStale {
-            Label("Out of date", systemImage: "exclamationmark.triangle.fill")
+            Label("Pages have changed", systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange).font(.caption)
+        } else if set.document?.edited == true {
+            Label("Edited by you", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green).font(.caption)
         } else {
             Label("Lines joined", systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green).font(.caption)

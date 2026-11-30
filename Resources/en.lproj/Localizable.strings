@@ -283,3 +283,17 @@
 "This image has no area yet. With the cursor here, drag on the scan to mark it." = "This image has no area yet. With the cursor here, drag on the scan to mark it.";
 "New Image" = "New Image";
 "Add an image at the cursor, with an estimated area on the scan to adjust" = "Add an image at the cursor, with an estimated area on the scan to adjust";
+"The document text is made from the pages, with their lines joined into paragraphs, once there are some." = "The document text is made from the pages, with their lines joined into paragraphs, once there are some.";
+"Join Again" = "Join Again";
+"Make the document text anew from the pages. Your edits here are replaced (Undo brings them back)." = "Make the document text anew from the pages. Your edits here are replaced (Undo brings them back).";
+"Pages have changed since the lines were joined" = "Pages have changed since the lines were joined";
+"Ignore" = "Ignore";
+"Keep this text as it is" = "Keep this text as it is";
+"Gaps to fill:" = "Gaps to fill:";
+"Fill the gaps on the page, with each one shown on the scan. The document text follows." = "Fill the gaps on the page, with each one shown on the scan. The document text follows.";
+"Use the Document Text As It Is" = "Use the Document Text As It Is";
+"The document text was edited by hand, so it isn't joined again by itself. Joining again replaces those edits." = "The document text was edited by hand, so it isn't joined again by itself. Joining again replaces those edits.";
+"The whole set's text with the lines joined into paragraphs, for finishing touches before export" = "The whole set's text with the lines joined into paragraphs, for finishing touches before export";
+"Follows the pages" = "Follows the pages";
+"Pages have changed" = "Pages have changed";
+"Edited by you" = "Edited by you";

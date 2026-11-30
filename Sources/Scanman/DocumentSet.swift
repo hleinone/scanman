@@ -224,6 +224,38 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         DocumentText.combine(pages: pages.map(\.finalText))
     }
 
+    /// Joins the pages' lines into the document text when there's none yet, or when it's out of
+    /// date and hasn't been edited by hand (then joining again loses nothing). Returns true if
+    /// it joined.
+    @discardableResult
+    func joinLinesIfNeeded() -> Bool {
+        guard !pages.isEmpty else { return false }
+        if let document, document.edited || !documentIsStale { return false }
+        joinLines()
+        return true
+    }
+
+    /// Joins the pages' lines over the whole set, replacing the document text. Hyphens at line
+    /// ends are removed unless the spell checker knows the word with its hyphen.
+    func joinLines() {
+        let plan = LineJoining.plan(combinedPageText, prefersHyphen: LineJoining.spellCheckerPreference(language: textLanguage))
+        setJoinedDocument(plan.result)
+    }
+
+    /// Keeps the hand-edited document text although pages have changed since joining.
+    func acceptDocumentAsIs() {
+        guard var doc = document else { return }
+        doc.fingerprint = pagesFingerprint
+        document = doc
+        saveReportingErrors()
+    }
+
+    /// Puts back an earlier document text (Undo of Join Again).
+    func restoreDocument(_ doc: JoinedDocument?) {
+        document = doc
+        saveReportingErrors()
+    }
+
     /// Saves a freshly joined document text, replacing any earlier one.
     func setJoinedDocument(_ text: String) {
         document = JoinedDocument(text: text, fingerprint: pagesFingerprint)

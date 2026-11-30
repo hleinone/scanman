@@ -1,16 +1,20 @@
 import SwiftUI
 import AppKit
 
-/// The set's text as one document, with lines joined over all pages. Shown when the
-/// "Document text" row above the page list is selected.
+/// The set's text as one document, with lines joined over all pages: the last step, for
+/// headings and other finishing touches. Shown when the "Document text" row above the page
+/// list is selected. The lines are joined by themselves whenever the pages have changed,
+/// unless the text here has been edited by hand.
 struct DocumentTextView: View {
     @ObservedObject var set: DocumentSet
-    let onJoin: () -> Void
+    /// Open the gap filler on this page.
+    let onFillGaps: (UUID) -> Void
 
     @State private var draft = ""
     @StateObject private var tools = DocumentEditorTools()
     @State private var previewImages: [String: CGImage] = [:]
     @AppStorage("markdownPreview") private var showPreview = false
+    @Environment(\.undoManager) private var undoManager
 
     /// Every page's image areas, for the preview's pictures.
     private var thumbnailSources: [FigureThumbnails.Source] {
@@ -20,7 +24,13 @@ struct DocumentTextView: View {
 
     var body: some View {
         Group {
-            if let document = set.document {
+            if set.pages.isEmpty {
+                ContentUnavailableView {
+                    Label("No pages yet", systemImage: "doc.text")
+                } description: {
+                    Text("The document text is made from the pages, with their lines joined into paragraphs, once there are some.")
+                }
+            } else if let document = set.document {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text("Document Text").font(.headline)
@@ -28,14 +38,21 @@ struct DocumentTextView: View {
                             Text("edited by you").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button("Join Again…", action: onJoin)
-                            .controlSize(.small)
+                        if document.edited && !set.documentIsStale {
+                            Button("Join Again", action: joinAgain)
+                                .controlSize(.small)
+                                .help("Make the document text anew from the pages. Your edits here are replaced (Undo brings them back).")
+                        }
                         Button("Save Text", action: save)
                             .controlSize(.small)
                             .disabled(draft == document.text)
                     }
                     if set.documentIsStale {
                         staleBanner
+                    }
+                    let gaps = set.pagesWithGaps
+                    if !gaps.isEmpty {
+                        gapsNote(gaps)
                     }
                     toolRow
                     ZStack {
@@ -65,16 +82,35 @@ struct DocumentTextView: View {
                     save()
                 }
             } else {
-                ContentUnavailableView {
-                    Label("Lines not joined yet", systemImage: "doc.text")
-                } description: {
-                    Text("Once all pages are scanned and the missing parts filled in, join the lines of the whole document into paragraphs. Hyphenated words and paragraphs that continue on the next page are joined too.")
-                } actions: {
-                    Button("Join Lines…", action: onJoin)
-                        .disabled(set.pages.isEmpty)
-                }
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .onAppear(perform: joinIfNeeded)
+        .onChange(of: set.pagesFingerprint) { joinIfNeeded() }
+    }
+
+    /// Joins the lines by itself while the text here hasn't been edited by hand.
+    private func joinIfNeeded() {
+        if let document = set.document, draft != document.text, !draft.isEmpty { return }
+        set.joinLinesIfNeeded()
+    }
+
+    /// Replaces the document text with the pages joined anew; Undo brings the old text back.
+    private func joinAgain() {
+        save()
+        let before = set.document
+        set.joinLines()
+        Self.registerUndo(undoManager, set: set, restoring: before)
+    }
+
+    private static func registerUndo(_ undoManager: UndoManager?, set: DocumentSet, restoring document: JoinedDocument?) {
+        guard let undoManager else { return }
+        undoManager.registerUndo(withTarget: set) { set in
+            let current = set.document
+            set.restoreDocument(document)
+            registerUndo(undoManager, set: set, restoring: current)
+        }
+        undoManager.setActionName(String(localized: "Join Again"))
     }
 
     /// Find & Replace and spell checking, for tidying up before export.
@@ -89,21 +125,41 @@ struct DocumentTextView: View {
 
     static func unknownSummary(_ count: Int) -> String { TextToolButtons.unknownSummary(count) }
 
+    /// Pages have changed since the lines were joined, and the text here was edited by hand,
+    /// so it isn't joined again by itself.
     private var staleBanner: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Pages have changed since lines were joined. Join again?")
-                    .font(.callout.weight(.semibold))
-                Text("Joining again makes the document text anew from the pages. Edits made here will be lost.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+        HStack(spacing: 8) {
+            Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(.secondary)
+            Text("Pages have changed since the lines were joined")
+                .font(.callout)
             Spacer()
-            Button("Join Again…", action: onJoin)
+            Button("Join Again", action: joinAgain)
+                .help("Make the document text anew from the pages. Your edits here are replaced (Undo brings them back).")
+            Button("Ignore") { save(); set.acceptDocumentAsIs() }
+                .help("Keep this text as it is")
         }
-        .padding(8)
-        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+        .controlSize(.small)
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    /// Unfilled [?] gaps on the pages: easiest to fill there, with each one shown on the scan.
+    private func gapsNote(_ gaps: [(number: Int, gaps: Int)]) -> some View {
+        HStack(spacing: 8) {
+            Text(verbatim: String(localized: "Gaps to fill:") + " " + gaps.map { page in
+                page.gaps == 1 ? String(localized: "Page \(page.number): 1 gap")
+                               : String(localized: "Page \(page.number): \(page.gaps) gaps")
+            }.joined(separator: ", "))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            Spacer()
+            if let first = gaps.first, set.pages.indices.contains(first.number - 1) {
+                Button("Fill Gaps") { save(); onFillGaps(set.pages[first.number - 1].id) }
+                    .controlSize(.small)
+                    .help("Fill the gaps on the page, with each one shown on the scan. The document text follows.")
+            }
+        }
     }
 
     private func save() {

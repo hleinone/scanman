@@ -92,6 +92,35 @@ final class DocumentTextTests: XCTestCase {
         XCTAssertNil(try DocumentSet.open(folder: folder).document)
     }
 
+    func testLinesAreJoinedByThemselvesUnlessEditedByHand() throws {
+        let a = UUID(), b = UUID()
+        let set = try makeSet([(a, "Ensimmäinen kappale jatkuu\nseuraavalla rivillä.", nil), (b, "Toinen sivu.", nil)])
+        XCTAssertTrue(set.joinLinesIfNeeded())
+        XCTAssertTrue(set.document!.text.hasPrefix("Ensimmäinen kappale jatkuu seuraavalla rivillä."), set.document!.text)
+        XCTAssertTrue(set.document!.text.contains(DocumentText.markerLine(page: 2)))
+        XCTAssertFalse(set.joinLinesIfNeeded(), "up to date")
+        // A page changes: joined again, since nothing was edited here.
+        set.setEditedText("Toinen sivu, korjattu.", for: b)
+        XCTAssertTrue(set.documentIsStale)
+        XCTAssertTrue(set.joinLinesIfNeeded())
+        XCTAssertTrue(set.document!.text.contains("Toinen sivu, korjattu."), set.document!.text)
+        // Edited by hand: kept, even when pages change; Ignore keeps it as it is.
+        set.saveDocumentText("# Otsikko\n\n" + set.document!.text)
+        set.setEditedText("Toinen sivu, taas.", for: b)
+        XCTAssertFalse(set.joinLinesIfNeeded())
+        XCTAssertTrue(set.document!.text.hasPrefix("# Otsikko"))
+        XCTAssertTrue(set.documentIsStale)
+        set.acceptDocumentAsIs()
+        XCTAssertFalse(set.documentIsStale)
+        XCTAssertTrue(set.document!.edited)
+        // Join Again replaces it; restoring brings the edits back.
+        let edited = set.document
+        set.joinLines()
+        XCTAssertFalse(set.document!.edited)
+        set.restoreDocument(edited)
+        XCTAssertEqual(set.document, edited)
+    }
+
     func testPagesWithGaps() throws {
         let set = try makeSet([(UUID(), "ei aukkoja", nil), (UUID(), "[?] ja [?]", nil), (UUID(), "yksi [?]", nil)])
         XCTAssertEqual(set.pagesWithGaps.map(\.number), [2, 3])
