@@ -297,3 +297,6 @@
 "%@ (website)" = "%@ (verkkosivusto)";
 "Export a searchable PDF of the scans. The arrow next to the button offers a PDF made from the document text, Markdown with images, and a website." = "Vie skannauksista haettava PDF. Napin vieressä olevasta nuolesta saat myös PDF:n asiakirjan tekstistä, Markdownin kuvineen ja verkkosivuston.";
 "Grey “— Page —” lines mark where each scanned page starts. Exports made from the text leave them out." = "Harmaat ”— Sivu —” -rivit merkitsevät, mistä kukin skannattu sivu alkaa. Tekstistä tehdyistä vienneistä ne jätetään pois.";
+"Export a PDF from the document text. The arrow next to the button offers a searchable PDF of the scans, Markdown with images, and a website." = "Vie PDF asiakirjan tekstistä. Napin vieressä olevasta nuolesta saat myös haettavan PDF:n skannatuista sivuista, Markdownin kuvineen ja verkkosivuston.";
+"Join the lines again?" = "Yhdistetäänkö rivit uudelleen?";
+"The document text is made anew from the pages. Everything you have edited in the document text (headings, paragraphs, images, corrections) is replaced. Undo (⌘Z) brings it back." = "Asiakirjan teksti tehdään uudelleen sivuista. Kaikki asiakirjan tekstiin tekemäsi muutokset (otsikot, kappaleet, kuvat, korjaukset) korvataan. Kumoa (⌘Z) tuo ne takaisin.";

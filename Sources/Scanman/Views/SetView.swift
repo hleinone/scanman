@@ -271,10 +271,13 @@ struct SetView: View {
                     Label("Export PDF", systemImage: "doc.richtext")
                 }
             } primaryAction: {
-                requestExport(.scansPDF)
+                // Once combined, the document text is the result.
+                requestExport(set.isCombined ? .textPDF : .scansPDF)
             }
             .disabled(set.pages.isEmpty || exporting)
-            .help("Export a searchable PDF of the scans. The arrow next to the button offers a PDF made from the document text, Markdown with images, and a website.")
+            .help(set.isCombined
+                  ? String(localized: "Export a PDF from the document text. The arrow next to the button offers a searchable PDF of the scans, Markdown with images, and a website.")
+                  : String(localized: "Export a searchable PDF of the scans. The arrow next to the button offers a PDF made from the document text, Markdown with images, and a website."))
         }
     }
 

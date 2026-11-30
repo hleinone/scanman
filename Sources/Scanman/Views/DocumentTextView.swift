@@ -22,6 +22,8 @@ struct DocumentTextView: View {
     /// The page the scan shows and where, following the text; not observed here, so
     /// scrolling the text redraws only the scan.
     @State private var sync = TextScrollSync()
+    /// Asking before joining again over text edited by hand.
+    @State private var confirmJoinAgain = false
 
     /// Every page's image areas, for the preview's pictures.
     private var thumbnailSources: [FigureThumbnails.Source] {
@@ -49,6 +51,12 @@ struct DocumentTextView: View {
             }
         }
         .onAppear(perform: joinIfNeeded)
+        .confirmationDialog("Join the lines again?", isPresented: $confirmJoinAgain) {
+            Button("Join Again", role: .destructive, action: joinAgain)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The document text is made anew from the pages. Everything you have edited in the document text (headings, paragraphs, images, corrections) is replaced. Undo (⌘Z) brings it back.")
+        }
         .onChange(of: set.pagesFingerprint) { joinIfNeeded() }
     }
 
@@ -61,7 +69,7 @@ struct DocumentTextView: View {
                         }
                         Spacer()
                         if document.edited && !set.documentIsStale {
-                            Button("Join Again", action: joinAgain)
+                            Button("Join Again", action: requestJoinAgain)
                                 .controlSize(.small)
                                 .help("Make the document text anew from the pages. Your edits here are replaced (Undo brings them back).")
                         }
@@ -260,6 +268,11 @@ struct DocumentTextView: View {
         set.joinLinesIfNeeded()
     }
 
+    /// Join Again: asks first when the document text was edited by hand.
+    private func requestJoinAgain() {
+        if set.document?.edited == true || draft != set.document?.text { confirmJoinAgain = true } else { joinAgain() }
+    }
+
     /// Replaces the document text with the pages joined anew; Undo brings the old text back.
     private func joinAgain() {
         save()
@@ -305,7 +318,7 @@ struct DocumentTextView: View {
             Text("Pages have changed since the lines were joined")
                 .font(.callout)
             Spacer()
-            Button("Join Again", action: joinAgain)
+            Button("Join Again", action: requestJoinAgain)
                 .help("Make the document text anew from the pages. Your edits here are replaced (Undo brings them back).")
             Button("Ignore") { save(); set.acceptDocumentAsIs() }
                 .help("Keep this text as it is")
