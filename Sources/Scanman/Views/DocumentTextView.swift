@@ -122,10 +122,9 @@ struct DocumentTextView: View {
     // MARK: The scan of the page at the top of the text, or the cursor's
 
     /// The text scrolled: remember the place, and if the user scrolled, the scan follows.
-    private func textScrolled(_ top: ScrollSync.SourcePoint, _ position: ScrollSync.PagePosition,
-                              snippet: String, byUser: Bool) {
+    private func textScrolled(_ top: ScrollSync.SourcePoint, _ reading: ScrollSync.Reading, byUser: Bool) {
         sync.topSource = top
-        if byUser { sync.textScrolled(to: position, snippet: snippet) }
+        if byUser { sync.textScrolled(to: reading) }
     }
 
     /// The page shown: the one whose area has the cursor in its tag, else the page at the top
@@ -174,7 +173,8 @@ struct DocumentTextView: View {
                                 follow: target.flatMap { target in
                                     target.page == number
                                         ? .init(y: ScrollSync.scanY(snippet: target.snippet, fraction: target.fraction,
-                                                                         lines: page.ocrLines ?? []), token: target.token)
+                                                                         lines: page.ocrLines ?? []),
+                                                at: target.line, token: target.token)
                                         : nil
                                 })
                         .id("\(pageID)#\(page.imageVersion)")
@@ -386,7 +386,7 @@ struct DocumentEditor: NSViewRepresentable {
     var onCursorPage: (Int) -> Void = { _ in }
     /// The text scrolled: the Markdown now at the top, its page and how far into it, and
     /// whether the user scrolled (rather than the program). Only while `isActive`.
-    var onScroll: ((ScrollSync.SourcePoint, ScrollSync.PagePosition, String, Bool) -> Void)? = nil
+    var onScroll: ((ScrollSync.SourcePoint, ScrollSync.Reading, Bool) -> Void)? = nil
     /// False while the editor is hidden (under the preview).
     var isActive = true
 
@@ -402,9 +402,12 @@ struct DocumentEditor: NSViewRepresentable {
         func scrolled(_ scroll: SyncScrollView) {
             guard parent.isActive, let onScroll = parent.onScroll, let view = scroll.documentView as? NSTextView else { return }
             let string = view.string as NSString
-            let top = view.topVisibleCharacter
-            onScroll(ScrollSync.point(at: top, in: string), ScrollSync.pagePosition(at: top, in: string),
-                     view.topVisibleSnippet, scroll.isUserScrolling)
+            let line = view.readingLine
+            let reading = view.visibleCharacter(at: line)
+            onScroll(ScrollSync.point(at: view.topVisibleCharacter, in: string),
+                     ScrollSync.Reading(position: ScrollSync.pagePosition(at: reading, in: string),
+                                        snippet: view.snippet(at: reading), line: line),
+                     scroll.isUserScrolling)
         }
 
         init(_ parent: DocumentEditor) { self.parent = parent }

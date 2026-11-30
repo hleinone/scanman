@@ -98,6 +98,44 @@ final class ScrollSyncTests: XCTestCase {
         XCTAssertEqual(ScrollSync.scanY(snippet: "— Page 3 —", fraction: 0, lines: lines), 0.1, accuracy: 0.0001)
     }
 
+    // MARK: Reading line
+
+    func testReadingLineIsAThirdDownInTheMiddleOfALongText() {
+        XCTAssertEqual(ScrollSync.readingLine(scrollOffset: 3000, contentHeight: 10000, visibleHeight: 600), 1.0 / 3, accuracy: 1e-9)
+    }
+
+    func testReadingLineReachesTheEdgesAtTheEnds() {
+        let content = 10000.0, visible = 600.0, range = content - visible
+        // Scrolled to the very top: the top edge; to the very end: the bottom edge.
+        XCTAssertEqual(ScrollSync.readingLine(scrollOffset: 0, contentHeight: content, visibleHeight: visible), 0)
+        XCTAssertEqual(ScrollSync.readingLine(scrollOffset: range, contentHeight: content, visibleHeight: visible), 1)
+        // Sliding over the first and last screenful of scrolling.
+        XCTAssertEqual(ScrollSync.readingLine(scrollOffset: 300, contentHeight: content, visibleHeight: visible), 1.0 / 6, accuracy: 1e-9)
+        XCTAssertEqual(ScrollSync.readingLine(scrollOffset: range - 300, contentHeight: content, visibleHeight: visible), 2.0 / 3, accuracy: 1e-9)
+        XCTAssertEqual(ScrollSync.readingLine(scrollOffset: range - 600, contentHeight: content, visibleHeight: visible), 1.0 / 3, accuracy: 1e-9)
+    }
+
+    /// The text under the reading line moves on steadily as the text scrolls, from its first
+    /// line to its last: every part of the text comes under it.
+    func testEveryPartOfTheTextPassesUnderTheReadingLine() {
+        for content in [10000.0, 1000.0, 700.0] {
+            let visible = 600.0, range = content - visible
+            var last = -1.0
+            for step in 0...1000 {
+                let offset = range * Double(step) / 1000
+                let line = ScrollSync.readingLine(scrollOffset: offset, contentHeight: content, visibleHeight: visible)
+                let read = offset + line * visible
+                XCTAssertGreaterThanOrEqual(read, last, "content \(content)")
+                last = read
+            }
+            XCTAssertEqual(last, content, accuracy: 1e-6)
+        }
+    }
+
+    func testReadingLineWhenTheTextFits() {
+        XCTAssertEqual(ScrollSync.readingLine(scrollOffset: 0, contentHeight: 400, visibleHeight: 600), 1.0 / 3, accuracy: 1e-9)
+    }
+
     // MARK: Markdown and preview
 
     func testSourcedBlocksKnowTheirLines() {

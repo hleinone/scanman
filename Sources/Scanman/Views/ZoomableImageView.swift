@@ -32,10 +32,12 @@ struct ZoomableImageView: NSViewRepresentable {
         var token: Int
     }
 
-    /// Scroll so that `y` (normalized, 0 at the top of the page) is near the top of the view,
-    /// at the same zoom; only when the page is taller than the view. A new `token` asks again.
+    /// Scroll so that `y` (normalized, 0 at the top of the page) is at `at` of the view's
+    /// height (0 the top, 1 the bottom), as far as the page goes, at the same zoom; only when
+    /// the page is taller than the view. A new `token` asks again.
     struct Follow: Equatable {
         var y: Double
+        var at: Double
         var token: Int
     }
 
@@ -85,7 +87,7 @@ struct ZoomableImageView: NSViewRepresentable {
         var resizeObserver: NSObjectProtocol?
         var followToken: Int?
         /// A follow not yet done (the view had no size yet).
-        var pendingFollow: Double?
+        var pendingFollow: Follow?
 
         deinit {
             if let resizeObserver { NotificationCenter.default.removeObserver(resizeObserver) }
@@ -156,7 +158,7 @@ struct ZoomableImageView: NSViewRepresentable {
         let command = command, focusToken = focusToken, preferredFit = $preferredFit
         if let follow, follow.token != coordinator.followToken {
             coordinator.followToken = follow.token
-            coordinator.pendingFollow = follow.y
+            coordinator.pendingFollow = follow
         }
         // Sizes are known only after layout, so act on the next run loop turn.
         DispatchQueue.main.async {
@@ -205,16 +207,16 @@ struct ZoomableImageView: NSViewRepresentable {
         return true
     }
 
-    /// Scrolls to the pending follow: the page's `y` a little below the top of the view. Not
-    /// while the user is moving or zooming the page, and not when the whole height shows.
+    /// Scrolls to the pending follow: the page's `y` at its place in the view. Not while the
+    /// user is moving or zooming the page, and not when the whole height shows.
     private static func applyFollow(_ scroll: NSScrollView, _ coordinator: Coordinator) {
-        guard let y = coordinator.pendingFollow, let page = scroll.documentView, page.bounds.height > 0 else { return }
+        guard let follow = coordinator.pendingFollow, let page = scroll.documentView, page.bounds.height > 0 else { return }
         coordinator.pendingFollow = nil
         if (scroll as? ZoomScrollView)?.isInteracting == true { return }
         let clip = scroll.contentView
         guard page.bounds.height * scroll.magnification > clip.frame.height + 1 else { return }
         var bounds = clip.bounds
-        bounds.origin.y = y * page.bounds.height - bounds.height * 0.08
+        bounds.origin.y = follow.y * page.bounds.height - bounds.height * min(max(follow.at, 0), 1)
         clip.setBoundsOrigin(clip.constrainBoundsRect(bounds).origin)
         scroll.reflectScrolledClipView(clip)
     }

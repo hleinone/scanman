@@ -10,8 +10,11 @@ final class TextScrollSync: ObservableObject {
     struct Target: Equatable {
         var page: Int
         var fraction: Double
-        /// The text at the top, to find on the scan.
+        /// The text at the reading line, to find on the scan.
         var snippet: String
+        /// The reading line's place in the text view (0 top, 1 bottom): the text found on the
+        /// scan goes to the same place in the scan's view.
+        var line: Double
         var token: Int
     }
 
@@ -26,23 +29,24 @@ final class TextScrollSync: ObservableObject {
 
     /// The user scrolled the text: the scan follows. Within a page right away; to another page
     /// once the scrolling settles a moment, so pages don't flicker past.
-    func textScrolled(to position: ScrollSync.PagePosition, snippet: String) {
+    func textScrolled(to reading: ScrollSync.Reading) {
         pending?.cancel()
-        if position.page == page {
-            show(position, snippet)
+        if reading.position.page == page {
+            show(reading)
             return
         }
         pending = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else { return }
-            self?.show(position, snippet)
+            self?.show(reading)
         }
     }
 
-    private func show(_ position: ScrollSync.PagePosition, _ snippet: String) {
+    private func show(_ reading: ScrollSync.Reading) {
         token += 1
-        page = position.page
-        target = Target(page: position.page, fraction: position.fraction, snippet: snippet, token: token)
+        page = reading.position.page
+        target = Target(page: reading.position.page, fraction: reading.position.fraction, snippet: reading.snippet,
+                        line: reading.line, token: token)
     }
 
     /// The cursor moved to another page: the scan shows it, as before.
@@ -98,21 +102,36 @@ final class SyncScrollView: NSScrollView {
 }
 
 extension NSTextView {
-    /// Some text from the top of the visible text on, to find it on the scan.
-    var topVisibleSnippet: String {
+    /// Some text from character `index` on, to find it on the scan.
+    func snippet(at index: Int) -> String {
         let string = self.string as NSString
-        let top = topVisibleCharacter
-        return string.substring(with: NSRange(location: top, length: min(80, string.length - top)))
+        let index = min(max(index, 0), string.length)
+        return string.substring(with: NSRange(location: index, length: min(80, string.length - index)))
     }
 
     /// The character at the top of the visible text: the start of the top line, even when
     /// only part of it shows.
-    var topVisibleCharacter: Int {
+    var topVisibleCharacter: Int { visibleCharacter(at: 0) }
+
+    /// The reading line's place in the visible text (`ScrollSync.readingLine`).
+    var readingLine: Double {
+        guard let clip = enclosingScrollView?.contentView else { return ScrollSync.readingLineBase }
+        return ScrollSync.readingLine(scrollOffset: clip.bounds.minY, contentHeight: frame.height,
+                                      visibleHeight: clip.bounds.height)
+    }
+
+    /// The character starting the line at `fraction` of the visible height (0 the top).
+    func visibleCharacter(at fraction: Double) -> Int {
         guard let layoutManager, let textContainer, (string as NSString).length > 0 else { return 0 }
         let visible = visibleRect
-        let point = CGPoint(x: textContainerOrigin.x + 1, y: max(visible.minY - textContainerOrigin.y, 0) + 1)
+        let y = fraction >= 1 ? visible.maxY - 2 : visible.minY + visible.height * fraction
+        let point = CGPoint(x: textContainerOrigin.x + 1, y: max(y - textContainerOrigin.y, 0) + 1)
         let glyph = layoutManager.glyphIndex(for: point, in: textContainer)
-        return layoutManager.characterIndexForGlyph(at: glyph)
+        let character = layoutManager.characterIndexForGlyph(at: glyph)
+        // The start of that line.
+        var line = NSRange()
+        layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: &line)
+        return min(character, layoutManager.characterIndexForGlyph(at: line.location))
     }
 
     /// Scrolls so that the line with character `index` is at the top.

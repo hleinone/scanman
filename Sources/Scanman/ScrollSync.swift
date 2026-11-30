@@ -23,6 +23,33 @@ enum ScrollSync {
         var preview: NSRange
     }
 
+    /// What the scan follows: the text at the reading line, its page and how far into it,
+    /// and where the reading line is in the text view (0 at the top, 1 at the bottom).
+    struct Reading: Equatable {
+        var position: PagePosition
+        var snippet: String
+        var line: Double
+    }
+
+    /// Where the eye reads: a third of the way down the visible text. Near the top or end of
+    /// the document it slides to the top or bottom edge, over the first or last screenful of
+    /// scrolling (or half the scrolling, for a short text), so that scrolled to the very top
+    /// it is the top edge and scrolled to the end the bottom edge, and every line of the text
+    /// passes under it. Returns the line's place in the visible height, 0 at the top.
+    static let readingLineBase = 1.0 / 3
+
+    static func readingLine(scrollOffset: Double, contentHeight: Double, visibleHeight: Double,
+                            base: Double = readingLineBase) -> Double {
+        let range = contentHeight - visibleHeight
+        guard range > 0, visibleHeight > 0 else { return base }
+        let scrolled = min(max(scrollOffset, 0), range)
+        let ramp = min(visibleHeight, range / 2)
+        let left = range - scrolled
+        if scrolled < ramp { return base * scrolled / ramp }
+        if left < ramp { return 1 - (1 - base) * left / ramp }
+        return base
+    }
+
     // MARK: Lines and columns
 
     static func point(at offset: Int, in text: NSString) -> SourcePoint {

@@ -11,7 +11,7 @@ struct MarkdownPreview: NSViewRepresentable {
     var startAt: ScrollSync.SourcePoint? = nil
     /// The preview scrolled: the Markdown now at the top, its page and how far into it, and
     /// whether the user scrolled.
-    var onScroll: ((ScrollSync.SourcePoint, ScrollSync.PagePosition, String, Bool) -> Void)? = nil
+    var onScroll: ((ScrollSync.SourcePoint, ScrollSync.Reading, Bool) -> Void)? = nil
 
     final class Coordinator {
         var rendered: (String, Int)?
@@ -30,9 +30,14 @@ struct MarkdownPreview: NSViewRepresentable {
 
         func scrolled(_ scroll: SyncScrollView) {
             guard started, let onScroll = parent.onScroll, let view = scroll.documentView as? NSTextView else { return }
-            let offset = ScrollSync.sourceOffset(forPreview: view.topVisibleCharacter, spans: spans)
-            onScroll(ScrollSync.point(at: offset, in: source), ScrollSync.pagePosition(at: offset, in: source),
-                     view.topVisibleSnippet, scroll.isUserScrolling)
+            let top = ScrollSync.sourceOffset(forPreview: view.topVisibleCharacter, spans: spans)
+            let line = view.readingLine
+            let reading = view.visibleCharacter(at: line)
+            let offset = ScrollSync.sourceOffset(forPreview: reading, spans: spans)
+            onScroll(ScrollSync.point(at: top, in: source),
+                     ScrollSync.Reading(position: ScrollSync.pagePosition(at: offset, in: source),
+                                        snippet: view.snippet(at: reading), line: line),
+                     scroll.isUserScrolling)
         }
 
         /// Scrolls so that the Markdown at `point` is at the top.
