@@ -162,13 +162,12 @@ final class LineJoiningTests: XCTestCase {
 
     func testBlocksForExport() {
         let doc = "Eka kappale\nrivinvaihdolla.\n\n\(m(2))\n\nToka."
-        XCTAssertEqual(DocumentText.blocks(of: doc, markPageBreaks: true),
-                       [.paragraph("Eka kappale\nrivinvaihdolla."), .pageMarker(2), .paragraph("Toka.")])
-        XCTAssertEqual(DocumentText.blocks(of: doc, markPageBreaks: false),
-                       [.paragraph("Eka kappale\nrivinvaihdolla."), .paragraph("Toka.")])
+        let first: DocumentText.Block = .paragraph([.text("Eka kappale"), .softBreak, .text("rivinvaihdolla.")])
+        XCTAssertEqual(DocumentText.blocks(of: doc, markPageBreaks: true), [first, .pageMarker(2), .paragraph([.text("Toka.")])])
+        XCTAssertEqual(DocumentText.blocks(of: doc, markPageBreaks: false), [first, .paragraph([.text("Toka.")])])
         // Line by line, markers sit between lines without blank lines around them.
         XCTAssertEqual(DocumentText.blocks(of: DocumentText.combine(pages: ["a\nb", "c"]), markPageBreaks: true),
-                       [.paragraph("a\nb"), .pageMarker(2), .paragraph("c")])
+                       [.paragraph([.text("a"), .softBreak, .text("b")]), .pageMarker(2), .paragraph([.text("c")])])
         XCTAssertEqual(DocumentText.plainText("a\n\(m(3))\nb"), "a\n--- Page 3 ---\nb\n")
     }
 
@@ -176,7 +175,7 @@ final class LineJoiningTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("scanman-text-\(UUID().uuidString).pdf")
         defer { try? FileManager.default.removeItem(at: url) }
         let long = String(repeating: "Tämä on pitkä kappale, joka täyttää sivun. ", count: 400)
-        try TextPDFExporter.export(blocks: [.paragraph(long), .pageMarker(2), .paragraph("Loppu.")], title: "Testi", to: url)
+        try TextPDFExporter.export(blocks: [.paragraph([.text(long)]), .pageMarker(2), .paragraph([.text("Loppu.")])], title: "Testi", to: url)
         let doc = try XCTUnwrap(CGPDFDocument(url as CFURL))
         XCTAssertGreaterThan(doc.numberOfPages, 1)
         XCTAssertEqual(doc.page(at: 1)?.getBoxRect(.mediaBox).width ?? 0, 595.28, accuracy: 0.1)

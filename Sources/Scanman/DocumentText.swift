@@ -49,72 +49,24 @@ enum DocumentText {
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Pieces of a document text for exporting.
-    enum Block: Equatable {
-        /// A paragraph; "\n" inside it is a line break kept from the text.
-        case paragraph(String)
-        /// Where source page `number` (1-based) starts.
-        case pageMarker(Int)
-        /// A Markdown heading, level 1...6, without the hashes.
-        case heading(level: Int, text: String)
-        /// A list item as written, marker included ("- omenat", "2. toinen").
-        case listItem(String)
-        /// An image placeholder: its description and target (`figure:ID` or a path).
-        case image(description: String, target: String)
-        /// A Markdown pipe table: its rows of cells, the first one the header if `hasHeader`.
-        case table(rows: [[String]], hasHeader: Bool)
-    }
-
-    /// Paragraphs (split at blank lines and marker lines), Markdown headings, list items and
-    /// images, and page markers.
+    /// Where source page `number` (1-based) starts, between blocks; the rest is the text's
+    /// Markdown, parsed as CommonMark with GitHub's extensions (`MarkdownBlocks`).
     static func blocks(of text: String, markPageBreaks: Bool) -> [Block] {
         var blocks: [Block] = []
-        var paragraph: [String] = []
-        var tableLines: [String] = []
-        func endTable() {
-            guard !tableLines.isEmpty else { return }
-            // "| head |" + "| --- |" + rows; an empty header row means there's no header.
-            var rows = tableLines.filter { !Markdown.isTableSeparator($0) }.map(Markdown.tableCells)
-            let separated = tableLines.count >= 2 && Markdown.isTableSeparator(tableLines[1])
-            var hasHeader = separated
-            if separated, rows.first?.allSatisfy(\.isEmpty) == true { rows.removeFirst(); hasHeader = false }
-            blocks.append(.table(rows: rows, hasHeader: hasHeader))
-            tableLines = []
+        var segment: [String] = []
+        func flush() {
+            if !segment.isEmpty { blocks += MarkdownBlocks.parse(segment.joined(separator: "\n")) }
+            segment = []
         }
-        func endParagraph() {
-            endTable()
-            if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))) }
-            paragraph = []
-        }
-        for raw in text.components(separatedBy: "\n") {
-            if let page = page(ofMarkerLine: raw) {
-                endParagraph()
+        for line in text.components(separatedBy: "\n") {
+            if let page = page(ofMarkerLine: line) {
+                flush()
                 if markPageBreaks { blocks.append(.pageMarker(page)) }
-                continue
-            }
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            if Markdown.isTableLine(line) {
-                if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))); paragraph = [] }
-                tableLines.append(line)
-                continue
-            }
-            endTable()
-            if line.isEmpty {
-                endParagraph()
-            } else if let level = Markdown.headingLevel(line) {
-                endParagraph()
-                blocks.append(.heading(level: level, text: Markdown.headingText(line)))
-            } else if let image = Markdown.image(inLine: line) {
-                endParagraph()
-                blocks.append(.image(description: image.description, target: image.target))
-            } else if Markdown.isListItem(line) {
-                endParagraph()
-                blocks.append(.listItem(line))
             } else {
-                paragraph.append(line)
+                segment.append(line)
             }
         }
-        endParagraph()
+        flush()
         return blocks
     }
 

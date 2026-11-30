@@ -126,6 +126,12 @@ The text is Markdown: plain text is valid as it is, and **Improve with AI** mark
 *image areas* on the page, and the text refers to each with a line of its own,
 `![description](figure:ID)`.
 
+The preview, the web page and the text-only PDF understand full Markdown (CommonMark with
+GitHub's extensions, parsed with Apple's [swift-markdown](https://github.com/swiftlang/swift-markdown)):
+headings, emphasis, strikethrough, `<u>underline</u>`, quotes, nested and task lists, code,
+links, rules and tables with alignment. Other HTML is shown as text. Join Lines keeps quotes,
+code and setext headings as they are.
+
 - Claude returns the areas it finds with its transcription, and reading a page finds areas on
   its own (dense blocks of ink that aren't text). Both go into the text right away, at their
   place; areas you remove stay removed when the page is read again.

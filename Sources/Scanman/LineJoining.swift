@@ -32,7 +32,7 @@ enum LineJoining {
     }
 
     struct Plan: Equatable {
-        /// Non-blank, non-marker lines, trimmed.
+        /// Non-blank, non-marker lines, trimmed (code as it is; list items and quotes keep their indentation).
         var lines: [String]
         /// Page (1-based) each line is on.
         var pages: [Int]
@@ -105,13 +105,41 @@ enum LineJoining {
         var pendingMarkers: [Int] = []
         var pendingBreak = false
         var page = 1
+        // Lines of code (fenced or indented) are kept exactly, blank ones included.
+        var code: [Bool] = []
+        var fence: Character?
+        var previousBlank = true
         for raw in text.components(separatedBy: "\n") {
             if let marker = DocumentText.page(ofMarkerLine: raw) {
                 page = marker
                 pendingMarkers.append(marker)
                 continue
             }
-            let line = raw.trimmingCharacters(in: .whitespaces)
+            var line = raw.trimmingCharacters(in: .whitespaces)
+            let fenceLine = line.hasPrefix("```") || line.hasPrefix("~~~")
+            let indentedCode = fence == nil && (raw.hasPrefix("    ") || raw.hasPrefix("\t")) && !line.isEmpty
+                && !Markdown.isListItem(line) && (previousBlank || code.last == true)
+            if fence != nil || fenceLine || indentedCode {
+                if let open = fence {
+                    if fenceLine && line.first == open { fence = nil }
+                } else if fenceLine {
+                    fence = line.first
+                }
+                if !pendingMarkers.isEmpty { markersBefore[lines.count] = pendingMarkers }
+                pendingMarkers = []
+                lines.append(raw.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression))
+                pages.append(page)
+                breakBefore.append(pendingBreak)
+                code.append(true)
+                pendingBreak = false
+                previousBlank = false
+                continue
+            }
+            previousBlank = line.isEmpty
+            // List items and quotes keep their indentation (nesting).
+            if Markdown.isListItem(line) || line.hasPrefix(">") {
+                line = String(raw.prefix { $0 == " " || $0 == "\t" }) + line
+            }
             if line.isEmpty {
                 // Runs of blank lines are one paragraph break.
                 pendingBreak = !lines.isEmpty
@@ -121,6 +149,7 @@ enum LineJoining {
                 lines.append(line)
                 pages.append(page)
                 breakBefore.append(pendingBreak)
+                code.append(false)
                 pendingBreak = false
             }
         }
@@ -133,7 +162,19 @@ enum LineJoining {
 
         for i in 0..<(lines.count - 1) {
             let line = lines[i], next = lines[i + 1]
-            if Markdown.isTableLine(line) && Markdown.isTableLine(next) && !breakBefore[i + 1] {
+            let quote = isQuote(line), nextQuote = isQuote(next)
+            if code[i] || code[i + 1] {
+                // Code stays line by line; blocks of it are set apart from the text.
+                plan.joints.append(code[i] && code[i + 1] && !breakBefore[i + 1] ? .lineBreak : .paragraphBreak)
+            } else if quote || nextQuote {
+                // A quote's lines stay its own; it's never joined into a paragraph.
+                plan.joints.append(quote && nextQuote && !breakBefore[i + 1] ? .lineBreak : .paragraphBreak)
+            } else if isSetextUnderline(next) && !breakBefore[i + 1] {
+                // "Title" over "=====" is a heading: kept together.
+                plan.joints.append(.lineBreak)
+            } else if isSetextUnderline(line) || isRule(line) || isRule(next) {
+                plan.joints.append(.paragraphBreak)
+            } else if Markdown.isTableLine(line) && Markdown.isTableLine(next) && !breakBefore[i + 1] {
                 // A table's rows stay as they are.
                 plan.joints.append(.lineBreak)
             } else if breakBefore[i + 1] || Markdown.isStandalone(line) || Markdown.isStandalone(next)
@@ -162,6 +203,21 @@ enum LineJoining {
     }
 
     // MARK: Rules
+
+    /// "> quoted".
+    static func isQuote(_ line: String) -> Bool { line.trimmingCharacters(in: .whitespaces).hasPrefix(">") }
+
+    /// "=====" or "-----" under a line: a setext heading's underline.
+    static func isSetextUnderline(_ line: String) -> Bool {
+        let t = line.trimmingCharacters(in: .whitespaces)
+        return t.count >= 3 && (t.allSatisfy { $0 == "=" } || t.allSatisfy { $0 == "-" })
+    }
+
+    /// "***", "___", "- - -": a horizontal rule.
+    static func isRule(_ line: String) -> Bool {
+        let t = line.filter { !$0.isWhitespace }
+        return t.count >= 3 && (t.allSatisfy { $0 == "*" } || t.allSatisfy { $0 == "_" } || t.allSatisfy { $0 == "-" })
+    }
 
     /// "- item", "• item", "* item", "+ item", "1. item", "2) item".
     static func isListItem(_ line: String) -> Bool { Markdown.isListItem(line) }

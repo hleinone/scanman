@@ -530,7 +530,7 @@ struct SetView: View {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 if !resolved.isEmpty { try RichExport.writeCrops(resolved, to: images) }
                 let output = kind == .markdown
-                    ? RichExport.markdown(blocks, resolved: resolved)
+                    ? RichExport.markdown(text, resolved: resolved, markPageBreaks: true)
                     : RichExport.html(blocks, resolved: resolved, title: title, language: language)
                 try output.write(to: file, atomically: true, encoding: .utf8)
             }

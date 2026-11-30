@@ -406,10 +406,15 @@ struct DocumentEditor: NSViewRepresentable {
         var styledFigures: Set<String>?
         private var lastCursorPage: Int?
 
-        /// No spelling marks on image placeholder lines: their targets aren't words.
+        /// Code, links and web addresses, worked out when the text was last styled.
+        var unchecked: [NSRange] = []
+
+        /// No spelling marks on image placeholder lines (their targets aren't words), in code
+        /// or on links and web addresses.
         func textView(_ textView: NSTextView, shouldSetSpellingState value: Int, range: NSRange) -> Int {
             let string = textView.string as NSString
             guard value != 0, range.location < string.length else { return value }
+            if unchecked.contains(where: { NSIntersectionRange($0, range).length > 0 }) { return 0 }
             let line = string.lineRange(for: NSRange(location: range.location, length: 0))
             return Markdown.isImageLine(string.substring(with: line).trimmingCharacters(in: .newlines)) ? 0 : value
         }
@@ -440,6 +445,10 @@ struct DocumentEditor: NSViewRepresentable {
             let full = NSRange(location: 0, length: storage.length)
             storage.beginEditing()
             storage.setAttributes(DocumentEditor.bodyAttributes, range: full)
+            unchecked = DocumentEditor.codeAndLinkRanges(in: storage.string as NSString)
+            for range in unchecked {
+                storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: range)
+            }
             // Light Markdown styling: headings bold and larger, image lines dimmed. Only
             // attributes change, so find, spell checking and markers work as on plain text.
             let string = storage.string as NSString
@@ -489,6 +498,41 @@ struct DocumentEditor: NSViewRepresentable {
     }()
 
     /// Marker lines with their line break: deleting the break would pull the next line in.
+    /// Code blocks (fenced or indented), inline code, links' targets and web addresses: not
+    /// words, so not spell checked.
+    static func codeAndLinkRanges(in string: NSString) -> [NSRange] {
+        var ranges: [NSRange] = []
+        var fence: Character?
+        var previousBlank = true
+        var location = 0
+        while location < string.length {
+            let line = string.lineRange(for: NSRange(location: location, length: 0))
+            let text = string.substring(with: line).trimmingCharacters(in: .newlines)
+            let trimmed = text.trimmingCharacters(in: .whitespaces)
+            let isFence = trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~")
+            if let open = fence {
+                ranges.append(line)
+                if isFence && trimmed.first == open { fence = nil }
+            } else if isFence {
+                fence = trimmed.first
+                ranges.append(line)
+            } else if (text.hasPrefix("    ") || text.hasPrefix("\t")) && !trimmed.isEmpty && previousBlank && !Markdown.isListItem(trimmed) {
+                ranges.append(line)
+                location = NSMaxRange(line)
+                continue  // the next indented line goes on with the block
+            }
+            previousBlank = trimmed.isEmpty
+            location = NSMaxRange(line)
+        }
+        let all = NSRange(location: 0, length: string.length)
+        let patterns = [#"`[^`\n]+`"#, #"\]\([^)\s]*\)"#, #"<[a-zA-Z][a-zA-Z0-9+.-]*:[^>\s]*>"#, #"\b(?:https?://|www\.)[^\s<>()]+"#]
+        for pattern in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
+            ranges += regex.matches(in: string as String, range: all).map(\.range)
+        }
+        return ranges
+    }
+
     static func protectedRanges(in string: NSString) -> [(line: NSRange, content: NSRange)] {
         markerLineRanges(in: string).map { content in
             var line = content
@@ -726,7 +770,7 @@ final class DocumentEditorTools: ObservableObject {
 
     private func unknownRanges(in view: NSTextView) -> [NSRange] {
         let string = view.string
-        let markers = DocumentEditor.uncheckedLineRanges(in: string as NSString)
+        let markers = DocumentEditor.uncheckedLineRanges(in: string as NSString) + DocumentEditor.codeAndLinkRanges(in: string as NSString)
         let tag = view.spellCheckerDocumentTag
         let language = spellLanguage
         return UnknownWords.ranges(length: (string as NSString).length, excluding: markers) { location in

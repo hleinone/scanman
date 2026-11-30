@@ -82,12 +82,12 @@ final class TableTests: XCTestCase {
         XCTAssertTrue(joined.contains("Jäsenluettelo seuran alkuvuosina\n\n|"), joined)
         // Export blocks: a table without a header.
         let blocks = DocumentText.blocks(of: joined, markPageBreaks: false)
-        guard case .table(let rows, let hasHeader) = blocks[1] else { return XCTFail("\(blocks)") }
-        XCTAssertFalse(hasHeader)
-        XCTAssertEqual(rows.count, 5)
-        XCTAssertEqual(rows[3], ["", "sihteeri", "Lehtonen"])
+        guard case .table(let table) = blocks[1] else { return XCTFail("\(blocks)") }
+        XCTAssertTrue(table.header.isEmpty)
+        XCTAssertEqual(table.rows.count, 5)
+        XCTAssertEqual(table.rows[3].map(\.plainText), ["", "sihteeri", "Lehtonen"])
         // Markdown export keeps it; HTML makes a table.
-        XCTAssertTrue(RichExport.markdown(blocks, resolved: [:]).contains("|  | sihteeri | Lehtonen |"))
+        XCTAssertTrue(RichExport.markdown(joined, resolved: [:], markPageBreaks: false).contains("|  | sihteeri | Lehtonen |"))
         let html = RichExport.html(blocks, resolved: [:], title: "T", language: "fi")
         XCTAssertTrue(html.contains("<table>"))
         XCTAssertTrue(html.contains("<tr><td></td><td>sihteeri</td><td>Lehtonen</td></tr>"))
@@ -105,7 +105,8 @@ final class TableTests: XCTestCase {
     func testTextPDFWithATable() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("table-\(UUID().uuidString).pdf")
         defer { try? FileManager.default.removeItem(at: url) }
-        try TextPDFExporter.export(blocks: [.table(rows: [["a", "b"], ["", "c"]], hasHeader: true), .paragraph("Loppu.")],
+        try TextPDFExporter.export(blocks: [.table(.init(alignments: [.none, .none], header: [[.text("a")], [.text("b")]],
+                                                          rows: [[[], [.text("c")]]])), .paragraph([.text("Loppu.")])],
                                    title: "T", to: url)
         let pdf = try XCTUnwrap(CGPDFDocument(url as CFURL))
         XCTAssertEqual(pdf.numberOfPages, 1)

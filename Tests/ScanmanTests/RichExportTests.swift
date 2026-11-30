@@ -41,13 +41,13 @@ final class RichExportTests: XCTestCase {
     func testBlocks() {
         let blocks = DocumentText.blocks(of: text + "\n" + DocumentText.markerLine(page: 2) + "\n1. eka", markPageBreaks: true)
         XCTAssertEqual(blocks, [
-            .heading(level: 1, text: "Seuran Venevaja"),
-            .paragraph("Kappale **lihavalla** ja *kursiivilla*."),
+            .heading(level: 1, [.text("Seuran Venevaja")]),
+            .paragraph([.text("Kappale "), .strong([.text("lihavalla")]), .text(" ja "), .emphasis([.text("kursiivilla")]), .text(".")]),
             .image(description: "Valokuva talosta", target: "figure:aa1111"),
-            .listItem("- yksi"), .listItem("- kaksi"),
+            .list(.init(ordered: false, items: [.init(blocks: [.paragraph([.text("yksi")])]), .init(blocks: [.paragraph([.text("kaksi")])])])),
             .image(description: "Ei aluetta", target: "figure:zz9999"),
             .pageMarker(2),
-            .listItem("1. eka"),
+            .list(.init(ordered: true, items: [.init(blocks: [.paragraph([.text("eka")])])])),
         ])
         XCTAssertEqual(Markdown.listParts("2) toinen").marker, "2)")
         XCTAssertEqual(Markdown.listParts("- yksi").marker, "•")
@@ -73,14 +73,13 @@ final class RichExportTests: XCTestCase {
         let figure = Figure(id: "aa1111", rect: CGRect(x: 0.25, y: 1.0 / 3, width: 0.5, height: 1.0 / 3), source: .user)
         let blocks = DocumentText.blocks(of: text, markPageBreaks: true)
         let resolved = RichExport.resolve(blocks, pages: [([figure], page)])
-        let markdown = RichExport.markdown(blocks, resolved: resolved)
+        // The Markdown as written, with the placeholders pointing at the crops; one without an
+        // image is left out.
+        let markdown = RichExport.markdown(text, resolved: resolved, markPageBreaks: true)
         XCTAssertEqual(markdown, """
         # Seuran Venevaja
-
         Kappale **lihavalla** ja *kursiivilla*.
-
         ![Valokuva talosta](images/p1-fig1.jpg)
-
         - yksi
         - kaksi
 
