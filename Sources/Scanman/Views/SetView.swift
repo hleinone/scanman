@@ -276,9 +276,6 @@ struct SetView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .navigation) {
-            ScannerStatus()
-        }
-        ToolbarItem(placement: .navigation) {
             languageMenu
         }
         // The two stages: purely a switch of view.
@@ -296,6 +293,8 @@ struct SetView: View {
         // Each stage shows only its own actions.
         if stage == .pages {
         ToolbarItemGroup {
+            // The scanner to use, right by the scan button.
+            ScannerStatus()
             Button { scanPage() } label: {
                 Label("Scan Page", systemImage: "scanner")
             }
@@ -779,6 +778,8 @@ private struct ScannerStatus: View {
                     .frame(width: 8, height: 8)
                 Text(scanner.selected?.name ?? scanner.state.label)
                     .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: 150, alignment: .leading)
             }
         }
         .help(scanner.state.label)
