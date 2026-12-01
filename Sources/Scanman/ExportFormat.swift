@@ -34,4 +34,22 @@ enum ExportFormat: CaseIterable {
             String(localized: "A folder with the document text as a web page (index.html) and its images in a subfolder. The folder can be moved as a whole and opened in any browser.")
         }
     }
+
+    /// Where the export goes, in the set's folder and named after the set (`name`, as a
+    /// folder name): the file to show in Finder. A folder export's file (its Markdown or its
+    /// web page) is in a folder of its own, next to an images folder.
+    func output(in setFolder: URL, name: String) -> URL {
+        switch self {
+        case .scansPDF:
+            setFolder.appendingPathComponent(name + ".pdf")
+        case .textPDF:
+            setFolder.appendingPathComponent(String(localized: "\(name) (text).pdf"))
+        case .markdownFolder:
+            setFolder.appendingPathComponent(String(localized: "\(name) (Markdown)"), isDirectory: true)
+                .appendingPathComponent(name + ".md")
+        case .websiteFolder:
+            setFolder.appendingPathComponent(String(localized: "\(name) (website)"), isDirectory: true)
+                .appendingPathComponent("index.html")
+        }
+    }
 }

@@ -1,5 +1,3 @@
-/* Scanman: English interface text. Keys are the English text used in the code. */
-
 "%@ (text).pdf" = "%@ (text).pdf";
 "%lld dismissed warnings – Show" = "%lld dismissed warnings – Show";
 "%lld need attention" = "%lld need attention";
@@ -148,7 +146,6 @@
 "Read Again" = "Read Again";
 "Read all pages again in %@?" = "Read all pages again in %@?";
 "Read all pages again with automatic language detection?" = "Read all pages again with automatic language detection?";
-"Read Pages Again" = "Read Pages Again";
 "reading pages…" = "reading pages…";
 "Reading…" = "Reading…";
 "Recognized text" = "Recognized text";
@@ -204,6 +201,7 @@
 "The API key was rejected. Check it in Scanman > Settings." = "The API key was rejected. Check it in Scanman > Settings.";
 "The Claude API returned an error (HTTP %lld)." = "The Claude API returned an error (HTTP %lld).";
 "The document text is made by combining the pages, once there are some." = "The document text is made by combining the pages, once there are some.";
+"The document text isn't changed: Read Again on a page updates its part of it." = "The document text isn't changed: Read Again on a page updates its part of it.";
 "The image file %@ isn't in the set's pages folder. The page and its text are kept. Put the file back, or rescan the page." = "The image file %@ isn't in the set's pages folder. The page and its text are kept. Put the file back, or rescan the page.";
 "The image of page %lld is missing, so the PDF with scans leaves it out." = "The image of page %lld is missing, so the PDF with scans leaves it out.";
 "The images go to Anthropic's Claude API and each page costs a small amount. Pages that already have AI text are skipped." = "The images go to Anthropic's Claude API and each page costs a small amount. Pages that already have AI text are skipped.";
@@ -215,7 +213,6 @@
 "The page is tilted by about %lld°. Straighten it against the scanner's corner mark and rescan." = "The page is tilted by about %lld°. Straighten it against the scanner's corner mark and rescan.";
 "The page is too long to transcribe in one go." = "The page is too long to transcribe in one go.";
 "The page looks blank. Check it was placed face down." = "The page looks blank. Check it was placed face down.";
-"The pages were read in the earlier language." = "The pages were read in the earlier language.";
 "The place is estimated from the rows of writing on the scan. Pan and zoom to find the exact spot." = "The place is estimated from the rows of writing on the scan. Pan and zoom to find the exact spot.";
 "The scan failed: %@" = "The scan failed: %@";
 "The scanner finished but didn't return an image." = "The scanner finished but didn't return an image.";
@@ -237,8 +234,6 @@
 "Zoom In" = "Zoom In";
 "Zoom Out" = "Zoom Out";
 "— Page %lld —" = "— Page %lld —";
-
-/* Image tags in the Markdown source */
 "Add Image" = "Add Image";
 "This image has no area yet. With the cursor here, drag on the scan to mark it." = "This image has no area yet. With the cursor here, drag on the scan to mark it.";
 "Make the document text anew from the pages. Your edits here are replaced (Undo brings them back)." = "Make the document text anew from the pages. Your edits here are replaced (Undo brings them back).";

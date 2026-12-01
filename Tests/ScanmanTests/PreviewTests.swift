@@ -10,7 +10,7 @@ final class PreviewTests: XCTestCase {
 
     func testScreenStyleRendersWithoutATitleAndInSystemColours() {
         let blocks = DocumentText.blocks(of: "# Otsikko\nTeksti.\n|  |  |\n| --- | --- |\n| a | b |", markPageBreaks: true)
-        let text = RichExport.attributed(blocks, images: [:], title: "", style: .screen)
+        let text = RichExport.attributed(blocks, images: [:], style: .screen)
         XCTAssertTrue(text.string.hasPrefix("Otsikko\n"), text.string)
         XCTAssertEqual(text.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor, NSColor.textColor)
         // The table's cells are there as text-table blocks.

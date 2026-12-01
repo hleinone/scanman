@@ -19,6 +19,8 @@ enum DocumentText {
     /// Starts a page marker line. A private-use character, so it never appears in real text;
     /// the editor shows the line as "— Page 4 —".
     static let markerPrefix: Character = "\u{E000}"
+    /// `markerPrefix` as a UTF-16 unit, for `NSString`s.
+    static let markerPrefixUnit: unichar = markerPrefix.utf16.first!
 
     /// The marker line for the start of source page `page` (1-based), e.g. "\u{E000}4".
     static func markerLine(page: Int) -> String { "\(markerPrefix)\(page)" }
@@ -37,6 +39,40 @@ enum DocumentText {
         }.joined(separator: "\n")
     }
 
+    /// A section of the document text: the lines after a page marker line (for the first
+    /// section, before any), up to the next marker line.
+    struct Section: Equatable {
+        /// The page number on the marker line it follows; nil for the first section.
+        var marker: Int?
+        /// Its lines, as indices into the text's lines (the marker line not included).
+        var lines: Range<Int>
+    }
+
+    /// A document text's `lines` split at its page marker lines.
+    static func sections(of lines: [String]) -> [Section] {
+        var sections = [Section(marker: nil, lines: 0..<0)]
+        for (index, line) in lines.enumerated() {
+            if let number = page(ofMarkerLine: line) {
+                sections.append(Section(marker: number, lines: (index + 1)..<(index + 1)))
+            } else {
+                sections[sections.count - 1].lines = sections[sections.count - 1].lines.lowerBound..<(index + 1)
+            }
+        }
+        return sections
+    }
+
+    /// The lines (indices into `lines`) of page `number`'s section (1-based); for a page whose
+    /// marker was deleted, of the section before it, which has its text.
+    static func sectionLines(page number: Int, in lines: [String]) -> Range<Int> {
+        let all = sections(of: lines)
+        var found = all[0]
+        for section in all.dropFirst() {
+            guard let marker = section.marker, marker <= number else { break }
+            found = section
+        }
+        return found.lines
+    }
+
     /// The document text split at its page marker lines into each page's section, by page id:
     /// the text before the first marker is page 1's, the text after marker N is page N's (by
     /// `pageIDs`, the pages in their order when combined). A page whose marker the user
@@ -44,39 +80,34 @@ enum DocumentText {
     /// there adds its text to the page before it. A paragraph that continues on the next page
     /// is in the section where combining put it.
     static func pageSections(of text: String, pageIDs: [UUID]) -> [UUID: String] {
-        var slices: [UUID: [String]] = [:]
+        let lines = text.components(separatedBy: "\n")
+        var result: [UUID: [String]] = [:]
         var current: UUID? = pageIDs.first
-        for line in text.components(separatedBy: "\n") {
-            if let number = page(ofMarkerLine: line) {
-                if let id = pageIDs[safe: number - 1] {
-                    current = id
-                    if slices[id] == nil { slices[id] = [] }
-                }
-                continue
+        for section in sections(of: lines) {
+            if let marker = section.marker, let id = pageIDs[safe: marker - 1] {
+                current = id
+                if result[id] == nil { result[id] = [] }
             }
-            if let current { slices[current, default: []].append(line) }
+            if let current, !section.lines.isEmpty { result[current, default: []] += lines[section.lines] }
         }
-        return slices.mapValues { $0.joined(separator: "\n").trimmingCharacters(in: .newlines) }
+        return result.mapValues { $0.joined(separator: "\n").trimmingCharacters(in: .newlines) }
     }
 
     /// A document text split into its pages' sections, to add or remove whole pages.
-    private struct Sections {
+    private struct PageSections {
         /// Each section's page and its lines (after its marker line; the first has none).
         var sections: [(id: UUID?, lines: [String])]
 
         init(_ text: String, pageIDs: [UUID]) {
-            sections = [(pageIDs.first, [])]
-            for line in text.components(separatedBy: "\n") {
-                if let number = page(ofMarkerLine: line) {
-                    sections.append((pageIDs[safe: number - 1], []))
-                } else {
-                    sections[sections.count - 1].lines.append(line)
-                }
+            let lines = text.components(separatedBy: "\n")
+            sections = DocumentText.sections(of: lines).map { section in
+                let id = section.marker.map { pageIDs[safe: $0 - 1] } ?? pageIDs.first
+                return (id, Array(lines[section.lines]))
             }
         }
 
-        /// The text again, markers numbered by `pageIDs` (a marker of no known page keeps its
-        /// place without a number change: it's dropped only with its section).
+        /// The text again, markers numbered by `pageIDs` (a marker of no known page stays, as
+        /// page 0: it's dropped only with its section).
         func text(pageIDs: [UUID]) -> String {
             var lines: [String] = []
             for (index, section) in sections.enumerated() {
@@ -97,7 +128,7 @@ enum DocumentText {
     /// the document's pages after, with every marker numbered by them.
     static func addingPages(_ newPages: [(id: UUID, text: String)], to text: String, pageIDs: [UUID],
                             pageOrder: [UUID]) -> (text: String, pageIDs: [UUID]) {
-        var parsed = Sections(text, pageIDs: pageIDs)
+        var parsed = PageSections(text, pageIDs: pageIDs)
         var ids = pageIDs
         for page in newPages where !ids.contains(page.id) {
             let body = page.text.trimmingCharacters(in: .newlines)
@@ -125,7 +156,7 @@ enum DocumentText {
     /// The document text without the sections (and markers) of `removed` pages, and the
     /// document's pages after, every marker numbered by them.
     static func removingPages(_ removed: Set<UUID>, from text: String, pageIDs: [UUID]) -> (text: String, pageIDs: [UUID]) {
-        var parsed = Sections(text, pageIDs: pageIDs)
+        var parsed = PageSections(text, pageIDs: pageIDs)
         parsed.sections.removeAll { $0.id.map(removed.contains) ?? false }
         if parsed.sections.isEmpty { parsed.sections = [(nil, [])] }
         let ids = pageIDs.filter { !removed.contains($0) }
@@ -151,15 +182,9 @@ enum DocumentText {
     /// replaced by `replacement`, the markers kept; nil when the page has no marker.
     static func replacingPageSection(page number: Int, in text: String, with replacement: String) -> String? {
         var lines = text.components(separatedBy: "\n")
-        let start: Int
-        if number <= 1 {
-            start = 0
-        } else if let marker = lines.firstIndex(where: { page(ofMarkerLine: $0) == number }) {
-            start = marker + 1
-        } else {
-            return nil
-        }
-        let end = lines[start...].firstIndex { page(ofMarkerLine: $0) != nil } ?? lines.count
+        let all = sections(of: lines)
+        guard let section = number <= 1 ? all.first : all.first(where: { $0.marker == number }) else { return nil }
+        let start = section.lines.lowerBound, end = section.lines.upperBound
         let body = replacement.trimmingCharacters(in: .newlines)
         // A blank line keeps it apart from the marker after it, as combining does.
         var new = body.isEmpty ? [] : body.components(separatedBy: "\n")

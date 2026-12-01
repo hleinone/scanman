@@ -180,7 +180,7 @@ final class ScrollSyncTests: XCTestCase {
         let text = "# Otsikko\n\nEka kappale.\n\n\(marker2)\n## Toinen\n\nToinen kappale, pidempi."
         let ns = text as NSString
         let blocks = DocumentText.sourcedBlocks(of: text, markPageBreaks: true)
-        let preview = RichExport.attributed(blocks.map(\.block), images: [:], title: "", style: .screen,
+        let preview = RichExport.attributed(blocks.map(\.block), images: [:], style: .screen,
                                             sourceRanges: blocks.map(\.source))
         let spans = ScrollSync.spans(in: preview)
         XCTAssertEqual(spans.count, blocks.count)
@@ -209,7 +209,7 @@ final class ScrollSyncTests: XCTestCase {
 
     func testNoSourceRangesWithoutAskingForThem() {
         let blocks = DocumentText.blocks(of: "# A\n\nB.", markPageBreaks: true)
-        let text = RichExport.attributed(blocks, images: [:], title: "", style: .screen)
+        let text = RichExport.attributed(blocks, images: [:], style: .screen)
         XCTAssertTrue(ScrollSync.spans(in: text).isEmpty)
         XCTAssertEqual(ScrollSync.previewOffset(forSource: 3, spans: []), 0)
         XCTAssertEqual(ScrollSync.sourceOffset(forPreview: 3, spans: []), 0)
@@ -228,7 +228,7 @@ final class PreviewFigureTests: XCTestCase {
     func testFigureImagesAreFoundInThePreview() {
         let text = "Teksti.\n\n![Kuva](figure:ab12cd)\nKuvateksti.\n\n![Toinen](figure:cd34ef)"
         let blocks = DocumentText.blocks(of: text, markPageBreaks: true)
-        let preview = RichExport.attributed(blocks, images: ["ab12cd": image(), "cd34ef": image()], title: "", style: .screen)
+        let preview = RichExport.attributed(blocks, images: ["ab12cd": image(), "cd34ef": image()], style: .screen)
         let ranges = ScrollSync.figureRanges(in: preview)
         XCTAssertEqual(Set(ranges.keys), ["ab12cd", "cd34ef"])
         for range in ranges.values {

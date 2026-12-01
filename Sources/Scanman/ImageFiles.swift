@@ -77,6 +77,13 @@ enum ImageFiles {
         return data as Data
     }
 
+    /// The image backed by JPEG data, which PDF drawing embeds as it is (keeping the PDF
+    /// small); nil if it can't be encoded.
+    static func jpegBacked(_ image: CGImage, quality: CGFloat) -> CGImage? {
+        guard let data = jpegData(image, quality: quality), let provider = CGDataProvider(data: data as CFData) else { return nil }
+        return CGImage(jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    }
+
     /// JPEG of the image at `url`, scaled down so its longest side is at most `maxSide` pixels
     /// (never scaled up). Used for sending a page to the Claude API.
     static func downscaledJPEG(_ url: URL, maxSide: Int, quality: CGFloat) -> Data? {

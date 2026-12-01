@@ -100,7 +100,7 @@ final class FullMarkdownTests: XCTestCase {
     }
 
     func testHTML() {
-        let html = RichExport.html(blocks, resolved: [:], title: "T", language: "fi")
+        let html = RichExport.html(blocks, resolved: [:], metadata: DocumentMetadata().resolved(setName: "T", textLanguage: "fi"))
         for part in [
             "<h1>Otsikko yksi</h1>", "<h1>Setext-otsikko</h1>", "<h2>Toinen setext</h2>", "<h3>Kolmas</h3>", "<h6>Kuudes</h6>",
             "<em>kursiivia</em>", "<strong>lihavaa</strong>", "<del>yliviivattua</del>", "<u>alleviivattua</u>", "<code>koodia</code>",
@@ -124,7 +124,7 @@ final class FullMarkdownTests: XCTestCase {
     }
 
     func testPreviewAttributes() {
-        let text = RichExport.attributed(blocks, images: [:], title: "", style: .screen)
+        let text = RichExport.attributed(blocks, images: [:], style: .screen)
         let s = text.string as NSString
         func attribute(_ key: NSAttributedString.Key, of word: String) -> Any? {
             let r = s.range(of: word)
@@ -163,7 +163,7 @@ final class FullMarkdownTests: XCTestCase {
     func testPDFText() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("kitchen-\(UUID().uuidString).pdf")
         defer { try? FileManager.default.removeItem(at: url) }
-        try TextPDFExporter.export(blocks: blocks, title: "Testi", to: url)
+        try TextPDFExporter.export(blocks: blocks, metadata: DocumentMetadata().resolved(setName: "Testi", textLanguage: ""), to: url)
         let text = try XCTUnwrap(PDFDocument(url: url)?.string)
         for part in ["Otsikko yksi", "Setext-otsikko", "Kuudes", "kursiivia", "yliviivattua", "koodia", "Lainaus ensimmäisellä",
                      "Sisäkkäinen lainaus", "lista lainauk", "syvempi", "sisällä", "kolmas", "tehty", "sisennetty koodilohko", "Keski", "22",

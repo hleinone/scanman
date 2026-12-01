@@ -10,17 +10,16 @@ enum TextPDFExporter {
     static let footer: CGFloat = 20
 
     /// Typesets the blocks (from `DocumentText.blocks`) into an A4 PDF; `images` are the
-    /// crops for the blocks' image tags, by figure id. `title` is only the PDF's title
-    /// in its metadata: the document text has its own heading. Safe to run off the main thread.
-    static func export(blocks: [DocumentText.Block], images: [String: CGImage] = [:], title: String,
-                       metadata: DocumentMetadata? = nil, to url: URL) throws {
+    /// crops for the blocks' image tags, by figure id. `metadata` is only the PDF's document
+    /// information: the document text has its own heading. Safe to run off the main thread.
+    static func export(blocks: [DocumentText.Block], images: [String: CGImage] = [:], metadata: DocumentMetadata,
+                       to url: URL) throws {
         let frame = CGRect(x: margin, y: margin, width: pageSize.width - 2 * margin,
                            height: pageSize.height - 2 * margin - footer)
         var style = RichExport.Style()
         style.forPDF = true
         style.maxImageSize = CGSize(width: frame.width, height: frame.height * 0.7)
-        let text = RichExport.attributed(blocks, images: images.mapValues { RichExport.compactForPDF($0) },
-                                         title: "", style: style)
+        let text = RichExport.attributed(blocks, images: images.mapValues { RichExport.compactForPDF($0) }, style: style)
 
         let storage = NSTextStorage(attributedString: text)
         let layout = NSLayoutManager()
@@ -40,8 +39,7 @@ enum TextPDFExporter {
         } while laidOut < layout.numberOfGlyphs && containers.count < 5000
 
         var mediaBox = CGRect(origin: .zero, size: pageSize)
-        let info: [CFString: Any] = metadata?.pdfInfo ?? [kCGPDFContextTitle: title, kCGPDFContextCreator: "Scanman"]
-        guard let ctx = CGContext(url as CFURL, mediaBox: &mediaBox, info as CFDictionary) else {
+        guard let ctx = CGContext(url as CFURL, mediaBox: &mediaBox, metadata.pdfInfo as CFDictionary) else {
             throw PDFExporter.ExportError.cannotCreate(url)
         }
         let previous = NSGraphicsContext.current

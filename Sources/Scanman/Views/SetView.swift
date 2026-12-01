@@ -14,7 +14,8 @@ struct SetView: View {
     @State private var pendingExport: ExportFormat = .scansPDF
     @State private var gapFillRequest: UUID?
     @State private var exportedURL: URL?
-    @State private var showRereadNote = false
+    /// The set, after its text language was changed here: asks to read its pages again.
+    @State private var rereadSet: DocumentSet?
     @State private var errorMessage: String?
     @State private var showNoAPIKey = false
     @State private var confirmImproveAll = false
@@ -144,6 +145,7 @@ struct SetView: View {
             } message: { request in
                 Text(refreshMessage(request))
             }
+            .readAgainInNewLanguage($rereadSet)
             .confirmationDialog("Move to Finishing?", isPresented: $confirmCombine) {
                 Button("Combine and Continue", action: combine)
                 Button("Cancel", role: .cancel) {}
@@ -322,7 +324,7 @@ struct SetView: View {
     }
 
     /// The set's text language, changeable right here. Changing it applies to spell checking
-    /// at once; pages already read keep their text, and a note offers to read them again.
+    /// at once; pages already read keep their text, and a dialog offers to read them again.
     private var languageMenu: some View {
         Menu {
             TextLanguagePicker(title: "Text language", selection: Binding(
@@ -335,33 +337,13 @@ struct SetView: View {
         }
         .fixedSize()
         .help("Text language")
-        .popover(isPresented: $showRereadNote, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("The pages were read in the earlier language.")
-                    .font(.callout)
-                Text("Pages you've corrected by hand keep your text.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                HStack {
-                    Spacer()
-                    Button("Not Now") { showRereadNote = false }
-                    Button("Read Pages Again") {
-                        showRereadNote = false
-                        set.readAllAgain()
-                    }
-                    .keyboardShortcut(.defaultAction)
-                }
-            }
-            .padding(14)
-            .frame(width: 300)
-        }
     }
 
     private func changeLanguage(to language: String) {
         guard language != set.textLanguage else { return }
         do {
             try set.setTextLanguage(language)
-            if !set.pages.isEmpty { showRereadNote = true }
+            if !set.pages.isEmpty { rereadSet = set }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -612,46 +594,19 @@ struct SetView: View {
     private var exportText: String { self.set.document?.text ?? "" }
 
     private func export(_ kind: ExportFormat) {
+        let file = kind.output(in: set.folder, name: Library.folderName(for: set.name))
         switch kind {
-        case .scansPDF: exportScans()
-        case .textPDF: exportTextOnly()
-        case .markdownFolder, .websiteFolder: exportWithImages(kind)
+        case .scansPDF: exportScansPDF(to: file)
+        case .textPDF: exportTextPDF(to: file)
+        case .markdownFolder, .websiteFolder: exportWithImages(kind, to: file)
         }
     }
 
-    /// The pages' image areas and scans, in page order, for resolving image tags.
-    private var figureSources: [(figures: [Figure], imageURL: URL?)] {
-        self.set.pages.map { page in
-            (page.figureList, self.set.isImageMissing(page.id) ? nil : self.set.url(for: page))
-        }
-    }
-
-    /// Markdown or a web site, in a folder of its own named after the set (inside the set's
-    /// folder), with the image areas' crops in an images folder in it, linked relatively: the
-    /// folder can be moved as a whole. The page markers are left out.
-    private func exportWithImages(_ kind: ExportFormat) {
-        let text = exportText
-        let blocks = DocumentText.blocks(of: text, markPageBreaks: false)
-        let resolved = RichExport.resolve(blocks, pages: figureSources)
-        let base = Library.folderName(for: set.name)
-        let markdown = kind == .markdownFolder
-        let folder = set.folder.appendingPathComponent(
-            markdown ? String(localized: "\(base) (Markdown)") : String(localized: "\(base) (website)"), isDirectory: true)
-        let file = folder.appendingPathComponent(markdown ? base + ".md" : "index.html")
-        let title = set.name, metadata = set.exportMetadata, language = set.textLanguage
+    /// Runs an export's `work` off the main thread, then shows `file` in Finder (or the error).
+    private func runExport(revealing file: URL, _ work: @escaping () throws -> Void) {
         exporting = true
         Task.detached(priority: .userInitiated) {
-            let result = Result {
-                let images = folder.appendingPathComponent(RichExport.imagesFolderName, isDirectory: true)
-                // Only this export's crops: earlier ones may be of areas since removed.
-                try? FileManager.default.removeItem(at: images)
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                if !resolved.isEmpty { try RichExport.writeCrops(resolved, to: images) }
-                let output = markdown
-                    ? RichExport.markdown(text, resolved: resolved, metadata: metadata)
-                    : RichExport.html(blocks, resolved: resolved, title: title, language: language, metadata: metadata)
-                try output.write(to: file, atomically: true, encoding: .utf8)
-            }
+            let result = Result { try work() }
             await MainActor.run {
                 exporting = false
                 switch result {
@@ -662,51 +617,56 @@ struct SetView: View {
         }
     }
 
-    private func exportTextOnly() {
-        let blocks = DocumentText.blocks(of: exportText, markPageBreaks: false)
-        let resolved = RichExport.resolve(blocks, pages: figureSources)
-        let base = Library.folderName(for: set.name)
-        let url = set.folder.appendingPathComponent(String(localized: "\(base) (text).pdf"))
-        let title = set.name, metadata = set.exportMetadata
-        exporting = true
-        Task.detached(priority: .userInitiated) {
-            let result = Result {
-                try TextPDFExporter.export(blocks: blocks, images: RichExport.crops(resolved), title: title, metadata: metadata, to: url)
-            }
-            await MainActor.run {
-                exporting = false
-                switch result {
-                case .success: NSWorkspace.shared.activateFileViewerSelecting([url])
-                case .failure(let error): errorMessage = String(localized: "Export failed: \(error.localizedDescription)")
-                }
-            }
+    /// The pages' image areas and scans, in page order, for resolving image tags.
+    private var figureSources: [(figures: [Figure], imageURL: URL?)] {
+        self.set.pages.map { page in
+            (page.figureList, self.set.isImageMissing(page.id) ? nil : self.set.url(for: page))
         }
     }
 
-    private func exportScans() {
+    /// Markdown or a web site, in a folder of its own (`file`'s), with the image areas' crops
+    /// in an images folder in it, linked relatively: the folder can be moved as a whole. The
+    /// page markers are left out.
+    private func exportWithImages(_ kind: ExportFormat, to file: URL) {
+        let text = exportText
+        let blocks = DocumentText.blocks(of: text, markPageBreaks: false)
+        let resolved = RichExport.resolve(blocks, pages: figureSources)
+        let folder = file.deletingLastPathComponent()
+        let metadata = set.exportMetadata
+        runExport(revealing: file) {
+            let images = folder.appendingPathComponent(RichExport.imagesFolderName, isDirectory: true)
+            // Only this export's crops: earlier ones may be of areas since removed.
+            try? FileManager.default.removeItem(at: images)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            if !resolved.isEmpty { try RichExport.writeCrops(resolved, to: images) }
+            let output = kind == .markdownFolder
+                ? RichExport.markdown(text, resolved: resolved, metadata: metadata)
+                : RichExport.html(blocks, resolved: resolved, metadata: metadata)
+            try output.write(to: file, atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// The document text typeset as a PDF, with its images.
+    private func exportTextPDF(to file: URL) {
+        let blocks = DocumentText.blocks(of: exportText, markPageBreaks: false)
+        let resolved = RichExport.resolve(blocks, pages: figureSources)
+        let metadata = set.exportMetadata
+        runExport(revealing: file) {
+            try TextPDFExporter.export(blocks: blocks, images: RichExport.crops(resolved), metadata: metadata, to: file)
+        }
+    }
+
+    /// The scans as a searchable PDF.
+    private func exportScansPDF(to file: URL) {
         // After combining, each page's hidden text is its section of the document text (a page
         // whose marker was deleted keeps its own text); before, the page's own text.
         let sections = set.documentSections
         let inputs = set.pages.filter { !set.isImageMissing($0.id) }.map {
             PDFExporter.PageInput(imageURL: set.url(for: $0), lines: $0.ocrLines ?? [], text: sections[$0.id] ?? $0.editedText)
         }
-        let base = Library.folderName(for: set.name)
-        let pdfURL = set.folder.appendingPathComponent(base + ".pdf")
-        let title = set.name, metadata = set.exportMetadata
-        exporting = true
-        Task.detached(priority: .userInitiated) {
-            let result = Result {
-                try PDFExporter.export(pages: inputs, title: title, metadata: metadata, to: pdfURL)
-            }
-            await MainActor.run {
-                exporting = false
-                switch result {
-                case .success:
-                    NSWorkspace.shared.activateFileViewerSelecting([pdfURL])
-                case .failure(let error):
-                    errorMessage = String(localized: "Export failed: \(error.localizedDescription)")
-                }
-            }
+        let metadata = set.exportMetadata
+        runExport(revealing: file) {
+            try PDFExporter.export(pages: inputs, metadata: metadata, to: file)
         }
     }
 }

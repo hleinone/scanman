@@ -3,8 +3,7 @@ import ImageIO
 import UniformTypeIdentifiers
 
 /// Exports the set's Markdown text with its images: as Markdown or HTML next to an images
-/// folder, or as the text of the text-only PDF. (A Word export was tried: AppKit's .docx
-/// writer leaves the images out, so there is none. Word opens the HTML with its images.) Image tags
+/// folder, or as the text of the PDF from the document text. Image tags
 /// (`![…](figure:ID)`) are resolved to crops of the full-resolution scans here, and only here.
 enum RichExport {
     /// An image tag's image: the source page (1-based), the area, the scan, and the crop's
@@ -57,7 +56,7 @@ enum RichExport {
         }
     }
 
-    /// Crops in memory, for the Word document and the PDF.
+    /// Crops in memory, for the PDF.
     static func crops(_ resolved: [String: ResolvedFigure]) -> [String: CGImage] {
         resolved.compactMapValues { try? crop($0.figure, from: $0.imageURL) }
     }
@@ -78,11 +77,7 @@ enum RichExport {
                 if let scaled = ctx.makeImage() { source = scaled }
             }
         }
-        guard let data = ImageFiles.jpegData(source, quality: 0.85),
-              let provider = CGDataProvider(data: data as CFData),
-              let jpeg = CGImage(jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true,
-                                 intent: .defaultIntent) else { return source }
-        return jpeg
+        return ImageFiles.jpegBacked(source, quality: 0.85) ?? source
     }
 
     // MARK: Markdown
@@ -229,15 +224,14 @@ enum RichExport {
         return body
     }
 
-    /// A standalone web page; images point at the crops in the images folder.
-    /// `metadata`, if given, gives the page's title, language and details in its <head>.
-    static func html(_ blocks: [DocumentText.Block], resolved: [String: ResolvedFigure], title: String, language: String,
-                     metadata: DocumentMetadata? = nil) -> String {
+    /// A standalone web page; images point at the crops in the images folder. `metadata`
+    /// gives the page's title, language and details in its <head>.
+    static func html(_ blocks: [DocumentText.Block], resolved: [String: ResolvedFigure], metadata: DocumentMetadata) -> String {
         // The title is the page's title only: the document text has its own heading.
         let body = blocksHTML(blocks, resolved: resolved)
-        let title = metadata?.title ?? title
-        let lang = DocumentMetadata.languageCode(metadata?.language ?? language)
-        let details = (metadata?.htmlMetaTags ?? []).map { $0 + "\n" }.joined()
+        let title = metadata.title
+        let lang = DocumentMetadata.languageCode(metadata.language)
+        let details = metadata.htmlMetaTags.map { $0 + "\n" }.joined()
         return """
         <!DOCTYPE html>
         <html\(lang.isEmpty ? "" : " lang=\"\(escape(lang))\"")>
@@ -310,13 +304,9 @@ enum RichExport {
     /// `images` are the crops by figure id.
     /// With `sourceRanges` (one per block), each block's text is marked with its range in the
     /// Markdown (`sourceRangeKey`), for the preview to keep its place in step with the text.
-    static func attributed(_ blocks: [DocumentText.Block], images: [String: CGImage], title: String,
+    static func attributed(_ blocks: [DocumentText.Block], images: [String: CGImage],
                            style: Style = Style(), sourceRanges: [NSRange]? = nil) -> NSAttributedString {
         let renderer = AttributedRenderer(images: images, style: style)
-        if !title.isEmpty {
-            renderer.paragraph([.text(title)], base: renderer.font(renderer.body.withSize(style.bodySize * 1.65), bold: true, italic: false),
-                               context: Context(), after: 14)
-        }
         for (index, block) in blocks.enumerated() {
             let start = renderer.out.length
             renderer.render(block, context: Context())

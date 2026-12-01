@@ -219,7 +219,7 @@ struct MarkdownPreview: NSViewRepresentable {
         // Keep the scroll position when the text changes underneath.
         let origin = scroll.contentView.bounds.origin
         let blocks = DocumentText.sourcedBlocks(of: text, markPageBreaks: true)
-        let rendered = RichExport.attributed(blocks.map(\.block), images: images, title: "", style: .screen,
+        let rendered = RichExport.attributed(blocks.map(\.block), images: images, style: .screen,
                                              sourceRanges: blocks.map(\.source))
         coordinator.spans = ScrollSync.spans(in: rendered)
         coordinator.figures = ScrollSync.figureRanges(in: rendered)

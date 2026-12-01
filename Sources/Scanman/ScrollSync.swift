@@ -114,7 +114,7 @@ enum ScrollSync {
         var start = 0
         while start < text.length {
             let line = text.lineRange(for: NSRange(location: start, length: 0))
-            if text.character(at: start) == 0xE000 {
+            if text.character(at: start) == DocumentText.markerPrefixUnit {
                 if start <= offset {
                     let content = text.substring(with: line).trimmingCharacters(in: .newlines)
                     page = DocumentText.page(ofMarkerLine: content) ?? page

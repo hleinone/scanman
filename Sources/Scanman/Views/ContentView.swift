@@ -79,15 +79,7 @@ struct ContentView: View {
                 }
             }
         }
-        .confirmationDialog(
-            rereadTitle,
-            isPresented: Binding(get: { rereadSet != nil }, set: { if !$0 { rereadSet = nil } })
-        ) {
-            Button("Read Again") { rereadSet?.readAllAgain(); rereadSet = nil }
-            Button("Not Now", role: .cancel) { rereadSet = nil }
-        } message: {
-            Text("Pages you've corrected by hand keep your text.")
-        }
+        .readAgainInNewLanguage($rereadSet)
         .onReceive(NotificationCenter.default.publisher(for: .newDocumentSet)) { _ in
             setSheet = .create
         }
@@ -102,12 +94,6 @@ struct ContentView: View {
         } message: {
             Text(library.lastError ?? "")
         }
-    }
-
-    private var rereadTitle: String {
-        let code = rereadSet?.textLanguage ?? ""
-        if code.isEmpty { return String(localized: "Read all pages again with automatic language detection?") }
-        return String(localized: "Read all pages again in \(LanguageNames.name(for: code, capitalized: false))?")
     }
 
     private func trash(_ set: DocumentSet) {

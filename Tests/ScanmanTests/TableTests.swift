@@ -88,7 +88,7 @@ final class TableTests: XCTestCase {
         XCTAssertEqual(table.rows[3].map(\.plainText), ["", "tilintarkastaja", "Heikkinen"])
         // Markdown export keeps it; HTML makes a table.
         XCTAssertTrue(RichExport.markdown(joined, resolved: [:]).contains("|  | tilintarkastaja | Heikkinen |"))
-        let html = RichExport.html(blocks, resolved: [:], title: "T", language: "fi")
+        let html = RichExport.html(blocks, resolved: [:], metadata: DocumentMetadata().resolved(setName: "T", textLanguage: "fi"))
         XCTAssertTrue(html.contains("<table>"))
         XCTAssertTrue(html.contains("<tr><td></td><td>tilintarkastaja</td><td>Heikkinen</td></tr>"))
         XCTAssertFalse(html.contains("<thead>"))
@@ -107,7 +107,7 @@ final class TableTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: url) }
         try TextPDFExporter.export(blocks: [.table(.init(alignments: [.none, .none], header: [[.text("a")], [.text("b")]],
                                                           rows: [[[], [.text("c")]]])), .paragraph([.text("Loppu.")])],
-                                   title: "T", to: url)
+                                   metadata: DocumentMetadata().resolved(setName: "T", textLanguage: ""), to: url)
         let pdf = try XCTUnwrap(CGPDFDocument(url as CFURL))
         XCTAssertEqual(pdf.numberOfPages, 1)
     }

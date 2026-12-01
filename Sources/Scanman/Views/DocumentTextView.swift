@@ -27,22 +27,15 @@ struct DocumentTextView: View {
     @Environment(\.undoManager) private var undoManager
     /// The page the cursor is on (1-based), shown above the text.
     @State private var cursorPage = 1
-    /// The area whose image tag has the cursor: selected and editable on its page's scan.
+    /// The image whose tag has the cursor (it's then selected, and without an area it's drawn
+    /// on the scan).
     @State private var cursorFigure: String?
     /// The page the scan shows and where, following the text; not observed here, so
     /// scrolling the text redraws only the scan.
     @State private var sync = TextScrollSync()
     @State private var showMetadata = false
-    /// An image just added with Lisää kuva, its area not drawn yet.
-    @State private var newFigure: String?
     /// Asking before combining again, which replaces the document text.
     @State private var confirmCombineAgain = false
-
-    /// Every page's image areas, for the preview's pictures.
-    private var thumbnailSources: [FigureThumbnails.Source] {
-        self.set.pages.filter { !self.set.isImageMissing($0.id) }
-            .flatMap { FigureThumbnails.sources(for: $0, imageURL: self.set.url(for: $0)) }
-    }
 
     var body: some View {
         Group {
@@ -62,13 +55,6 @@ struct DocumentTextView: View {
             } else {
                 // Viimeistely opens only for a combined set.
                 ContentUnavailableView("Not combined yet", systemImage: "doc.on.doc")
-            }
-        }
-        .onAppear {
-            tools.onEscape = {
-                guard let id = drawingFigure else { return false }
-                drawingCancelled(id)
-                return true
             }
         }
         // A page's section was replaced while a paragraph continued across its marker: select the
@@ -139,10 +125,7 @@ struct DocumentTextView: View {
                         // preview opens at the Markdown's place by itself.)
                         if !preview, let top = sync.topSource { tools.scroll(to: top) }
                     }
-                    .task(id: thumbnailSources) {
-                        previewImages = await FigureThumbnails.make(thumbnailSources, maxSide: 900)
-                            .compactMapValues { $0.cgImage(forProposedRect: nil, context: nil, hints: nil) }
-                    }
+                    .figureThumbnails(FigureThumbnails.sources(for: set.pages, in: set), into: $previewImages)
                         .border(Color(nsColor: .separatorColor))
                     Text("Grey “— Page —” lines mark where each scanned page starts. Exports made from the text leave them out.")
                         .font(.caption)
@@ -229,36 +212,18 @@ struct DocumentTextView: View {
                 if set.isImageMissing(pageID) {
                     ContentUnavailableView("Image missing", systemImage: "photo.badge.exclamationmark")
                 } else {
-                    PagePreview(url: set.url(for: page), version: page.imageVersion, marks: PageMarks(check: page.check),
-                                figures: page.figureList,
-                                onChange: { id, quad in
-                                    editFigures(String(localized: "Change Image Area"), page: pageID) { set.updateFigure(id, quad: quad, page: pageID) }
-                                },
-                                onSnap: { id in
-                                    editFigures(String(localized: "Fit Corners"), page: pageID) {
-                                        if !set.fitFigureCorners(id, page: pageID) { NSSound.beep() }
-                                    }
-                                },
-                                onRemove: { id in
-                                    editFigures(String(localized: "Remove Image Area"), page: pageID) { set.removeFigure(id, page: pageID) }
-                                },
-                                selectedFigure: selected,
-                                drawing: drawingFigure,
-                                onDrawn: { id, rect in
-                                    newFigure = nil
-                                    addArea(rect, id: id, page: pageID)
-                                },
-                                onSelect: { id in tools.areaSelectedOnScan(id, select: selectFigure) },
-                                onDrawCancelled: drawingCancelled,
-                                follow: target.flatMap { target in
-                                    target.page == set.documentPageNumber(of: pageID)
-                                        ? .init(y: ScrollSync.scanY(snippet: target.snippet, fraction: target.fraction,
-                                                                         lines: page.ocrLines ?? []),
-                                                at: target.line, token: target.token)
-                                        : nil
-                                })
-                        .id("\(pageID)#\(page.imageVersion)")
-                        .padding(16)
+                    FigureScan(set: set, page: page, tools: tools, figuresWithArea: set.usedFigureIDs,
+                               selectedFigure: selected, cursorFigure: cursorFigure, saveText: save,
+                               onDrawn: { id, rect in addArea(rect, id: id, page: pageID) },
+                               onSelect: selectFigure,
+                               onDrawingCancelled: { cursorFigure = nil },
+                               follow: target.flatMap { target in
+                                   target.page == set.documentPageNumber(of: pageID)
+                                       ? .init(y: ScrollSync.scanY(snippet: target.snippet, fraction: target.fraction,
+                                                                        lines: page.ocrLines ?? []),
+                                               at: target.line, token: target.token)
+                                       : nil
+                               })
                 }
                 ScanPageToolbar(set: set, pageID: pageID, actions: pageActions)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
@@ -272,33 +237,12 @@ struct DocumentTextView: View {
         }
     }
 
-    /// A tag with the cursor in it whose figure has no area (typed by hand): the next drag on
-    /// the scan marks its area.
-    private var drawingFigure: String? {
-        guard let id = cursorFigure, !set.usedFigureIDs.contains(id) else { return nil }
-        return id
-    }
-
-    /// Lisää kuva: a new tag at the cursor; the scan (on the cursor's page) waits for its area
-    /// to be drawn (crosshair). Escape, or a click without a drag, takes the tag out again.
-    private func addImageAtCursor() {
-        let id = Figure.newID(avoiding: set.usedFigureIDs.union(Markdown.tagIDs(in: draft)))
-        if tools.insertImageTag(id) { newFigure = id } else { NSSound.beep() }
-    }
-
-    /// Drawing an image's area was given up: a tag just added goes again; a tag typed by hand
-    /// stays, without its area.
-    private func drawingCancelled(_ id: String) {
-        if id == newFigure { tools.removeImageTag(id) }
-        newFigure = nil
-        cursorFigure = nil
-    }
-
     /// An image's area drawn on the scan: the tag (just added, or typed by hand) gets it.
     private func addArea(_ rect: CGRect, id: String, page pageID: UUID) {
         let line = tools.tagInsertionLine ?? 0
         var added: String?
-        editFigures(String(localized: "Add Image Area"), page: pageID) {
+        save()
+        set.editFigures(page: pageID, actionName: String(localized: "Add Image Area"), undoManager: undoManager) {
             added = set.addImageFromDocument(rect: rect, id: id, beforeLine: line, page: pageID)
         }
         guard let added else { return }
@@ -309,25 +253,6 @@ struct DocumentTextView: View {
             }
         }
         reveal(5)
-    }
-
-    /// An undoable change of a page's areas from here.
-    private func editFigures(_ actionName: String, page: UUID, _ change: () -> Void) {
-        save()
-        guard let before = set.figureSnapshot(page) else { return }
-        change()
-        Self.registerFigureUndo(undoManager, set: set, page: page, restoring: before, actionName: actionName)
-    }
-
-    private static func registerFigureUndo(_ undoManager: UndoManager?, set: DocumentSet, page: UUID,
-                                           restoring snapshot: DocumentSet.FigureSnapshot, actionName: String) {
-        guard let undoManager else { return }
-        undoManager.registerUndo(withTarget: set) { set in
-            guard let current = set.figureSnapshot(page) else { return }
-            set.restore(snapshot, page: page)
-            registerFigureUndo(undoManager, set: set, page: page, restoring: current, actionName: actionName)
-        }
-        undoManager.setActionName(actionName)
     }
 
     /// Replaces the document text with the pages combined anew; Undo brings the old text back.
@@ -353,11 +278,7 @@ struct DocumentTextView: View {
     private var toolRow: some View {
         HStack(spacing: 8) {
             if !showPreview {
-                Button(action: addImageAtCursor) {
-                    Label("Add Image", systemImage: "photo.badge.plus")
-                }
-                .labelStyle(.iconOnly)
-                .help("Add an image at the cursor: then drag on the scan to mark its area (Escape cancels)")
+                AddImageButton { tools.addImage(avoiding: set.usedFigureIDs.union(Markdown.tagIDs(in: draft))) }
                 TextToolButtons(tools: tools)
             }
             Spacer()
@@ -442,6 +363,19 @@ struct DocumentTextView: View {
 
 extension Array {
     subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}
+
+/// Lisää kuva: a new image tag at the cursor, whose area is then drawn on the scan.
+struct AddImageButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label("Add Image", systemImage: "photo.badge.plus")
+        }
+        .labelStyle(.iconOnly)
+        .help("Add an image at the cursor: then drag on the scan to mark its area (Escape cancels)")
+    }
 }
 
 /// Find & Replace, Next Unknown Word and the unknown-word count, for a `MarkdownEditor`.
@@ -803,21 +737,7 @@ struct MarkdownEditor: NSViewRepresentable {
 
     /// Ranges of marker lines (without their line break).
     static func markerLineRanges(in string: NSString) -> [NSRange] {
-        var ranges: [NSRange] = []
-        var location = 0
-        while location < string.length {
-            let line = string.lineRange(for: NSRange(location: location, length: 0))
-            var content = line
-            while content.length > 0, let last = string.substring(with: NSRange(location: NSMaxRange(content) - 1, length: 1)).first,
-                  last.isNewline {
-                content.length -= 1
-            }
-            if content.length > 0, string.character(at: content.location) == 0xE000 {
-                ranges.append(content)
-            }
-            location = NSMaxRange(line)
-        }
-        return ranges
+        lineRanges(in: string).filter { $0.length > 0 && string.character(at: $0.location) == DocumentText.markerPrefixUnit }
     }
 
     /// Stored form → editor form: marker lines get a readable label after the identifying character.
@@ -974,6 +894,31 @@ final class EditorTools: ObservableObject {
 
     /// Escape in the text while an image's area is being drawn: given up (true if handled).
     var onEscape: () -> Bool = { false }
+
+    // MARK: Lisää kuva
+
+    /// An image just added with Lisää kuva, its area not drawn yet.
+    private var newFigure: String?
+
+    /// Lisää kuva: a new tag (an id not in `used`) at the cursor; the scan (the cursor then in
+    /// the tag) waits for its area to be drawn. Escape, or a click without a drag, takes the
+    /// tag out again (`drawingCancelled`). Beeps if the tag can't go there.
+    func addImage(avoiding used: Set<String>) {
+        let id = Figure.newID(avoiding: used)
+        if insertImageTag(id) { newFigure = id } else { NSSound.beep() }
+    }
+
+    /// Image `id`'s area was drawn: its tag stays.
+    func areaDrawn(_ id: String) {
+        newFigure = nil
+    }
+
+    /// Drawing image `id`'s area was given up: a tag just added goes again; a tag typed by hand
+    /// stays, without its area.
+    func drawingCancelled(_ id: String) {
+        if id == newFigure { removeImageTag(id) }
+        newFigure = nil
+    }
 
     /// Scrolls so that the Markdown at `point` is at the top.
     func scroll(to point: ScrollSync.SourcePoint, fraction: Double = 0) {

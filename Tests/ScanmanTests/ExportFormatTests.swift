@@ -13,6 +13,16 @@ final class ExportFormatTests: XCTestCase {
         for format in ExportFormat.allCases { XCTAssertFalse(format.help.isEmpty) }
     }
 
+    func testOutputsAreNamedAfterTheSet() {
+        let folder = URL(fileURLWithPath: "/tmp/Kirjeet", isDirectory: true)
+        XCTAssertEqual(ExportFormat.scansPDF.output(in: folder, name: "Kirjeet").path, "/tmp/Kirjeet/Kirjeet.pdf")
+        XCTAssertEqual(ExportFormat.textPDF.output(in: folder, name: "Kirjeet").path, "/tmp/Kirjeet/Kirjeet (text).pdf")
+        XCTAssertEqual(ExportFormat.markdownFolder.output(in: folder, name: "Kirjeet").path,
+                       "/tmp/Kirjeet/Kirjeet (Markdown)/Kirjeet.md")
+        XCTAssertEqual(ExportFormat.websiteFolder.output(in: folder, name: "Kirjeet").path,
+                       "/tmp/Kirjeet/Kirjeet (website)/index.html")
+    }
+
     /// Every title and tooltip has a Finnish translation.
     func testFinnishLabels() throws {
         let url = URL(fileURLWithPath: #filePath)

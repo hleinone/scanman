@@ -348,7 +348,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     private func addFigureToDocument(_ rect: CGRect, id: String?, page pageID: UUID) -> String? {
         guard let page = page(pageID), let doc = document, let number = documentPageNumber(of: pageID) else { return nil }
         let lines = doc.text.components(separatedBy: "\n")
-        let section = Self.documentSection(page: number, in: lines)
+        let section = DocumentText.sectionLines(page: number, in: lines)
         let local = Array(lines[section])
         let at = section.lowerBound + insertionIndex(for: Figure(id: "", rect: rect, source: .user), on: page, lines: local)
         return addImageFromDocument(rect: rect, id: id, beforeLine: at, page: pageID)
@@ -714,6 +714,25 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         saveReportingErrors()
     }
 
+    /// Changes page `pageID`'s image areas (and the tags in its texts and the document text) as
+    /// one undoable step named `actionName`; undoing registers the way back, so Redo works too.
+    func editFigures(page pageID: UUID, actionName: String, undoManager: UndoManager?, _ change: () -> Void) {
+        guard let before = figureSnapshot(pageID) else { return }
+        change()
+        registerFigureUndo(undoManager, page: pageID, restoring: before, actionName: actionName)
+    }
+
+    private func registerFigureUndo(_ undoManager: UndoManager?, page pageID: UUID, restoring snapshot: FigureSnapshot,
+                                    actionName: String) {
+        guard let undoManager else { return }
+        undoManager.registerUndo(withTarget: self) { set in
+            guard let current = set.figureSnapshot(pageID) else { return }
+            set.restore(snapshot, page: pageID)
+            set.registerFigureUndo(undoManager, page: pageID, restoring: current, actionName: actionName)
+        }
+        undoManager.setActionName(actionName)
+    }
+
     /// A new image area drawn on page `pageID`'s scan. Its tag goes into the text that's
     /// edited: before combining the page's own text, after combining the page's section of the
     /// document text; at the line nearest the area's top, unless that text already has a tag
@@ -758,16 +777,6 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     }
 
     // MARK: Image areas from the document text
-
-    /// The lines of page `number`'s section of the document text (1-based), and where they start.
-    static func documentSection(page number: Int, in lines: [String]) -> Range<Int> {
-        var start = 0, end = lines.count
-        for (i, line) in lines.enumerated() {
-            guard let page = DocumentText.page(ofMarkerLine: line) else { continue }
-            if page <= number { start = i + 1 } else { end = i; break }
-        }
-        return start..<max(start, end)
-    }
 
     /// An image area drawn on page `pageID`'s scan (`rect`) for the document text. A tag `id`
     /// already in the document text gets the area; otherwise a new tag goes before `line`.

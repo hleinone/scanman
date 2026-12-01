@@ -25,25 +25,16 @@ enum PDFExporter {
         }
     }
 
-    /// `metadata`, if given, is the PDF's document information (else just `title`).
-    static func export(pages: [PageInput], title: String, metadata: DocumentMetadata? = nil, to url: URL,
-                       jpegQuality: CGFloat = 0.8) throws {
+    /// `metadata` is the PDF's document information.
+    static func export(pages: [PageInput], metadata: DocumentMetadata, to url: URL, jpegQuality: CGFloat = 0.8) throws {
         guard !pages.isEmpty else { throw ExportError.noPages }
-        let info: [CFString: Any] = metadata?.pdfInfo ?? [kCGPDFContextTitle: title, kCGPDFContextCreator: "Scanman"]
-        guard let ctx = CGContext(url as CFURL, mediaBox: nil, info as CFDictionary) else {
+        guard let ctx = CGContext(url as CFURL, mediaBox: nil, metadata.pdfInfo as CFDictionary) else {
             throw ExportError.cannotCreate(url)
         }
         for page in pages {
             let full = try ImageFiles.load(page.imageURL)
             // Re-encode as JPEG so the PDF embeds compact image data.
-            let image: CGImage
-            if let data = ImageFiles.jpegData(full, quality: jpegQuality),
-               let provider = CGDataProvider(data: data as CFData),
-               let jpeg = CGImage(jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) {
-                image = jpeg
-            } else {
-                image = full
-            }
+            let image = ImageFiles.jpegBacked(full, quality: jpegQuality) ?? full
             var box = CGRect(origin: .zero, size: pageSize(for: full, dpi: ImageFiles.dpi(of: page.imageURL)))
             ctx.beginPage(mediaBox: &box)
             ctx.interpolationQuality = .high

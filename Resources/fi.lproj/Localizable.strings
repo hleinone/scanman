@@ -1,5 +1,3 @@
-/* Scanman: Finnish interface text. Keys are the English text used in the code. */
-
 "%@ (text).pdf" = "%@ (teksti).pdf";
 "%lld dismissed warnings – Show" = "%lld kuitattua varoitusta – Näytä";
 "%lld need attention" = "%lld vaatii huomiota";
@@ -148,7 +146,6 @@
 "Read Again" = "Lue uudelleen";
 "Read all pages again in %@?" = "Luetaanko kaikki sivut uudelleen kielellä %@?";
 "Read all pages again with automatic language detection?" = "Luetaanko kaikki sivut uudelleen tunnistaen kieli automaattisesti?";
-"Read Pages Again" = "Lue sivut uudelleen";
 "reading pages…" = "luetaan sivuja…";
 "Reading…" = "Luetaan…";
 "Recognized text" = "Tunnistettu teksti";
@@ -204,6 +201,7 @@
 "The API key was rejected. Check it in Scanman > Settings." = "API-avain hylättiin. Tarkista se kohdassa Scanman > Asetukset.";
 "The Claude API returned an error (HTTP %lld)." = "Claude-rajapinta palautti virheen (HTTP %lld).";
 "The document text is made by combining the pages, once there are some." = "Asiakirjan teksti tehdään yhdistämällä sivut, kun sivuja on.";
+"The document text isn't changed: Read Again on a page updates its part of it." = "Asiakirjan teksti ei muutu: sivun Lue uudelleen päivittää sivun osuuden siinä.";
 "The image file %@ isn't in the set's pages folder. The page and its text are kept. Put the file back, or rescan the page." = "Kuvatiedostoa %@ ei ole kokoelman pages-kansiossa. Sivu ja sen teksti säilyvät. Palauta tiedosto tai skannaa sivu uudelleen.";
 "The image of page %lld is missing, so the PDF with scans leaves it out." = "Sivun %lld kuva puuttuu, joten se jää pois kuvallisesta PDF:stä.";
 "The images go to Anthropic's Claude API and each page costs a small amount. Pages that already have AI text are skipped." = "Kuvat lähetetään Anthropicin Claude-rajapintaan, ja jokainen sivu maksaa pienen summan. Sivut, joilla on jo tekoälyn teksti, ohitetaan.";
@@ -215,7 +213,6 @@
 "The page is tilted by about %lld°. Straighten it against the scanner's corner mark and rescan." = "Sivu on noin %lld° vinossa. Suorista se skannerin kulmamerkkiä vasten ja skannaa uudelleen.";
 "The page is too long to transcribe in one go." = "Sivu on liian pitkä litteroitavaksi kerralla.";
 "The page looks blank. Check it was placed face down." = "Sivu näyttää tyhjältä. Tarkista, että se on asetettu tekstipuoli alaspäin.";
-"The pages were read in the earlier language." = "Sivut luettiin aiemmalla kielellä.";
 "The place is estimated from the rows of writing on the scan. Pan and zoom to find the exact spot." = "Kohta on arvioitu skannauksen tekstirivien perusteella. Etsi tarkka kohta siirtämällä ja zoomaamalla.";
 "The scan failed: %@" = "Skannaus epäonnistui: %@";
 "The scanner finished but didn't return an image." = "Skanneri lopetti, mutta ei palauttanut kuvaa.";
@@ -237,8 +234,6 @@
 "Zoom In" = "Lähennä";
 "Zoom Out" = "Loitonna";
 "— Page %lld —" = "— Sivu %lld —";
-
-/* Image tags in the Markdown source */
 "Add Image" = "Lisää kuva";
 "This image has no area yet. With the cursor here, drag on the scan to mark it." = "Tällä kuvalla ei ole vielä rajausta. Kun kursori on tässä, rajaa kuva vetämällä skannauksen päällä.";
 "Make the document text anew from the pages. Your edits here are replaced (Undo brings them back)." = "Tee asiakirjan teksti uudelleen sivuista. Tähän tekemäsi muutokset korvataan (Kumoa palauttaa ne).";

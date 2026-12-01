@@ -310,9 +310,9 @@ final class FigureEditingTests: XCTestCase {
 
     func testDocumentSectionsFollowPageMarkers() {
         let lines = ["eka", "toka", DocumentText.markerLine(page: 2), "kolmas", DocumentText.markerLine(page: 3), "neljäs"]
-        XCTAssertEqual(DocumentSet.documentSection(page: 1, in: lines), 0..<2)
-        XCTAssertEqual(DocumentSet.documentSection(page: 2, in: lines), 3..<4)
-        XCTAssertEqual(DocumentSet.documentSection(page: 3, in: lines), 5..<6)
+        XCTAssertEqual(DocumentText.sectionLines(page: 1, in: lines), 0..<2)
+        XCTAssertEqual(DocumentText.sectionLines(page: 2, in: lines), 3..<4)
+        XCTAssertEqual(DocumentText.sectionLines(page: 3, in: lines), 5..<6)
     }
 
     func testAreaDrawnFromTheDocumentPutsItsTagInTheDocument() throws {

@@ -137,8 +137,6 @@ struct PageDetailView: View {
     /// The selected image: its tag has the text cursor, or it was clicked on the scan or in the
     /// preview. Its area is selected and editable on the scan.
     @State private var selectedFigure: String?
-    /// An image just added with Lisää kuva, its area not drawn yet.
-    @State private var newFigure: String?
     @State private var previewImages: [String: CGImage] = [:]
     @AppStorage("markdownPreview") private var showPreview = false
     @Environment(\.undoManager) private var undoManager
@@ -191,27 +189,6 @@ struct PageDetailView: View {
         }
     }
 
-    /// Changes the page's image areas (and the image tags in its text) as one undoable step.
-    /// Typed text is saved first, so the image tag change doesn't fight unsaved edits.
-    private func editFigures(_ actionName: String, _ change: () -> Void) {
-        saveDraft()
-        guard let before = set.figureSnapshot(pageID) else { return }
-        change()
-        Self.registerUndo(undoManager, set: set, page: pageID, restoring: before, actionName: actionName)
-    }
-
-    /// Registers restoring `snapshot`; undoing registers the way back, so Redo works too.
-    private static func registerUndo(_ undoManager: UndoManager?, set: DocumentSet, page: UUID,
-                                     restoring snapshot: DocumentSet.FigureSnapshot, actionName: String) {
-        guard let undoManager else { return }
-        undoManager.registerUndo(withTarget: set) { set in
-            guard let current = set.figureSnapshot(page) else { return }
-            set.restore(snapshot, page: page)
-            registerUndo(undoManager, set: set, page: page, restoring: current, actionName: actionName)
-        }
-        undoManager.setActionName(actionName)
-    }
-
     /// Saves the draft if it differs from the page's current text. Same rule as Save Text.
     /// After combining, the page's text isn't edited here.
     private func saveDraft() {
@@ -234,28 +211,12 @@ struct PageDetailView: View {
                     Text("The image file \(page.fileName) isn't in the set's pages folder. The page and its text are kept. Put the file back, or rescan the page.")
                 }
             } else {
-                PagePreview(url: set.url(for: page), version: page.imageVersion, marks: PageMarks(check: page.check),
-                            figures: page.figureList,
-                            onChange: { id, quad in
-                                editFigures(String(localized: "Change Image Area")) { set.updateFigure(id, quad: quad, page: pageID) }
-                            },
-                            onSnap: { id in
-                                editFigures(String(localized: "Fit Corners")) {
-                                    if !set.fitFigureCorners(id, page: pageID) { NSSound.beep() }
-                                }
-                            },
-                            onRemove: { id in editFigures(String(localized: "Remove Image Area")) { set.removeFigure(id, page: pageID) } },
-                            selectedFigure: selectedFigure,
-                            drawing: drawingFigure(page),
-                            onDrawn: { id, rect in
-                                newFigure = nil
-                                addArea(rect, id: id)
-                            },
-                            onSelect: { id in textTools.areaSelectedOnScan(id) { selectedFigure = $0 } },
-                            onDrawCancelled: drawingCancelled)
-                    // A new page (or a new image) starts at the last chosen fit.
-                    .id("\(page.id)#\(page.imageVersion)")
-                    .padding(16)
+                // The selected image is also the one whose tag has the cursor.
+                FigureScan(set: set, page: page, tools: textTools, figuresWithArea: figuresWithArea(page),
+                           selectedFigure: selectedFigure, cursorFigure: selectedFigure, saveText: saveDraft,
+                           onDrawn: { id, rect in addArea(rect, id: id) },
+                           onSelect: { selectedFigure = $0 },
+                           onDrawingCancelled: { selectedFigure = nil })
             }
         }
         .overlay(alignment: .bottomLeading) {
@@ -267,35 +228,9 @@ struct PageDetailView: View {
 
     // MARK: Image tags and their areas
 
-    /// A tag typed by hand with the cursor in it whose figure has no area: the next drag on the
-    /// scan marks its area.
-    private func drawingFigure(_ page: Page) -> String? {
-        guard let id = selectedFigure, !page.figureList.contains(where: { $0.id == id }) else { return nil }
-        return id
-    }
-
-    /// Lisää kuva: a new tag at the cursor, and the scan waits for its area to be drawn
-    /// (crosshair). Escape, or a click without a drag, takes the tag out again.
-    private func addImage() {
-        let id = Figure.newID(avoiding: set.usedFigureIDs.union(Markdown.tagIDs(in: draft)))
-        if textTools.insertImageTag(id) { newFigure = id } else { NSSound.beep() }
-    }
-
-    /// Drawing an image's area was given up: a tag just added goes again; a tag typed by hand
-    /// stays, without its area.
-    private func drawingCancelled(_ id: String) {
-        if id == newFigure { textTools.removeImageTag(id) }
-        newFigure = nil
-        selectedFigure = nil
-    }
-
-    private var addImageButton: some View {
-        Button(action: addImage) {
-            Label("Add Image", systemImage: "photo.badge.plus")
-        }
-        .labelStyle(.iconOnly)
-        .help("Add an image at the cursor: then drag on the scan to mark its area (Escape cancels)")
-    }
+    /// The page's figures with an area: a tag of any other id is red in the text, and drawn on
+    /// the scan with the cursor in it.
+    private func figuresWithArea(_ page: Page) -> Set<String> { Set(page.figureList.map(\.id)) }
 
     // MARK: Check result and text
 
@@ -379,8 +314,11 @@ struct PageDetailView: View {
     }
 
     /// A new image area drawn on the scan (its tag goes into the text that's edited).
-    private func addArea(_ rect: CGRect, id: String? = nil) {
-        editFigures(String(localized: "Add Image Area")) { set.addFigure(rect, id: id, page: pageID) }
+    private func addArea(_ rect: CGRect, id: String) {
+        saveDraft()
+        set.editFigures(page: pageID, actionName: String(localized: "Add Image Area"), undoManager: undoManager) {
+            set.addFigure(rect, id: id, page: pageID)
+        }
     }
 
     private func issueRow(_ issue: PageCheck.Issue, index: Int, page: Page) -> some View {
@@ -446,25 +384,7 @@ struct PageDetailView: View {
             PreviewToggle(preview: $showPreview)
                 .controlSize(.small)
         }
-        ZStack {
-            MarkdownEditor(text: .constant(text), language: set.textLanguage, tools: textTools,
-                           figuresWithArea: Set(page.figureList.map(\.id)),
-                           onCursorFigure: { id in if !showPreview { selectedFigure = id } },
-                           isActive: !showPreview, isEditable: false)
-                .opacity(showPreview ? 0 : 1)
-                .allowsHitTesting(!showPreview)
-            if showPreview {
-                MarkdownPreview(text: text, images: previewImages, selectedFigure: selectedFigure,
-                                onSelectFigure: { selectedFigure = $0 })
-            }
-        }
-        .onChange(of: showPreview) { selectedFigure = nil }
-        .border(Color(nsColor: .separatorColor))
-        .task(id: FigureThumbnails.sources(for: page, imageURL: set.url(for: page))) {
-            let sources = FigureThumbnails.sources(for: page, imageURL: set.url(for: page))
-            previewImages = await FigureThumbnails.make(sources, maxSide: 900)
-                .compactMapValues { $0.cgImage(forProposedRect: nil, context: nil, hints: nil) }
-        }
+        editor(page, text: .constant(text), isEditable: false)
     }
 
     @ViewBuilder
@@ -495,42 +415,36 @@ struct PageDetailView: View {
             }
             Spacer()
             if !showPreview {
-                addImageButton
+                AddImageButton { textTools.addImage(avoiding: set.usedFigureIDs.union(Markdown.tagIDs(in: draft))) }
                 TextToolButtons(tools: textTools)
                     .labelStyle(.iconOnly)
             }
             PreviewToggle(preview: $showPreview)
         }
         .controlSize(.small)
-        // The same editor as the document text: find and replace, spell checking in the set's language.
+        editor(page, text: $draft, isEditable: true)
+    }
+
+    /// The same editor as the document text (find and replace, spell checking in the set's
+    /// language), or its preview.
+    private func editor(_ page: Page, text: Binding<String>, isEditable: Bool) -> some View {
         ZStack {
-        MarkdownEditor(text: $draft, language: set.textLanguage, tools: textTools,
-                       figuresWithArea: Set(page.figureList.map(\.id)),
-                       onCursorFigure: { id in if !showPreview { selectedFigure = id } },
-                       isActive: !showPreview)
-            // Kept (hidden) under the preview, so its cursor and scroll stay where they were.
-            .opacity(showPreview ? 0 : 1)
-            .allowsHitTesting(!showPreview)
+            MarkdownEditor(text: text, language: set.textLanguage, tools: textTools,
+                           figuresWithArea: figuresWithArea(page),
+                           onCursorFigure: { id in if !showPreview { selectedFigure = id } },
+                           isActive: !showPreview, isEditable: isEditable)
+                // Kept (hidden) under the preview, so its cursor and scroll stay where they were.
+                .opacity(showPreview ? 0 : 1)
+                .allowsHitTesting(!showPreview)
             if showPreview {
-                MarkdownPreview(text: draft, images: previewImages, selectedFigure: selectedFigure,
+                MarkdownPreview(text: text.wrappedValue, images: previewImages, selectedFigure: selectedFigure,
                                 onSelectFigure: { selectedFigure = $0 })
             }
         }
         // The same rules as the document view (`FigureSelection`): switching clears it.
         .onChange(of: showPreview) { selectedFigure = nil }
-        .onAppear {
-            textTools.onEscape = {
-                guard let page = set.page(pageID), let id = drawingFigure(page) else { return false }
-                drawingCancelled(id)
-                return true
-            }
-        }
-            .border(Color(nsColor: .separatorColor))
-            .task(id: FigureThumbnails.sources(for: page, imageURL: set.url(for: page))) {
-                let sources = FigureThumbnails.sources(for: page, imageURL: set.url(for: page))
-                previewImages = await FigureThumbnails.make(sources, maxSide: 900)
-                    .compactMapValues { $0.cgImage(forProposedRect: nil, context: nil, hints: nil) }
-            }
+        .border(Color(nsColor: .separatorColor))
+        .figureThumbnails(FigureThumbnails.sources(for: [page], in: set), into: $previewImages)
     }
 
     /// Current text and Claude's text side by side, read-only. The user decides which to keep.

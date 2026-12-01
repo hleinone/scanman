@@ -189,7 +189,7 @@ final class LineJoiningTests: XCTestCase {
         XCTAssertEqual(markdown, "# Otsikko\n\nEka kappale.\n\nToka kappale\njatkuu.\n")
         XCTAssertFalse(markdown.contains("Page"))
         XCTAssertFalse(markdown.contains(String(DocumentText.markerPrefix)))
-        let html = RichExport.html(DocumentText.blocks(of: doc, markPageBreaks: false), resolved: [:], title: "T", language: "fi-FI")
+        let html = RichExport.html(DocumentText.blocks(of: doc, markPageBreaks: false), resolved: [:], metadata: DocumentMetadata().resolved(setName: "T", textLanguage: "fi-FI"))
         XCTAssertFalse(html.contains("Page"))
         XCTAssertFalse(html.contains(String(DocumentText.markerPrefix)))
     }
@@ -198,7 +198,7 @@ final class LineJoiningTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("scanman-text-\(UUID().uuidString).pdf")
         defer { try? FileManager.default.removeItem(at: url) }
         let long = String(repeating: "Tämä on pitkä kappale, joka täyttää sivun. ", count: 400)
-        try TextPDFExporter.export(blocks: [.paragraph([.text(long)]), .pageMarker(2), .paragraph([.text("Loppu.")])], title: "Testi", to: url)
+        try TextPDFExporter.export(blocks: [.paragraph([.text(long)]), .pageMarker(2), .paragraph([.text("Loppu.")])], metadata: DocumentMetadata().resolved(setName: "Testi", textLanguage: ""), to: url)
         let doc = try XCTUnwrap(CGPDFDocument(url as CFURL))
         XCTAssertGreaterThan(doc.numberOfPages, 1)
         XCTAssertEqual(doc.page(at: 1)?.getBoxRect(.mediaBox).width ?? 0, 595.28, accuracy: 0.1)

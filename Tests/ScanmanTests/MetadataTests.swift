@@ -59,7 +59,7 @@ final class MetadataTests: XCTestCase {
 
     func testTheWebPageHead() {
         let html = RichExport.html(DocumentText.blocks(of: "# Oma otsikko\n\nTeksti.", markPageBreaks: false), resolved: [:],
-                                   title: "Ei tämä", language: "en-US", metadata: details)
+                                   metadata: details)
         XCTAssertTrue(html.contains("<html lang=\"fi\">"))
         XCTAssertTrue(html.contains("<title>Kokoelma</title>"))
         XCTAssertTrue(html.contains("<meta name=\"author\" content=\"Matti Meikäläinen\">"))
@@ -76,7 +76,7 @@ final class MetadataTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("scanman-meta-\(UUID().uuidString).pdf")
         defer { try? FileManager.default.removeItem(at: url) }
         try TextPDFExporter.export(blocks: DocumentText.blocks(of: "# Oma otsikko\n\nTeksti.", markPageBreaks: false),
-                                   title: "Ei tämä", metadata: details, to: url)
+                                   metadata: details, to: url)
         let pdf = try XCTUnwrap(PDFDocument(url: url))
         let attributes = try XCTUnwrap(pdf.documentAttributes)
         XCTAssertEqual(attributes[PDFDocumentAttribute.titleAttribute] as? String, "Kokoelma")

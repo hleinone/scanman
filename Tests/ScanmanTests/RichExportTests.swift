@@ -83,7 +83,7 @@ final class RichExportTests: XCTestCase {
         - kaksi
 
         """)
-        let html = RichExport.html(blocks, resolved: resolved, title: "Kylä & Koulu", language: "fi-FI")
+        let html = RichExport.html(blocks, resolved: resolved, metadata: DocumentMetadata().resolved(setName: "Kylä & Koulu", textLanguage: "fi-FI"))
         XCTAssertTrue(html.contains("<html lang=\"fi\">"))
         XCTAssertTrue(html.contains("<title>Kylä &amp; Koulu</title>"))
         XCTAssertTrue(html.contains("<h1>Kylän koulu</h1>"))
@@ -107,7 +107,7 @@ final class RichExportTests: XCTestCase {
         let crops = RichExport.crops(RichExport.resolve(blocks, pages: [([figure], page)]))
         XCTAssertEqual(crops.count, 1)
         let url = folder.appendingPathComponent("text.pdf")
-        try TextPDFExporter.export(blocks: blocks, images: crops, title: "Testi", to: url)
+        try TextPDFExporter.export(blocks: blocks, images: crops, metadata: DocumentMetadata().resolved(setName: "Testi", textLanguage: ""), to: url)
         let pdf = try XCTUnwrap(CGPDFDocument(url as CFURL))
         XCTAssertEqual(pdf.numberOfPages, 1)
         // Render the page and look for the red of the image.
@@ -132,7 +132,7 @@ final class ExportTitleTests: XCTestCase {
 
     func testTheWebPageHasTheTitleOnce() {
         let blocks = DocumentText.blocks(of: text, markPageBreaks: false)
-        let html = RichExport.html(blocks, resolved: [:], title: "Kokoelman nimi", language: "fi-FI")
+        let html = RichExport.html(blocks, resolved: [:], metadata: DocumentMetadata().resolved(setName: "Kokoelman nimi", textLanguage: "fi-FI"))
         XCTAssertTrue(html.contains("<title>Kokoelman nimi</title>"))
         XCTAssertEqual(html.components(separatedBy: "Kokoelman nimi").count - 1, 1, "only in <title>")
         let body = html.components(separatedBy: "<body>").last ?? ""
@@ -146,7 +146,7 @@ final class ExportTitleTests: XCTestCase {
     func testThePDFStartsWithTheDocumentsOwnHeadingAndHasTheSetNameAsTitle() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("scanman-title-\(UUID().uuidString).pdf")
         defer { try? FileManager.default.removeItem(at: url) }
-        try TextPDFExporter.export(blocks: DocumentText.blocks(of: text, markPageBreaks: false), title: "Kokoelman nimi", to: url)
+        try TextPDFExporter.export(blocks: DocumentText.blocks(of: text, markPageBreaks: false), metadata: DocumentMetadata().resolved(setName: "Kokoelman nimi", textLanguage: ""), to: url)
         let pdf = try XCTUnwrap(PDFDocument(url: url))
         XCTAssertEqual(pdf.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String, "Kokoelman nimi")
         let first = try XCTUnwrap(pdf.page(at: 0)?.string)
