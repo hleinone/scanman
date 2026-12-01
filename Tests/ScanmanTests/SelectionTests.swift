@@ -6,15 +6,15 @@ final class SelectionTests: XCTestCase {
     private let new = UUID(), other = UUID()
 
     func testFirstPageOfASetIsSelected() {
-        XCTAssertEqual(DocumentSet.selection(afterAdding: new, current: nil, hadPages: false), new)
-        XCTAssertEqual(DocumentSet.selection(afterAdding: new, current: other, hadPages: false), new)
+        XCTAssertEqual(SetView.selection(afterAdding: new, current: nil, hadPages: false), new)
+        XCTAssertEqual(SetView.selection(afterAdding: new, current: other, hadPages: false), new)
     }
 
     func testNewPageIsSelectedWhenNothingIs() {
-        XCTAssertEqual(DocumentSet.selection(afterAdding: new, current: nil, hadPages: true), new)
+        XCTAssertEqual(SetView.selection(afterAdding: new, current: nil, hadPages: true), new)
     }
 
     func testSelectionStaysOnThePageBeingWorkedOn() {
-        XCTAssertEqual(DocumentSet.selection(afterAdding: new, current: other, hadPages: true), other)
+        XCTAssertEqual(SetView.selection(afterAdding: new, current: other, hadPages: true), other)
     }
 }

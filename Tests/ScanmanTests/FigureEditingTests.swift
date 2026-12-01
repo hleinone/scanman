@@ -147,12 +147,12 @@ final class FigureEditingTests: XCTestCase {
             return (lines[i], CGRect(x: 0.1, y: 1 - top - 0.03, width: 0.8, height: 0.03))
         }
         // An area starting just above line 4 goes before it.
-        XCTAssertEqual(Gaps.insertionIndex(forTop: 0.41, textLines: lines, ocrLines: ocr, rows: []), 4)
-        XCTAssertEqual(Gaps.insertionIndex(forTop: 0.02, textLines: lines, ocrLines: ocr, rows: []), 0)
-        XCTAssertEqual(Gaps.insertionIndex(forTop: 0.97, textLines: lines, ocrLines: ocr, rows: []), 10)
-        XCTAssertEqual(Gaps.insertionIndex(forTop: 0.5, textLines: [], ocrLines: [], rows: []), 0)
+        XCTAssertEqual(ScanRows.insertionIndex(forTop: 0.41, textLines: lines, ocrLines: ocr, rows: []), 4)
+        XCTAssertEqual(ScanRows.insertionIndex(forTop: 0.02, textLines: lines, ocrLines: ocr, rows: []), 0)
+        XCTAssertEqual(ScanRows.insertionIndex(forTop: 0.97, textLines: lines, ocrLines: ocr, rows: []), 10)
+        XCTAssertEqual(ScanRows.insertionIndex(forTop: 0.5, textLines: [], ocrLines: [], rows: []), 0)
         // Image lines aren't rows of writing.
-        XCTAssertEqual(Gaps.writtenLines(["a", "![Kuva](figure:x)", "", "b"]), [0, 3])
+        XCTAssertEqual(ScanRows.writtenLines(["a", "![Kuva](figure:x)", "", "b"]), [0, 3])
     }
 
     func testTagUsesRecognizedLinesOnPicturePages() {
@@ -162,8 +162,8 @@ final class FigureEditingTests: XCTestCase {
         let lines = ["Ensimmäisen kuvan teksti alkaa tästä", "ja jatkuu toisella rivillä.", "Toisen kuvan teksti."]
         let tops: [CGFloat] = [0.43, 0.46, 0.92]
         let ocr = zip(lines, tops).map { (text: $0.0, box: CGRect(x: 0.1, y: 1 - $0.1 - 0.02, width: 0.8, height: 0.02)) }
-        XCTAssertEqual(Gaps.insertionIndex(forTop: 0.05, textLines: lines, ocrLines: ocr, rows: []), 0)
-        XCTAssertEqual(Gaps.insertionIndex(forTop: 0.55, textLines: lines, ocrLines: ocr, rows: []), 2)
+        XCTAssertEqual(ScanRows.insertionIndex(forTop: 0.05, textLines: lines, ocrLines: ocr, rows: []), 0)
+        XCTAssertEqual(ScanRows.insertionIndex(forTop: 0.55, textLines: lines, ocrLines: ocr, rows: []), 2)
     }
 
     func testRemovingTags() {

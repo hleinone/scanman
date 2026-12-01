@@ -16,12 +16,12 @@ final class DraftTests: XCTestCase {
     }
 
     func testUntouchedDraftFollowsNewText() {
-        XCTAssertEqual(Page.draft("", afterFinalTextChangedFrom: "", to: "OCR text"), "OCR text")
-        XCTAssertEqual(Page.draft("old OCR", afterFinalTextChangedFrom: "old OCR", to: "new OCR"), "new OCR")
+        XCTAssertEqual(Draft.updated("", keptTextChangedFrom: "", to: "OCR text"), "OCR text")
+        XCTAssertEqual(Draft.updated("old OCR", keptTextChangedFrom: "old OCR", to: "new OCR"), "new OCR")
     }
 
     func testTypedDraftIsKeptWhenTextChanges() {
-        XCTAssertEqual(Page.draft("my typing", afterFinalTextChangedFrom: "", to: "OCR text"), "my typing")
-        XCTAssertEqual(Page.draft("my fix", afterFinalTextChangedFrom: "OCR", to: "AI-assisted OCR"), "my fix")
+        XCTAssertEqual(Draft.updated("my typing", keptTextChangedFrom: "", to: "OCR text"), "my typing")
+        XCTAssertEqual(Draft.updated("my fix", keptTextChangedFrom: "OCR", to: "AI-assisted OCR"), "my fix")
     }
 }

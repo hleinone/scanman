@@ -118,9 +118,8 @@ struct Thumbnail: View {
 struct PageDetailView: View {
     @ObservedObject var set: DocumentSet
     let pageID: UUID
-    let onRescan: () -> Void
-    let onReadAgain: () -> Void
-    let onImproveWithAI: () -> Void
+    /// Rescan, Read Again and Improve with AI, on the scan.
+    let actions: PageActions
     /// After combining: open the document text at this page.
     var onOpenInDocument: () -> Void = {}
     /// Set when every page is checked and the set isn't combined: Siirry viimeistelyyn.
@@ -144,7 +143,7 @@ struct PageDetailView: View {
     private enum TextMode: Hashable { case yours, compare }
 
     private var page: Page? { self.set.page(pageID) }
-    private var number: Int { (self.set.pages.firstIndex { $0.id == pageID } ?? 0) + 1 }
+    private var number: Int { self.set.pageNumber(of: pageID) ?? 1 }
 
     var body: some View {
         if let page {
@@ -162,7 +161,7 @@ struct PageDetailView: View {
                 }
             }
             .onChange(of: page.text) { oldValue, newValue in
-                draft = Page.draft(draft, afterFinalTextChangedFrom: oldValue, to: newValue)
+                draft = Draft.updated(draft, keptTextChangedFrom: oldValue, to: newValue)
             }
             // Keep typed text when the page is left without pressing Save Text: another page is
             // selected (also after a new scan or import), another set is opened, or the window closes.
@@ -192,10 +191,7 @@ struct PageDetailView: View {
     /// Saves the draft if it differs from the page's current text. Same rule as Save Text.
     /// After combining, the page's text isn't edited here.
     private func saveDraft() {
-        guard !set.isCombined, let page = self.set.page(pageID), draft != page.text,
-              // The set may have just been moved to the Trash; don't recreate its folder.
-              FileManager.default.fileExists(atPath: self.set.manifestURL.path)
-        else { return }
+        guard !set.isCombined, let page = self.set.page(pageID), draft != page.text else { return }
         set.setEditedText(page.editedText(forDraft: draft), for: page.id)
     }
 
@@ -220,9 +216,7 @@ struct PageDetailView: View {
             }
         }
         .overlay(alignment: .bottomLeading) {
-            ScanPageToolbar(set: set, pageID: page.id,
-                            actions: PageActions(rescan: { _ in onRescan() }, readAgain: { _ in onReadAgain() },
-                                                 improveWithAI: { _ in onImproveWithAI() }))
+            ScanPageToolbar(set: set, pageID: page.id, actions: actions)
         }
     }
 
@@ -287,13 +281,13 @@ struct PageDetailView: View {
             VStack(alignment: .leading, spacing: 6) {
                 if let aiText = page.aiText {
                     if !set.isCombined {
-                    Picker("", selection: $textMode) {
-                        Text("Your text").tag(TextMode.yours)
-                        Text("Compare with AI").tag(TextMode.compare)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+                        Picker("", selection: $textMode) {
+                            Text("Your text").tag(TextMode.yours)
+                            Text("Compare with AI").tag(TextMode.compare)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize()
                     }
                     if textMode == .compare && !set.isCombined {
                         compareView(page, aiText: aiText)

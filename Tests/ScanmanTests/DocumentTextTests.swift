@@ -117,6 +117,15 @@ final class DocumentTextTests: XCTestCase {
         XCTAssertEqual(set.document, edited)
     }
 
+    /// A view saving its typed text as a trashed set closes doesn't make the set's folder again.
+    func testSavingASetWhoseFolderIsGoneDoesNothing() throws {
+        let page = UUID()
+        let set = try makeSet([(page, "teksti", nil)])
+        try FileManager.default.removeItem(at: folder)
+        set.setEditedText("uusi teksti", for: page)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+    }
+
     func testPagesWithGaps() throws {
         let set = try makeSet([(UUID(), "ei aukkoja", nil), (UUID(), "[?] ja [?]", nil), (UUID(), "yksi [?]", nil)])
         XCTAssertEqual(set.pagesWithGaps.map(\.number), [2, 3])

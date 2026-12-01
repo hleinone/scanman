@@ -77,7 +77,7 @@ final class GapsTests: XCTestCase {
 
     func testDetectsRowsTopFirstWithTheirInkExtent() {
         let pixels = page(bars: [(100...119, 40...360), (160...179, 40...300), (220...239, 80...360)], border: true)
-        let rows = Gaps.detectRows(pixels: pixels, width: 400, height: 600)
+        let rows = ScanRows.detect(pixels: pixels, width: 400, height: 600)
         XCTAssertEqual(rows.count, 3)
         XCTAssertEqual(rows[0].midY, 1 - 110.0 / 600, accuracy: 0.01)
         XCTAssertEqual(rows[2].midY, 1 - 230.0 / 600, accuracy: 0.01)
@@ -94,14 +94,14 @@ final class GapsTests: XCTestCase {
             (240...259, 40...360),
             (400...400, 200...203),          // speck
         ])
-        let rows = Gaps.detectRows(pixels: pixels, width: 400, height: 600)
+        let rows = ScanRows.detect(pixels: pixels, width: 400, height: 600)
         XCTAssertEqual(rows.count, 4)
         XCTAssertEqual(rows[1].midY, 1 - 170.0 / 600, accuracy: 0.015)
         XCTAssertEqual(rows[2].midY, 1 - 190.0 / 600, accuracy: 0.015)
     }
 
     func testBlankPageHasNoRows() {
-        XCTAssertEqual(Gaps.detectRows(pixels: page(bars: []), width: 400, height: 600), [])
+        XCTAssertEqual(ScanRows.detect(pixels: page(bars: []), width: 400, height: 600), [])
     }
 
     // MARK: Mapping lines to the page
@@ -160,7 +160,7 @@ final class GapsTests: XCTestCase {
         let textLines = (0..<10).map { $0 == 1 ? "toinen rivi on tämä tässä" : "rivi \($0) [?]" }
         // Line 1 "matched" to a box near the bottom of the page: far off the spacing.
         let ocr: [(text: String, box: CGRect)] = [("toinen rivi on tama tassa", lineRow(8))]
-        let layout = Gaps.layout(textLines: textLines, ocrLines: ocr, extent: rows)!
+        let layout = ScanRows.layout(textLines: textLines, ocrLines: ocr, extent: rows)!
         XCTAssertTrue(layout.anchors.isEmpty)
     }
 

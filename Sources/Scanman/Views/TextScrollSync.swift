@@ -28,6 +28,9 @@ final class TextScrollSync: ObservableObject {
 
     private var token = 0
     private var pending: Task<Void, Never>?
+    /// How long scrolling must settle before the scan goes to another page, so pages don't
+    /// flicker past.
+    private static let pageChangeDelay: Duration = .milliseconds(120)
 
     /// The user scrolled the text: the scan follows. Within a page right away; to another page
     /// once the scrolling settles a moment, so pages don't flicker past.
@@ -38,7 +41,7 @@ final class TextScrollSync: ObservableObject {
             return
         }
         pending = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(120))
+            try? await Task.sleep(for: Self.pageChangeDelay)
             guard !Task.isCancelled else { return }
             self?.show(reading)
         }

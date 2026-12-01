@@ -64,7 +64,7 @@
 "Drag pages to change their order." = "Muuta sivujen järjestystä vetämällä.";
 "Drag to move the page. Scroll or pinch to zoom. Double-click to switch between the whole page and the gap." = "Siirrä sivua vetämällä. Zoomaa vierittämällä tai nipistämällä. Kaksoisklikkaus vaihtaa koko sivun ja aukon välillä.";
 "Each document set has its own text language, chosen when you create the set. To change it later, use the language menu next to the set's name, or Control-click the set and choose Edit Set…." = "Jokaisella asiakirjakokoelmalla on oma tekstin kielensä, joka valitaan kokoelmaa luotaessa. Voit vaihtaa sen myöhemmin kokoelman nimen vieressä olevasta kielivalikosta tai Ctrl-klikkaamalla kokoelmaa ja valitsemalla Muokkaa kokoelmaa….";
-"Each set gets its own folder and becomes one PDF." = "Jokainen kokoelma saa oman kansionsa, ja siitä tulee yksi PDF.";
+"Each set is a folder of its own: scan its pages, combine them into one document and export it." = "Jokainen kokoelma on oma kansionsa: skannaa sen sivut, yhdistä ne yhdeksi asiakirjaksi ja vie se.";
 "Edit Document Set" = "Muokkaa asiakirjakokoelmaa";
 "Edit Set…" = "Muokkaa kokoelmaa…";
 "edited by you" = "muokattu käsin";

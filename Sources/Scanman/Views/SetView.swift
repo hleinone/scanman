@@ -34,9 +34,8 @@ struct SetView: View {
     @State private var currentPage = CurrentPage()
 
     private struct DocumentRefreshRequest: Identifiable {
-        enum Kind { case readAgain, ai, rescanned }
         var page: UUID
-        var kind: Kind
+        var kind: DocumentSet.DocumentRefresh
         var id: UUID { page }
     }
     @Environment(\.openSettings) private var openSettings
@@ -93,9 +92,7 @@ struct SetView: View {
             PageDetailView(
                 set: set,
                 pageID: id,
-                onRescan: { requestRescan(id) },
-                onReadAgain: { readAgain(id) },
-                onImproveWithAI: { improveWithAI(id) },
+                actions: pageActions,
                 onOpenInDocument: { openDocument(at: id) },
                 onFinish: set.isCombined || !set.allPagesChecked ? nil : { requestStage(.finishing) },
                 gapFillRequested: gapFillRequest == id,
@@ -131,7 +128,7 @@ struct SetView: View {
                 Text("The new scan is read again from scratch, so the text you corrected and the AI text on this page will be lost.")
             }
             .confirmationDialog(
-                confirmDocumentRefresh.map { String(localized: "Update page \(pageNumber($0.page)) in the document text?") } ?? "",
+                confirmDocumentRefresh.map { String(localized: "Update page \(set.pageNumber(of: $0.page) ?? 1) in the document text?") } ?? "",
                 isPresented: Binding(get: { confirmDocumentRefresh != nil }, set: { if !$0 { confirmDocumentRefresh = nil } }),
                 presenting: confirmDocumentRefresh
             ) { request in
@@ -417,8 +414,6 @@ struct SetView: View {
         if set.isCombined { confirmDocumentRefresh = .init(page: id, kind: .readAgain) } else { set.read(id) }
     }
 
-    private func pageNumber(_ id: UUID) -> Int { (set.pages.firstIndex { $0.id == id } ?? 0) + 1 }
-
     private func refreshMessage(_ request: DocumentRefreshRequest) -> String {
         let message = refreshAction(request)
         guard set.paragraphContinuesIntoPage(request.page) else { return message }
@@ -426,7 +421,7 @@ struct SetView: View {
     }
 
     private func refreshAction(_ request: DocumentRefreshRequest) -> String {
-        let number = pageNumber(request.page)
+        let number = set.pageNumber(of: request.page) ?? 1
         switch request.kind {
         case .readAgain:
             return String(localized: "Page \(number) is read again, and its part of the document text (between its page markers) is replaced with the new text. Your other edits stay. Undo (⌘Z) brings the old text back.")
@@ -440,9 +435,7 @@ struct SetView: View {
     private func performRefresh(_ request: DocumentRefreshRequest) {
         switch request.kind {
         case .readAgain, .rescanned: set.readAgainIntoDocument(request.page)
-        case .ai:
-            guard let key = KeychainStore.readAPIKey() else { showNoAPIKey = true; return }
-            set.improveWithAIIntoDocument(request.page, apiKey: key)
+        case .ai: withAPIKey { set.improveWithAIIntoDocument(request.page, apiKey: $0) }
         }
     }
 
@@ -463,11 +456,11 @@ struct SetView: View {
 
     /// Rescans a page, asking first if that would throw away text the user corrected or chose.
     private func requestRescan(_ id: UUID) {
-        if DocumentSet.rescanLosesText(set.page(id)) { confirmRescan = id } else { scanPage(replacing: id) }
+        if Self.rescanLosesText(set.page(id)) { confirmRescan = id } else { scanPage(replacing: id) }
     }
 
     private var rescanTitle: String {
-        let number = (set.pages.firstIndex { $0.id == confirmRescan } ?? 0) + 1
+        let number = confirmRescan.flatMap(set.pageNumber(of:)) ?? 1
         return String(localized: "Rescan page \(number)?")
     }
 
@@ -482,7 +475,7 @@ struct SetView: View {
                 } else {
                     page = try set.addPage(imageAt: url, move: true)
                 }
-                selectedPage = DocumentSet.selection(afterAdding: page.id, current: selectedPage, hadPages: hadPages)
+                selectedPage = Self.selection(afterAdding: page.id, current: selectedPage, hadPages: hadPages)
                 set.read(page.id)
                 // After combining, a rescanned page's text can go into the document too.
                 if id != nil, set.isCombined { confirmDocumentRefresh = .init(page: page.id, kind: .rescanned) }
@@ -527,7 +520,7 @@ struct SetView: View {
                 let hadPages = !set.pages.isEmpty
                 let page = try set.addPage(imageAt: url, move: false)
                 set.read(page.id)
-                selectedPage = DocumentSet.selection(afterAdding: page.id, current: selectedPage, hadPages: hadPages)
+                selectedPage = Self.selection(afterAdding: page.id, current: selectedPage, hadPages: hadPages)
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -543,10 +536,16 @@ struct SetView: View {
         }
     }
 
-    private func improveWithAI(_ id: UUID) {
+    /// Runs `action` with the Claude API key, or asks for one first.
+    private func withAPIKey(_ action: (String) -> Void) {
         guard let key = KeychainStore.readAPIKey() else { showNoAPIKey = true; return }
-        if set.isCombined { confirmDocumentRefresh = .init(page: id, kind: .ai); return }
-        set.improveWithAI(id, apiKey: key)
+        action(key)
+    }
+
+    private func improveWithAI(_ id: UUID) {
+        withAPIKey { key in
+            if set.isCombined { confirmDocumentRefresh = .init(page: id, kind: .ai) } else { set.improveWithAI(id, apiKey: key) }
+        }
     }
 
     private func startImproveAll() {
@@ -555,8 +554,7 @@ struct SetView: View {
     }
 
     private func improveAllWithAI() {
-        guard let key = KeychainStore.readAPIKey() else { showNoAPIKey = true; return }
-        set.improveAllWithAI(apiKey: key)
+        withAPIKey { set.improveAllWithAI(apiKey: $0) }
     }
 
     private func remove(_ id: UUID) {
@@ -668,6 +666,21 @@ struct SetView: View {
         runExport(revealing: file) {
             try PDFExporter.export(pages: inputs, metadata: metadata, to: file)
         }
+    }
+}
+
+extension SetView {
+    /// The page list's selection after `added` joins the set: the new page only for a set's
+    /// first page or when nothing is selected, so a scan or import finishing doesn't pull the
+    /// user away from the page they're working on.
+    static func selection(afterAdding added: UUID, current: UUID?, hadPages: Bool) -> UUID? {
+        !hadPages || current == nil ? added : current
+    }
+
+    /// True when rescanning the page would discard text the user corrected or got from AI.
+    static func rescanLosesText(_ page: Page?) -> Bool {
+        guard let page else { return false }
+        return page.editedText != nil || page.aiText != nil
     }
 }
 

@@ -122,7 +122,7 @@ struct GapFillerSheet: View {
             let result = await Task.detached { () -> (CGImage, [CGRect])? in
                 guard let image = try? ImageFiles.load(url) else { return nil }
                 guard let gray = ImageFiles.grayscalePixels(image, maxSide: 1400) else { return (image, []) }
-                return (image, Gaps.detectRows(pixels: gray.pixels, width: gray.width, height: gray.height))
+                return (image, ScanRows.detect(pixels: gray.pixels, width: gray.width, height: gray.height))
             }.value
             image = result?.0
             rows = result?.1 ?? []

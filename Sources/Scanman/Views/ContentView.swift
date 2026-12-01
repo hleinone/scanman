@@ -43,7 +43,7 @@ struct ContentView: View {
                     ContentUnavailableView {
                         Label("No document sets", systemImage: "folder")
                     } description: {
-                        Text("Each set gets its own folder and becomes one PDF.")
+                        Text("Each set is a folder of its own: scan its pages, combine them into one document and export it.")
                     } actions: {
                         Button("New Set") { setSheet = .create }
                     }
