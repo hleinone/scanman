@@ -72,6 +72,11 @@ struct ZoomableImageView: NSViewRepresentable {
     var onFigureSelected: (String?) -> Void = { _ in }
     /// Where to scroll to, following the text.
     var follow: Follow? = nil
+    /// Where the scan was on the page before: a new view starts there (`ScanPlacement`), and
+    /// keeps it up to date.
+    var placement: ScanPlacementMemory? = nil
+    /// The page's number in the document, for `placement`.
+    var pageNumber = 0
 
     static let gapZoom: CGFloat = 2.75
     /// Most zoom, relative to fitting the whole page.
@@ -86,15 +91,38 @@ struct ZoomableImageView: NSViewRepresentable {
         var followToken: Int?
         /// A follow not yet done (the view had no size yet).
         var pendingFollow: Follow?
+        /// Where the page before was, for this one to start from.
+        var entry: ScanPlacement?
+        var placement: ScanPlacementMemory?
+        var pageNumber = 0
+        var scrollObserver: NSObjectProtocol?
 
         deinit {
             if let resizeObserver { NotificationCenter.default.removeObserver(resizeObserver) }
+            if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
+        }
+
+        /// Keeps `placement` up to date with where the page shows.
+        @MainActor
+        func record(_ scroll: NSScrollView) {
+            guard started, let placement, let page = scroll.documentView else { return }
+            if let current = ScanPlacement.current(fit: mode, magnification: scroll.magnification,
+                                                   visible: scroll.contentView.bounds, pageSize: page.bounds.size,
+                                                   viewWidth: scroll.contentSize.width, page: pageNumber) {
+                placement.last = current
+            }
         }
     }
 
     func makeCoordinator() -> Coordinator {
         let coordinator = Coordinator()
         coordinator.mode = preferredFit == .none ? .page : preferredFit
+        coordinator.placement = placement
+        coordinator.pageNumber = pageNumber
+        if let last = placement?.last {
+            coordinator.entry = last
+            coordinator.mode = last.fit
+        }
         return coordinator
     }
 
@@ -120,6 +148,13 @@ struct ZoomableImageView: NSViewRepresentable {
             guard let scroll, let coordinator else { return }
             Self.sizeChanged(scroll, coordinator)
         }
+        scroll.contentView.postsBoundsChangedNotifications = true
+        coordinator.scrollObserver = NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main
+        ) { [weak scroll, weak coordinator] _ in
+            guard let scroll, let coordinator else { return }
+            MainActor.assumeIsolated { coordinator.record(scroll) }
+        }
         return scroll
     }
 
@@ -140,6 +175,8 @@ struct ZoomableImageView: NSViewRepresentable {
         if page.drawID != drawFigure { page.drawID = drawFigure }
         if page.activeID != selectedFigure { page.activeID = selectedFigure }
         let coordinator = context.coordinator
+        coordinator.placement = placement
+        coordinator.pageNumber = pageNumber
         page.onDoubleClick = { [weak scroll, weak coordinator] point in
             guard let scroll, let page = scroll.documentView else { return }
             coordinator?.mode = .none
@@ -198,8 +235,18 @@ struct ZoomableImageView: NSViewRepresentable {
         guard fitMagnification(scroll) > 0 else { return false }
         updateLimits(scroll)
         let first = !coordinator.started
+        if first, let entry = coordinator.entry, let page = scroll.documentView {
+            // Where the page before was: the same zoom and left edge, from the top or bottom.
+            let place = entry.entering(page: coordinator.pageNumber, pageSize: page.bounds.size,
+                                       viewSize: scroll.contentSize)
+            scroll.magnification = min(max(place.magnification, scroll.minMagnification), scroll.maxMagnification)
+            let clip = scroll.contentView
+            clip.setBoundsOrigin(clip.constrainBoundsRect(CGRect(origin: place.origin, size: clip.bounds.size)).origin)
+            scroll.reflectScrolledClipView(clip)
+        } else {
+            apply(coordinator.mode, to: scroll, animated: false, fromFit: first)
+        }
         coordinator.started = true
-        apply(coordinator.mode, to: scroll, animated: false, fromFit: first)
         if first {
             (scroll as? ZoomScrollView)?.isSized = true
             applyFollow(scroll, coordinator)

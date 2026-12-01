@@ -160,9 +160,23 @@ enum ScrollSync {
         atTop ? PagePosition(page: 1, fraction: 0) : pagePosition(at: offset, in: text)
     }
 
+    /// Up to 80 characters of `text` from `index` on, ending at the end of the paragraph.
+    static func snippet(in text: NSString, at index: Int) -> String {
+        let index = min(max(index, 0), text.length)
+        var range = NSRange(location: index, length: min(80, text.length - index))
+        let lineBreak = text.rangeOfCharacter(from: .newlines, range: range)
+        if lineBreak.location != NSNotFound { range.length = lineBreak.location - index }
+        return text.substring(with: range)
+    }
+
+    /// How far from where the fraction puts it a shorter match may be on the scan: short
+    /// runs of letters recur on a page, so one far off is more likely other text.
+    static let shortMatchReach = 0.12
+
     /// Where on the scan (normalized, 0 at the top) the text `snippet` is, the text `fraction`
     /// of the way through the page: the recognized line where the snippet's words are (the
-    /// one nearest the fraction if they're on several), else by the fraction alone.
+    /// one nearest the fraction if they're on several), else by the fraction alone. A short
+    /// snippet's match counts only near where the fraction puts it.
     static func scanY(snippet: String, fraction: Double, lines: [TextLine]) -> Double {
         let estimate = scanY(fraction: fraction, lines: lines)
         // Letters and digits only, so line breaks, hyphenation and Markdown don't matter.
@@ -183,7 +197,8 @@ enum ScrollSync {
                 if text[start] == needle[0], Array(text[start..<start + length]) == needle {
                     let box = lines[lineOf[start]].box
                     let y = 1 - Double(box.maxY)
-                    if best.map({ abs(y - estimate) < abs($0 - estimate) }) ?? true { best = y }
+                    let near = length == 24 || abs(y - estimate) <= shortMatchReach
+                    if near, best.map({ abs(y - estimate) < abs($0 - estimate) }) ?? true { best = y }
                 }
                 start += 1
             }

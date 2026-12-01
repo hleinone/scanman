@@ -40,6 +40,8 @@ struct DocumentTextView: View {
     /// The page the scan shows and where, following the text; not observed here, so
     /// scrolling the text redraws only the scan.
     @State private var sync = TextScrollSync()
+    /// The scan's zoom and place, kept as it goes from page to page.
+    @State private var scanPlacement = ScanPlacementMemory()
     @State private var showMetadata = false
     /// Asking before combining again, which replaces the document text.
     @State private var confirmCombineAgain = false
@@ -230,7 +232,8 @@ struct DocumentTextView: View {
                                                                         lines: page.ocrLines ?? []),
                                                at: target.line, token: target.token)
                                        : nil
-                               })
+                               },
+                               placement: scanPlacement, pageNumber: followed)
                 }
                 ScanPageToolbar(set: set, pageID: pageID, actions: pageActions)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)

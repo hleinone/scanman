@@ -28,6 +28,10 @@ struct FigureScan: View {
     let onDrawingCancelled: () -> Void
     /// Where to scroll to, following the text.
     var follow: ZoomableImageView.Follow? = nil
+    /// The scan's zoom and place, kept from page to page (`ScanPlacement`), and this page's
+    /// number in the document.
+    var placement: ScanPlacementMemory? = nil
+    var pageNumber = 0
     @Environment(\.undoManager) private var undoManager
 
     /// A tag with the cursor in it whose figure has no area: the next drag on the scan draws it.
@@ -59,8 +63,9 @@ struct FigureScan: View {
                     },
                     onSelect: { id in tools.areaSelectedOnScan(id, select: onSelect) },
                     onDrawCancelled: cancelDrawing,
-                    follow: follow)
-            // A new page (or a new image) starts at the last chosen fit.
+                    follow: follow, placement: placement, pageNumber: pageNumber)
+            // A new page (or a new image) starts where the last one was (`ScanPlacement`), or
+            // at the last chosen fit.
             .id("\(pageID)#\(page.imageVersion)")
             .padding(16)
             // Escape in the text gives up drawing the area too.

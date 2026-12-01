@@ -28,26 +28,38 @@ final class TextScrollSync: ObservableObject {
 
     private var token = 0
     private var pending: Task<Void, Never>?
+    /// When the reading line first left the shown page, while the scan hasn't followed yet.
+    private var leftPageAt: ContinuousClock.Instant?
     /// How long scrolling must settle before the scan goes to another page, so pages don't
     /// flicker past.
     private static let pageChangeDelay: Duration = .milliseconds(120)
+    /// The longest the scan waits to go to another page while the scrolling goes on.
+    private static let pageChangeMaxDelay: Duration = .milliseconds(300)
 
     /// The user scrolled the text: the scan follows. Within a page right away; to another page
-    /// once the scrolling settles a moment, so pages don't flicker past.
+    /// once the scrolling settles a moment, so pages don't flicker past, but at the latest
+    /// `pageChangeMaxDelay` after the reading line left the page, so that steady scrolling
+    /// doesn't leave the scan behind.
     func textScrolled(to reading: ScrollSync.Reading) {
         pending?.cancel()
         if reading.position.page == page {
+            leftPageAt = nil
             show(reading)
             return
         }
+        let now = ContinuousClock.now
+        let left = leftPageAt ?? now
+        leftPageAt = left
+        let delay = min(Self.pageChangeDelay, max(.zero, left + Self.pageChangeMaxDelay - now))
         pending = Task { [weak self] in
-            try? await Task.sleep(for: Self.pageChangeDelay)
+            try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
             self?.show(reading)
         }
     }
 
     private func show(_ reading: ScrollSync.Reading) {
+        leftPageAt = nil
         token += 1
         selection.scanFollowed(toPage: reading.position.page)
         page = reading.position.page
@@ -59,6 +71,7 @@ final class TextScrollSync: ObservableObject {
     func select(_ figure: String?, page: Int?) {
         // An explicit selection wins over a follow still waiting to happen.
         pending?.cancel()
+        leftPageAt = nil
         selection.select(figure, page: page)
         if let page = selection.page { cursorMoved(toPage: page) }
     }
@@ -79,6 +92,7 @@ final class TextScrollSync: ObservableObject {
     /// The cursor moved to another page: the scan shows it, as before.
     func cursorMoved(toPage page: Int) {
         pending?.cancel()
+        leftPageAt = nil
         target = nil
         self.page = page
     }
@@ -146,12 +160,10 @@ final class SyncScrollView: NSScrollView {
 }
 
 extension NSTextView {
-    /// Some text from character `index` on, to find it on the scan.
-    func snippet(at index: Int) -> String {
-        let string = self.string as NSString
-        let index = min(max(index, 0), string.length)
-        return string.substring(with: NSRange(location: index, length: min(80, string.length - index)))
-    }
+    /// Some text from character `index` on, to find it on the scan: up to the end of its
+    /// paragraph, so that at the end of a page it doesn't run into the page marker and the
+    /// next page's text.
+    func snippet(at index: Int) -> String { ScrollSync.snippet(in: string as NSString, at: index) }
 
     /// The character at the top of the visible text: the start of the top line, even when
     /// only part of it shows.

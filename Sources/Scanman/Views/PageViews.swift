@@ -526,6 +526,8 @@ struct PagePreview: View {
     var onDrawCancelled: (String) -> Void = { _ in }
     /// Where to scroll to, following the text.
     var follow: ZoomableImageView.Follow? = nil
+    var placement: ScanPlacementMemory? = nil
+    var pageNumber = 0
     @State private var image: CGImage?
     @State private var command = ZoomableImageView.Command(kind: .none, token: 0)
     @AppStorage("pageViewFit") private var fit = ZoomableImageView.FitMode.page
@@ -540,7 +542,8 @@ struct PagePreview: View {
                                   onFigureRemoved: onRemove,
                                   selectedFigure: selectedFigure, drawFigure: drawing, onFigureDrawn: onDrawn,
                                   onDrawCancelled: onDrawCancelled,
-                                  onFigureSelected: onSelect, follow: follow)
+                                  onFigureSelected: onSelect, follow: follow,
+                                  placement: placement, pageNumber: pageNumber)
                     .overlay(alignment: .topTrailing) {
                         ZoomFitButtons(command: $command)
                     }
