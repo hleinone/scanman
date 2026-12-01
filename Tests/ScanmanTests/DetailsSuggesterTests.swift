@@ -36,10 +36,10 @@ final class DetailsSuggesterTests: XCTestCase {
     }
 
     private func suggest(_ answer: [String: Any], document: String? = nil,
-                         setLanguage: String = "fi-FI") async throws -> (DetailsSuggester.Result, URLRequest) {
+                         language: String = "fi") async throws -> (DetailsSuggester.Result, URLRequest) {
         var sent: URLRequest?
-        let result = try await DetailsSuggester.suggest(documentText: document ?? self.document(), language: "fi",
-                                                        setLanguage: setLanguage, apiKey: "test-key") { request in
+        let result = try await DetailsSuggester.suggest(documentText: document ?? self.document(), language: language,
+                                                        apiKey: "test-key") { request in
             sent = request
             return self.reply(answer)
         }
@@ -103,7 +103,7 @@ final class DetailsSuggesterTests: XCTestCase {
         let (day, _) = try await suggest(answer(date: claim("5.12.1980", "Kylänmäki 5.12.1980", "dateline")))
         XCTAssertEqual(day.suggestion.date, "1980-12-05")
         XCTAssertTrue(day.autoFill.contains(.date))
-        XCTAssertEqual(DocumentMetadata().filling(with: day).0.documentDate.finnish, "5.12.1980")
+        XCTAssertEqual(DocumentMetadata().filling(with: day).0.documentDate, .day(year: 1980, month: 12, day: 5))
         // Month or year precision, as the document states it.
         let month = document().replacingOccurrences(of: "Kylänmäki 5.12.1980", with: "Kylänmäki 12/1980")
         let (m, _) = try await suggest(answer(date: claim("12/1980", "Kylänmäki 12/1980", "dateline")), document: month)
@@ -157,13 +157,20 @@ final class DetailsSuggesterTests: XCTestCase {
             .joined(separator: "\n\n")
         XCTAssertEqual(DetailsSuggester.detectLanguage(swedish), "sv")
         XCTAssertEqual(DetailsSuggester.detectLanguage(DetailsSuggester.sourceText(document())), "fi")
-        // Different from the set's language: suggested (filled when Kieli is empty).
+        // Different from the details' language: suggested (filled when Kieli is empty).
         let (result, _) = try await suggest(answer(), document: swedish)
         XCTAssertEqual(result.suggestion.language, "sv")
         XCTAssertEqual(DocumentMetadata().filling(with: result).0.language, "sv")
-        // The same as the set's: nothing.
+        // The same as the details' language: nothing. That's the language chosen in the
+        // details when there is one, not the set's.
         let (same, _) = try await suggest(answer())
         XCTAssertNil(same.suggestion.language)
+        let (chosen, _) = try await suggest(answer(), document: swedish, language: "sv")
+        XCTAssertNil(chosen.suggestion.language)
+        // Every language detection names is one of the menu's.
+        XCTAssertEqual(DetailsSuggester.menuCode(for: .norwegian), "no")
+        XCTAssertEqual(DetailsSuggester.menuCode(for: .finnish), "fi")
+        XCTAssertNil(DetailsSuggester.menuCode(for: .japanese))
         // Too short to tell: nothing.
         XCTAssertNil(DetailsSuggester.detectLanguage("ok"))
     }
@@ -184,7 +191,7 @@ final class DetailsSuggesterTests: XCTestCase {
     func testErrors() async {
         for (status, expected) in [(401, "invalidKey"), (429, "rateLimited"), (400, "api")] {
             do {
-                _ = try await DetailsSuggester.suggest(documentText: document(), language: "fi", setLanguage: "fi-FI", apiKey: "k") { _ in
+                _ = try await DetailsSuggester.suggest(documentText: document(), language: "fi", apiKey: "k") { _ in
                     let data = try! JSONSerialization.data(withJSONObject: ["error": ["message": "viesti"]])
                     return (data, HTTPURLResponse(url: ClaudeAPI.endpoint, statusCode: status, httpVersion: nil, headerFields: nil)!)
                 }
@@ -221,16 +228,10 @@ final class DetailsSuggesterTests: XCTestCase {
 final class SuggestButtonTests: XCTestCase {
     /// Enabled with document text and nothing running (a missing key is told on click).
     func testWhenTheSuggestButtonWorks() {
-        XCTAssertTrue(MetadataEditor.canSuggest(documentText: "Teksti.", running: false))
-        XCTAssertFalse(MetadataEditor.canSuggest(documentText: "Teksti.", running: true))
-        XCTAssertFalse(MetadataEditor.canSuggest(documentText: nil, running: false))
-        XCTAssertFalse(MetadataEditor.canSuggest(documentText: " \n", running: false))
-        // And why, when it can't.
-        XCTAssertNil(MetadataEditor.suggestUnavailableReason(documentText: "Teksti.", running: false))
-        XCTAssertEqual(MetadataEditor.suggestUnavailableReason(documentText: nil, running: false),
+        XCTAssertNil(MetadataEditor.suggestUnavailableReason(documentText: "Teksti."))
+        XCTAssertEqual(MetadataEditor.suggestUnavailableReason(documentText: nil),
                        String(localized: "Combine the pages into a document first"))
-        XCTAssertEqual(MetadataEditor.suggestUnavailableReason(documentText: "Teksti.", running: true),
-                       String(localized: "Getting a suggestion…"))
+        XCTAssertNotNil(MetadataEditor.suggestUnavailableReason(documentText: " \n"))
     }
 
 }

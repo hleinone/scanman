@@ -8,7 +8,7 @@ struct DocumentMetadata: Codable, Equatable {
     var title = ""
     var author = ""
     /// As exact as it's known, in its stored form (`DocumentDate`): "1987-03-14", "2022-07",
-    /// "2001", or text typed before dates were picked that couldn't be read.
+    /// "2001", or empty.
     var date = ""
     /// Kieli, such as "fi"; empty means the set's text language.
     var language = ""
@@ -37,6 +37,10 @@ struct DocumentMetadata: Codable, Equatable {
 
     /// The date as picked (`DocumentDate`).
     var documentDate: DocumentDate { DocumentDate(stored: date) }
+
+    /// The languages the details' menu offers (and language detection may suggest), as codes
+    /// (BCP 47).
+    static let menuLanguages = ["fi", "sv", "en", "de", "ru", "fr", "et", "no", "da", "la"]
 
     /// "fi-FI" → "fi".
     static func languageCode(_ textLanguage: String) -> String {
@@ -96,7 +100,7 @@ struct DocumentMetadata: Codable, Equatable {
         var info: [CFString: Any] = [kCGPDFContextTitle: title, kCGPDFContextCreator: "Scanman"]
         if !author.isEmpty { info[kCGPDFContextAuthor] = author }
         let subject = [description,
-                       date.isEmpty ? "" : String(localized: "Date: \(documentDate.finnish)"),
+                       documentDate == .none ? "" : String(localized: "Date: \(documentDate.displayed)"),
                        source.isEmpty ? "" : String(localized: "Source: \(source)")]
             .filter { !$0.isEmpty }.joined(separator: "\n")
         if !subject.isEmpty { info[kCGPDFContextSubject] = subject }

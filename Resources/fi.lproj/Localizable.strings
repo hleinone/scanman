@@ -311,7 +311,6 @@
 "Month" = "Kuukausi";
 "Year" = "Vuosi";
 "No Date" = "Ei päivää";
-"“%@” isn't a date Scanman can read: it's kept as it is. Choose the precision to pick the date instead." = "”%@” ei ole päivämäärä, jonka Scanman tunnistaa: se säilytetään sellaisenaan. Valitse tarkkuus, niin voit valita päivämäärän.";
 "Use" = "Käytä";
 "Dismiss" = "Hylkää";
 "Suggesting uses Anthropic's Claude API. Add your API key under Scanman > Settings > AI assist." = "Ehdottaminen käyttää Anthropicin Claude-rajapintaa. Lisää API-avaimesi kohdassa Scanman > Asetukset > Tekoälyapu.";
@@ -320,5 +319,4 @@
 "“%@” isn't a year." = "”%@” ei ole vuosi.";
 "Suggest" = "Ehdota";
 "Suggest a description, keywords, and the author, date and language where the document states them, with AI" = "Ehdota tekoälyllä kuvaus ja avainsanat sekä tekijä, päivämäärä ja kieli, jos asiakirja kertoo ne itse";
-"Getting a suggestion…" = "Ehdotusta haetaan…";
 "Combine the pages into a document first" = "Yhdistä sivut ensin asiakirjaksi";

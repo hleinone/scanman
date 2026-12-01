@@ -13,27 +13,38 @@ final class DocumentDateTests: XCTestCase {
         }
     }
 
-    func testFinnishForm() {
-        XCTAssertEqual(DocumentDate.day(year: 1987, month: 3, day: 14).finnish, "14.3.1987")
-        XCTAssertEqual(DocumentDate.month(year: 2022, month: 7).finnish, "heinäkuu 2022")
-        XCTAssertEqual(DocumentDate.month(year: 1950, month: 1).finnish, "tammikuu 1950")
-        XCTAssertEqual(DocumentDate.year(2001).finnish, "2001")
-        XCTAssertEqual(DocumentDate.none.finnish, "")
-        XCTAssertEqual(DocumentDate.text("kesällä").finnish, "kesällä")
+    /// Only the stored forms are stored dates.
+    func testOtherTextIsNoStoredDate() {
+        for text in ["14.3.1987", "7/2022", "2022-13", "31.2.2000", "kesällä 1950", "1950-luku", "noin 1950", "12.3."] {
+            XCTAssertEqual(DocumentDate(stored: text), DocumentDate.none, text)
+        }
     }
 
-    /// Dates typed before dates were picked get their stored form; what can't be read stays.
+    func testShownInTheAppsLanguage() {
+        let fi = Locale(identifier: "fi"), en = Locale(identifier: "en_US")
+        XCTAssertEqual(DocumentDate.day(year: 1987, month: 3, day: 14).displayed(in: fi), "14.3.1987")
+        XCTAssertEqual(DocumentDate.month(year: 2022, month: 7).displayed(in: fi), "heinäkuu 2022")
+        XCTAssertEqual(DocumentDate.month(year: 1950, month: 1).displayed(in: fi), "tammikuu 1950")
+        XCTAssertEqual(DocumentDate.day(year: 1987, month: 3, day: 14).displayed(in: en), "Mar 14, 1987")
+        XCTAssertEqual(DocumentDate.month(year: 2022, month: 7).displayed(in: en), "July 2022")
+        XCTAssertEqual(DocumentDate.year(2001).displayed(in: en), "2001")
+        XCTAssertEqual(DocumentDate.none.displayed(in: fi), "")
+        XCTAssertEqual(DocumentDate.monthName(7, in: fi), "heinäkuu")
+    }
+
+    /// Dates as written (typed in the day field, or quoted by Claude) are read.
     func testTypedDatesAreRead() {
-        XCTAssertEqual(DocumentDate(stored: "14.3.1987").stored, "1987-03-14")
-        XCTAssertEqual(DocumentDate(stored: "05.01.1950").stored, "1950-01-05")
-        XCTAssertEqual(DocumentDate(stored: "7/2022").stored, "2022-07")
-        XCTAssertEqual(DocumentDate(stored: "7.2022").stored, "2022-07")
-        XCTAssertEqual(DocumentDate(stored: " 1950 ").stored, "1950")
-        // Not real dates, or not dates at all: kept as typed.
+        XCTAssertEqual(DocumentDate(typed: "14.3.1987").stored, "1987-03-14")
+        XCTAssertEqual(DocumentDate(typed: "05.01.1950").stored, "1950-01-05")
+        XCTAssertEqual(DocumentDate(typed: "7/2022").stored, "2022-07")
+        XCTAssertEqual(DocumentDate(typed: "7.2022").stored, "2022-07")
+        XCTAssertEqual(DocumentDate(typed: " 1950 ").stored, "1950")
+        XCTAssertEqual(DocumentDate(typed: "1987-03-14").stored, "1987-03-14")
+        XCTAssertEqual(DocumentDate.day(year: 1987, month: 3, day: 14).typed, "14.3.1987")
+        XCTAssertEqual(DocumentDate(typed: DocumentDate.day(year: 1950, month: 1, day: 1).typed), .day(year: 1950, month: 1, day: 1))
+        // Not real dates, or not dates at all.
         for text in ["31.2.2000", "13/2022", "2022-13", "kesällä 1950", "1950-luku", "noin 1950", "12.3."] {
-            XCTAssertEqual(DocumentDate(stored: text), .text(text), text)
-            XCTAssertEqual(DocumentDate(stored: text).stored, text)
-            XCTAssertEqual(DocumentDate(stored: text).precision, DocumentDate.Precision.none)
+            XCTAssertEqual(DocumentDate(typed: text), DocumentDate.none, text)
         }
     }
 
@@ -47,9 +58,9 @@ final class DocumentDateTests: XCTestCase {
         XCTAssertEqual(DocumentDate.year(1950).with(precision: .month, today: today), .month(year: 1950, month: 1))
         XCTAssertEqual(DocumentDate.year(1950).with(precision: .day, today: today), .day(year: 1950, month: 1, day: 1))
         XCTAssertEqual(DocumentDate.month(year: 1950, month: 7).with(precision: .day, today: today), .day(year: 1950, month: 7, day: 1))
-        // From nothing (or unreadable text): today.
+        // From nothing: today.
         XCTAssertEqual(DocumentDate.none.with(precision: .day, today: today), .day(year: 2026, month: 6, day: 15))
-        XCTAssertEqual(DocumentDate.text("kesällä").with(precision: .year, today: today), .year(2026))
+        XCTAssertEqual(DocumentDate.none.with(precision: .year, today: today), .year(2026))
     }
 
     func testThePickersDateIsTheSameDay() {
@@ -57,27 +68,13 @@ final class DocumentDateTests: XCTestCase {
         XCTAssertEqual(DocumentDate.day(from: day.pickerDate!), day)
     }
 
-    /// The exports: ISO form in the Markdown and web page, Finnish in the PDF's subject.
+    /// The exports: ISO form in the Markdown and web page, the app's language in the PDF's subject.
     func testExportsUseTheRightForm() {
         var m = DocumentMetadata()
         m.date = "2022-07"
         let resolved = m.resolved(setName: "Kokoelma", textLanguage: "fi-FI")
         XCTAssertTrue(resolved.yamlFrontMatter.contains("date: \"2022-07\""))
         XCTAssertTrue(resolved.htmlMetaTags.contains("<meta name=\"date\" content=\"2022-07\">"))
-        XCTAssertTrue((resolved.pdfInfo[kCGPDFContextSubject] as? String)?.contains("heinäkuu 2022") == true)
-    }
-
-    /// A set's typed date is read when the set is opened.
-    func testASetsTypedDateIsMigratedWhenOpened() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ScanmanTests-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let set = try DocumentSet.open(folder: folder)
-        var m = DocumentMetadata()
-        m.date = "14.3.1987"
-        set.setMetadata(m)
-        XCTAssertEqual(try DocumentSet.open(folder: folder).metadata.date, "1987-03-14")
-        m.date = "talvella"
-        set.setMetadata(m)
-        XCTAssertEqual(try DocumentSet.open(folder: folder).metadata.date, "talvella")
+        XCTAssertTrue((resolved.pdfInfo[kCGPDFContextSubject] as? String)?.contains(resolved.documentDate.displayed) == true)
     }
 }

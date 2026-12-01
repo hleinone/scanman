@@ -311,7 +311,6 @@
 "Month" = "Month";
 "Year" = "Year";
 "No Date" = "No Date";
-"“%@” isn't a date Scanman can read: it's kept as it is. Choose the precision to pick the date instead." = "“%@” isn't a date Scanman can read: it's kept as it is. Choose the precision to pick the date instead.";
 "Use" = "Use";
 "Dismiss" = "Dismiss";
 "Suggesting uses Anthropic's Claude API. Add your API key under Scanman > Settings > AI assist." = "Suggesting uses Anthropic's Claude API. Add your API key under Scanman > Settings > AI assist.";
@@ -320,5 +319,4 @@
 "“%@” isn't a year." = "“%@” isn't a year.";
 "Suggest" = "Suggest";
 "Suggest a description, keywords, and the author, date and language where the document states them, with AI" = "Suggest a description, keywords, and the author, date and language where the document states them, with AI";
-"Getting a suggestion…" = "Getting a suggestion…";
 "Combine the pages into a document first" = "Combine the pages into a document first";

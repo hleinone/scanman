@@ -6,7 +6,7 @@ final class MetadataTests: XCTestCase {
     private var details: DocumentMetadata {
         var m = DocumentMetadata()
         m.author = "Matti Meikäläinen"
-        m.date = "1.1.1950"
+        m.date = "1950-01-01"
         m.description = "Kyläkoulun \"historia\" ja\nmuistelmat"
         m.keywords = "koulu, kylä , , 1950-luku"
         m.source = "Kotiseutuarkisto: kokoelma\\kansio 3"
@@ -84,7 +84,7 @@ final class MetadataTests: XCTestCase {
         XCTAssertEqual(attributes[PDFDocumentAttribute.creatorAttribute] as? String, "Scanman")
         let subject = try XCTUnwrap(attributes[PDFDocumentAttribute.subjectAttribute] as? String)
         XCTAssertTrue(subject.hasPrefix("Kyläkoulun \"historia\""))
-        XCTAssertTrue(subject.contains("1.1.1950"))
+        XCTAssertTrue(subject.contains(DocumentDate.day(year: 1950, month: 1, day: 1).displayed), subject)
         XCTAssertTrue(subject.contains("Kotiseutuarkisto"))
         let keywords = attributes[PDFDocumentAttribute.keywordsAttribute]
         XCTAssertTrue(String(describing: keywords).contains("1950-luku"), String(describing: keywords))

@@ -152,16 +152,17 @@ enum DetailsSuggester {
         return request
     }
 
-    /// Asks for the suggestion, checks the author's and date's evidence against the text
-    /// sent, and adds the detected language when it differs from `setLanguage`.
-    static func suggest(documentText: String, language: String, setLanguage: String, apiKey: String,
+    /// Asks for the suggestion in `language` (the details' language: as chosen, else the
+    /// set's), checks the author's and date's evidence against the text sent, and adds the
+    /// detected language when it differs from `language`.
+    static func suggest(documentText: String, language: String, apiKey: String,
                         transport: Transport = { try await URLSession.shared.data(for: $0) }) async throws -> Result {
         let sent = sourceText(documentText)
         let request = try makeRequest(sentText: sent, language: language, apiKey: apiKey)
         let (data, response) = try await transport(request)
         let reply = try parse(data, statusCode: (response as? HTTPURLResponse)?.statusCode ?? 0)
         var result = verify(reply, against: sent)
-        if let detected = detectLanguage(sent), detected != DocumentMetadata.languageCode(setLanguage) {
+        if let detected = detectLanguage(sent), detected != DocumentMetadata.languageCode(language) {
             result.suggestion.language = detected
         }
         return result
@@ -225,7 +226,7 @@ enum DetailsSuggester {
             if author.nearEdge { result.autoFill.insert(.author) }
         }
         if let date = check(reply.date) {
-            let parsed = DocumentDate(stored: date.value)
+            let parsed = DocumentDate(typed: date.value)
             if parsed.precision != .none {
                 result.suggestion.date = parsed.stored
                 if date.nearEdge { result.autoFill.insert(.date) }
@@ -250,11 +251,12 @@ enum DetailsSuggester {
 
     // MARK: Language
 
-    /// The codes the details' language menu has, from what the recognizer names them.
-    private static let recognized: [NLLanguage: String] = [
-        .finnish: "fi", .swedish: "sv", .english: "en", .german: "de", .russian: "ru", .french: "fr",
-        NLLanguage(rawValue: "et"): "et", .norwegian: "no", .danish: "da", NLLanguage(rawValue: "la"): "la",
-    ]
+    /// The details' menu code for a language the recognizer names, if the menu has it
+    /// (`DocumentMetadata.menuLanguages`; the recognizer's Norwegian is Bokmål, "nb").
+    static func menuCode(for language: NLLanguage) -> String? {
+        let code = language == .norwegian ? "no" : language.rawValue
+        return DocumentMetadata.menuLanguages.contains(code) ? code : nil
+    }
 
     /// The text's language, when it's clear (at least 90 % likely) and one of the menu's.
     static func detectLanguage(_ text: String) -> String? {
@@ -262,7 +264,7 @@ enum DetailsSuggester {
         recognizer.processString(String(text.prefix(20_000)))
         guard let (language, probability) = recognizer.languageHypotheses(withMaximum: 1).first,
               probability >= 0.9 else { return nil }
-        return recognized[language]
+        return menuCode(for: language)
     }
 }
 

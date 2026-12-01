@@ -14,7 +14,7 @@ struct MetadataEditor: View {
         self.set = set
         _draft = State(initialValue: set.metadata)
         _otherLanguage = State(initialValue: !set.metadata.language.isEmpty
-                               && !Self.languages.contains(set.metadata.language))
+                               && !DocumentMetadata.menuLanguages.contains(set.metadata.language))
     }
     /// "Muu…" chosen in the language menu: any code can be typed.
     @State private var otherLanguage: Bool
@@ -26,8 +26,6 @@ struct MetadataEditor: View {
     /// A suggestion that would replace what was written: shown to accept or dismiss.
     @State private var suggestion: DetailsSuggester.Suggestion?
 
-    /// The languages in the menu, as codes (BCP 47), named in the app's language.
-    static let languages = ["fi", "sv", "en", "de", "ru", "fr", "et", "no", "da", "la"]
     private static let other = "\u{0}other"
 
     var body: some View {
@@ -90,7 +88,7 @@ struct MetadataEditor: View {
     /// When it can't be used, a caption says why.
     @ViewBuilder
     private func suggestButton(language defaultLanguage: String) -> some View {
-        let reason = Self.suggestUnavailableReason(documentText: set.document?.text, running: suggesting != nil)
+        let reason = Self.suggestUnavailableReason(documentText: set.document?.text)
         VStack(alignment: .trailing, spacing: 2) {
             if suggesting != nil {
                 HStack(spacing: 6) {
@@ -117,9 +115,9 @@ struct MetadataEditor: View {
         }
     }
 
-    /// Why Ehdota can't be used now, or nil when it can (a missing API key is told on click).
-    static func suggestUnavailableReason(documentText: String?, running: Bool) -> String? {
-        if running { return String(localized: "Getting a suggestion…") }
+    /// Why Ehdota can't be used now, or nil when it can (a missing API key is told on click;
+    /// while a suggestion is asked for, the button gives way to its progress).
+    static func suggestUnavailableReason(documentText: String?) -> String? {
         if (documentText ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return String(localized: "Combine the pages into a document first")
         }
@@ -149,12 +147,6 @@ struct MetadataEditor: View {
             .replacingOccurrences(of: "\r", with: " ")
     }
 
-    /// The suggest button works whenever the set has document text and nothing is being
-    /// asked already; without an API key it says where to add one.
-    static func canSuggest(documentText: String?, running: Bool) -> Bool {
-        suggestUnavailableReason(documentText: documentText, running: running) == nil
-    }
-
     /// Asks Claude; fills the empty fields, and shows what would replace written ones.
     private func suggest(language: String) {
         suggestionError = nil
@@ -169,8 +161,7 @@ struct MetadataEditor: View {
         suggesting = Task {
             defer { if suggestingRun == run { suggesting = nil } }
             do {
-                let result = try await DetailsSuggester.suggest(documentText: text, language: language,
-                                                                setLanguage: set.textLanguage, apiKey: key)
+                let result = try await DetailsSuggester.suggest(documentText: text, language: language, apiKey: key)
                 guard !Task.isCancelled else { return }
                 let (filled, leftover) = draft.filling(with: result)
                 draft = filled
@@ -194,7 +185,8 @@ struct MetadataEditor: View {
             })
         HStack(spacing: 6) {
             Picker("Language", selection: selection) {
-                ForEach(Self.languages.contains(code) || code.isEmpty ? Self.languages : [code] + Self.languages, id: \.self) {
+                let languages = DocumentMetadata.menuLanguages
+                ForEach(languages.contains(code) || code.isEmpty ? languages : [code] + languages, id: \.self) {
                     Text(LanguageNames.name(for: $0, capitalized: false)).tag($0)
                 }
                 Divider()
@@ -239,10 +231,6 @@ struct DateDetailField: View {
             if let invalid {
                 Text(invalid).font(.caption).foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
-            } else if case .text(let text) = value {
-                Text("“\(text)” isn't a date Scanman can read: it's kept as it is. Choose the precision to pick the date instead.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -252,11 +240,11 @@ struct DateDetailField: View {
         switch value {
         case .day:
             // The whole date as text (selected all when entered), read when it's committed.
-            SelectAllField(text: value.finnish, placeholder: "1.1.1950", alignment: .left, onChange: { typed in
+            SelectAllField(text: value.typed, placeholder: "1.1.1950", alignment: .left, onChange: { typed in
                 // A whole date as it's typed; anything else waits for the end of typing.
-                if case .day = DocumentDate(stored: typed) { date = DocumentDate(stored: typed).stored }
+                if case .day = DocumentDate(typed: typed) { date = DocumentDate(typed: typed).stored }
             }) { typed in
-                let parsed = DocumentDate(stored: typed)
+                let parsed = DocumentDate(typed: typed)
                 if case .day = parsed {
                     invalid = nil
                     date = parsed.stored
@@ -283,14 +271,14 @@ struct DateDetailField: View {
         case .month(let year, let month):
             Picker("Month", selection: Binding(
                 get: { month }, set: { date = DocumentDate.month(year: year, month: $0).stored })) {
-                ForEach(1...12, id: \.self) { Text(Self.monthName($0)).tag($0) }
+                ForEach(1...12, id: \.self) { Text(DocumentDate.monthName($0)).tag($0) }
             }
             .labelsHidden()
             .fixedSize()
             yearField(year) { date = DocumentDate.month(year: $0, month: month).stored }
         case .year(let year):
             yearField(year) { date = DocumentDate.year($0).stored }
-        case .none, .text:
+        case .none:
             EmptyView()
         }
     }
@@ -320,12 +308,6 @@ struct DateDetailField: View {
         Int(typed.trimmingCharacters(in: .whitespaces)).flatMap { (1...9999).contains($0) ? $0 : nil }
     }
 
-    /// The month's name in the app's language ("heinäkuu", "July").
-    static func monthName(_ month: Int) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = LanguageNames.uiLocale
-        return formatter.standaloneMonthSymbols[month - 1]
-    }
 }
 
 /// Suggested details that would replace what was written (or, for an author or date stated
@@ -346,7 +328,7 @@ struct SuggestionBox: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let author = suggestion.author { field("Author", author) }
-            if let date = suggestion.date { field("Date", DocumentDate(stored: date).finnish) }
+            if let date = suggestion.date { field("Date", DocumentDate(stored: date).displayed) }
             if let language = suggestion.language { field("Language", LanguageNames.name(for: language, capitalized: false)) }
             HStack {
                 Button("Use", action: onUse)

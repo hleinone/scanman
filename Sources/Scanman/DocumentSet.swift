@@ -83,11 +83,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         let before = set.pages.count
         set.pages.removeAll { !isPlainFileName($0.fileName) }
         set.checkImages()
-        // A date typed before dates were picked ("14.3.1987", "7/2022") gets its stored form.
-        let date = set.metadata.documentDate.stored
-        let dateChanged = date != set.metadata.date
-        if dateChanged { set.metadata.date = date }
-        if dateChanged || set.pages.count != before || !FileManager.default.fileExists(atPath: url.path) {
+        if set.pages.count != before || !FileManager.default.fileExists(atPath: url.path) {
             try set.save()
         }
         return set
