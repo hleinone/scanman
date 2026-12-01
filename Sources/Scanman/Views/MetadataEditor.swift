@@ -1,7 +1,8 @@
 import SwiftUI
 import AppKit
 
-/// Tiedot: the document's details, for the exports' metadata. Saved when closed.
+/// Tiedot: the document's details, for the exports' metadata. Saved as they're typed (shortly
+/// after typing stops), and when the popover closes or the app quits.
 struct MetadataEditor: View {
     @ObservedObject var set: DocumentSet
     /// Starts with the set's details (not filled in later, on appear): the popover takes its
@@ -66,11 +67,22 @@ struct MetadataEditor: View {
         }
         .padding(16)
         .frame(width: 440)
+        .task(id: draft) {
+            try? await Task.sleep(for: Self.saveDelay)
+            guard !Task.isCancelled else { return }
+            set.setMetadata(draft)
+        }
         .onDisappear {
             suggesting?.cancel()
             set.setMetadata(draft)
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            set.setMetadata(draft)
+        }
     }
+
+    /// The details are saved once typing has stopped this long.
+    private static let saveDelay: Duration = .milliseconds(800)
 
     // MARK: Suggesting with AI
 
@@ -240,7 +252,10 @@ struct DateDetailField: View {
         switch value {
         case .day:
             // The whole date as text (selected all when entered), read when it's committed.
-            SelectAllField(text: value.finnish, placeholder: "1.1.1950", alignment: .left) { typed in
+            SelectAllField(text: value.finnish, placeholder: "1.1.1950", alignment: .left, onChange: { typed in
+                // A whole date as it's typed; anything else waits for the end of typing.
+                if case .day = DocumentDate(stored: typed) { date = DocumentDate(stored: typed).stored }
+            }) { typed in
                 let parsed = DocumentDate(stored: typed)
                 if case .day = parsed {
                     invalid = nil
@@ -283,8 +298,10 @@ struct DateDetailField: View {
     /// The year as text (selected all when entered), and arrows to step it.
     private func yearField(_ year: Int, set: @escaping (Int) -> Void) -> some View {
         HStack(spacing: 2) {
-            SelectAllField(text: String(year), alignment: .right) { typed in
-                if let y = Int(typed.trimmingCharacters(in: .whitespaces)), (1...9999).contains(y) {
+            SelectAllField(text: String(year), alignment: .right, onChange: { typed in
+                if let y = Self.year(typed) { set(y) }
+            }) { typed in
+                if let y = Self.year(typed) {
                     invalid = nil
                     set(y)
                 } else {
@@ -296,6 +313,11 @@ struct DateDetailField: View {
             Stepper("Year", value: Binding(get: { year }, set: { invalid = nil; set(min(max($0, 1), 9999)) }), in: 1...9999)
                 .labelsHidden()
         }
+    }
+
+    /// A typed year (1–9999), or nil.
+    static func year(_ typed: String) -> Int? {
+        Int(typed.trimmingCharacters(in: .whitespaces)).flatMap { (1...9999).contains($0) ? $0 : nil }
     }
 
     /// The month's name in the app's language ("heinäkuu", "July").

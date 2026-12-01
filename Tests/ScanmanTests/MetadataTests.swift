@@ -102,4 +102,13 @@ final class MetadataTests: XCTestCase {
         XCTAssertEqual(try DocumentSet.open(folder: folder).metadata.author, "Tekijä")
         XCTAssertEqual(try DocumentSet.open(folder: folder).exportMetadata.title, set.name)
     }
+
+    /// The year field takes each typed year as it's typed; anything else waits for the end.
+    func testTypedYear() {
+        XCTAssertEqual(DateDetailField.year("1950"), 1950)
+        XCTAssertEqual(DateDetailField.year(" 19 "), 19)
+        XCTAssertNil(DateDetailField.year("19x"))
+        XCTAssertNil(DateDetailField.year("0"))
+        XCTAssertNil(DateDetailField.year("10000"))
+    }
 }

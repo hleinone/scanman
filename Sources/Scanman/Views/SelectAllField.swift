@@ -2,11 +2,15 @@ import SwiftUI
 import AppKit
 
 /// A text field whose whole text is selected when it's clicked or tabbed into, so typing
-/// replaces all of it; what's typed is handed over on Return or when it loses focus.
+/// replaces all of it. Each change is handed over as it's typed (`onChange`, so nothing is
+/// lost if the window closes mid-typing), and the text once more on Return or when the field
+/// loses focus (`onCommit`), to be checked and tidied.
 struct SelectAllField: NSViewRepresentable {
     let text: String
     var placeholder = ""
     var alignment: NSTextAlignment = .left
+    /// The text as it's typed, on every change.
+    var onChange: (String) -> Void = { _ in }
     /// The typed text, on Return or leaving the field.
     let onCommit: (String) -> Void
 
@@ -22,6 +26,11 @@ struct SelectAllField: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: SelectAllField
         init(_ parent: SelectAllField) { self.parent = parent }
+
+        func controlTextDidChange(_ notification: Notification) {
+            guard let field = notification.object as? NSTextField else { return }
+            parent.onChange(field.stringValue)
+        }
 
         func controlTextDidEndEditing(_ notification: Notification) {
             guard let field = notification.object as? NSTextField else { return }
