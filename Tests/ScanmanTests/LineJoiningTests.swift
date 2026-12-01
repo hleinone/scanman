@@ -115,7 +115,7 @@ final class LineJoiningTests: XCTestCase {
     private func m(_ page: Int) -> String { DocumentText.markerLine(page: page) }
 
     func testHyphenatedWordAcrossPagesIsJoinedAndMarkerFollowsTheParagraph() {
-        let text = DocumentText.combine(pages: [
+        let text = DocumentText.lineByLine(pages: [
             "Ensimmäinen kappale.\n\nToinen kappale jatkuu kirjas-",
             "tossa ja loppuu tähän.\n\nKolmas kappale.",
         ])
@@ -124,25 +124,25 @@ final class LineJoiningTests: XCTestCase {
     }
 
     func testParagraphAcrossPagesWithoutHyphen() {
-        let text = DocumentText.combine(pages: ["Kappale jatkuu", "seuraavalla sivulla."])
+        let text = DocumentText.lineByLine(pages: ["Kappale jatkuu", "seuraavalla sivulla."])
         XCTAssertEqual(LineJoining.join(text), "Kappale jatkuu seuraavalla sivulla.\n\n\(m(2))")
     }
 
     func testMarkerBetweenParagraphsStaysThere() {
-        let text = DocumentText.combine(pages: ["Sivu yksi päättyy.\n", "Sivu kaksi alkaa."])
+        let text = DocumentText.lineByLine(pages: ["Sivu yksi päättyy.\n", "Sivu kaksi alkaa."])
         XCTAssertEqual(LineJoining.join(text), "Sivu yksi päättyy.\n\n\(m(2))\n\nSivu kaksi alkaa.")
     }
 
     func testEmptyPagesKeepTheirMarkers() {
-        let text = DocumentText.combine(pages: ["Teksti", "", "Lisää tekstiä", ""])
+        let text = DocumentText.lineByLine(pages: ["Teksti", "", "Lisää tekstiä", ""])
         // An empty page in between ends the paragraph.
         XCTAssertEqual(LineJoining.join(text), "Teksti\n\n\(m(2))\n\n\(m(3))\n\nLisää tekstiä\n\n\(m(4))")
-        XCTAssertEqual(LineJoining.join(DocumentText.combine(pages: ["", "Vain toisella sivulla."])),
+        XCTAssertEqual(LineJoining.join(DocumentText.lineByLine(pages: ["", "Vain toisella sivulla."])),
                        "\(m(2))\n\nVain toisella sivulla.")
     }
 
     func testListAcrossPages() {
-        let text = DocumentText.combine(pages: ["Lista:\n- yksi", "- kaksi"])
+        let text = DocumentText.lineByLine(pages: ["Lista:\n- yksi", "- kaksi"])
         XCTAssertEqual(LineJoining.join(text), "Lista:\n\n- yksi\n\n\(m(2))\n\n- kaksi")
     }
 
@@ -153,9 +153,9 @@ final class LineJoiningTests: XCTestCase {
         XCTAssertNil(DocumentText.page(ofMarkerLine: "12"))
         XCTAssertNil(DocumentText.page(ofMarkerLine: "— Page 4 —"))
         // The editor's display form parses back to the same marker.
-        let shown = DocumentEditor.display("a\n\(m(4))\nb")
+        let shown = MarkdownEditor.display("a\n\(m(4))\nb")
         XCTAssertNotEqual(shown, "a\n\(m(4))\nb")
-        XCTAssertEqual(DocumentEditor.stored(shown), "a\n\(m(4))\nb")
+        XCTAssertEqual(MarkdownEditor.stored(shown), "a\n\(m(4))\nb")
     }
 
     func testBlocksForExport() {
@@ -164,7 +164,7 @@ final class LineJoiningTests: XCTestCase {
         XCTAssertEqual(DocumentText.blocks(of: doc, markPageBreaks: true), [first, .pageMarker(2), .paragraph([.text("Toka.")])])
         XCTAssertEqual(DocumentText.blocks(of: doc, markPageBreaks: false), [first, .paragraph([.text("Toka.")])])
         // Line by line, markers sit between lines without blank lines around them.
-        XCTAssertEqual(DocumentText.blocks(of: DocumentText.combine(pages: ["a\nb", "c"]), markPageBreaks: true),
+        XCTAssertEqual(DocumentText.blocks(of: DocumentText.lineByLine(pages: ["a\nb", "c"]), markPageBreaks: true),
                        [.paragraph([.text("a"), .softBreak, .text("b")]), .pageMarker(2), .paragraph([.text("c")])])
     }
 

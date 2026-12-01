@@ -163,7 +163,7 @@ enum IssueText {
 }
 
 /// An image area on a page: a picture, photo, drawing, map or stamp to export as an image.
-/// The text refers to it with a placeholder line, `![caption](figure:ID)`.
+/// The text refers to it with an image tag line, `![caption](figure:ID)`.
 struct Figure: Codable, Hashable, Identifiable {
     enum Source: String, Codable {
         /// Found by Claude along with the transcription.
@@ -175,7 +175,7 @@ struct Figure: Codable, Hashable, Identifiable {
         case user
     }
 
-    /// Short and unique within the set, so placeholders stay readable.
+    /// Short and unique within the set, so image tags stay readable.
     var id: String
     /// The area's four corners (normalized, origin top-left of the upright page image).
     var quad: Quad
@@ -277,7 +277,7 @@ struct Page: Codable, Identifiable, Hashable {
     var figureList: [Figure] { figures ?? [] }
 
     /// The page's text from OCR: the recognized lines, except those inside an image area
-    /// (text that's part of a picture, like a printed form or a sign), with a placeholder line
+    /// (text that's part of a picture, like a printed form or a sign), with an image tag line
     /// for each area where it is on the page, tables as Markdown tables, and headings marked.
     var recognizedText: String {
         let lines = ocrLines ?? []
@@ -314,11 +314,11 @@ struct Page: Codable, Identifiable, Hashable {
             items.append(([emphasis ?? line.text], 1 - line.box.midY))
         }
         guard !areas.isEmpty else { return items.flatMap(\.lines).joined(separator: "\n") }
-        // Each area's placeholder goes before the first item whose centre is below its top.
+        // Each area's image tag goes before the first item whose centre is below its top.
         var out = items.map(\.lines)
         let placements = areas.map { figure in
             (index: items.firstIndex { $0.center > figure.rect.minY } ?? items.count,
-             line: Markdown.placeholder(id: figure.id, description: figure.caption ?? String(localized: "Image")),
+             line: Markdown.tag(id: figure.id, description: figure.caption ?? String(localized: "Image")),
              top: figure.rect.minY)
         }
         // Insert from the end so earlier indices stay valid; areas at the same place keep their order.
@@ -344,7 +344,8 @@ struct Page: Codable, Identifiable, Hashable {
         return areas.contains { $0.quad.intersectionArea(with: line) >= 0.6 * area }
     }
 
-    var finalText: String { editedText ?? recognizedText }
+    /// The page's text: the one edited by hand (or taken from Claude), else the recognized one.
+    var text: String { editedText ?? recognizedText }
 
     /// What to store as `editedText` for a draft from the text editor: nothing if the draft
     /// is just the recognized text, so later OCR runs keep updating it.
@@ -369,8 +370,8 @@ struct SetManifest: Codable {
     /// Missing in manifests from before languages were per set; those mean Finnish.
     var textLanguage: String?
     var pages: [Page] = []
-    /// The whole set's text with lines joined into paragraphs, if made.
-    var document: JoinedDocument?
+    /// The document text, once the set is combined.
+    var document: CombinedDocument?
     /// Set once detected areas from before they were added to the text automatically have
     /// been given their tags (`DocumentSet.open`).
     var detectedFiguresInText: Bool?

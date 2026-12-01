@@ -8,7 +8,9 @@ enum PDFExporter {
     struct PageInput {
         var imageURL: URL
         var lines: [TextLine]
-        var editedText: String?
+        /// The page's text when it isn't just its recognized lines (edited by hand, from
+        /// Claude, or its section of the document text): laid over the scan without positions.
+        var text: String?
     }
 
     enum ExportError: LocalizedError {
@@ -46,9 +48,9 @@ enum PDFExporter {
             ctx.beginPage(mediaBox: &box)
             ctx.interpolationQuality = .high
             ctx.draw(image, in: box)
-            if let edited = page.editedText {
-                // Hand-edited or AI text is Markdown: searched and copied as plain text.
-                drawInvisibleFlowing(PlainText.of(markdown: edited), in: box, ctx: ctx)
+            if let text = page.text {
+                // The text is Markdown: searched and copied as plain text.
+                drawInvisibleFlowing(PlainText.of(markdown: text), in: box, ctx: ctx)
             } else {
                 drawInvisible(lines: page.lines, in: box, ctx: ctx)
             }
@@ -67,7 +69,7 @@ enum PDFExporter {
         return CGSize(width: w * scale, height: h * scale)
     }
 
-    /// Hand-corrected (or joined) text has no positions on the scan, so it's wrapped inside
+    /// Hand-corrected (or combined) text has no positions on the scan, so it's wrapped inside
     /// the page margins as one invisible text block, at the largest size (up to 12 pt) that
     /// fits. Search and copy work; selection doesn't line up with the handwriting.
     private static func drawInvisibleFlowing(_ text: String, in box: CGRect, ctx: CGContext) {

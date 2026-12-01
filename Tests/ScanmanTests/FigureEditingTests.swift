@@ -137,9 +137,9 @@ final class FigureEditingTests: XCTestCase {
         XCTAssertTrue(FigureEditing.isBigEnough(r))
     }
 
-    // MARK: Placeholders in the text
+    // MARK: Image tags in the text
 
-    func testPlaceholderGoesBeforeTheFirstLineBelowTheArea() {
+    func testTagGoesBeforeTheFirstLineBelowTheArea() {
         // Ten evenly spaced lines from y 0.1 to 0.9 (top-left), as Vision boxes (bottom-left).
         let lines = (0..<10).map { "rivi \($0)" }
         let ocr = (0..<10).map { i -> (text: String, box: CGRect) in
@@ -155,7 +155,7 @@ final class FigureEditingTests: XCTestCase {
         XCTAssertEqual(Gaps.writtenLines(["a", "![Kuva](figure:x)", "", "b"]), [0, 3])
     }
 
-    func testPlaceholderUsesRecognizedLinesOnPicturePages() {
+    func testTagUsesRecognizedLinesOnPicturePages() {
         // A photo page: photo 1 at 0.05...0.40, caption 1 (two lines) at 0.43 and 0.46,
         // photo 2 at 0.55...0.90, caption 2 at 0.92. Even spacing would put photo 2's
         // line inside caption 1.
@@ -166,13 +166,13 @@ final class FigureEditingTests: XCTestCase {
         XCTAssertEqual(Gaps.insertionIndex(forTop: 0.55, textLines: lines, ocrLines: ocr, rows: []), 2)
     }
 
-    func testRemovingPlaceholders() {
+    func testRemovingTags() {
         let text = "a\n![Kuva](figure:x1)\nb\n![Toinen](figure:y2)"
-        XCTAssertEqual(DocumentSet.removingPlaceholders(of: "x1", from: text), "a\nb\n![Toinen](figure:y2)")
-        XCTAssertTrue(DocumentSet.lines(text, referTo: "y2"))
-        XCTAssertFalse(DocumentSet.lines(text, referTo: "zz"))
-        XCTAssertEqual(DocumentSet.inserting("X", at: 1, into: ["a", "b"]), "a\nX\nb")
-        XCTAssertEqual(DocumentSet.inserting("X", at: 9, into: ["a"]), "a\nX")
+        XCTAssertEqual(Markdown.removingTags("x1", from: text), "a\nb\n![Toinen](figure:y2)")
+        XCTAssertTrue(Markdown.hasTag("y2", in: text))
+        XCTAssertFalse(Markdown.hasTag("zz", in: text))
+        XCTAssertEqual(Markdown.inserting("X", at: 1, into: ["a", "b"]), "a\nX\nb")
+        XCTAssertEqual(Markdown.inserting("X", at: 9, into: ["a"]), "a\nX")
     }
 
     // MARK: In a set
@@ -199,7 +199,7 @@ final class FigureEditingTests: XCTestCase {
         page.figures = figures
         var manifest = SetManifest(name: "Testi")
         manifest.pages = [page]
-        if let document { manifest.document = JoinedDocument(text: document) }
+        if let document { manifest.document = CombinedDocument(text: document) }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         try encoder.encode(manifest).write(to: folder.appendingPathComponent(DocumentSet.manifestName))
@@ -207,16 +207,16 @@ final class FigureEditingTests: XCTestCase {
         return (set, set.pages[0].id)
     }
 
-    func testAddingAnAreaPutsItsPlaceholderIntoThePageText() throws {
+    func testAddingAnAreaPutsItsTagIntoThePageText() throws {
         let (set, pageID) = try makeSet(text: (0..<6).map { "rivi \($0)" }.joined(separator: "\n"))
         // Between lines 2 (0.26...0.29) and 3 (0.34...0.37), so no line is inside it.
         let id = try XCTUnwrap(set.addFigure(CGRect(x: 0.2, y: 0.295, width: 0.5, height: 0.04), page: pageID))
         let page = try XCTUnwrap(set.page(pageID))
         XCTAssertEqual(page.figureList.map(\.source), [.user])
         XCTAssertNil(page.editedText, "still the automatic text")
-        let lines = page.finalText.components(separatedBy: "\n")
+        let lines = page.text.components(separatedBy: "\n")
         XCTAssertEqual(lines.count, 7)
-        XCTAssertEqual(Markdown.figureID(inLine: lines[3]), id, page.finalText)
+        XCTAssertEqual(Markdown.figureID(inLine: lines[3]), id, page.text)
         XCTAssertEqual(lines[2], "rivi 2")
         // Saved.
         XCTAssertEqual(try DocumentSet.open(folder: folder).page(pageID)?.figureList.map(\.id), [id])
@@ -226,19 +226,19 @@ final class FigureEditingTests: XCTestCase {
         // Lines 0...5 at tops 0.10, 0.18, ... 0.50; a picture over lines 2 and 3.
         let (set, pageID) = try makeSet(text: ["Otsikko", "Kuvateksti alla", "JÄSENKORTTI", "Omistajan nimi", "Kuvan selitys.", "Loppu"]
             .joined(separator: "\n"))
-        // A detected area: its text goes and the placeholder takes its place; captions stay.
+        // A detected area: its text goes and the image tag takes its place; captions stay.
         let detected = Figure(id: "sug001", rect: CGRect(x: 0.05, y: 0.25, width: 0.9, height: 0.14), source: .vision)
         set.restore(DocumentSet.FigureSnapshot(figures: [detected], editedText: nil, aiText: nil, document: nil), page: pageID)
         let page = try XCTUnwrap(set.page(pageID))
         XCTAssertNil(page.editedText)
-        XCTAssertEqual(page.finalText.components(separatedBy: "\n"),
+        XCTAssertEqual(page.text.components(separatedBy: "\n"),
                        ["Otsikko", "Kuvateksti alla", "![Image](figure:sug001)", "Kuvan selitys.", "Loppu"]
                         .map { $0.replacingOccurrences(of: "Image", with: String(localized: "Image")) })
-        // Moved off the text, the lines come back; removed, the placeholder goes too.
+        // Moved off the text, the lines come back; removed, the image tag goes too.
         set.updateFigure("sug001", rect: CGRect(x: 0.05, y: 0.75, width: 0.9, height: 0.2), page: pageID)
-        XCTAssertTrue(set.page(pageID)!.finalText.contains("JÄSENKORTTI"))
+        XCTAssertTrue(set.page(pageID)!.text.contains("JÄSENKORTTI"))
         set.removeFigure("sug001", page: pageID)
-        XCTAssertEqual(set.page(pageID)!.finalText,
+        XCTAssertEqual(set.page(pageID)!.text,
                        "Otsikko\nKuvateksti alla\nJÄSENKORTTI\nOmistajan nimi\nKuvan selitys.\nLoppu")
     }
 
@@ -247,14 +247,14 @@ final class FigureEditingTests: XCTestCase {
         // The user corrected "Omistajan nimi" and added a line.
         set.setEditedText("Otsikko\nKuvateksti\nJÄSENKORTTI\nOmistajan nimi: Matti\nLoppu\nOma lisäys", for: pageID)
         let id = try XCTUnwrap(set.addFigure(CGRect(x: 0.05, y: 0.25, width: 0.9, height: 0.14), page: pageID))
-        let lines = set.page(pageID)!.finalText.components(separatedBy: "\n")
+        let lines = set.page(pageID)!.text.components(separatedBy: "\n")
         XCTAssertFalse(lines.contains("JÄSENKORTTI"), "exactly the OCR line: removed")
         XCTAssertTrue(lines.contains("Omistajan nimi: Matti"), "edited by hand: kept")
         XCTAssertTrue(lines.contains("Oma lisäys"))
         XCTAssertEqual(lines.filter { Markdown.figureID(inLine: $0) == id }.count, 1)
         // Removing the area puts nothing back.
         set.removeFigure(id, page: pageID)
-        XCTAssertFalse(set.page(pageID)!.finalText.contains("JÄSENKORTTI"))
+        XCTAssertFalse(set.page(pageID)!.text.contains("JÄSENKORTTI"))
     }
 
     func testDetectedAreasFromBeforeGetTheirTagsWhenTheSetIsOpened() throws {
@@ -270,13 +270,13 @@ final class FigureEditingTests: XCTestCase {
         encoder.dateEncodingStrategy = .iso8601
         try encoder.encode(manifest).write(to: folder.appendingPathComponent(DocumentSet.manifestName))
         let set = try DocumentSet.open(folder: folder)
-        let lines = set.pages[0].finalText.components(separatedBy: "\n")
+        let lines = set.pages[0].text.components(separatedBy: "\n")
         XCTAssertEqual(lines.map { Markdown.figureID(inLine: $0) }, ["sug001", nil])
         XCTAssertEqual(lines[1], "rivi 0 (korjattu)")
         // Once: after that, removing the tag by hand isn't undone by opening the set again.
         set.setEditedText("rivi 0 (korjattu)", for: set.pages[0].id)
         let again = try DocumentSet.open(folder: folder)
-        XCTAssertEqual(again.pages[0].finalText, "rivi 0 (korjattu)")
+        XCTAssertEqual(again.pages[0].text, "rivi 0 (korjattu)")
         XCTAssertEqual(again.pages[0].dismissedFigures?.map(\.id), ["sug001"])
     }
 
@@ -288,7 +288,7 @@ final class FigureEditingTests: XCTestCase {
         let page = try XCTUnwrap(set.page(pageID))
         XCTAssertEqual(page.figureList, [])
         XCTAssertEqual(page.dismissedFigures, [detected])
-        XCTAssertEqual(page.finalText, "rivi 0 (korjattu)\nrivi 1")
+        XCTAssertEqual(page.text, "rivi 0 (korjattu)\nrivi 1")
         // A drawn area removed is just gone: only the detected one is remembered.
         let drawn = try XCTUnwrap(set.addFigure(CGRect(x: 0.5, y: 0.6, width: 0.3, height: 0.2), page: pageID))
         set.removeFigure(drawn, page: pageID)
@@ -298,8 +298,8 @@ final class FigureEditingTests: XCTestCase {
     func testDeletingADetectedAreasTagLineDismissesItAndUndoingBringsItBack() throws {
         let detected = Figure(id: "sug001", rect: CGRect(x: 0.1, y: 0.05, width: 0.3, height: 0.04), source: .vision)
         let (set, pageID) = try makeSet(text: "rivi 0\nrivi 1", figures: [detected])
-        let withTag = set.page(pageID)!.finalText
-        XCTAssertTrue(DocumentSet.lines(withTag, referTo: "sug001"), "detected areas are in the automatic text")
+        let withTag = set.page(pageID)!.text
+        XCTAssertTrue(Markdown.hasTag("sug001", in: withTag), "detected areas are in the automatic text")
         set.setEditedText("rivi 0\nrivi 1", for: pageID)
         XCTAssertEqual(set.page(pageID)?.figureList, [])
         XCTAssertEqual(set.page(pageID)?.dismissedFigures, [detected])
@@ -317,10 +317,10 @@ final class FigureEditingTests: XCTestCase {
 
     func testAreaDrawnFromTheDocumentPutsItsTagInTheDocument() throws {
         let (set, pageID) = try makeSet(text: (0..<6).map { "rivi \($0)" }.joined(separator: "\n"))
-        set.joinLines()
+        set.combine()
         let id = try XCTUnwrap(set.addImageFromDocument(rect: CGRect(x: 0.2, y: 0.295, width: 0.5, height: 0.04), beforeLine: 0, page: pageID))
         let doc = try XCTUnwrap(set.document)
-        XCTAssertTrue(DocumentSet.lines(doc.text, referTo: id), doc.text)
+        XCTAssertTrue(Markdown.hasTag(id, in: doc.text), doc.text)
         // A typed tag in the document gets its area under its own id.
         set.saveDocumentText(doc.text + "\n![Oma](figure:typed1)")
         XCTAssertEqual(set.addImageFromDocument(rect: CGRect(x: 0.2, y: 0.6, width: 0.5, height: 0.2), id: "typed1", beforeLine: 0, page: pageID), "typed1")
@@ -336,10 +336,10 @@ final class FigureEditingTests: XCTestCase {
         XCTAssertEqual(id, "typed1")
         let page = try XCTUnwrap(set.page(pageID))
         XCTAssertEqual(page.figureList.map(\.id), ["typed1"])
-        XCTAssertEqual(page.finalText.components(separatedBy: "\n").compactMap(Markdown.figureID(inLine:)), ["typed1"])
+        XCTAssertEqual(page.text.components(separatedBy: "\n").compactMap(Markdown.figureID(inLine:)), ["typed1"])
     }
 
-    func testRemovingAnAreaRemovesItsPlaceholdersEverywhereAndUndoRestores() throws {
+    func testRemovingAnAreaRemovesItsTagsEverywhereAndUndoRestores() throws {
         let figure = Figure(id: "fig001", rect: CGRect(x: 0.1, y: 0.3, width: 0.3, height: 0.2), source: .ai)
         let (set, pageID) = try makeSet(text: "rivi 0\nrivi 1", figures: [figure],
                                         document: "Kappale.\n\n![Kuva](figure:fig001)\n\nToinen.")
@@ -347,11 +347,11 @@ final class FigureEditingTests: XCTestCase {
         let before = try XCTUnwrap(set.figureSnapshot(pageID))
         set.removeFigure("fig001", page: pageID)
         XCTAssertEqual(set.page(pageID)?.figureList, [])
-        XCTAssertEqual(set.page(pageID)?.finalText, "rivi 0\nrivi 1")
+        XCTAssertEqual(set.page(pageID)?.text, "rivi 0\nrivi 1")
         XCTAssertEqual(set.document?.text, "Kappale.\n\n\nToinen.")
         set.restore(before, page: pageID)
         XCTAssertEqual(set.page(pageID)?.figureList, [figure])
-        XCTAssertEqual(set.page(pageID)?.finalText, "rivi 0\n![Kuva](figure:fig001)\nrivi 1")
+        XCTAssertEqual(set.page(pageID)?.text, "rivi 0\n![Kuva](figure:fig001)\nrivi 1")
         XCTAssertEqual(set.document?.text, "Kappale.\n\n![Kuva](figure:fig001)\n\nToinen.")
     }
 }

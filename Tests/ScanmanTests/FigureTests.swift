@@ -129,7 +129,7 @@ final class FigureTests: XCTestCase {
         XCTAssertFalse(["user01", "old001", "gone01"].contains(figures[2].id))
     }
 
-    func testAITranscriptionLinksPlaceholdersToFigures() {
+    func testAITranscriptionLinksImageTagsToFigures() {
         var page = Page(fileName: "a.png")
         page.editedText = "Teksti\n![Vanha](figure:keepme)"
         page.figures = [

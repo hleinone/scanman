@@ -21,6 +21,7 @@
 "Add an API key first" = "Lisää ensin API-avain";
 "Add existing image files as pages" = "Lisää olemassa olevia kuvatiedostoja sivuiksi";
 "Add Image Area" = "Lisää kuva-alue";
+"Add the new pages' texts to the document text, each after the page before it, with its page marker. Undo (⌘Z) takes them out again." = "Lisää uusien sivujen tekstit asiakirjan tekstiin, kukin edellisen sivunsa perään sivumerkintöineen. Kumoa (⌘Z) poistaa ne taas.";
 "AI assist" = "Tekoälyapu";
 "AI text" = "Tekoälyn teksti";
 "AI transcription available" = "Tekoälyn litterointi saatavilla";
@@ -40,6 +41,8 @@
 "Claude rate limited the request, try again shortly." = "Claude rajoitti pyyntöjen määrää. Yritä pian uudelleen.";
 "Claude's reply couldn't be read." = "Clauden vastausta ei voitu lukea.";
 "Color" = "Väri";
+"Combine Again" = "Yhdistä uudelleen";
+"Combine the pages again?" = "Yhdistetäänkö sivut uudelleen?";
 "Compare with AI" = "Vertaa tekoälyyn";
 "Connecting to scanner…" = "Yhdistetään skanneriin…";
 "Couldn't connect to the scanner: %@" = "Skanneriin ei saatu yhteyttä: %@";
@@ -130,6 +133,8 @@
 "OK" = "OK";
 "Open Settings" = "Avaa asetukset";
 "Page %lld" = "Sivu %lld";
+"Page %lld is read again, and its part of the document text (between its page markers) is replaced with the new text. Your other edits stay. Undo (⌘Z) brings the old text back." = "Sivu %lld luetaan uudelleen, ja sen osuus asiakirjan tekstissä (sivumerkintöjen välissä) korvataan uudella tekstillä. Muut muutoksesi säilyvät. Kumoa (⌘Z) palauttaa entisen tekstin.";
+"Page %lld is sent to Claude, and its part of the document text (between its page markers) is replaced with Claude's text. Your other edits stay. Undo (⌘Z) brings the old text back." = "Sivu %lld lähetetään Claudelle, ja sen osuus asiakirjan tekstissä (sivumerkintöjen välissä) korvataan Clauden tekstillä. Muut muutoksesi säilyvät. Kumoa (⌘Z) palauttaa entisen tekstin.";
 "Page %lld is still being read." = "Sivua %lld luetaan vielä.";
 "Page %lld may be cut off." = "Sivu %lld voi olla rajautunut.";
 "Page %lld: %lld gaps" = "Sivu %lld: %lld aukkoa";
@@ -150,6 +155,7 @@
 "Remove" = "Poista";
 "Remove Image Area" = "Poista kuva-alue";
 "Remove Page" = "Poista sivu";
+"Remove the removed pages' parts, with their page markers, from the document text. Undo (⌘Z) brings them back." = "Poista poistettujen sivujen osuudet sivumerkintöineen asiakirjan tekstistä. Kumoa (⌘Z) tuo ne takaisin.";
 "Replace this page's text with Claude's transcription. You can still edit it afterwards." = "Korvaa sivun teksti Clauden litteroinnilla. Voit muokata sitä vielä jälkikäteen.";
 "Rescan page %lld?" = "Skannataanko sivu %lld uudelleen?";
 "Rescan" = "Skannaa uudelleen";
@@ -197,12 +203,14 @@
 "Text runs into the top edge, so part of the page is probably cut off. Move the page and rescan." = "Teksti ulottuu yläreunaan asti, joten osa sivusta on luultavasti rajautunut pois. Siirrä sivua ja skannaa uudelleen.";
 "The API key was rejected. Check it in Scanman > Settings." = "API-avain hylättiin. Tarkista se kohdassa Scanman > Asetukset.";
 "The Claude API returned an error (HTTP %lld)." = "Claude-rajapinta palautti virheen (HTTP %lld).";
+"The document text is made by combining the pages, once there are some." = "Asiakirjan teksti tehdään yhdistämällä sivut, kun sivuja on.";
 "The image file %@ isn't in the set's pages folder. The page and its text are kept. Put the file back, or rescan the page." = "Kuvatiedostoa %@ ei ole kokoelman pages-kansiossa. Sivu ja sen teksti säilyvät. Palauta tiedosto tai skannaa sivu uudelleen.";
 "The image of page %lld is missing, so the PDF with scans leaves it out." = "Sivun %lld kuva puuttuu, joten se jää pois kuvallisesta PDF:stä.";
 "The images go to Anthropic's Claude API and each page costs a small amount. Pages that already have AI text are skipped." = "Kuvat lähetetään Anthropicin Claude-rajapintaan, ja jokainen sivu maksaa pienen summan. Sivut, joilla on jo tekoälyn teksti, ohitetaan.";
 "The language the pages are written in. Text recognition and Improve with AI use it." = "Kieli, jolla sivut on kirjoitettu. Tekstintunnistus ja tekoälyparannus käyttävät sitä.";
 "The new language is used the next time Scanman starts." = "Uutta kieltä käytetään, kun Scanman käynnistyy seuraavan kerran.";
 "The new scan is read again from scratch, so the text you corrected and the AI text on this page will be lost." = "Uusi skannaus luetaan alusta, joten tälle sivulle korjaamasi teksti ja tekoälyn teksti menetetään.";
+"The new scan of page %lld is being read. Should its text also replace the page's part of the document text (between its page markers)? Your other edits stay." = "Sivun %lld uutta skannausta luetaan. Korvataanko myös sivun osuus asiakirjan tekstissä (sivumerkintöjen välissä) uudella tekstillä? Muut muutoksesi säilyvät.";
 "The page image couldn't be prepared for sending." = "Sivun kuvaa ei voitu valmistella lähetettäväksi.";
 "The page is tilted by about %lld°. Straighten it against the scanner's corner mark and rescan." = "Sivu on noin %lld° vinossa. Suorista se skannerin kulmamerkkiä vasten ja skannaa uudelleen.";
 "The page is too long to transcribe in one go." = "Sivu on liian pitkä litteroitavaksi kerralla.";
@@ -233,8 +241,6 @@
 /* Image tags in the Markdown source */
 "Add Image" = "Lisää kuva";
 "This image has no area yet. With the cursor here, drag on the scan to mark it." = "Tällä kuvalla ei ole vielä rajausta. Kun kursori on tässä, rajaa kuva vetämällä skannauksen päällä.";
-"The document text is made from the pages, with their lines joined into paragraphs, once there are some." = "Asiakirjan teksti tehdään sivuista, rivit kappaleiksi yhdistettyinä, kun sivuja on.";
-"Join Again" = "Yhdistä uudelleen";
 "Make the document text anew from the pages. Your edits here are replaced (Undo brings them back)." = "Tee asiakirjan teksti uudelleen sivuista. Tähän tekemäsi muutokset korvataan (Kumoa palauttaa ne).";
 "Gaps to fill:" = "Täytettäviä aukkoja:";
 "Fill the gaps on the page, with each one shown on the scan. The document text follows." = "Täytä aukot sivulla, jossa kukin näkyy skannauksessa. Asiakirjan teksti seuraa perässä.";
@@ -250,7 +256,6 @@
 "%@ (website)" = "%@ (verkkosivusto)";
 "Grey “— Page —” lines mark where each scanned page starts. Exports made from the text leave them out." = "Harmaat ”— Sivu —” -rivit merkitsevät, mistä kukin skannattu sivu alkaa. Tekstistä tehdyistä vienneistä ne jätetään pois.";
 "Export a PDF from the document text. The arrow next to the button offers a searchable PDF of the scans, Markdown with images, and a website." = "Vie PDF asiakirjan tekstistä. Napin vieressä olevasta nuolesta saat myös haettavan PDF:n skannatuista sivuista, Markdownin kuvineen ja verkkosivuston.";
-"Join the lines again?" = "Yhdistetäänkö rivit uudelleen?";
 "The document text is made anew from the pages. Everything you have edited in the document text (headings, paragraphs, images, corrections) is replaced. Undo (⌘Z) brings it back." = "Asiakirjan teksti tehdään uudelleen sivuista. Kaikki asiakirjan tekstiin tekemäsi muutokset (otsikot, kappaleet, kuvat, korjaukset) korvataan. Kumoa (⌘Z) tuo ne takaisin.";
 "Open Page" = "Avaa sivu";
 "Scan this page again" = "Skannaa tämä sivu uudelleen";
@@ -259,9 +264,6 @@
 "Edit in Document" = "Muokkaa asiakirjassa";
 "Open the document text at this page" = "Avaa asiakirjan teksti tämän sivun kohdalta";
 "Update page %lld in the document text?" = "Päivitetäänkö sivun %lld teksti asiakirjaan?";
-"Page %lld is read again, and its part of the document text (between its page marks) is replaced with the new text. Your other edits stay. Undo (⌘Z) brings the old text back." = "Sivu %lld luetaan uudelleen, ja sen osuus asiakirjan tekstissä (sivumerkintöjen välissä) korvataan uudella tekstillä. Muut muutoksesi säilyvät. Kumoa (⌘Z) palauttaa entisen tekstin.";
-"Page %lld is sent to Claude, and its part of the document text (between its page marks) is replaced with Claude's text. Your other edits stay. Undo (⌘Z) brings the old text back." = "Sivu %lld lähetetään Claudelle, ja sen osuus asiakirjan tekstissä (sivumerkintöjen välissä) korvataan Clauden tekstillä. Muut muutoksesi säilyvät. Kumoa (⌘Z) palauttaa entisen tekstin.";
-"The new scan of page %lld is being read. Should its text also replace the page's part of the document text (between its page marks)? Your other edits stay." = "Sivun %lld uutta skannausta luetaan. Korvataanko myös sivun osuus asiakirjan tekstissä (sivumerkintöjen välissä) uudella tekstillä? Muut muutoksesi säilyvät.";
 "Replace in Document" = "Korvaa asiakirjassa";
 "Keep Document as It Is" = "Pidä asiakirja ennallaan";
 "Update Page Text" = "Päivitä sivun teksti";
@@ -280,11 +282,9 @@
 "1 new page isn't in the document yet" = "1 uusi sivu ei ole vielä asiakirjassa";
 "%lld new pages aren't in the document yet" = "%lld uutta sivua ei ole vielä asiakirjassa";
 "Add to Document" = "Lisää asiakirjaan";
-"Add the new pages' texts to the document text, each after the page before it, with its page mark. Undo (⌘Z) takes them out again." = "Lisää uusien sivujen tekstit asiakirjan tekstiin, kukin edellisen sivunsa perään sivumerkintöineen. Kumoa (⌘Z) poistaa ne taas.";
 "The text of 1 removed page is still in the document" = "1 poistetun sivun teksti on yhä asiakirjassa";
 "The text of %lld removed pages is still in the document" = "%lld poistetun sivun teksti on yhä asiakirjassa";
 "Remove from Document" = "Poista asiakirjasta";
-"Remove the removed pages' parts, with their page marks, from the document text. Undo (⌘Z) brings them back." = "Poista poistettujen sivujen osuudet sivumerkintöineen asiakirjan tekstistä. Kumoa (⌘Z) tuo ne takaisin.";
 "Details" = "Tiedot";
 "The document's details (title, author, date…), written into the exports' metadata" = "Asiakirjan tiedot (otsikko, tekijä, päivämäärä…), jotka kirjoitetaan vientien metatietoihin";
 "Document Details" = "Asiakirjan tiedot";

@@ -24,11 +24,11 @@ final class SetLanguageTests: XCTestCase {
 
     func testLanguageIsSavedWithTheSet() throws {
         let set = try DocumentSet.open(folder: folder)
-        try set.setLanguage("sv-SE")
+        try set.setTextLanguage("sv-SE")
         XCTAssertEqual(try DocumentSet.open(folder: folder).textLanguage, "sv-SE")
         let json = try String(contentsOf: folder.appendingPathComponent(DocumentSet.manifestName), encoding: .utf8)
         XCTAssertTrue(json.contains(#""ocrLanguage" : "sv-SE""#), "saved under the original key, so older versions still read it")
-        try set.setLanguage("")
+        try set.setTextLanguage("")
         XCTAssertEqual(try DocumentSet.open(folder: folder).textLanguage, "", "detect automatically is kept, not replaced by the default")
     }
 

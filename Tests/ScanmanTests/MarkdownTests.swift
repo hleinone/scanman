@@ -16,8 +16,8 @@ final class MarkdownTests: XCTestCase {
         XCTAssertEqual(Markdown.figureID(inLine: "![Leima](figure:ab12)"), "ab12")
         XCTAssertNil(Markdown.figureID(inLine: "![Kuva](images/p1-fig1.jpg)"))
         XCTAssertNil(Markdown.image(inLine: "Teksti ![kuva](figure:1) keskellä"))
-        XCTAssertEqual(Markdown.placeholder(id: "x1", description: "Kartta [vanha]"), "![Kartta [vanha)](figure:x1)")
-        XCTAssertEqual(Markdown.figureID(inLine: Markdown.placeholder(id: "x1", description: "a]b")), "x1")
+        XCTAssertEqual(Markdown.tag(id: "x1", description: "Kartta [vanha]"), "![Kartta [vanha)](figure:x1)")
+        XCTAssertEqual(Markdown.figureID(inLine: Markdown.tag(id: "x1", description: "a]b")), "x1")
     }
 
     func testJoinLinesKeepsHeadingsListsAndImagesApart() {

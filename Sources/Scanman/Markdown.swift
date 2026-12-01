@@ -1,7 +1,7 @@
 import Foundation
 
-/// The Markdown the text is written in: headings, list items, emphasis and image placeholders
-/// that stand on their own line (`![description](figure:ID)`). Plain text is valid Markdown,
+/// The Markdown the text is written in: headings, list items, emphasis and image tags that
+/// stand on their own line (`![description](figure:ID)`). Plain text is valid Markdown,
 /// so text from before is unchanged. Pure, unit tested.
 enum Markdown {
     /// Image targets that point at a figure on a page, resolved to files only on export.
@@ -36,18 +36,49 @@ enum Markdown {
 
     static func isImageLine(_ line: String) -> Bool { image(inLine: line) != nil }
 
-    /// The figure id of a placeholder line (`![…](figure:ID)`), if it is one.
-    static func figureID(inLine line: String) -> String? {
-        guard let target = image(inLine: line)?.target, target.hasPrefix(figureScheme) else { return nil }
+    /// The figure id of an image target (`figure:ID`), if it is one.
+    static func figureID(target: String) -> String? {
+        guard target.hasPrefix(figureScheme) else { return nil }
         let id = target.dropFirst(figureScheme.count)
         return id.isEmpty ? nil : String(id)
     }
 
-    /// The placeholder line for a figure.
-    static func placeholder(id: String, description: String) -> String {
+    /// The figure id of an image tag line (`![…](figure:ID)`), if it is one.
+    static func figureID(inLine line: String) -> String? {
+        image(inLine: line).flatMap { figureID(target: $0.target) }
+    }
+
+    // MARK: Image tags
+
+    /// The image tag line for a figure.
+    static func tag(id: String, description: String) -> String {
         let alt = description.replacingOccurrences(of: "]", with: ")").replacingOccurrences(of: "\n", with: " ")
         return "![\(alt)](\(figureScheme)\(id))"
     }
+
+    /// The figure ids of the image tags in `text`.
+    static func tagIDs(in text: String) -> Set<String> {
+        Set(text.components(separatedBy: "\n").compactMap(figureID(inLine:)))
+    }
+
+    /// Whether `text` has an image tag for figure `id`.
+    static func hasTag(_ id: String, in text: String) -> Bool {
+        text.components(separatedBy: "\n").contains { figureID(inLine: $0) == id }
+    }
+
+    /// `text` without the image tag lines of figure `id`.
+    static func removingTags(_ id: String, from text: String) -> String {
+        text.components(separatedBy: "\n").filter { figureID(inLine: $0) != id }.joined(separator: "\n")
+    }
+
+    /// `lines` with `line` inserted before line `index` (or at the end), as text.
+    static func inserting(_ line: String, at index: Int, into lines: [String]) -> String {
+        var lines = lines
+        lines.insert(line, at: min(max(index, 0), lines.count))
+        return lines.joined(separator: "\n")
+    }
+
+    // MARK: Blocks
 
     /// A line that stands as a block of its own: a heading or an image. Never joined with
     /// the lines around it.
@@ -85,7 +116,7 @@ enum Markdown {
         return cells
     }
 
-    /// A one-line summary of Markdown text for lists: no image placeholders or table rules,
+    /// A one-line summary of Markdown text for lists: no image tags or table rules,
     /// table cells as plain words, and no heading hashes or emphasis marks.
     static func plainSnippet(_ text: String) -> String {
         text.components(separatedBy: "\n").compactMap { line -> String? in

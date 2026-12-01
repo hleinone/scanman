@@ -273,7 +273,7 @@ enum Gaps {
     }
 
     /// Lines of the text with writing on them (indices into `textLines`).
-    /// Image placeholder lines aren't rows of writing on the page, so they don't count.
+    /// Image tag lines aren't rows of writing on the page, so they don't count.
     static func writtenLines(_ textLines: [String]) -> [Int] {
         textLines.indices.filter {
             !textLines[$0].trimmingCharacters(in: .whitespaces).isEmpty && !Markdown.isImageLine(textLines[$0])

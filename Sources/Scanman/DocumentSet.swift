@@ -19,8 +19,8 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     @Published private(set) var pages: [Page]
     /// Language the pages are written in (Vision code, "" = detect). Used for OCR and AI.
     @Published private(set) var textLanguage: String
-    /// The set's text with lines joined over all pages (Join Lines…), if made.
-    @Published private(set) var document: JoinedDocument?
+    /// The document text, once the set is combined (Viimeistely).
+    @Published private(set) var document: CombinedDocument?
     /// The document's details (Tiedot), as the user set them.
     @Published private(set) var metadata = DocumentMetadata()
     @Published private(set) var reading: Set<UUID> = []
@@ -193,9 +193,9 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     func setEditedText(_ text: String?, for id: UUID) {
         guard let index = pages.firstIndex(where: { $0.id == id }) else { return }
-        let before = Self.figureIDs(in: pages[index].finalText)
+        let before = Markdown.tagIDs(in: pages[index].text)
         pages[index].editedText = text
-        let after = Self.figureIDs(in: pages[index].finalText)
+        let after = Markdown.tagIDs(in: pages[index].text)
         // A detected area whose tag line was deleted is dismissed, as if removed on the scan;
         // its tag coming back (Undo, paste) brings it back.
         for figure in pages[index].figureList where figure.source == .vision
@@ -209,37 +209,34 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         saveReportingErrors()
     }
 
-    static func figureIDs(in text: String) -> Set<String> {
-        Set(text.components(separatedBy: "\n").compactMap(Markdown.figureID(inLine:)))
+    // MARK: The document text
+
+    /// The pages' texts in order, line by line, with page markers: what combining joins.
+    var pagesLineByLine: String {
+        DocumentText.lineByLine(pages: pages.map(\.text))
     }
 
-    // MARK: Joined document text
-
-    /// The pages' texts in order, line by line, with page markers: the input of Join Lines.
-    var combinedPageText: String {
-        DocumentText.combine(pages: pages.map(\.finalText))
+    /// Combines the pages into the document text (replacing any earlier one): their lines
+    /// joined into paragraphs over the whole set. Hyphens at line ends are removed unless the
+    /// spell checker knows the word with its hyphen.
+    func combine() {
+        setCombinedDocument(combinedPreview)
     }
 
-    /// Joins the pages' lines over the whole set, replacing the document text. Hyphens at line
-    /// ends are removed unless the spell checker knows the word with its hyphen.
-    func joinLines() {
-        setJoinedDocument(joinedPreview)
+    /// The document text combining would make, without saving or combining the set.
+    var combinedPreview: String {
+        LineJoining.join(pagesLineByLine, language: textLanguage)
     }
 
-    /// The pages' lines joined as combining would, without saving or combining the set.
-    var joinedPreview: String {
-        LineJoining.join(combinedPageText, language: textLanguage)
-    }
-
-    /// Puts back an earlier document text (Undo of Join Again).
-    func restoreDocument(_ doc: JoinedDocument?) {
+    /// Puts back an earlier document text (Undo of Combine Again).
+    func restoreDocument(_ doc: CombinedDocument?) {
         document = doc
         saveReportingErrors()
     }
 
-    /// Saves a freshly joined document text, replacing any earlier one.
-    func setJoinedDocument(_ text: String) {
-        document = JoinedDocument(text: text, pageIDs: pages.map(\.id))
+    /// Saves a freshly combined document text, replacing any earlier one.
+    func setCombinedDocument(_ text: String) {
+        document = CombinedDocument(text: text, pageIDs: pages.map(\.id))
         saveReportingErrors()
     }
 
@@ -256,7 +253,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     /// (the pages' own texts are read-only).
     var isCombined: Bool { document != nil }
 
-    /// The pages in the order the document's markers number them. A document joined before
+    /// The pages in the order the document's markers number them. A document combined before
     /// this was kept has as many pages as its highest marker, in the pages' current order.
     var documentPageIDs: [UUID] {
         if let ids = document?.pageIDs { return ids }
@@ -279,12 +276,13 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         return documentPageIDs.filter { !present.contains($0) }
     }
 
-    /// Lisää asiakirjaan: the new pages' texts, lines joined, go into the document text, each
-    /// after the page before it, with its marker. Returns the document before, for undo.
+    /// Lisää asiakirjaan: the new pages' texts, lines joined as combining does, go into the
+    /// document text, each after the page before it, with its marker. Returns the document
+    /// before, for undo.
     @discardableResult
-    func addNewPagesToDocument() -> JoinedDocument? {
+    func addNewPagesToDocument() -> CombinedDocument? {
         guard var doc = document else { return nil }
-        let new = pagesNotInDocument.compactMap { id in page(id).map { (id: id, text: joinedText(of: $0.finalText)) } }
+        let new = pagesNotInDocument.compactMap { id in page(id).map { (id: id, text: LineJoining.join($0.text, language: textLanguage)) } }
         guard !new.isEmpty else { return nil }
         let before = doc
         let result = DocumentText.addingPages(new, to: doc.text, pageIDs: documentPageIDs, pageOrder: pages.map(\.id))
@@ -297,7 +295,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     /// Poista asiakirjasta: removed pages' sections (and markers) go from the document text.
     @discardableResult
-    func removeRemovedPagesFromDocument() -> JoinedDocument? {
+    func removeRemovedPagesFromDocument() -> CombinedDocument? {
         guard var doc = document else { return nil }
         let removed = removedPagesInDocument
         guard !removed.isEmpty else { return nil }
@@ -310,15 +308,10 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         return before
     }
 
-    /// A page's text with its lines joined into paragraphs, as combining does.
-    private func joinedText(of text: String) -> String {
-        LineJoining.join(text, language: textLanguage)
-    }
-
-    /// Each page's part of the document text (`DocumentText.pageSlices`); empty before combining.
-    var documentSlices: [UUID: String] {
+    /// Each page's section of the document text (`DocumentText.pageSections`); empty before combining.
+    var documentSections: [UUID: String] {
         guard let document else { return [:] }
-        return DocumentText.pageSlices(of: document.text, pageIDs: documentPageIDs)
+        return DocumentText.pageSections(of: document.text, pageIDs: documentPageIDs)
     }
 
     /// The document marker number of page `id` (1-based), or nil.
@@ -326,23 +319,23 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         documentPageIDs.firstIndex(of: id).map { $0 + 1 }
     }
 
-    /// After combining, page `id`'s part of the document text set to `text` as it is (gaps
+    /// After combining, page `id`'s section of the document text set to `text` as it is (gaps
     /// filled in it), the markers and the rest kept.
-    func setDocumentSlice(of id: UUID, to text: String) {
+    func setDocumentSection(of id: UUID, to text: String) {
         guard let doc = document, let number = documentPageNumber(of: id),
-              let new = DocumentText.replacingPageSlice(page: number, in: doc.text, with: text) else { return }
+              let new = DocumentText.replacingPageSection(page: number, in: doc.text, with: text) else { return }
         saveDocumentText(new)
     }
 
     /// Whether a paragraph of the page before page `id` continues into it, so replacing the
-    /// page's part may repeat or leave out words at the boundary (`paragraphContinuesFromPrevious`).
+    /// page's section may repeat or leave out words at the boundary (`paragraphContinuesFromPrevious`).
     func paragraphContinuesIntoPage(_ id: UUID, pageText: String? = nil) -> Bool {
         guard let number = documentPageNumber(of: id), number > 1, let page = page(id),
-              let previous = documentSlices[documentPageIDs[number - 2]] else { return false }
-        return DocumentText.paragraphContinuesFromPrevious(pageText: pageText ?? page.finalText, previousPart: previous)
+              let previous = documentSections[documentPageIDs[number - 2]] else { return false }
+        return DocumentText.paragraphContinuesFromPrevious(pageText: pageText ?? page.text, previousSection: previous)
     }
 
-    /// The page boundary to check after a page's part of the document was replaced while a
+    /// The page boundary to check after a page's section of the document was replaced while a
     /// paragraph continued across it: the document view selects it.
     struct BoundaryCheck: Equatable {
         var page: Int
@@ -351,7 +344,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     @Published private(set) var boundaryToCheck: BoundaryCheck?
 
     /// After combining, a new image area drawn on page `pageID`'s scan: its tag goes into the
-    /// page's part of the document text, where the area is on the page.
+    /// page's section of the document text, where the area is on the page.
     private func addFigureToDocument(_ rect: CGRect, id: String?, page pageID: UUID) -> String? {
         guard let page = page(pageID), let doc = document, let number = documentPageNumber(of: pageID) else { return nil }
         let lines = doc.text.components(separatedBy: "\n")
@@ -364,23 +357,23 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     /// How a page's new text is to go into the document text when it arrives (after combining).
     enum DocumentRefresh { case readAgain, ai }
     private var documentRefreshes: [UUID: (kind: DocumentRefresh, previousText: String)] = [:]
-    /// Called with the document as it was, after a page's part of it was replaced (for undo).
-    var onDocumentSliceReplaced: ((JoinedDocument) -> Void)?
+    /// Called with the document as it was, after a page's section of it was replaced (for undo).
+    var onDocumentSectionReplaced: ((CombinedDocument) -> Void)?
 
-    /// Lue uudelleen after combining: the page is read again and its part of the document text
+    /// Lue uudelleen after combining: the page is read again and its section of the document text
     /// replaced with the new text. While it's already being read (just rescanned), its result
     /// is used.
     func readAgainIntoDocument(_ id: UUID) {
         guard let page = page(id) else { return }
-        documentRefreshes[id] = (.readAgain, page.finalText)
+        documentRefreshes[id] = (.readAgain, page.text)
         if !reading.contains(id) { read(id) }
     }
 
-    /// Paranna tekoälyllä after combining: Claude's text replaces the page's part of the
+    /// Paranna tekoälyllä after combining: Claude's text replaces the page's section of the
     /// document text.
     func improveWithAIIntoDocument(_ id: UUID, apiKey: String) {
         guard let page = page(id) else { return }
-        documentRefreshes[id] = (.ai, page.finalText)
+        documentRefreshes[id] = (.ai, page.text)
         improveWithAI(id, apiKey: apiKey)
     }
 
@@ -389,23 +382,23 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         guard let refresh = documentRefreshes[id], refresh.kind == kind else { return }
         documentRefreshes[id] = nil
         let crossing = paragraphContinuesIntoPage(id, pageText: refresh.previousText)
-        if let before = replaceDocumentSlice(of: id, with: text) {
-            onDocumentSliceReplaced?(before)
+        if let before = replaceDocumentSection(of: id, with: text) {
+            onDocumentSectionReplaced?(before)
             if crossing, let number = documentPageNumber(of: id) {
                 boundaryToCheck = BoundaryCheck(page: number, token: (boundaryToCheck?.token ?? 0) + 1)
             }
         }
     }
 
-    /// Lue uudelleen or Paranna tekoälyllä after combining: page `id`'s part of the document
+    /// Lue uudelleen or Paranna tekoälyllä after combining: page `id`'s section of the document
     /// text is replaced by `pageText` with its lines joined; the markers and the rest of the
     /// document stay as they are. Returns the document before, for undo, or nil if nothing was
     /// replaced (no document, or the page's marker was deleted).
     @discardableResult
-    func replaceDocumentSlice(of id: UUID, with pageText: String) -> JoinedDocument? {
+    func replaceDocumentSection(of id: UUID, with pageText: String) -> CombinedDocument? {
         guard var doc = document, let number = documentPageNumber(of: id) else { return nil }
         let joined = LineJoining.join(pageText, language: textLanguage)
-        guard let text = DocumentText.replacingPageSlice(page: number, in: doc.text, with: joined) else { return nil }
+        guard let text = DocumentText.replacingPageSection(page: number, in: doc.text, with: joined) else { return nil }
         let before = doc
         doc.text = text
         document = doc
@@ -413,7 +406,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         return before
     }
 
-    /// Saves the user's edits to the joined document text.
+    /// Saves the user's edits to the document text.
     func saveDocumentText(_ text: String) {
         guard var doc = document, doc.text != text else { return }
         doc.text = text
@@ -422,11 +415,11 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     }
 
     /// Pages whose text still has [?] gaps: (page number, gap count). After combining, the
-    /// gaps in each page's part of the document text.
+    /// gaps in each page's section of the document text.
     var pagesWithGaps: [(number: Int, gaps: Int)] {
-        let slices = documentSlices
+        let slices = documentSections
         return pages.enumerated().compactMap { index, page in
-            let gaps = Gaps.count(in: slices[page.id] ?? page.finalText)
+            let gaps = Gaps.count(in: slices[page.id] ?? page.text)
             return gaps > 0 ? (index + 1, gaps) : nil
         }
     }
@@ -438,7 +431,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         var count = 0
         for index in pages.indices {
             for figure in pages[index].figureList where figure.source == .vision {
-                insertPlaceholder(for: figure.id, at: index)
+                insertTag(for: figure.id, at: index)
                 count += 1
             }
             if pages[index].figureList.contains(where: { $0.source == .vision }) { dropRecognizedTextInsideAreas(at: index) }
@@ -460,7 +453,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     }
 
     /// Changes the set's text language. Pages already read keep their text until read again.
-    func setLanguage(_ language: String) throws {
+    func setTextLanguage(_ language: String) throws {
         guard language != textLanguage else { return }
         textLanguage = language
         try save()
@@ -514,13 +507,13 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
             pages[index].check = analysis.check
             pages[index].ocrLines = analysis.lines
             pages[index].textStyleVersion = TextStyleAnalysis.version
-            var ids = figureIDs
+            var ids = usedFigureIDs
             let before = Set(pages[index].figureList.map(\.id))
             pages[index].figures = Self.figures(pages[index].figureList, withDetected: analysis.detectedFigures,
                                                 dismissed: pages[index].dismissedFigures ?? [], ids: &ids)
             // New detected areas go into the text (hand-edited text too: it's only an addition).
             let added = pages[index].figureList.filter { !before.contains($0.id) }
-            for figure in added { insertPlaceholder(for: figure.id, at: index) }
+            for figure in added { insertTag(for: figure.id, at: index) }
             if !added.isEmpty { dropRecognizedTextInsideAreas(at: index) }
             saveReportingErrors()
             refreshDocument(id, kind: .readAgain, with: pages[index].recognizedText)
@@ -605,7 +598,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         improving.insert(id)
         let imageURL = url(for: page)
         let version = page.imageVersion
-        let draft = page.finalText
+        let draft = page.text
         let language = textLanguage
         Task.detached(priority: .userInitiated) { [weak self] in
             let result: Result<ClaudeTranscriber.Transcription, Error>
@@ -630,15 +623,15 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
               pages[index].imageVersion == version else { return }
         switch result {
         case .success(let transcription):
-            var ids = figureIDs
+            var ids = usedFigureIDs
             let applied = Self.applying(transcription, to: pages[index], keeping: document?.text ?? "", ids: &ids)
             pages[index].figures = applied.figures
             // Detected areas Claude didn't mark itself keep their tags in its text too.
             var text = applied.text
-            for figure in applied.figures where figure.source == .vision && !Self.lines(text, referTo: figure.id) {
+            for figure in applied.figures where figure.source == .vision && !Markdown.hasTag(figure.id, in: text) {
                 let lines = text.isEmpty ? [] : text.components(separatedBy: "\n")
-                let placeholder = Markdown.placeholder(id: figure.id, description: figure.caption ?? String(localized: "Image"))
-                text = Self.inserting(placeholder, at: insertionIndex(for: figure, on: pages[index], lines: lines), into: lines)
+                let tag = Markdown.tag(id: figure.id, description: figure.caption ?? String(localized: "Image"))
+                text = Markdown.inserting(tag, at: insertionIndex(for: figure, on: pages[index], lines: lines), into: lines)
             }
             pages[index].aiText = text
             saveReportingErrors()
@@ -651,8 +644,8 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     // MARK: Image areas
 
-    /// Every figure id used in the set, so new ones don't clash.
-    var figureIDs: Set<String> { Set(pages.flatMap { $0.figureList.map(\.id) }) }
+    /// Every figure id the set's pages have an area for, so new ones don't clash.
+    var usedFigureIDs: Set<String> { Set(pages.flatMap { $0.figureList.map(\.id) }) }
 
     /// The page's figures with newly detected areas added: ones that overlap an area already
     /// there, or one the user removed (`dismissed`), are left out.
@@ -667,7 +660,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         return figures
     }
 
-    /// Claude's transcription for a page: `figure:N` placeholders become figure ids, and the
+    /// Claude's transcription for a page: `figure:N` image tags become figure ids, and the
     /// boxes become the page's AI figures. Earlier AI figures go, unless the page's own text
     /// or `documentText` still uses them; detected areas overlapping an AI figure go too.
     static func applying(_ transcription: ClaudeTranscriber.Transcription, to page: Page, keeping documentText: String,
@@ -690,20 +683,20 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         let text = transcription.text.components(separatedBy: "\n").map { line -> String in
             guard let number = Markdown.figureID(inLine: line), let id = numbers[number],
                   let description = Markdown.image(inLine: line)?.description else { return line }
-            return Markdown.placeholder(id: id, description: description)
+            return Markdown.tag(id: id, description: description)
         }.joined(separator: "\n")
         return (text, figures)
     }
 
     // MARK: Editing image areas
 
-    /// A page's image areas and the texts that refer to them, for undo.
+    /// A page's image areas and the texts with their tags, for undo.
     struct FigureSnapshot {
         var figures: [Figure]?
         var dismissed: [Figure]?
         var editedText: String?
         var aiText: String?
-        var document: JoinedDocument?
+        var document: CombinedDocument?
     }
 
     func figureSnapshot(_ pageID: UUID) -> FigureSnapshot? {
@@ -722,7 +715,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     }
 
     /// A new image area drawn on page `pageID`'s scan. Its tag goes into the text that's
-    /// edited: before combining the page's own text, after combining the page's part of the
+    /// edited: before combining the page's own text, after combining the page's section of the
     /// document text; at the line nearest the area's top, unless that text already has a tag
     /// for `id` (typed by hand). Returns the figure's id.
     @discardableResult
@@ -734,9 +727,9 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     private func addFigureToPageText(_ rect: CGRect, id given: String?, page pageID: UUID) -> String? {
         guard let index = pages.firstIndex(where: { $0.id == pageID }) else { return nil }
         // A given id is one whose tag is already in the text (Add Image, or a typed tag).
-        let id = given ?? Figure.newID(avoiding: figureIDs)
+        let id = given ?? Figure.newID(avoiding: usedFigureIDs)
         pages[index].figures = pages[index].figureList + [Figure(id: id, rect: rect, source: .user)]
-        let final = insertPlaceholder(for: id, at: index)
+        let final = insertTag(for: id, at: index)
         dropRecognizedTextInsideAreas(at: index)
         saveReportingErrors()
         return final
@@ -760,13 +753,13 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     /// An id used nowhere in the set, nor in `text`, nor by a dismissed area.
     private func newFigureID(also text: String) -> String {
-        Figure.newID(avoiding: figureIDs.union(pages.flatMap { ($0.dismissedFigures ?? []).map(\.id) })
-            .union(Self.figureIDs(in: text)).union(Self.figureIDs(in: document?.text ?? "")))
+        Figure.newID(avoiding: usedFigureIDs.union(pages.flatMap { ($0.dismissedFigures ?? []).map(\.id) })
+            .union(Markdown.tagIDs(in: text)).union(Markdown.tagIDs(in: document?.text ?? "")))
     }
 
     // MARK: Image areas from the document text
 
-    /// The lines of page `number`'s part of the document text (1-based), and where they start.
+    /// The lines of page `number`'s section of the document text (1-based), and where they start.
     static func documentSection(page number: Int, in lines: [String]) -> Range<Int> {
         var start = 0, end = lines.count
         for (i, line) in lines.enumerated() {
@@ -784,13 +777,13 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         guard let index = pages.firstIndex(where: { $0.id == pageID }), var doc = document else { return nil }
         var lines = doc.text.components(separatedBy: "\n")
         let at = min(max(line, 0), lines.count)
-        let id = given ?? newFigureID(also: pages[index].finalText)
+        let id = given ?? newFigureID(also: pages[index].text)
         let figure = Figure(id: id, rect: rect, source: .user)
         pages[index].figures = pages[index].figureList + [figure]
-        let final = insertPlaceholder(for: id, at: index, adopting: given == nil)
+        let final = insertTag(for: id, at: index, adopting: given == nil)
         dropRecognizedTextInsideAreas(at: index)
         if given == nil {
-            lines.insert(Markdown.placeholder(id: final, description: String(localized: "Image")), at: at)
+            lines.insert(Markdown.tag(id: final, description: String(localized: "Image")), at: at)
             doc.text = lines.joined(separator: "\n")
             document = doc
         }
@@ -809,13 +802,13 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         return true
     }
 
-    /// Removes an area and its placeholders from the page's texts and the document text.
+    /// Removes an area and its image tags from the page's texts and the document text.
     func removeFigure(_ id: String, page pageID: UUID) {
         guard let index = pages.firstIndex(where: { $0.id == pageID }) else { return }
-        let text = pages[index].finalText
+        let text = pages[index].text
         dismiss(id, at: index)
-        if Self.lines(text, referTo: id) {
-            pages[index].editedText = pages[index].editedText(forDraft: Self.removingPlaceholders(of: id, from: text))
+        if Markdown.hasTag(id, in: text) {
+            pages[index].editedText = pages[index].editedText(forDraft: Markdown.removingTags(id, from: text))
         }
         saveReportingErrors()
     }
@@ -828,11 +821,11 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         }
         pages[index].figures = pages[index].figureList.filter { $0.id != id }
         let page = pages[index]
-        if let ai = page.aiText, Self.lines(ai, referTo: id) {
-            pages[index].aiText = Self.removingPlaceholders(of: id, from: ai)
+        if let ai = page.aiText, Markdown.hasTag(id, in: ai) {
+            pages[index].aiText = Markdown.removingTags(id, from: ai)
         }
-        if var doc = document, Self.lines(doc.text, referTo: id) {
-            doc.text = Self.removingPlaceholders(of: id, from: doc.text)
+        if var doc = document, Markdown.hasTag(id, in: doc.text) {
+            doc.text = Markdown.removingTags(id, from: doc.text)
             document = doc
         }
     }
@@ -852,14 +845,17 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     }
 
     @discardableResult
-    private func insertPlaceholder(for id: String, at index: Int, adopting: Bool = true) -> String {
+    /// Puts figure `id`'s image tag into page `index`'s text, before the line nearest the
+    /// area's top, unless it has one. With `adopting`, a tag without an area near there is
+    /// taken to be this one. Returns the figure's id (the adopted tag's, if so).
+    private func insertTag(for id: String, at index: Int, adopting: Bool = true) -> String {
         let page = pages[index]
-        guard let figure = page.figureList.first(where: { $0.id == id }), !Self.lines(page.finalText, referTo: id) else { return id }
-        let lines = page.finalText.isEmpty ? [] : page.finalText.components(separatedBy: "\n")
+        guard let figure = page.figureList.first(where: { $0.id == id }), !Markdown.hasTag(id, in: page.text) else { return id }
+        let lines = page.text.isEmpty ? [] : page.text.components(separatedBy: "\n")
         let at = insertionIndex(for: figure, on: page, lines: lines)
         // A tag already there with no area (typed, or from Add Image) right where this one
         // would go is taken to mean this picture: the area gets its id instead of a second tag.
-        let used = figureIDs.union((page.dismissedFigures ?? []).map(\.id))
+        let used = usedFigureIDs.union((page.dismissedFigures ?? []).map(\.id))
         let waiting = lines.enumerated().compactMap { i, line in
             Markdown.figureID(inLine: line).flatMap { used.contains($0) ? nil : (i, $0) }
         }
@@ -867,8 +863,8 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
             pages[index].figures = page.figureList.map { $0.id == id ? Figure(id: tagID, quad: $0.quad, source: $0.source, caption: $0.caption) : $0 }
             return tagID
         }
-        let placeholder = Markdown.placeholder(id: id, description: figure.caption ?? String(localized: "Image"))
-        pages[index].editedText = page.editedText(forDraft: Self.inserting(placeholder, at: at, into: lines))
+        let tag = Markdown.tag(id: id, description: figure.caption ?? String(localized: "Image"))
+        pages[index].editedText = page.editedText(forDraft: Markdown.inserting(tag, at: at, into: lines))
         return id
     }
 
@@ -881,22 +877,6 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         }
         return Gaps.insertionIndex(forTop: figure.rect.minY, textLines: lines,
                                    ocrLines: (page.ocrLines ?? []).map { ($0.text, $0.box) }, rows: rows)
-    }
-
-    /// Text with `line` inserted before line `index` (or at the end).
-    static func inserting(_ line: String, at index: Int, into lines: [String]) -> String {
-        var lines = lines
-        lines.insert(line, at: min(max(index, 0), lines.count))
-        return lines.joined(separator: "\n")
-    }
-
-    static func lines(_ text: String, referTo id: String) -> Bool {
-        text.components(separatedBy: "\n").contains { Markdown.figureID(inLine: $0) == id }
-    }
-
-    /// Text without the placeholder lines of figure `id`.
-    static func removingPlaceholders(of id: String, from text: String) -> String {
-        text.components(separatedBy: "\n").filter { Markdown.figureID(inLine: $0) != id }.joined(separator: "\n")
     }
 
     // MARK: Helpers

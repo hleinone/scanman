@@ -15,7 +15,7 @@ final class DocumentTextTests: XCTestCase {
     }
 
     /// A set with pages whose (empty) image files exist, so opening keeps them.
-    private func makeSet(_ pages: [(id: UUID, edited: String?, reflowedFrom: String?)], document: JoinedDocument? = nil) throws -> DocumentSet {
+    private func makeSet(_ pages: [(id: UUID, edited: String?, reflowedFrom: String?)], document: CombinedDocument? = nil) throws -> DocumentSet {
         var manifest = SetManifest(name: "Testi")
         for page in pages {
             let file = page.id.uuidString + ".png"
@@ -38,7 +38,7 @@ final class DocumentTextTests: XCTestCase {
         let set = try makeSet([(a, "eka sivu", nil), (b, "toka sivu", nil)])
         XCTAssertNil(set.document)
 
-        set.setJoinedDocument("eka sivu toka sivu")
+        set.setCombinedDocument("eka sivu toka sivu")
         // Once combined, the document text is the set's text: page edits and moves leave it be.
         set.setEditedText("eka sivu, korjattu", for: a)
         set.move(fromOffsets: [1], toOffset: 0)
@@ -51,7 +51,7 @@ final class DocumentTextTests: XCTestCase {
 
     func testEditsToTheDocumentAreSaved() throws {
         let set = try makeSet([(UUID(), "teksti", nil)])
-        set.setJoinedDocument("teksti")
+        set.setCombinedDocument("teksti")
         set.saveDocumentText("teksti, korjattu")
         XCTAssertEqual(set.document?.text, "teksti, korjattu")
         XCTAssertEqual(try DocumentSet.open(folder: folder).document?.text, "teksti, korjattu")
@@ -70,7 +70,7 @@ final class DocumentTextTests: XCTestCase {
         """
         try Data(old.utf8).write(to: folder.appendingPathComponent(DocumentSet.manifestName))
         let set = try DocumentSet.open(folder: folder)
-        XCTAssertEqual(set.document, JoinedDocument(text: "vanha teksti", pageIDs: [page]))
+        XCTAssertEqual(set.document, CombinedDocument(text: "vanha teksti", pageIDs: [page]))
         set.saveDocumentText("uusi teksti")
         let saved = try String(contentsOf: folder.appendingPathComponent(DocumentSet.manifestName), encoding: .utf8)
         XCTAssertFalse(saved.contains("fingerprint"))
@@ -100,7 +100,7 @@ final class DocumentTextTests: XCTestCase {
         let a = UUID(), b = UUID()
         let set = try makeSet([(a, "Ensimmäinen kappale jatkuu\nseuraavalla rivillä.", nil), (b, "Toinen sivu.", nil)])
         XCTAssertNil(set.document)
-        set.joinLines()
+        set.combine()
         XCTAssertTrue(set.document!.text.hasPrefix("Ensimmäinen kappale jatkuu seuraavalla rivillä."), set.document!.text)
         XCTAssertTrue(set.document!.text.contains(DocumentText.markerLine(page: 2)))
         // Edited by hand: kept when pages change.
@@ -110,7 +110,7 @@ final class DocumentTextTests: XCTestCase {
         XCTAssertFalse(set.document!.text.contains("korjattu"))
         // Join Again replaces it with the pages joined anew; restoring brings the edits back.
         let edited = set.document
-        set.joinLines()
+        set.combine()
         XCTAssertTrue(set.document!.text.contains("Toinen sivu, korjattu."), set.document!.text)
         XCTAssertFalse(set.document!.text.hasPrefix("# Otsikko"))
         set.restoreDocument(edited)

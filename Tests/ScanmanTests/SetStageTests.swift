@@ -1,7 +1,7 @@
 import XCTest
 @testable import Scanman
 
-final class WorkflowTests: XCTestCase {
+final class SetStageTests: XCTestCase {
     func testTheStageASetOpensIn() {
         XCTAssertEqual(SetStage.initial(saved: nil, combined: false), .pages)
         XCTAssertEqual(SetStage.initial(saved: nil, combined: true), .finishing)
@@ -44,9 +44,9 @@ final class WorkflowTests: XCTestCase {
         try Data(manifest.utf8).write(to: folder.appendingPathComponent(DocumentSet.manifestName))
         let set = try DocumentSet.open(folder: folder)
         XCTAssertFalse(set.isCombined)
-        XCTAssertEqual(set.joinedPreview, "Eka rivi.")
+        XCTAssertEqual(set.combinedPreview, "Eka rivi.")
         XCTAssertFalse(set.isCombined, "the preview doesn't combine")
-        set.joinLines()
+        set.combine()
         XCTAssertTrue(set.isCombined)
     }
 }

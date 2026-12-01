@@ -119,7 +119,7 @@ final class FullMarkdownTests: XCTestCase {
         }
         XCTAssertFalse(html.contains("<script>"))
         XCTAssertFalse(html.contains("<span>"))
-        XCTAssertFalse(html.contains("figure:abc123"), "an unresolved placeholder is left out")
+        XCTAssertFalse(html.contains("figure:abc123"), "an unresolved image tag is left out")
         XCTAssertFalse(RichExport.isSafeLink("javascript:alert(1)"))
     }
 
@@ -202,7 +202,7 @@ final class FullMarkdownTests: XCTestCase {
 
     func testSpellCheckSkipsCodeAndLinks() {
         let text = "Sana `koodi` ja https://example.com/polku sekä [linkki](https://x.fi).\n```\nkoodilohko\n```\nloppu" as NSString
-        let ranges = DocumentEditor.codeAndLinkRanges(in: text)
+        let ranges = MarkdownEditor.codeAndLinkRanges(in: text)
         func skipped(_ word: String) -> Bool {
             let r = text.range(of: word)
             return ranges.contains { NSIntersectionRange($0, r).length > 0 }

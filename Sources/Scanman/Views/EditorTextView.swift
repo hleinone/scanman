@@ -34,7 +34,7 @@ enum FigureThumbnails {
 /// The text editors' text view (TextKit 1): plain Markdown source, plus going to an image
 /// tag and inserting or removing one as an undoable edit.
 final class EditorTextView: NSTextView {
-    private func lines() -> [NSRange] { DocumentEditor.lineRanges(in: string as NSString) }
+    private func lines() -> [NSRange] { MarkdownEditor.lineRanges(in: string as NSString) }
 
     /// Selects the image tag line of figure `id` and scrolls it into view, without taking
     /// the keyboard. Returns false if the text has no such line.

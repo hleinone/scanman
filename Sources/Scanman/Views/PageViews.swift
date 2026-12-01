@@ -57,7 +57,7 @@ struct PageRow: View {
     }
 
     private var snippet: String {
-        let text = Markdown.plainSnippet(page.finalText)
+        let text = Markdown.plainSnippet(page.text)
         return text.isEmpty ? " " : text
     }
 }
@@ -133,9 +133,10 @@ struct PageDetailView: View {
     @State private var textMode: TextMode = .yours
     @State private var showDismissed = false
     @State private var gapFilling: GapFillSession?
-    @StateObject private var textTools = DocumentEditorTools()
-    /// The area whose image tag has the text cursor: selected and editable on the scan.
-    @State private var cursorFigure: String?
+    @StateObject private var textTools = EditorTools()
+    /// The selected image: its tag has the text cursor, or it was clicked on the scan or in the
+    /// preview. Its area is selected and editable on the scan.
+    @State private var selectedFigure: String?
     /// An image just added with Lisää kuva, its area not drawn yet.
     @State private var newFigure: String?
     @State private var previewImages: [String: CGImage] = [:]
@@ -156,13 +157,13 @@ struct PageDetailView: View {
                     .frame(minHeight: 200, idealHeight: 260)
             }
             .onAppear {
-                draft = page.finalText
+                draft = page.text
                 if gapFillRequested {
                     onGapFillRequestHandled()
                     DispatchQueue.main.async { if let page = self.set.page(pageID) { openGapFiller(page) } }
                 }
             }
-            .onChange(of: page.finalText) { oldValue, newValue in
+            .onChange(of: page.text) { oldValue, newValue in
                 draft = Page.draft(draft, afterFinalTextChangedFrom: oldValue, to: newValue)
             }
             // Keep typed text when the page is left without pressing Save Text: another page is
@@ -170,9 +171,9 @@ struct PageDetailView: View {
             .onDisappear(perform: saveDraft)
             .sheet(item: $gapFilling) { session in
                 GapFillerSheet(session: session) { filled in
-                    // After combining, the gaps are filled in the page's part of the document.
+                    // After combining, the gaps are filled in the page's section of the document.
                     if set.isCombined {
-                        set.setDocumentSlice(of: pageID, to: filled)
+                        set.setDocumentSection(of: pageID, to: filled)
                         return
                     }
                     draft = filled
@@ -190,8 +191,8 @@ struct PageDetailView: View {
         }
     }
 
-    /// Changes the page's image areas (and the placeholders in its text) as one undoable step.
-    /// Typed text is saved first, so the placeholder change doesn't fight unsaved edits.
+    /// Changes the page's image areas (and the image tags in its text) as one undoable step.
+    /// Typed text is saved first, so the image tag change doesn't fight unsaved edits.
     private func editFigures(_ actionName: String, _ change: () -> Void) {
         saveDraft()
         guard let before = set.figureSnapshot(pageID) else { return }
@@ -214,7 +215,7 @@ struct PageDetailView: View {
     /// Saves the draft if it differs from the page's current text. Same rule as Save Text.
     /// After combining, the page's text isn't edited here.
     private func saveDraft() {
-        guard !set.isCombined, let page = self.set.page(pageID), draft != page.finalText,
+        guard !set.isCombined, let page = self.set.page(pageID), draft != page.text,
               // The set may have just been moved to the Trash; don't recreate its folder.
               FileManager.default.fileExists(atPath: self.set.manifestURL.path)
         else { return }
@@ -244,13 +245,13 @@ struct PageDetailView: View {
                                 }
                             },
                             onRemove: { id in editFigures(String(localized: "Remove Image Area")) { set.removeFigure(id, page: pageID) } },
-                            active: cursorFigure,
+                            selectedFigure: selectedFigure,
                             drawing: drawingFigure(page),
                             onDrawn: { id, rect in
                                 newFigure = nil
                                 addArea(rect, id: id)
                             },
-                            onSelect: { id in textTools.areaSelectedOnScan(id) { cursorFigure = $0 } },
+                            onSelect: { id in textTools.areaSelectedOnScan(id) { selectedFigure = $0 } },
                             onDrawCancelled: drawingCancelled)
                     // A new page (or a new image) starts at the last chosen fit.
                     .id("\(page.id)#\(page.imageVersion)")
@@ -269,14 +270,14 @@ struct PageDetailView: View {
     /// A tag typed by hand with the cursor in it whose figure has no area: the next drag on the
     /// scan marks its area.
     private func drawingFigure(_ page: Page) -> String? {
-        guard let id = cursorFigure, !page.figureList.contains(where: { $0.id == id }) else { return nil }
+        guard let id = selectedFigure, !page.figureList.contains(where: { $0.id == id }) else { return nil }
         return id
     }
 
     /// Lisää kuva: a new tag at the cursor, and the scan waits for its area to be drawn
     /// (crosshair). Escape, or a click without a drag, takes the tag out again.
     private func addImage() {
-        let id = Figure.newID(avoiding: set.figureIDs.union(DocumentSet.figureIDs(in: draft)))
+        let id = Figure.newID(avoiding: set.usedFigureIDs.union(Markdown.tagIDs(in: draft)))
         if textTools.insertImageTag(id) { newFigure = id } else { NSSound.beep() }
     }
 
@@ -285,7 +286,7 @@ struct PageDetailView: View {
     private func drawingCancelled(_ id: String) {
         if id == newFigure { textTools.removeImageTag(id) }
         newFigure = nil
-        cursorFigure = nil
+        selectedFigure = nil
     }
 
     private var addImageButton: some View {
@@ -373,7 +374,7 @@ struct PageDetailView: View {
     }
 
     private func openGapFiller(_ page: Page) {
-        let text = set.isCombined ? (set.documentSlices[page.id] ?? page.finalText) : draft
+        let text = set.isCombined ? (set.documentSections[page.id] ?? page.text) : draft
         gapFilling = GapFillSession(text: text, ocrLines: page.ocrLines ?? [], imageURL: set.url(for: page))
     }
 
@@ -422,11 +423,11 @@ struct PageDetailView: View {
         }
     }
 
-    /// After combining: this page's part of the document text, read-only; it's edited in the
+    /// After combining: this page's section of the document text, read-only; it's edited in the
     /// document text.
     @ViewBuilder
     private func combinedText(_ page: Page) -> some View {
-        let text = set.documentSlices[page.id] ?? page.finalText
+        let text = set.documentSections[page.id] ?? page.text
         HStack(spacing: 8) {
             Text("Text").font(.headline)
             Text("The text is now edited in the document text. This is this page's part of it.")
@@ -446,18 +447,18 @@ struct PageDetailView: View {
                 .controlSize(.small)
         }
         ZStack {
-            DocumentEditor(text: .constant(text), language: set.textLanguage, tools: textTools,
+            MarkdownEditor(text: .constant(text), language: set.textLanguage, tools: textTools,
                            figuresWithArea: Set(page.figureList.map(\.id)),
-                           onCursorFigure: { id in if !showPreview { cursorFigure = id } },
+                           onCursorFigure: { id in if !showPreview { selectedFigure = id } },
                            isActive: !showPreview, isEditable: false)
                 .opacity(showPreview ? 0 : 1)
                 .allowsHitTesting(!showPreview)
             if showPreview {
-                MarkdownPreview(text: text, images: previewImages, highlightedFigure: cursorFigure,
-                                onSelectFigure: { cursorFigure = $0 })
+                MarkdownPreview(text: text, images: previewImages, selectedFigure: selectedFigure,
+                                onSelectFigure: { selectedFigure = $0 })
             }
         }
-        .onChange(of: showPreview) { cursorFigure = nil }
+        .onChange(of: showPreview) { selectedFigure = nil }
         .border(Color(nsColor: .separatorColor))
         .task(id: FigureThumbnails.sources(for: page, imageURL: set.url(for: page))) {
             let sources = FigureThumbnails.sources(for: page, imageURL: set.url(for: page))
@@ -478,7 +479,7 @@ struct PageDetailView: View {
                 set.setEditedText(page.editedText(forDraft: draft), for: page.id)
             }
             .controlSize(.small)
-            .disabled(draft == page.finalText)
+            .disabled(draft == page.text)
         }
         HStack(spacing: 6) {
             if page.editedText != nil {
@@ -503,20 +504,20 @@ struct PageDetailView: View {
         .controlSize(.small)
         // The same editor as the document text: find and replace, spell checking in the set's language.
         ZStack {
-        DocumentEditor(text: $draft, language: set.textLanguage, tools: textTools,
+        MarkdownEditor(text: $draft, language: set.textLanguage, tools: textTools,
                        figuresWithArea: Set(page.figureList.map(\.id)),
-                       onCursorFigure: { id in if !showPreview { cursorFigure = id } },
+                       onCursorFigure: { id in if !showPreview { selectedFigure = id } },
                        isActive: !showPreview)
             // Kept (hidden) under the preview, so its cursor and scroll stay where they were.
             .opacity(showPreview ? 0 : 1)
             .allowsHitTesting(!showPreview)
             if showPreview {
-                MarkdownPreview(text: draft, images: previewImages, highlightedFigure: cursorFigure,
-                                onSelectFigure: { cursorFigure = $0 })
+                MarkdownPreview(text: draft, images: previewImages, selectedFigure: selectedFigure,
+                                onSelectFigure: { selectedFigure = $0 })
             }
         }
         // The same rules as the document view (`FigureSelection`): switching clears it.
-        .onChange(of: showPreview) { cursorFigure = nil }
+        .onChange(of: showPreview) { selectedFigure = nil }
         .onAppear {
             textTools.onEscape = {
                 guard let page = set.page(pageID), let id = drawingFigure(page) else { return false }
@@ -543,7 +544,7 @@ struct PageDetailView: View {
                 textMode = .yours
             }
             .controlSize(.small)
-            .disabled(page.finalText == aiText)
+            .disabled(page.text == aiText)
             .help("Replace this page's text with Claude's transcription. You can still edit it afterwards.")
             let gaps = Gaps.count(in: aiText)
             if gaps > 0 {
@@ -558,7 +559,7 @@ struct PageDetailView: View {
             }
         }
         HStack(alignment: .top, spacing: 8) {
-            readOnlyText(title: page.editedText != nil ? String(localized: "Your text") : String(localized: "Recognized text"), text: page.finalText)
+            readOnlyText(title: page.editedText != nil ? String(localized: "Your text") : String(localized: "Recognized text"), text: page.text)
             readOnlyText(title: String(localized: "AI text"), text: aiText)
         }
     }
@@ -580,6 +581,25 @@ struct PageDetailView: View {
     }
 }
 
+/// In the page view, once every page is checked and the set isn't combined: a quiet note with
+/// the way on to Viimeistely.
+struct AllCheckedBanner: View {
+    let onFinish: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
+            Text("All pages are checked.").font(.callout)
+            Spacer()
+            Button("Go to Finishing", action: onFinish)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+    }
+}
+
 /// The page image, zoomable: drag to move, scroll or pinch to zoom, double-click to zoom in
 /// or back out. Never takes keyboard focus from the text.
 struct PagePreview: View {
@@ -590,7 +610,7 @@ struct PagePreview: View {
     let onChange: (String, Quad) -> Void
     let onSnap: (String) -> Void
     let onRemove: (String) -> Void
-    let active: String?
+    let selectedFigure: String?
     let drawing: String?
     let onDrawn: (String, CGRect) -> Void
     let onSelect: (String?) -> Void
@@ -610,7 +630,7 @@ struct PagePreview: View {
                                   figures: figures,
                                   onFigureChanged: onChange, onFigureSnap: onSnap,
                                   onFigureRemoved: onRemove,
-                                  activeFigure: active, drawFigure: drawing, onFigureDrawn: onDrawn,
+                                  selectedFigure: selectedFigure, drawFigure: drawing, onFigureDrawn: onDrawn,
                                   onDrawCancelled: onDrawCancelled,
                                   onFigureSelected: onSelect, follow: follow)
                     .overlay(alignment: .topTrailing) {

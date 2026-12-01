@@ -13,7 +13,7 @@ final class AddImageTagTests: XCTestCase {
         return view
     }
 
-    private let tag = Markdown.placeholder(id: "abc123", description: "Kuva")
+    private let tag = Markdown.tag(id: "abc123", description: "Kuva")
 
     func testATagGoesOnItsOwnLineAtTheCursor() {
         // Cursor at the start of a line: before it.

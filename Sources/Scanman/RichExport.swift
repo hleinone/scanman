@@ -4,10 +4,10 @@ import UniformTypeIdentifiers
 
 /// Exports the set's Markdown text with its images: as Markdown or HTML next to an images
 /// folder, or as the text of the text-only PDF. (A Word export was tried: AppKit's .docx
-/// writer leaves the images out, so there is none. Word opens the HTML with its images.) Image placeholders
+/// writer leaves the images out, so there is none. Word opens the HTML with its images.) Image tags
 /// (`![…](figure:ID)`) are resolved to crops of the full-resolution scans here, and only here.
 enum RichExport {
-    /// A placeholder's image: the source page (1-based), the area, the scan, and the crop's
+    /// An image tag's image: the source page (1-based), the area, the scan, and the crop's
     /// file name (`p3-fig1.jpg`, numbered per page in reading order).
     struct ResolvedFigure: Equatable {
         var page: Int
@@ -18,15 +18,15 @@ enum RichExport {
 
     static let imagesFolderName = "images"
 
-    // MARK: Resolving placeholders
+    // MARK: Resolving image tags
 
-    /// The figures the blocks' image placeholders refer to, by figure id. `pages` are the
+    /// The figures the blocks' image tags refer to, by figure id. `pages` are the
     /// set's pages in order; a page without its image file has no images to give.
     static func resolve(_ blocks: [DocumentText.Block], pages: [(figures: [Figure], imageURL: URL?)]) -> [String: ResolvedFigure] {
         var resolved: [String: ResolvedFigure] = [:]
         var perPage: [Int: Int] = [:]
         for target in blocks.flatMap(\.imageTargets) {
-            guard let id = figureID(target), resolved[id] == nil,
+            guard let id = Markdown.figureID(target: target), resolved[id] == nil,
                   let index = pages.firstIndex(where: { $0.figures.contains { $0.id == id } }),
                   let url = pages[index].imageURL,
                   let figure = pages[index].figures.first(where: { $0.id == id }) else { continue }
@@ -35,11 +35,6 @@ enum RichExport {
             resolved[id] = ResolvedFigure(page: index + 1, figure: figure, imageURL: url, fileName: "p\(index + 1)-fig\(n).jpg")
         }
         return resolved
-    }
-
-    /// The figure id of an image block's target, if it's a placeholder.
-    static func figureID(_ target: String) -> String? {
-        target.hasPrefix(Markdown.figureScheme) ? String(target.dropFirst(Markdown.figureScheme.count)) : nil
     }
 
     // MARK: Images
@@ -92,7 +87,7 @@ enum RichExport {
 
     // MARK: Markdown
 
-    /// The Markdown file's text: the document text as written, with figure placeholders
+    /// The Markdown file's text: the document text as written, with image tags
     /// pointing at the crops in the images folder (unresolved ones left out) and without the
     /// page markers. Code blocks are kept as they are.
     /// `metadata`, if given, goes first as YAML front matter.
@@ -112,7 +107,7 @@ enum RichExport {
                 out.append(line)
                 continue
             }
-            // A placeholder line whose image can't be cut out is left out.
+            // An image tag line whose image can't be cut out is left out.
             if let id = Markdown.figureID(inLine: line), resolved[id] == nil { continue }
             out.append(line.replacing(#/\]\(figure:(?<id>[A-Za-z0-9]+)\)/#) { match in
                 let id = String(match.id)
@@ -140,7 +135,7 @@ enum RichExport {
     }
 
     private static func imageSource(_ target: String, resolved: [String: ResolvedFigure]) -> String? {
-        if let id = figureID(target) { return resolved[id].map { "\(imagesFolderName)/\($0.fileName)" } }
+        if let id = Markdown.figureID(target: target) { return resolved[id].map { "\(imagesFolderName)/\($0.fileName)" } }
         return isSafeLink(target) ? target : nil
     }
 
@@ -413,7 +408,7 @@ enum RichExport {
                     let url = RichExport.isSafeLink(destination) ? URL(string: destination) : nil
                     result.append(inlineText(c, base: base, textColor: textColor, bold: bold, italic: italic, underline: underline, strike: strike, link: url ?? link))
                 case .image(let description, let target):
-                    if let id = RichExport.figureID(target), let image = images[id] {
+                    if let id = Markdown.figureID(target: target), let image = images[id] {
                         result.append(RichExport.inlineImage(image, name: id, maxSize: CGSize(width: style.maxImageSize.width, height: base.pointSize * 6)))
                     } else {
                         result.append(NSAttributedString(string: description, attributes: attributes(font(base, bold: bold, italic: true), color: style.secondaryColor)))
@@ -527,9 +522,9 @@ enum RichExport {
                 a[.paragraphStyle] = paragraphStyle(inside, before: 4, after: 10, extraBlocks: [line])
                 out.append(NSAttributedString(string: "\u{00A0}\n", attributes: a))
             case .image(let description, let target):
-                if let id = RichExport.figureID(target), let image = images[id] {
+                if let id = Markdown.figureID(target: target), let image = images[id] {
                     out.append(RichExport.imageParagraph(image, name: id, style: style))
-                } else if RichExport.figureID(target) == nil {
+                } else if Markdown.figureID(target: target) == nil {
                     paragraph([.image(description: description, target: target)], base: body, context: context, after: after)
                 }
             case .table(let table):

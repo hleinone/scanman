@@ -50,7 +50,7 @@ final class HeadingTests: XCTestCase {
         XCTAssertEqual(lines.filter { Markdown.headingLevel($0) != nil }.count, 2)
         // Hand-edited text is left alone.
         p.editedText = "Alkuvaiheet\nteksti"
-        XCTAssertEqual(p.finalText, "Alkuvaiheet\nteksti")
+        XCTAssertEqual(p.text, "Alkuvaiheet\nteksti")
     }
 
     func testBoldTextHasThickerStrokes() throws {

@@ -21,7 +21,7 @@ struct DocumentTextView: View {
     }
 
     @State private var draft = ""
-    @StateObject private var tools = DocumentEditorTools()
+    @StateObject private var tools = EditorTools()
     @State private var previewImages: [String: CGImage] = [:]
     @AppStorage("markdownPreview") private var showPreview = false
     @Environment(\.undoManager) private var undoManager
@@ -35,8 +35,8 @@ struct DocumentTextView: View {
     @State private var showMetadata = false
     /// An image just added with Lisää kuva, its area not drawn yet.
     @State private var newFigure: String?
-    /// Asking before joining again, which replaces the document text.
-    @State private var confirmJoinAgain = false
+    /// Asking before combining again, which replaces the document text.
+    @State private var confirmCombineAgain = false
 
     /// Every page's image areas, for the preview's pictures.
     private var thumbnailSources: [FigureThumbnails.Source] {
@@ -50,7 +50,7 @@ struct DocumentTextView: View {
                 ContentUnavailableView {
                     Label("No pages yet", systemImage: "doc.text")
                 } description: {
-                    Text("The document text is made from the pages, with their lines joined into paragraphs, once there are some.")
+                    Text("The document text is made by combining the pages, once there are some.")
                 }
             } else if let document = set.document {
                 VSplitView {
@@ -71,7 +71,7 @@ struct DocumentTextView: View {
                 return true
             }
         }
-        // A page's part was replaced while a paragraph continued across its marker: select the
+        // A page's section was replaced while a paragraph continued across its marker: select the
         // boundary for checking.
         .onChange(of: set.boundaryToCheck) { _, check in
             guard let check else { return }
@@ -83,20 +83,20 @@ struct DocumentTextView: View {
             try? await Task.sleep(for: .milliseconds(250))
             goToPage(request)
         }
-        .confirmationDialog("Join the lines again?", isPresented: $confirmJoinAgain) {
-            Button("Join Again", role: .destructive, action: joinAgain)
+        .confirmationDialog("Combine the pages again?", isPresented: $confirmCombineAgain) {
+            Button("Combine Again", role: .destructive, action: combineAgain)
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("The document text is made anew from the pages. Everything you have edited in the document text (headings, paragraphs, images, corrections) is replaced. Undo (⌘Z) brings it back.")
         }
     }
 
-    private func textPane(_ document: JoinedDocument) -> some View {
+    private func textPane(_ document: CombinedDocument) -> some View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text("Document Text").font(.headline)
                         Spacer()
-                        Button("Join Again") { confirmJoinAgain = true }
+                        Button("Combine Again") { confirmCombineAgain = true }
                             .controlSize(.small)
                             .help("Make the document text anew from the pages. Your edits here are replaced (Undo brings them back).")
                         Button("Save Text", action: save)
@@ -110,8 +110,8 @@ struct DocumentTextView: View {
                     }
                     toolRow
                     ZStack {
-                        DocumentEditor(text: $draft, language: set.textLanguage, tools: tools,
-                                       figuresWithArea: set.figureIDs,
+                        MarkdownEditor(text: $draft, language: set.textLanguage, tools: tools,
+                                       figuresWithArea: set.usedFigureIDs,
                                        // Under the preview the hidden editor's cursor drives
                                        // nothing (it moves when the text is set again).
                                        onCursorFigure: { id in if !showPreview { cursorEnteredFigure(id) } },
@@ -127,7 +127,7 @@ struct DocumentTextView: View {
                         if showPreview {
                             ScrollSyncReader(sync: sync) { sync in
                                 MarkdownPreview(text: draft, images: previewImages, startAt: sync.topSource,
-                                                onScroll: textScrolled, scrollRequest: previewRequest, highlightedFigure: sync.selection.figure,
+                                                onScroll: textScrolled, scrollRequest: previewRequest, selectedFigure: sync.selection.figure,
                                                 onSelectFigure: selectFigure,
                                                 onTextClicked: { sync.textClicked($0) })
                             }
@@ -187,7 +187,7 @@ struct DocumentTextView: View {
     }
 
     /// Selects the text around page `number`'s marker in the Markdown (in the preview, brings
-    /// the marker to the reading line), for checking after its part was replaced.
+    /// the marker to the reading line), for checking after its section was replaced.
     private func showBoundary(page number: Int) {
         guard let range = DocumentText.boundaryRange(page: number, in: draft) else { return }
         if showPreview {
@@ -222,7 +222,7 @@ struct DocumentTextView: View {
     private func scanPane(followed: Int, target: TextScrollSync.Target?, selected: String?) -> some View {
         ZStack(alignment: .topLeading) {
             Color(nsColor: .underPageBackgroundColor)
-            // The text's page markers number the pages in their order when joined.
+            // The text's page markers number the pages in their order when combined.
             if let page = set.documentPageIDs[safe: followed - 1].flatMap(set.page) ?? set.pages.first {
                 let pageID = page.id
                 let number = (set.pages.firstIndex { $0.id == pageID } ?? 0) + 1
@@ -242,7 +242,7 @@ struct DocumentTextView: View {
                                 onRemove: { id in
                                     editFigures(String(localized: "Remove Image Area"), page: pageID) { set.removeFigure(id, page: pageID) }
                                 },
-                                active: selected,
+                                selectedFigure: selected,
                                 drawing: drawingFigure,
                                 onDrawn: { id, rect in
                                     newFigure = nil
@@ -275,14 +275,14 @@ struct DocumentTextView: View {
     /// A tag with the cursor in it whose figure has no area (typed by hand): the next drag on
     /// the scan marks its area.
     private var drawingFigure: String? {
-        guard let id = cursorFigure, !set.figureIDs.contains(id) else { return nil }
+        guard let id = cursorFigure, !set.usedFigureIDs.contains(id) else { return nil }
         return id
     }
 
     /// Lisää kuva: a new tag at the cursor; the scan (on the cursor's page) waits for its area
     /// to be drawn (crosshair). Escape, or a click without a drag, takes the tag out again.
     private func addImageAtCursor() {
-        let id = Figure.newID(avoiding: set.figureIDs.union(DocumentSet.figureIDs(in: draft)))
+        let id = Figure.newID(avoiding: set.usedFigureIDs.union(Markdown.tagIDs(in: draft)))
         if tools.insertImageTag(id) { newFigure = id } else { NSSound.beep() }
     }
 
@@ -330,16 +330,16 @@ struct DocumentTextView: View {
         undoManager.setActionName(actionName)
     }
 
-    /// Replaces the document text with the pages joined anew; Undo brings the old text back.
-    private func joinAgain() {
+    /// Replaces the document text with the pages combined anew; Undo brings the old text back.
+    private func combineAgain() {
         save()
         let before = set.document
-        set.joinLines()
+        set.combine()
         Self.registerUndo(undoManager, set: set, restoring: before)
     }
 
-    private static func registerUndo(_ undoManager: UndoManager?, set: DocumentSet, restoring document: JoinedDocument?,
-                                     actionName: String = String(localized: "Join Again")) {
+    private static func registerUndo(_ undoManager: UndoManager?, set: DocumentSet, restoring document: CombinedDocument?,
+                                     actionName: String = String(localized: "Combine Again")) {
         guard let undoManager else { return }
         undoManager.registerUndo(withTarget: set) { set in
             let current = set.document
@@ -382,7 +382,7 @@ struct DocumentTextView: View {
             banner(new == 1 ? String(localized: "1 new page isn't in the document yet")
                             : String(localized: "\(new) new pages aren't in the document yet"),
                    systemImage: "doc.badge.plus", button: String(localized: "Add to Document"),
-                   help: String(localized: "Add the new pages' texts to the document text, each after the page before it, with its page mark. Undo (⌘Z) takes them out again.")) {
+                   help: String(localized: "Add the new pages' texts to the document text, each after the page before it, with its page marker. Undo (⌘Z) takes them out again.")) {
                 save()
                 if let before = set.addNewPagesToDocument() {
                     Self.registerUndo(undoManager, set: set, restoring: before, actionName: String(localized: "Add to Document"))
@@ -393,7 +393,7 @@ struct DocumentTextView: View {
             banner(removed == 1 ? String(localized: "The text of 1 removed page is still in the document")
                                 : String(localized: "The text of \(removed) removed pages is still in the document"),
                    systemImage: "doc.badge.minus", button: String(localized: "Remove from Document"),
-                   help: String(localized: "Remove the removed pages' parts, with their page marks, from the document text. Undo (⌘Z) brings them back.")) {
+                   help: String(localized: "Remove the removed pages' parts, with their page markers, from the document text. Undo (⌘Z) brings them back.")) {
                 save()
                 if let before = set.removeRemovedPagesFromDocument() {
                     Self.registerUndo(undoManager, set: set, restoring: before, actionName: String(localized: "Remove from Document"))
@@ -444,10 +444,10 @@ extension Array {
     subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
 
-/// Find & Replace, Next Unknown Word and the unknown-word count, for a `DocumentEditor`.
+/// Find & Replace, Next Unknown Word and the unknown-word count, for a `MarkdownEditor`.
 /// Shared by the document text and the page text.
 struct TextToolButtons: View {
-    @ObservedObject var tools: DocumentEditorTools
+    @ObservedObject var tools: EditorTools
 
     var body: some View {
         Button { tools.showFindAndReplace() } label: {
@@ -485,11 +485,11 @@ struct TextToolButtons: View {
 /// Plain-text editor for the document text and the page text: TextKit 1, with the find bar
 /// and spell checking. Page marker lines (in the document text) show as a grey, centred
 /// "— Page 4 —" and can't be edited, so they stay intact.
-struct DocumentEditor: NSViewRepresentable {
+struct MarkdownEditor: NSViewRepresentable {
     @Binding var text: String
     /// The set's text language (a Vision code such as "fi-FI"), for spell checking.
     let language: String
-    let tools: DocumentEditorTools
+    let tools: EditorTools
     /// Figure ids that have an area. An image tag whose id isn't among them (typed or pasted
     /// by hand) is red; nil when not known (all tags are then shown alike).
     var figuresWithArea: Set<String>? = nil
@@ -509,7 +509,7 @@ struct DocumentEditor: NSViewRepresentable {
     var isEditable = true
 
     final class Coordinator: NSObject, NSTextViewDelegate {
-        var parent: DocumentEditor
+        var parent: MarkdownEditor
         var restyling = false
         var scrollObserver: NSObjectProtocol?
 
@@ -517,7 +517,7 @@ struct DocumentEditor: NSViewRepresentable {
             if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
         }
 
-        /// The text was set from outside (opening, or joined again): setting it leaves the
+        /// The text was set from outside (opening, or combined again): setting it leaves the
         /// cursor at its end, which would show the last page. Put the cursor back (at the start
         /// when opening) and the scroll position too, and once laid out, the scan shows the text
         /// at the reading line: the visible text wins over the cursor.
@@ -552,11 +552,11 @@ struct DocumentEditor: NSViewRepresentable {
                      force || scroll.isUserScrolling)
         }
 
-        init(_ parent: DocumentEditor) { self.parent = parent }
+        init(_ parent: MarkdownEditor) { self.parent = parent }
 
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? NSTextView else { return }
-            parent.text = DocumentEditor.stored(view.string)
+            parent.text = MarkdownEditor.stored(view.string)
             restyle(view)
             parent.tools.textChanged()
         }
@@ -566,9 +566,9 @@ struct DocumentEditor: NSViewRepresentable {
         /// else and leaves the markers as they are.
         func textView(_ textView: NSTextView, shouldChangeTextInRanges affectedRanges: [NSValue],
                       replacementStrings: [String]?) -> Bool {
-            let markers = DocumentEditor.protectedRanges(in: textView.string as NSString)
+            let markers = MarkdownEditor.protectedRanges(in: textView.string as NSString)
             let ranges = affectedRanges.map(\.rangeValue)
-            let allowed = DocumentEditor.allowedReplacements(ranges, replacementStrings, markers: markers)
+            let allowed = MarkdownEditor.allowedReplacements(ranges, replacementStrings, markers: markers)
             if allowed.count == ranges.count { return true }
             if !allowed.isEmpty, replacementStrings != nil {
                 // Can't change the ranges asked for, so refuse and make the allowed changes
@@ -604,7 +604,7 @@ struct DocumentEditor: NSViewRepresentable {
         /// Code, links and web addresses, worked out when the text was last styled.
         var unchecked: [NSRange] = []
 
-        /// No spelling marks on image placeholder lines (their targets aren't words), in code
+        /// No spelling marks on image tag lines (their targets aren't words), in code
         /// or on links and web addresses.
         func textView(_ textView: NSTextView, shouldSetSpellingState value: Int, range: NSRange) -> Int {
             let string = textView.string as NSString
@@ -633,7 +633,7 @@ struct DocumentEditor: NSViewRepresentable {
             let string = view.string as NSString
             let cursor = view.selectedRange().location
             var page = 1
-            for marker in DocumentEditor.markerLineRanges(in: string) where marker.location <= cursor {
+            for marker in MarkdownEditor.markerLineRanges(in: string) where marker.location <= cursor {
                 page = DocumentText.page(ofMarkerLine: string.substring(with: marker)) ?? page
             }
             if lastCursorPage != page {
@@ -657,19 +657,19 @@ struct DocumentEditor: NSViewRepresentable {
             defer { restyling = false }
             let full = NSRange(location: 0, length: storage.length)
             storage.beginEditing()
-            storage.setAttributes(DocumentEditor.bodyAttributes, range: full)
-            unchecked = DocumentEditor.codeAndLinkRanges(in: storage.string as NSString)
+            storage.setAttributes(MarkdownEditor.bodyAttributes, range: full)
+            unchecked = MarkdownEditor.codeAndLinkRanges(in: storage.string as NSString)
             for range in unchecked {
                 storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: range)
             }
             // Light Markdown styling: headings bold and larger, image lines dimmed. Only
             // attributes change, so find, spell checking and markers work as on plain text.
             let string = storage.string as NSString
-            for line in DocumentEditor.lineRanges(in: string) {
+            for line in MarkdownEditor.lineRanges(in: string) {
                 let text = string.substring(with: line)
                 if let level = Markdown.headingLevel(text) {
                     // Headings in bold, their hashes dimmed; the same size, so nothing moves.
-                    storage.addAttribute(.font, value: DocumentEditor.headingFont, range: line)
+                    storage.addAttribute(.font, value: MarkdownEditor.headingFont, range: line)
                     storage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor,
                                          range: NSRange(location: line.location, length: min(level, line.length)))
                 } else if Markdown.isImageLine(text) {
@@ -683,14 +683,14 @@ struct DocumentEditor: NSViewRepresentable {
                     }
                 }
             }
-            for marker in DocumentEditor.markerLineRanges(in: storage.string as NSString) {
-                storage.addAttributes(DocumentEditor.markerAttributes, range: marker)
+            for marker in MarkdownEditor.markerLineRanges(in: storage.string as NSString) {
+                storage.addAttributes(MarkdownEditor.markerAttributes, range: marker)
                 // Hide the private-use character that identifies the line.
                 storage.addAttributes([.foregroundColor: NSColor.clear, .font: NSFont.systemFont(ofSize: 1)],
                                       range: NSRange(location: marker.location, length: 1))
             }
             storage.endEditing()
-            view.typingAttributes = DocumentEditor.bodyAttributes
+            view.typingAttributes = MarkdownEditor.bodyAttributes
         }
     }
 
@@ -794,7 +794,7 @@ struct DocumentEditor: NSViewRepresentable {
         return ranges
     }
 
-    /// Lines whose words aren't checked for spelling: page markers and image placeholders.
+    /// Lines whose words aren't checked for spelling: page markers and image tags.
     static func uncheckedLineRanges(in string: NSString) -> [NSRange] {
         markerLineRanges(in: string) + lineRanges(in: string).filter {
             Markdown.isImageLine(string.substring(with: $0))
@@ -912,10 +912,10 @@ struct DocumentEditor: NSViewRepresentable {
     }
 }
 
-/// Find & Replace and spell checking for the document editor. The spell checker's language
+/// Find & Replace and spell checking for a `MarkdownEditor`. The spell checker's language
 /// is the set's, set for the whole set by `SetSpellLanguage`.
 @MainActor
-final class DocumentEditorTools: ObservableObject {
+final class EditorTools: ObservableObject {
     /// Unknown words in the text (outside page marker lines); nil until counted.
     @Published private(set) var unknownCount: Int?
     /// The set's language when the spell checker has no dictionary for it.
@@ -963,7 +963,7 @@ final class DocumentEditorTools: ObservableObject {
     func insertImageTag(_ id: String) -> Bool {
         guard let view = view as? EditorTextView else { return false }
         view.window?.makeFirstResponder(view)
-        return view.insertTagLine(Markdown.placeholder(id: id, description: String(localized: "Image")))
+        return view.insertTagLine(Markdown.tag(id: id, description: String(localized: "Image")))
     }
 
     /// Drawing a just-added image's area was given up: its tag goes again.
@@ -1004,7 +1004,7 @@ final class DocumentEditorTools: ObservableObject {
         if isHidden || id == nil { select(id) } else if let id { revealFigure(id) }
     }
 
-    /// Scrolls the text to figure `id`'s placeholder line and selects it.
+    /// Scrolls the text to figure `id`'s image tag line and selects it.
     @discardableResult
     func revealFigure(_ id: String, focus: Bool = false) -> Bool {
         // The find indicator is drawn over the window, so a hidden editor's would show its
@@ -1043,7 +1043,7 @@ final class DocumentEditorTools: ObservableObject {
 
     private func unknownRanges(in view: NSTextView) -> [NSRange] {
         let string = view.string
-        let markers = DocumentEditor.uncheckedLineRanges(in: string as NSString) + DocumentEditor.codeAndLinkRanges(in: string as NSString)
+        let markers = MarkdownEditor.uncheckedLineRanges(in: string as NSString) + MarkdownEditor.codeAndLinkRanges(in: string as NSString)
         let tag = view.spellCheckerDocumentTag
         let language = spellLanguage
         return UnknownWords.ranges(length: (string as NSString).length, excluding: markers) { location in

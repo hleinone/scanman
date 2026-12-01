@@ -1,19 +1,20 @@
 import Foundation
 
-/// The set's text as one document, made by joining lines over all pages. Once made it is the
-/// set's text: edited by the user, and never compared with the pages' own texts again.
+/// The set's text as one document, made by combining the pages (their lines joined over all
+/// pages). Once made it is the set's text: edited by the user, and never compared with the
+/// pages' own texts again.
 /// (Manifests from earlier versions also have `fingerprint`, `joinedAt` and `edited`; they
 /// are ignored.)
-struct JoinedDocument: Codable, Equatable {
+struct CombinedDocument: Codable, Equatable {
     /// Paragraphs separated by blank lines, with page marker lines (`DocumentText.markerLine`).
     var text: String
-    /// The pages, in order, when the lines were joined: marker line N is page `pageIDs[N-1]`
-    /// even after pages are moved. Nil for a document joined before this was kept (then the
+    /// The pages, in order, when the set was combined: marker line N is page `pageIDs[N-1]`
+    /// even after pages are moved. Nil for a document combined before this was kept (then the
     /// pages' current order).
     var pageIDs: [UUID]? = nil
 }
 
-/// Page markers and helpers for the joined document text. Pure, unit tested.
+/// Page markers and sections of the document text. Pure, unit tested.
 enum DocumentText {
     /// Starts a page marker line. A private-use character, so it never appears in real text;
     /// the editor shows the line as "— Page 4 —".
@@ -30,19 +31,19 @@ enum DocumentText {
 
     /// The pages' texts one after another, line by line, with a marker line before each page
     /// after the first.
-    static func combine(pages: [String]) -> String {
+    static func lineByLine(pages: [String]) -> String {
         pages.enumerated().map { index, text in
             index == 0 ? text : markerLine(page: index + 1) + "\n" + text
         }.joined(separator: "\n")
     }
 
-    /// The document text split at its page marker lines into each page's part, by page id:
+    /// The document text split at its page marker lines into each page's section, by page id:
     /// the text before the first marker is page 1's, the text after marker N is page N's (by
-    /// `pageIDs`, the pages in their order when joined). A page whose marker the user deleted
-    /// has no part (its text is in the page before it); a marker of a page no longer there
-    /// adds its text to the page before it. A paragraph that continues on the next page is
-    /// in the part where the joining put it.
-    static func pageSlices(of text: String, pageIDs: [UUID]) -> [UUID: String] {
+    /// `pageIDs`, the pages in their order when combined). A page whose marker the user
+    /// deleted has no section (its text is in the page before it); a marker of a page no longer
+    /// there adds its text to the page before it. A paragraph that continues on the next page
+    /// is in the section where combining put it.
+    static func pageSections(of text: String, pageIDs: [UUID]) -> [UUID: String] {
         var slices: [UUID: [String]] = [:]
         var current: UUID? = pageIDs.first
         for line in text.components(separatedBy: "\n") {
@@ -146,9 +147,9 @@ enum DocumentText {
         return nil
     }
 
-    /// The document text with page `number`'s part (between its marker and the next one)
+    /// The document text with page `number`'s section (between its marker and the next one)
     /// replaced by `replacement`, the markers kept; nil when the page has no marker.
-    static func replacingPageSlice(page number: Int, in text: String, with replacement: String) -> String? {
+    static func replacingPageSection(page number: Int, in text: String, with replacement: String) -> String? {
         var lines = text.components(separatedBy: "\n")
         let start: Int
         if number <= 1 {
@@ -160,7 +161,7 @@ enum DocumentText {
         }
         let end = lines[start...].firstIndex { page(ofMarkerLine: $0) != nil } ?? lines.count
         let body = replacement.trimmingCharacters(in: .newlines)
-        // A blank line keeps it apart from the marker after it, as joining does.
+        // A blank line keeps it apart from the marker after it, as combining does.
         var new = body.isEmpty ? [] : body.components(separatedBy: "\n")
         if end < lines.count, !new.isEmpty { new.append("") }
         if start > 0, !new.isEmpty, new.first?.isEmpty == false { new.insert("", at: 0) }
@@ -168,15 +169,15 @@ enum DocumentText {
         return lines.joined(separator: "\n")
     }
 
-    /// Whether joining put the start of a page's own text (`pageText`) at the end of the part
-    /// before its marker (`previousPart`): a paragraph continued across the page break, so the
-    /// page's part of the document doesn't start where its own text does. Compared by letters
+    /// Whether combining put the start of a page's own text (`pageText`) at the end of the
+    /// section before its marker (`previousSection`): a paragraph continued across the page break,
+    /// so the page's section of the document doesn't start where its own text does. Compared by letters
     /// and digits only, so joined lines and hyphenation don't matter.
-    static func paragraphContinuesFromPrevious(pageText: String, previousPart: String) -> Bool {
+    static func paragraphContinuesFromPrevious(pageText: String, previousSection: String) -> Bool {
         func letters(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
         let start = letters(pageText.components(separatedBy: "\n").first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? "")
         guard start.count >= 8 else { return false }
-        let lastParagraph = previousPart.components(separatedBy: "\n\n").last { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? ""
+        let lastParagraph = previousSection.components(separatedBy: "\n\n").last { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? ""
         return letters(lastParagraph).contains(String(start.prefix(24)))
     }
 

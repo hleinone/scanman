@@ -41,7 +41,7 @@ struct SettingsView: View {
             }
 
             Section {
-                DocumentLanguagePicker(title: "Default language for new sets", selection: $defaultSetLanguage)
+                TextLanguagePicker(title: "Default language for new sets", selection: $defaultSetLanguage)
                 Toggle("Mark bold, italic and underlined words (experimental)", isOn: $detectEmphasis)
                     .help("In text read from the scans, mark words that look bold, slanted or underlined. It also marks some ordinary words, so check the text.")
             } header: {

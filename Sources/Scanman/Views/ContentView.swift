@@ -73,7 +73,7 @@ struct ContentView: View {
                         library.sortSets()
                     }
                     if language != set.textLanguage {
-                        try set.setLanguage(language)
+                        try set.setTextLanguage(language)
                         if !set.pages.isEmpty { pendingReread = set }
                     }
                 }
@@ -195,7 +195,7 @@ struct SetSheet: View {
             Form {
                 TextField("Name", text: $name, prompt: Text("For example Tax return 2025"))
                     .onSubmit(save)
-                DocumentLanguagePicker(title: "Text language", selection: $language)
+                TextLanguagePicker(title: "Text language", selection: $language)
             }
             .frame(width: 380)
             Text("The language the pages are written in. Text recognition and Improve with AI use it.")

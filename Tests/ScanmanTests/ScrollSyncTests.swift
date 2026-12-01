@@ -29,7 +29,7 @@ final class ScrollSyncTests: XCTestCase {
     /// offset there; by line and column it's the same.
     func testPointIsTheSameInTheStoredAndTheEditorText() {
         let stored = "Eka sivu.\n\(marker2)\nToka sivu." as NSString
-        let shown = DocumentEditor.display(stored as String) as NSString
+        let shown = MarkdownEditor.display(stored as String) as NSString
         XCTAssertNotEqual(stored.length, shown.length)
         let inStored = stored.range(of: "sivu.", options: .backwards).location
         let inShown = shown.range(of: "sivu.", options: .backwards).location
@@ -59,7 +59,7 @@ final class ScrollSyncTests: XCTestCase {
     }
 
     func testPagesFromTheEditorsMarkerLabels() {
-        let shown = DocumentEditor.display("Eka.\n\(marker2)\nToka.\n\(DocumentText.markerLine(page: 12))\nKahdestoista.") as NSString
+        let shown = MarkdownEditor.display("Eka.\n\(marker2)\nToka.\n\(DocumentText.markerLine(page: 12))\nKahdestoista.") as NSString
         XCTAssertEqual(ScrollSync.pagePosition(at: shown.range(of: "Toka").location, in: shown).page, 2)
         XCTAssertEqual(ScrollSync.pagePosition(at: shown.range(of: "Kahdestoista").location, in: shown).page, 12)
     }

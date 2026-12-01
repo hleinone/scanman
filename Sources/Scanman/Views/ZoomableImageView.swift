@@ -62,7 +62,7 @@ struct ZoomableImageView: NSViewRepresentable {
     /// The selected image (its tag has the text cursor, or it was clicked): its area is
     /// editable (corners, edges, remove) and scrolled into view. Selecting is what starts
     /// editing; there's no separate mode.
-    var activeFigure: String? = nil
+    var selectedFigure: String? = nil
     /// An image tag without an area: the scan is in crosshair mode, and a drag draws its area.
     var drawFigure: String? = nil
     var onFigureDrawn: (String, CGRect) -> Void = { _, _ in }
@@ -138,7 +138,7 @@ struct ZoomableImageView: NSViewRepresentable {
         page.onDrawn = onFigureDrawn
         page.onDrawCancelled = onDrawCancelled
         if page.drawID != drawFigure { page.drawID = drawFigure }
-        if page.activeID != activeFigure { page.activeID = activeFigure }
+        if page.activeID != selectedFigure { page.activeID = selectedFigure }
         let coordinator = context.coordinator
         page.onDoubleClick = { [weak scroll, weak coordinator] point in
             guard let scroll, let page = scroll.documentView else { return }

@@ -4,7 +4,7 @@ import SwiftUI
 @testable import Scanman
 
 /// Unknown-word finding and Replace All around page markers in the document text.
-final class DocumentToolsTests: XCTestCase {
+final class EditorToolsTests: XCTestCase {
     /// A stub spell checker: words in `unknown` are misspelled.
     private func checker(_ text: String, unknown: Set<String>) -> (Int) -> NSRange {
         let string = text as NSString
@@ -20,7 +20,7 @@ final class DocumentToolsTests: XCTestCase {
 
     func testFindsUnknownWordsOutsideMarkerLines() {
         let text = "Tämä on vrihe.\n" + DocumentText.markerLine(page: 2) + " vrihe\nToinen vrihe ja kirjoittaa"
-        let markers = DocumentEditor.markerLineRanges(in: text as NSString)
+        let markers = MarkdownEditor.markerLineRanges(in: text as NSString)
         let ranges = UnknownWords.ranges(length: (text as NSString).length, excluding: markers,
                                          next: checker(text, unknown: ["vrihe"]))
         // The one on the marker line doesn't count.
@@ -45,9 +45,9 @@ final class DocumentToolsTests: XCTestCase {
 
     func testReplaceAllLeavesMarkerLinesAlone() {
         // "Sivu 2 alkaa\n<marker 2>\nSivu 2 jatkuu", as the editor shows it.
-        let text = "Sivu 2 alkaa\n" + DocumentEditor.display(DocumentText.markerLine(page: 2)) + "\nSivu 2 jatkuu"
+        let text = "Sivu 2 alkaa\n" + MarkdownEditor.display(DocumentText.markerLine(page: 2)) + "\nSivu 2 jatkuu"
         let string = text as NSString
-        let markers = DocumentEditor.protectedRanges(in: string)
+        let markers = MarkdownEditor.protectedRanges(in: string)
         var twos: [NSRange] = []
         var search = NSRange(location: 0, length: string.length)
         while true {
@@ -57,12 +57,12 @@ final class DocumentToolsTests: XCTestCase {
             search = NSRange(location: NSMaxRange(r), length: string.length - NSMaxRange(r))
         }
         XCTAssertEqual(twos.count, 3)
-        let allowed = DocumentEditor.allowedReplacements(twos, Array(repeating: "Z", count: 3), markers: markers)
+        let allowed = MarkdownEditor.allowedReplacements(twos, Array(repeating: "Z", count: 3), markers: markers)
         XCTAssertEqual(allowed.map(\.range), [twos[0], twos[2]])
         XCTAssertEqual(allowed.map(\.string), ["Z", "Z"])
         // Typing at the start of a marker line is a change touching it.
-        XCTAssertTrue(DocumentEditor.touches(NSRange(location: markers[0].content.location, length: 0), markers))
-        XCTAssertFalse(DocumentEditor.touches(NSRange(location: 0, length: 4), markers))
+        XCTAssertTrue(MarkdownEditor.touches(NSRange(location: markers[0].content.location, length: 0), markers))
+        XCTAssertFalse(MarkdownEditor.touches(NSRange(location: 0, length: 4), markers))
     }
 
     func testUnknownWordSummary() {
@@ -78,9 +78,9 @@ final class DocumentToolsTests: XCTestCase {
         let paragraph = "Aino matkusti Tampereelle ja sieltä Turkuun.\n"
         let text = (1...12).map { DocumentText.markerLine(page: $0) + "\n" + String(repeating: paragraph, count: 15) }
             .joined(separator: "\n")
-        let tools = DocumentEditorTools()
+        let tools = EditorTools()
         var model = text
-        let host = NSHostingView(rootView: DocumentEditor(text: Binding(get: { model }, set: { model = $0 }),
+        let host = NSHostingView(rootView: MarkdownEditor(text: Binding(get: { model }, set: { model = $0 }),
                                                           language: "fi-FI", tools: tools)
             .frame(width: 500, height: 300))
         host.frame = CGRect(x: 0, y: 0, width: 500, height: 300)
@@ -120,7 +120,7 @@ final class AreaSelectedOnScanTests: XCTestCase {
     /// Under the preview, an area selected on the scan is marked there and the hidden editor
     /// isn't touched; while the editor shows, the editor goes to the tag instead.
     func testUnderThePreviewTheSelectionGoesToThePreview() throws {
-        let tools = DocumentEditorTools()
+        let tools = EditorTools()
         let view = EditorTextView(usingTextLayoutManager: false)
         view.string = "Teksti\n![Kuva](figure:abc123)\nLoppu"
         tools.attach(view, language: "fi-FI")

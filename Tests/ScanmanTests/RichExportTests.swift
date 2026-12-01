@@ -72,7 +72,7 @@ final class RichExportTests: XCTestCase {
         let figure = Figure(id: "aa1111", rect: CGRect(x: 0.25, y: 1.0 / 3, width: 0.5, height: 1.0 / 3), source: .user)
         let blocks = DocumentText.blocks(of: text, markPageBreaks: true)
         let resolved = RichExport.resolve(blocks, pages: [([figure], page)])
-        // The Markdown as written, with the placeholders pointing at the crops; one without an
+        // The Markdown as written, with the image tags pointing at the crops; one without an
         // image is left out.
         let markdown = RichExport.markdown(text, resolved: resolved)
         XCTAssertEqual(markdown, """

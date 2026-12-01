@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Picker of the document languages Vision supports, plus automatic detection. The most
 /// likely languages come first, then the rest alphabetically.
-struct DocumentLanguagePicker: View {
+struct TextLanguagePicker: View {
     let title: LocalizedStringKey
     @Binding var selection: String
 

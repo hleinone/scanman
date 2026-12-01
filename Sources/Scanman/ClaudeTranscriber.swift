@@ -58,7 +58,7 @@ enum ClaudeTranscriber {
         "additionalProperties": false,
     ]
 
-    /// A transcription: Markdown text with `![…](figure:N)` placeholders, and the figures.
+    /// A transcription: Markdown text with `![…](figure:N)` image tags, and the figures.
     struct Transcription: Equatable {
         var text: String
         var figures: [Figure] = []

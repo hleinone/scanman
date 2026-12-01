@@ -4,11 +4,11 @@ import SwiftUI
 @testable import Scanman
 
 @MainActor
-final class PlaceholderDisplayTests: XCTestCase {
+final class ImageTagDisplayTests: XCTestCase {
     private var folder: URL!
 
     override func setUpWithError() throws {
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent("ScanmanPlaceholders-\(UUID().uuidString)")
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("ScanmanImageTags-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("pages"), withIntermediateDirectories: true)
     }
 
@@ -33,8 +33,8 @@ final class PlaceholderDisplayTests: XCTestCase {
     private func makeView(text: String, withArea: Set<String>? = nil)
         throws -> (EditorTextView, NSWindow, () -> String) {
         var model = text
-        let editor = DocumentEditor(text: Binding(get: { model }, set: { model = $0 }), language: "fi-FI",
-                                    tools: DocumentEditorTools(), figuresWithArea: withArea)
+        let editor = MarkdownEditor(text: Binding(get: { model }, set: { model = $0 }), language: "fi-FI",
+                                    tools: EditorTools(), figuresWithArea: withArea)
         let host = NSHostingView(rootView: editor.frame(width: 500, height: 600))
         host.frame = CGRect(x: 0, y: 0, width: 500, height: 600)
         let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)

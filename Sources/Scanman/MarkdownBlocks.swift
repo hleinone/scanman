@@ -16,7 +16,7 @@ extension DocumentText {
         case code(language: String?, text: String)
         case rule
         case table(Table)
-        /// An image on a line of its own: a figure placeholder (`figure:ID`) or another image.
+        /// An image on a line of its own: an image tag (`figure:ID`) or another image.
         case image(description: String, target: String)
         /// Where source page `number` (1-based) starts.
         case pageMarker(Int)
@@ -82,7 +82,7 @@ extension Array where Element == DocumentText.Inline {
 }
 
 extension DocumentText.Block {
-    /// Every image target in the block, in reading order (placeholders included).
+    /// Every image target in the block, in reading order (image tags included).
     var imageTargets: [String] {
         switch self {
         case .image(_, let target): return [target]
@@ -124,7 +124,7 @@ enum MarkdownBlocks {
         return result
     }
 
-    /// The text's own conventions made explicit for the parser: an image placeholder on a line
+    /// The text's own conventions made explicit for the parser: an image tag on a line
     /// of its own (not indented) is a block of its own, even right under a list item or a
     /// caption, and a table starts a block of its own. Code is left as it is.
     static func setApart(_ text: String) -> String { setApartMapped(text).text }
@@ -231,7 +231,7 @@ enum MarkdownBlocks {
 
     /// A paragraph whose lines include an image standing alone on its line: the image becomes
     /// a block of its own, and the lines around it paragraphs of their own (the text puts
-    /// figure placeholders on their own lines, often right next to a caption).
+    /// image tags on their own lines, often right next to a caption).
     private static func splittingImageLines(_ inlines: [Inline]) -> [Block] {
         var lines: [[Inline]] = [[]]
         for inline in inlines {

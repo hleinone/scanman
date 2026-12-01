@@ -10,7 +10,7 @@ enum TextPDFExporter {
     static let footer: CGFloat = 20
 
     /// Typesets the blocks (from `DocumentText.blocks`) into an A4 PDF; `images` are the
-    /// crops for the blocks' image placeholders, by figure id. `title` is only the PDF's title
+    /// crops for the blocks' image tags, by figure id. `title` is only the PDF's title
     /// in its metadata: the document text has its own heading. Safe to run off the main thread.
     static func export(blocks: [DocumentText.Block], images: [String: CGImage] = [:], title: String,
                        metadata: DocumentMetadata? = nil, to url: URL) throws {

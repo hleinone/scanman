@@ -1,13 +1,13 @@
 import XCTest
 @testable import Scanman
 
-final class PageSlicesTests: XCTestCase {
+final class PageSectionsTests: XCTestCase {
     private let a = UUID(), b = UUID(), c = UUID()
     private func m(_ n: Int) -> String { DocumentText.markerLine(page: n) }
 
     func testEachPageGetsItsPart() {
         let text = "# Otsikko\n\nEka sivu.\n\n\(m(2))\n\nToka sivu.\n\n\(m(3))\n\nKolmas."
-        let slices = DocumentText.pageSlices(of: text, pageIDs: [a, b, c])
+        let slices = DocumentText.pageSections(of: text, pageIDs: [a, b, c])
         XCTAssertEqual(slices[a], "# Otsikko\n\nEka sivu.")
         XCTAssertEqual(slices[b], "Toka sivu.")
         XCTAssertEqual(slices[c], "Kolmas.")
@@ -17,7 +17,7 @@ final class PageSlicesTests: XCTestCase {
     /// the whole paragraph is the first page's.
     func testAParagraphOverThePageBoundaryIsInOnePart() {
         let text = "Alku ja kappale, joka jatkuu seuraavalla sivulla loppuun asti.\n\n\(m(2))\n\nToinen kappale."
-        let slices = DocumentText.pageSlices(of: text, pageIDs: [a, b])
+        let slices = DocumentText.pageSections(of: text, pageIDs: [a, b])
         XCTAssertEqual(slices[a], "Alku ja kappale, joka jatkuu seuraavalla sivulla loppuun asti.")
         XCTAssertEqual(slices[b], "Toinen kappale.")
     }
@@ -25,7 +25,7 @@ final class PageSlicesTests: XCTestCase {
     /// A marker the user deleted: that page has no part (its text falls back to its own).
     func testADeletedMarkerLeavesThePageWithoutAPart() {
         let text = "Eka.\n\nToka ilman merkkiä.\n\n\(m(3))\n\nKolmas."
-        let slices = DocumentText.pageSlices(of: text, pageIDs: [a, b, c])
+        let slices = DocumentText.pageSections(of: text, pageIDs: [a, b, c])
         XCTAssertEqual(slices[a], "Eka.\n\nToka ilman merkkiä.")
         XCTAssertNil(slices[b])
         XCTAssertEqual(slices[c], "Kolmas.")
@@ -36,7 +36,7 @@ final class PageSlicesTests: XCTestCase {
     func testMovedAndRemovedPages() {
         let text = "Eka.\n\(m(2))\nToka.\n\(m(3))\nKolmas."
         // Joined as a, b, c; page c has since been removed.
-        let slices = DocumentText.pageSlices(of: text, pageIDs: [a, b])
+        let slices = DocumentText.pageSections(of: text, pageIDs: [a, b])
         XCTAssertEqual(slices[a], "Eka.")
         XCTAssertEqual(slices[b], "Toka.\nKolmas.")
         XCTAssertNil(slices[c])
@@ -51,13 +51,13 @@ final class PageSlicesTests: XCTestCase {
 
     func testReplacingOnePagesPartKeepsTheRest() {
         let text = "Eka, muokattu.\n\n\(m(2))\n\nVanha toka.\n\n\(m(3))\n\nKolmas, muokattu."
-        XCTAssertEqual(DocumentText.replacingPageSlice(page: 2, in: text, with: "Uusi toka.\nRivi."),
+        XCTAssertEqual(DocumentText.replacingPageSection(page: 2, in: text, with: "Uusi toka.\nRivi."),
                        "Eka, muokattu.\n\n\(m(2))\n\nUusi toka.\nRivi.\n\n\(m(3))\n\nKolmas, muokattu.")
-        XCTAssertEqual(DocumentText.replacingPageSlice(page: 1, in: text, with: "Uusi eka."),
+        XCTAssertEqual(DocumentText.replacingPageSection(page: 1, in: text, with: "Uusi eka."),
                        "Uusi eka.\n\n\(m(2))\n\nVanha toka.\n\n\(m(3))\n\nKolmas, muokattu.")
-        XCTAssertEqual(DocumentText.replacingPageSlice(page: 3, in: text, with: "Uusi kolmas."),
+        XCTAssertEqual(DocumentText.replacingPageSection(page: 3, in: text, with: "Uusi kolmas."),
                        "Eka, muokattu.\n\n\(m(2))\n\nVanha toka.\n\n\(m(3))\n\nUusi kolmas.")
-        XCTAssertNil(DocumentText.replacingPageSlice(page: 4, in: text, with: "x"))
+        XCTAssertNil(DocumentText.replacingPageSection(page: 4, in: text, with: "x"))
     }
 }
 
@@ -78,23 +78,23 @@ final class CombinedSetTests: XCTestCase {
         try Data(manifest.utf8).write(to: folder.appendingPathComponent(DocumentSet.manifestName))
         let set = try DocumentSet.open(folder: folder)
         XCTAssertFalse(set.isCombined)
-        XCTAssertTrue(set.documentSlices.isEmpty)
-        set.joinLines()
+        XCTAssertTrue(set.documentSections.isEmpty)
+        set.combine()
         XCTAssertTrue(set.isCombined)
         set.saveDocumentText(set.document!.text.replacingOccurrences(of: "Eka sivu.", with: "# Eka sivu, otsikoksi."))
-        XCTAssertEqual(set.documentSlices[p1], "# Eka sivu\n\n# Eka sivu, otsikoksi.")
-        XCTAssertEqual(set.documentSlices[p2], "Vanha toka.")
+        XCTAssertEqual(set.documentSections[p1], "# Eka sivu\n\n# Eka sivu, otsikoksi.")
+        XCTAssertEqual(set.documentSections[p2], "Vanha toka.")
 
         // Page 2 read again: its new text replaces its part; page 1's edit stays.
         set.setEditedText("Uusi toka\nkahdella rivillä.", for: p2)
-        let before = try XCTUnwrap(set.replaceDocumentSlice(of: p2, with: "Uusi toka\nkahdella rivillä."))
+        let before = try XCTUnwrap(set.replaceDocumentSection(of: p2, with: "Uusi toka\nkahdella rivillä."))
         XCTAssertTrue(before.text.contains("Vanha toka."))
-        XCTAssertEqual(set.documentSlices[p1], "# Eka sivu\n\n# Eka sivu, otsikoksi.")
-        XCTAssertEqual(set.documentSlices[p2], "Uusi toka kahdella rivillä.")
+        XCTAssertEqual(set.documentSections[p1], "# Eka sivu\n\n# Eka sivu, otsikoksi.")
+        XCTAssertEqual(set.documentSections[p2], "Uusi toka kahdella rivillä.")
         // Moved pages: the markers still name them by the order when joined.
         set.move(fromOffsets: [1], toOffset: 0)
         XCTAssertEqual(set.documentPageNumber(of: p2), 2)
-        XCTAssertEqual(set.documentSlices[p2], "Uusi toka kahdella rivillä.")
+        XCTAssertEqual(set.documentSections[p2], "Uusi toka kahdella rivillä.")
     }
 }
 
@@ -105,10 +105,10 @@ final class PageBoundaryTests: XCTestCase {
     func testAParagraphContinuingAcrossTheBreakIsNoticed() {
         let previous = "Ensimmäinen kappale.\n\nAino matkusti vielä Tampereelle ja jatkoi sieltä edelleen Turkuun."
         XCTAssertTrue(DocumentText.paragraphContinuesFromPrevious(pageText: "sieltä edelleen Turkuun.\nToinen rivi.",
-                                                                    previousPart: previous))
+                                                                    previousSection: previous))
         XCTAssertFalse(DocumentText.paragraphContinuesFromPrevious(pageText: "Uusi kappale alkaa tästä.",
-                                                                     previousPart: previous))
-        XCTAssertFalse(DocumentText.paragraphContinuesFromPrevious(pageText: "", previousPart: previous))
+                                                                     previousSection: previous))
+        XCTAssertFalse(DocumentText.paragraphContinuesFromPrevious(pageText: "", previousSection: previous))
     }
 
     func testTheBoundaryToCheckSpansTheParagraphsAroundTheMarker() {
@@ -138,28 +138,28 @@ final class CombinedEditingTests: XCTestCase {
         return (try DocumentSet.open(folder: folder), p1, p2, folder)
     }
 
-    /// After combining, gaps are counted and filled in the page's part of the document.
+    /// After combining, gaps are counted and filled in the page's section of the document.
     func testGapsAreFilledInTheDocument() throws {
         let (set, _, p2, folder) = try makeSet()
         defer { try? FileManager.default.removeItem(at: folder) }
-        set.joinLines()
+        set.combine()
         XCTAssertEqual(set.pagesWithGaps.map(\.number), [2])
-        set.setDocumentSlice(of: p2, to: "Toka täydennetty sivu.")
-        XCTAssertEqual(set.documentSlices[p2], "Toka täydennetty sivu.")
+        set.setDocumentSection(of: p2, to: "Toka täydennetty sivu.")
+        XCTAssertEqual(set.documentSections[p2], "Toka täydennetty sivu.")
         XCTAssertTrue(set.pagesWithGaps.isEmpty)
         XCTAssertEqual(set.page(p2)?.editedText, "Toka [?] sivu.", "the page's own text isn't touched")
     }
 
-    /// After combining, an area drawn on a page's scan puts its tag into that page's part of
+    /// After combining, an area drawn on a page's scan puts its tag into that page's section of
     /// the document text.
     func testANewAreaGoesIntoTheDocument() throws {
         let (set, p1, p2, folder) = try makeSet()
         defer { try? FileManager.default.removeItem(at: folder) }
-        set.joinLines()
+        set.combine()
         set.saveDocumentText(set.document!.text + "\n")   // edited by hand
         let id = try XCTUnwrap(set.addFigure(CGRect(x: 0.2, y: 0.1, width: 0.5, height: 0.3), page: p2))
-        XCTAssertTrue(set.documentSlices[p2]?.contains("figure:\(id)") == true)
-        XCTAssertFalse(set.documentSlices[p1]?.contains("figure:\(id)") == true)
+        XCTAssertTrue(set.documentSections[p2]?.contains("figure:\(id)") == true)
+        XCTAssertFalse(set.documentSections[p1]?.contains("figure:\(id)") == true)
         XCTAssertTrue(set.page(p2)?.figureList.contains { $0.id == id } == true)
     }
 }
@@ -174,7 +174,7 @@ final class AddingAndRemovingPagesTests: XCTestCase {
         let result = DocumentText.addingPages([(n, "Uusi sivu.")], to: text, pageIDs: [a, b, c], pageOrder: [a, b, n, c])
         XCTAssertEqual(result.pageIDs, [a, b, n, c])
         XCTAssertEqual(result.text, "# Eka\n\nEka.\n\n\(m(2))\n\nToka, muokattu.\n\n\(m(3))\n\nUusi sivu.\n\n\(m(4))\n\nKolmas.")
-        let slices = DocumentText.pageSlices(of: result.text, pageIDs: result.pageIDs)
+        let slices = DocumentText.pageSections(of: result.text, pageIDs: result.pageIDs)
         XCTAssertEqual(slices[n], "Uusi sivu.")
         XCTAssertEqual(slices[b], "Toka, muokattu.")
         XCTAssertEqual(slices[c], "Kolmas.")
@@ -187,7 +187,7 @@ final class AddingAndRemovingPagesTests: XCTestCase {
         let start = DocumentText.addingPages([(n, "Alku.")], to: text, pageIDs: [a, b], pageOrder: [n, a, b])
         XCTAssertEqual(start.pageIDs, [n, a, b])
         XCTAssertEqual(start.text, "Alku.\n\n\(m(2))\n\nEka.\n\n\(m(3))\n\nToka.")
-        XCTAssertEqual(DocumentText.pageSlices(of: start.text, pageIDs: start.pageIDs)[a], "Eka.")
+        XCTAssertEqual(DocumentText.pageSections(of: start.text, pageIDs: start.pageIDs)[a], "Eka.")
     }
 
     func testARemovedPagesSectionGoes() {
@@ -197,7 +197,7 @@ final class AddingAndRemovingPagesTests: XCTestCase {
         XCTAssertEqual(middle.text, "Eka.\n\n\(m(2))\n\nKolmas.")
         let first = DocumentText.removingPages([a], from: text, pageIDs: [a, b, c])
         XCTAssertEqual(first.text, "Toka.\n\n\(m(2))\n\nKolmas.")
-        XCTAssertEqual(DocumentText.pageSlices(of: first.text, pageIDs: first.pageIDs)[c], "Kolmas.")
+        XCTAssertEqual(DocumentText.pageSections(of: first.text, pageIDs: first.pageIDs)[c], "Kolmas.")
     }
 }
 
@@ -217,7 +217,7 @@ final class PagesAfterCombiningTests: XCTestCase {
         try Data(manifest.utf8).write(to: folder.appendingPathComponent(DocumentSet.manifestName))
         let set = try DocumentSet.open(folder: folder)
         XCTAssertTrue(set.pagesNotInDocument.isEmpty, "not combined: nothing to add")
-        set.joinLines()
+        set.combine()
         set.saveDocumentText("# Otsikko\n\n" + set.document!.text)   // edited by hand
         XCTAssertTrue(set.pagesNotInDocument.isEmpty)
 
@@ -231,9 +231,9 @@ final class PagesAfterCombiningTests: XCTestCase {
         XCTAssertNotNil(set.addNewPagesToDocument())
         XCTAssertTrue(set.pagesNotInDocument.isEmpty)
         XCTAssertEqual(set.documentPageIDs, [p1, new.id, p2])
-        XCTAssertEqual(set.documentSlices[new.id], "Uusi sivu.")
-        XCTAssertEqual(set.documentSlices[p1], "# Otsikko\n\nEka sivu.", "the edit stays")
-        XCTAssertEqual(set.documentSlices[p2], "Toka sivu.")
+        XCTAssertEqual(set.documentSections[new.id], "Uusi sivu.")
+        XCTAssertEqual(set.documentSections[p1], "# Otsikko\n\nEka sivu.", "the edit stays")
+        XCTAssertEqual(set.documentSections[p2], "Toka sivu.")
         _ = p3
 
         // A page removed: its section stays until removed from the document.
@@ -243,7 +243,7 @@ final class PagesAfterCombiningTests: XCTestCase {
         XCTAssertNotNil(set.removeRemovedPagesFromDocument())
         XCTAssertTrue(set.removedPagesInDocument.isEmpty)
         XCTAssertFalse(set.document!.text.contains("Eka sivu."))
-        XCTAssertEqual(set.documentSlices[new.id], "Uusi sivu.")
-        XCTAssertEqual(set.documentSlices[p2], "Toka sivu.")
+        XCTAssertEqual(set.documentSections[new.id], "Uusi sivu.")
+        XCTAssertEqual(set.documentSections[p2], "Toka sivu.")
     }
 }

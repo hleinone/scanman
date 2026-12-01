@@ -65,7 +65,7 @@ final class Library: ObservableObject {
         }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let set = try DocumentSet.open(folder: folder)
-        try set.setLanguage(language)
+        try set.setTextLanguage(language)
         // Keep the typed name unless the folder had to get a number to be unique.
         let uniquified = folder.lastPathComponent != base
         try set.rename(to: (name.isEmpty || uniquified) ? folder.lastPathComponent : name)

@@ -21,6 +21,7 @@
 "Add an API key first" = "Add an API key first";
 "Add existing image files as pages" = "Add existing image files as pages";
 "Add Image Area" = "Add Image Area";
+"Add the new pages' texts to the document text, each after the page before it, with its page marker. Undo (⌘Z) takes them out again." = "Add the new pages' texts to the document text, each after the page before it, with its page marker. Undo (⌘Z) takes them out again.";
 "AI assist" = "AI assist";
 "AI text" = "AI text";
 "AI transcription available" = "AI transcription available";
@@ -40,6 +41,8 @@
 "Claude rate limited the request, try again shortly." = "Claude rate limited the request, try again shortly.";
 "Claude's reply couldn't be read." = "Claude's reply couldn't be read.";
 "Color" = "Color";
+"Combine Again" = "Combine Again";
+"Combine the pages again?" = "Combine the pages again?";
 "Compare with AI" = "Compare with AI";
 "Connecting to scanner…" = "Connecting to scanner…";
 "Couldn't connect to the scanner: %@" = "Couldn't connect to the scanner: %@";
@@ -130,6 +133,8 @@
 "OK" = "OK";
 "Open Settings" = "Open Settings";
 "Page %lld" = "Page %lld";
+"Page %lld is read again, and its part of the document text (between its page markers) is replaced with the new text. Your other edits stay. Undo (⌘Z) brings the old text back." = "Page %lld is read again, and its part of the document text (between its page markers) is replaced with the new text. Your other edits stay. Undo (⌘Z) brings the old text back.";
+"Page %lld is sent to Claude, and its part of the document text (between its page markers) is replaced with Claude's text. Your other edits stay. Undo (⌘Z) brings the old text back." = "Page %lld is sent to Claude, and its part of the document text (between its page markers) is replaced with Claude's text. Your other edits stay. Undo (⌘Z) brings the old text back.";
 "Page %lld is still being read." = "Page %lld is still being read.";
 "Page %lld may be cut off." = "Page %lld may be cut off.";
 "Page %lld: %lld gaps" = "Page %lld: %lld gaps";
@@ -150,6 +155,7 @@
 "Remove" = "Remove";
 "Remove Image Area" = "Remove Image Area";
 "Remove Page" = "Remove Page";
+"Remove the removed pages' parts, with their page markers, from the document text. Undo (⌘Z) brings them back." = "Remove the removed pages' parts, with their page markers, from the document text. Undo (⌘Z) brings them back.";
 "Replace this page's text with Claude's transcription. You can still edit it afterwards." = "Replace this page's text with Claude's transcription. You can still edit it afterwards.";
 "Rescan page %lld?" = "Rescan page %lld?";
 "Rescan" = "Rescan";
@@ -197,12 +203,14 @@
 "Text runs into the top edge, so part of the page is probably cut off. Move the page and rescan." = "Text runs into the top edge, so part of the page is probably cut off. Move the page and rescan.";
 "The API key was rejected. Check it in Scanman > Settings." = "The API key was rejected. Check it in Scanman > Settings.";
 "The Claude API returned an error (HTTP %lld)." = "The Claude API returned an error (HTTP %lld).";
+"The document text is made by combining the pages, once there are some." = "The document text is made by combining the pages, once there are some.";
 "The image file %@ isn't in the set's pages folder. The page and its text are kept. Put the file back, or rescan the page." = "The image file %@ isn't in the set's pages folder. The page and its text are kept. Put the file back, or rescan the page.";
 "The image of page %lld is missing, so the PDF with scans leaves it out." = "The image of page %lld is missing, so the PDF with scans leaves it out.";
 "The images go to Anthropic's Claude API and each page costs a small amount. Pages that already have AI text are skipped." = "The images go to Anthropic's Claude API and each page costs a small amount. Pages that already have AI text are skipped.";
 "The language the pages are written in. Text recognition and Improve with AI use it." = "The language the pages are written in. Text recognition and Improve with AI use it.";
 "The new language is used the next time Scanman starts." = "The new language is used the next time Scanman starts.";
 "The new scan is read again from scratch, so the text you corrected and the AI text on this page will be lost." = "The new scan is read again from scratch, so the text you corrected and the AI text on this page will be lost.";
+"The new scan of page %lld is being read. Should its text also replace the page's part of the document text (between its page markers)? Your other edits stay." = "The new scan of page %lld is being read. Should its text also replace the page's part of the document text (between its page markers)? Your other edits stay.";
 "The page image couldn't be prepared for sending." = "The page image couldn't be prepared for sending.";
 "The page is tilted by about %lld°. Straighten it against the scanner's corner mark and rescan." = "The page is tilted by about %lld°. Straighten it against the scanner's corner mark and rescan.";
 "The page is too long to transcribe in one go." = "The page is too long to transcribe in one go.";
@@ -233,8 +241,6 @@
 /* Image tags in the Markdown source */
 "Add Image" = "Add Image";
 "This image has no area yet. With the cursor here, drag on the scan to mark it." = "This image has no area yet. With the cursor here, drag on the scan to mark it.";
-"The document text is made from the pages, with their lines joined into paragraphs, once there are some." = "The document text is made from the pages, with their lines joined into paragraphs, once there are some.";
-"Join Again" = "Join Again";
 "Make the document text anew from the pages. Your edits here are replaced (Undo brings them back)." = "Make the document text anew from the pages. Your edits here are replaced (Undo brings them back).";
 "Gaps to fill:" = "Gaps to fill:";
 "Fill the gaps on the page, with each one shown on the scan. The document text follows." = "Fill the gaps on the page, with each one shown on the scan. The document text follows.";
@@ -250,7 +256,6 @@
 "%@ (website)" = "%@ (website)";
 "Grey “— Page —” lines mark where each scanned page starts. Exports made from the text leave them out." = "Grey “— Page —” lines mark where each scanned page starts. Exports made from the text leave them out.";
 "Export a PDF from the document text. The arrow next to the button offers a searchable PDF of the scans, Markdown with images, and a website." = "Export a PDF from the document text. The arrow next to the button offers a searchable PDF of the scans, Markdown with images, and a website.";
-"Join the lines again?" = "Join the lines again?";
 "The document text is made anew from the pages. Everything you have edited in the document text (headings, paragraphs, images, corrections) is replaced. Undo (⌘Z) brings it back." = "The document text is made anew from the pages. Everything you have edited in the document text (headings, paragraphs, images, corrections) is replaced. Undo (⌘Z) brings it back.";
 "Open Page" = "Open Page";
 "Scan this page again" = "Scan this page again";
@@ -259,9 +264,6 @@
 "Edit in Document" = "Edit in Document";
 "Open the document text at this page" = "Open the document text at this page";
 "Update page %lld in the document text?" = "Update page %lld in the document text?";
-"Page %lld is read again, and its part of the document text (between its page marks) is replaced with the new text. Your other edits stay. Undo (⌘Z) brings the old text back." = "Page %lld is read again, and its part of the document text (between its page marks) is replaced with the new text. Your other edits stay. Undo (⌘Z) brings the old text back.";
-"Page %lld is sent to Claude, and its part of the document text (between its page marks) is replaced with Claude's text. Your other edits stay. Undo (⌘Z) brings the old text back." = "Page %lld is sent to Claude, and its part of the document text (between its page marks) is replaced with Claude's text. Your other edits stay. Undo (⌘Z) brings the old text back.";
-"The new scan of page %lld is being read. Should its text also replace the page's part of the document text (between its page marks)? Your other edits stay." = "The new scan of page %lld is being read. Should its text also replace the page's part of the document text (between its page marks)? Your other edits stay.";
 "Replace in Document" = "Replace in Document";
 "Keep Document as It Is" = "Keep Document as It Is";
 "Update Page Text" = "Update Page Text";
@@ -280,11 +282,9 @@
 "1 new page isn't in the document yet" = "1 new page isn't in the document yet";
 "%lld new pages aren't in the document yet" = "%lld new pages aren't in the document yet";
 "Add to Document" = "Add to Document";
-"Add the new pages' texts to the document text, each after the page before it, with its page mark. Undo (⌘Z) takes them out again." = "Add the new pages' texts to the document text, each after the page before it, with its page mark. Undo (⌘Z) takes them out again.";
 "The text of 1 removed page is still in the document" = "The text of 1 removed page is still in the document";
 "The text of %lld removed pages is still in the document" = "The text of %lld removed pages is still in the document";
 "Remove from Document" = "Remove from Document";
-"Remove the removed pages' parts, with their page marks, from the document text. Undo (⌘Z) brings them back." = "Remove the removed pages' parts, with their page marks, from the document text. Undo (⌘Z) brings them back.";
 "Details" = "Details";
 "The document's details (title, author, date…), written into the exports' metadata" = "The document's details (title, author, date…), written into the exports' metadata";
 "Document Details" = "Document Details";

@@ -20,7 +20,7 @@ struct SetView: View {
     @State private var confirmImproveAll = false
     /// Page waiting for "Rescan this page?" because rescanning would discard its corrected or AI text.
     @State private var confirmRescan: UUID?
-    /// After combining: a page's new text to go into its part of the document text, asked first.
+    /// After combining: a page's new text to go into its section of the document text, asked first.
     @State private var confirmDocumentRefresh: DocumentRefreshRequest?
     /// After combining, a clicked page thumbnail goes to that page in the document text.
     @State private var documentPageRequest: DocumentTextView.PageRequest?
@@ -52,7 +52,7 @@ struct SetView: View {
             }
             .onDisappear { SetSpellLanguage.shared.release(owner: spellOwner) }
             .onAppear {
-                set.onDocumentSliceReplaced = { before in registerDocumentUndo(before) }
+                set.onDocumentSectionReplaced = { before in registerDocumentUndo(before) }
                 stage = SetStage.initial(saved: set.savedStage, combined: set.isCombined)
                 if selectedPage == nil { selectedPage = set.pages.first?.id }
                 set.checkImages()
@@ -325,7 +325,7 @@ struct SetView: View {
     /// at once; pages already read keep their text, and a note offers to read them again.
     private var languageMenu: some View {
         Menu {
-            DocumentLanguagePicker(title: "Text language", selection: Binding(
+            TextLanguagePicker(title: "Text language", selection: Binding(
                 get: { set.textLanguage },
                 set: { changeLanguage(to: $0) }))
                 .pickerStyle(.inline)
@@ -360,7 +360,7 @@ struct SetView: View {
     private func changeLanguage(to language: String) {
         guard language != set.textLanguage else { return }
         do {
-            try set.setLanguage(language)
+            try set.setTextLanguage(language)
             if !set.pages.isEmpty { showRereadNote = true }
         } catch {
             errorMessage = error.localizedDescription
@@ -408,7 +408,7 @@ struct SetView: View {
 
     private func combine() {
         guard !set.pages.isEmpty else { return }
-        if !set.isCombined { set.joinLines() }
+        if !set.isCombined { set.combine() }
         setStage(.finishing)
     }
 
@@ -429,7 +429,7 @@ struct SetView: View {
         PageActions(rescan: { requestRescan($0) }, readAgain: { readAgain($0) }, improveWithAI: { improveWithAI($0) })
     }
 
-    /// Lue uudelleen: after combining, asks first, then replaces the page's part of the
+    /// Lue uudelleen: after combining, asks first, then replaces the page's section of the
     /// document text with the new text.
     private func readAgain(_ id: UUID) {
         if set.isCombined { confirmDocumentRefresh = .init(page: id, kind: .readAgain) } else { set.read(id) }
@@ -447,11 +447,11 @@ struct SetView: View {
         let number = pageNumber(request.page)
         switch request.kind {
         case .readAgain:
-            return String(localized: "Page \(number) is read again, and its part of the document text (between its page marks) is replaced with the new text. Your other edits stay. Undo (⌘Z) brings the old text back.")
+            return String(localized: "Page \(number) is read again, and its part of the document text (between its page markers) is replaced with the new text. Your other edits stay. Undo (⌘Z) brings the old text back.")
         case .ai:
-            return String(localized: "Page \(number) is sent to Claude, and its part of the document text (between its page marks) is replaced with Claude's text. Your other edits stay. Undo (⌘Z) brings the old text back.")
+            return String(localized: "Page \(number) is sent to Claude, and its part of the document text (between its page markers) is replaced with Claude's text. Your other edits stay. Undo (⌘Z) brings the old text back.")
         case .rescanned:
-            return String(localized: "The new scan of page \(number) is being read. Should its text also replace the page's part of the document text (between its page marks)? Your other edits stay.")
+            return String(localized: "The new scan of page \(number) is being read. Should its text also replace the page's part of the document text (between its page markers)? Your other edits stay.")
         }
     }
 
@@ -464,8 +464,8 @@ struct SetView: View {
         }
     }
 
-    /// Undo for a page's part of the document text replaced (it arrives later than the click).
-    private func registerDocumentUndo(_ before: JoinedDocument) {
+    /// Undo for a page's section of the document text replaced (it arrives later than the click).
+    private func registerDocumentUndo(_ before: CombinedDocument) {
         guard let undoManager else { return }
         let current = set.document
         undoManager.registerUndo(withTarget: set) { [weak undoManager] set in
@@ -600,7 +600,7 @@ struct SetView: View {
     }
 
     /// Every export is made from the combined set: its document text (and for the PDF of the
-    /// scans, each page's part of it). Asks first when some pages need attention.
+    /// scans, each page's section of it). Asks first when some pages need attention.
     private func requestExport(_ kind: ExportFormat) {
         guard set.isCombined, !set.pages.isEmpty else { return }
         pendingExport = kind
@@ -619,7 +619,7 @@ struct SetView: View {
         }
     }
 
-    /// The pages' image areas and scans, in page order, for resolving placeholders.
+    /// The pages' image areas and scans, in page order, for resolving image tags.
     private var figureSources: [(figures: [Figure], imageURL: URL?)] {
         self.set.pages.map { page in
             (page.figureList, self.set.isImageMissing(page.id) ? nil : self.set.url(for: page))
@@ -684,11 +684,11 @@ struct SetView: View {
     }
 
     private func exportScans() {
-        // After combining, each page's hidden text is its part of the document text (a page
+        // After combining, each page's hidden text is its section of the document text (a page
         // whose marker was deleted keeps its own text); before, the page's own text.
-        let slices = set.documentSlices
+        let sections = set.documentSections
         let inputs = set.pages.filter { !set.isImageMissing($0.id) }.map {
-            PDFExporter.PageInput(imageURL: set.url(for: $0), lines: $0.ocrLines ?? [], editedText: slices[$0.id] ?? $0.editedText)
+            PDFExporter.PageInput(imageURL: set.url(for: $0), lines: $0.ocrLines ?? [], text: sections[$0.id] ?? $0.editedText)
         }
         let base = Library.folderName(for: set.name)
         let pdfURL = set.folder.appendingPathComponent(base + ".pdf")

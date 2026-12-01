@@ -20,7 +20,7 @@ struct MarkdownPreview: NSViewRepresentable {
     var scrollRequest: ScrollRequest? = nil
 
     /// The image to show selected (its area is selected on the scan), scrolled into view.
-    var highlightedFigure: String? = nil
+    var selectedFigure: String? = nil
     /// An image was clicked (its figure id), or somewhere else in the text (nil).
     var onSelectFigure: ((String?) -> Void)? = nil
     /// Text (not an image) was clicked: the Markdown there, its page and how far into it, and
@@ -165,7 +165,7 @@ struct MarkdownPreview: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSScrollView {
         let preview = PreviewTextView(usingTextLayoutManager: false)
-        let scroll = DocumentEditor.textKit1ScrollView(preview)
+        let scroll = MarkdownEditor.textKit1ScrollView(preview)
         // The text wraps anew when the view's width changes: the ring follows its image.
         preview.postsFrameChangedNotifications = true
         context.coordinator.resizeObserver = NotificationCenter.default.addObserver(
@@ -212,7 +212,7 @@ struct MarkdownPreview: NSViewRepresentable {
         }
         let key = RenderKey(text: text, images: images)
         guard coordinator.rendered != key else {
-            coordinator.showHighlight(highlightedFigure, in: view, reveal: true)
+            coordinator.showHighlight(selectedFigure, in: view, reveal: true)
             return
         }
         coordinator.rendered = key
@@ -228,7 +228,7 @@ struct MarkdownPreview: NSViewRepresentable {
         scroll.contentView.scroll(to: origin)
         scroll.reflectScrolledClipView(scroll.contentView)
         view.layoutManager?.ensureLayout(for: view.textContainer!)
-        coordinator.showHighlight(highlightedFigure, in: view, reveal: coordinator.started)
+        coordinator.showHighlight(selectedFigure, in: view, reveal: coordinator.started)
         guard !coordinator.started else { return }
         // Opening: once laid out at its width, show the place the Markdown was showing.
         let start = startAt
