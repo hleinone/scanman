@@ -127,6 +127,7 @@ struct MarkdownEditor: NSViewRepresentable {
                     }
                 }
                 self.scrolled(scroll, force: true)
+                self.parent.tools.textShown()
             }
         }
 
@@ -565,6 +566,8 @@ struct MarkdownEditor: NSViewRepresentable {
             tools.textChanged()
             if !text.isEmpty {
                 context.coordinator.textReplaced(view, scroll: scroll, selection: selection, origin: origin)
+            } else {
+                tools.textShown()
             }
         }
         if context.coordinator.styledFigures != figuresWithArea {
@@ -596,11 +599,61 @@ final class EditorTools: ObservableObject {
     func attach(_ view: NSTextView, language: String) {
         self.view = view
         setLanguage(language)
+        // Waiting actions run once the text view has its width.
+        view.postsFrameChangedNotifications = true
+        frameObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: view,
+                                                               queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.runWaiting() }
+        }
     }
 
     func detach() {
         countTask?.cancel()
+        if let frameObserver { NotificationCenter.default.removeObserver(frameObserver) }
+        frameObserver = nil
+        waitingForText = []
         view = nil
+    }
+
+    // MARK: Waiting for the text to show
+
+    /// Actions waiting for the editor to show its text laid out at its width (opening).
+    private var waitingForText: [() -> Void] = []
+    /// An image tag to go to once the text has it (`revealFigureWhenShown`).
+    private var pendingReveal: String?
+    /// The editor has shown a text set from outside (with the cursor and place put back).
+    private var hasShownText = false
+    private var frameObserver: NSObjectProtocol?
+
+    private var isShowingText: Bool { hasShownText && (view?.bounds.width ?? 0) >= 50 }
+
+    /// Runs `action` once the editor shows its text, laid out at its width: at once when it
+    /// does, else as soon as it has (the view has only just opened).
+    func whenTextShown(_ action: @escaping () -> Void) {
+        if isShowingText { action() } else { waitingForText.append(action) }
+    }
+
+    /// Goes to image `id`'s tag (`revealFigure`, with the keyboard), now, or when the text
+    /// doesn't have it yet (it was just added to the document), once the text is next set.
+    func revealFigureWhenShown(_ id: String) {
+        pendingReveal = revealFigure(id, focus: true) ? nil : id
+    }
+
+    /// A text set from outside is in place (the editor tells): what waited for it runs.
+    func textShown() {
+        hasShownText = true
+        if let id = pendingReveal {
+            pendingReveal = nil
+            revealFigure(id, focus: true)
+        }
+        runWaiting()
+    }
+
+    private func runWaiting() {
+        guard isShowingText, !waitingForText.isEmpty else { return }
+        let actions = waitingForText
+        waitingForText = []
+        actions.forEach { $0() }
     }
 
     func setLanguage(_ textLanguage: String) {

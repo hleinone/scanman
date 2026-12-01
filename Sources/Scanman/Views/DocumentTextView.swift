@@ -17,12 +17,6 @@ struct DocumentTextView: View {
 
     /// The document text is saved once typing has stopped this long.
     private static let autosaveDelay: Duration = .milliseconds(1500)
-    /// A clicked page thumbnail waits this long before going to its page, for the text to be
-    /// laid out first (the view may have only just opened).
-    private static let layoutWait: Duration = .milliseconds(250)
-    /// A just-added image tag is looked for again after this long, until the editor has it
-    /// (the text reaches it on a later update).
-    private static let revealRetryDelay: TimeInterval = 0.05
 
     struct PageRequest: Equatable {
         var page: UUID
@@ -76,11 +70,11 @@ struct DocumentTextView: View {
             guard let check else { return }
             DispatchQueue.main.async { showBoundary(page: check.page) }
         }
-        // A page thumbnail was clicked: go to its page in the text, once the text is laid out.
-        .task(id: pageRequest) {
-            guard let request = pageRequest else { return }
-            try? await Task.sleep(for: Self.layoutWait)
-            goToPage(request)
+        // A page thumbnail was clicked: go to its page in the text, once the text is laid out
+        // (the view may have only just opened).
+        .onChange(of: pageRequest, initial: true) { _, request in
+            guard let request else { return }
+            tools.whenTextShown { goToPage(request) }
         }
         .confirmationDialog("Combine the pages again?", isPresented: $confirmCombineAgain) {
             Button("Combine Again", role: .destructive, action: combineAgain)
@@ -280,13 +274,9 @@ struct DocumentTextView: View {
             added = set.addImageFromDocument(rect: rect, id: id, beforeLine: line, page: pageID)
         }
         guard let added else { return }
-        // Once the text has the tag, put the cursor in it, which selects the area on the scan.
-        func reveal(_ tries: Int) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + Self.revealRetryDelay) {
-                if !tools.revealFigure(added, focus: true), tries > 0 { reveal(tries - 1) }
-            }
-        }
-        reveal(5)
+        // Once the text has the tag (on the editor's next text update), put the cursor in it,
+        // which selects the area on the scan.
+        tools.revealFigureWhenShown(added)
     }
 
     /// Replaces the document text with the pages combined anew; Undo brings the old text back.

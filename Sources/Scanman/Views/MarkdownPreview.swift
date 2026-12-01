@@ -152,6 +152,24 @@ struct MarkdownPreview: NSViewRepresentable {
 
         init(_ parent: MarkdownPreview) { self.parent = parent }
 
+        /// Rendered for the first time, not yet scrolled to its place.
+        var waitingToStart = false
+
+        /// Opening, once the view has its width: the Markdown's place (or a page asked for
+        /// meanwhile) at the top, and the scan shows the text at the reading line.
+        func startIfLaidOut(_ view: NSTextView) {
+            guard waitingToStart, !started, view.bounds.width >= 50 else { return }
+            waitingToStart = false
+            if let start = parent.startAt { scroll(view, to: start) }
+            started = true
+            if let request = parent.scrollRequest, request.token != handledRequest {
+                handledRequest = request.token
+                let offset = TextPlaces.offset(of: request.point, in: source)
+                view.scroll(character: TextPlaces.previewOffset(forSource: offset, spans: spans), toFraction: ScrollSync.readingLineBase)
+            }
+            if let scroll = view.enclosingScrollView as? SyncScrollView { scrolled(scroll, force: true) }
+        }
+
         deinit {
             if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
             if let resizeObserver { NotificationCenter.default.removeObserver(resizeObserver) }
@@ -183,6 +201,8 @@ struct MarkdownPreview: NSViewRepresentable {
         ) { [weak preview, weak coordinator = context.coordinator] _ in
             guard let preview, let coordinator else { return }
             coordinator.showHighlight(coordinator.highlighted, in: preview, reveal: false)
+            // Opening waits for the view's width.
+            coordinator.startIfLaidOut(preview)
         }
         preview.onEscape = { [weak coordinator = context.coordinator] in coordinator?.parent.onSelectFigure?(nil) }
         preview.onClick = { [weak preview, weak coordinator = context.coordinator] point in
@@ -241,19 +261,13 @@ struct MarkdownPreview: NSViewRepresentable {
         view.layoutManager?.ensureLayout(for: view.textContainer!)
         coordinator.showHighlight(selectedFigure, in: view, reveal: coordinator.started)
         guard !coordinator.started else { return }
-        // Opening: once laid out at its width, show the place the Markdown was showing.
-        let start = startAt
-        func open(_ tries: Int) {
-            DispatchQueue.main.async { [weak view, weak coordinator] in
-                guard let view, let coordinator else { return }
-                if view.bounds.width < 50, tries > 0 { return open(tries - 1) }
-                if let start { coordinator.scroll(view, to: start) }
-                coordinator.started = true
-                // The scan shows the text at the reading line from the start.
-                if let scroll = view.enclosingScrollView as? SyncScrollView { coordinator.scrolled(scroll, force: true) }
-            }
+        // Opening: once laid out at its width (now, or when its frame gets it), show the place
+        // the Markdown was showing.
+        coordinator.waitingToStart = true
+        DispatchQueue.main.async { [weak view, weak coordinator] in
+            guard let view, let coordinator else { return }
+            coordinator.startIfLaidOut(view)
         }
-        open(10)
     }
 }
 
