@@ -66,9 +66,9 @@ final class DocumentToolsTests: XCTestCase {
     }
 
     func testUnknownWordSummary() {
-        XCTAssertEqual(DocumentTextView.unknownSummary(0), String(localized: "No unknown words"))
-        XCTAssertEqual(DocumentTextView.unknownSummary(1), String(localized: "1 unknown word"))
-        XCTAssertEqual(DocumentTextView.unknownSummary(12), String(localized: "\(12) unknown words"))
+        XCTAssertEqual(TextToolButtons.unknownSummary(0), String(localized: "No unknown words"))
+        XCTAssertEqual(TextToolButtons.unknownSummary(1), String(localized: "1 unknown word"))
+        XCTAssertEqual(TextToolButtons.unknownSummary(12), String(localized: "\(12) unknown words"))
     }
 
     /// The find bar highlights matches from the text view's rects for them. With TextKit 2

@@ -47,17 +47,6 @@ enum Gaps {
         return gaps
     }
 
-    /// Replaces the gaps in order. A nil or blank answer leaves that "[?]" in place.
-    static func fill(_ text: String, with answers: [String?]) -> String {
-        let parts = text.components(separatedBy: marker)
-        var result = parts[0]
-        for i in 1..<max(parts.count, 1) {
-            let answer = i - 1 < answers.count ? answers[i - 1]?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
-            result += (answer?.isEmpty == false ? answer! : marker) + parts[i]
-        }
-        return result
-    }
-
     static func lines(of text: String) -> [String] {
         text.components(separatedBy: "\n")
     }

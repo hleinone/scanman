@@ -52,18 +52,14 @@ enum RichExport {
         return cropped
     }
 
-    /// Crops of all resolved figures as JPEG files in `folder`, by figure id.
-    @discardableResult
-    static func writeCrops(_ resolved: [String: ResolvedFigure], to folder: URL) throws -> [String: CGImage] {
+    /// Crops of all resolved figures as JPEG files in `folder`, named by `fileName`.
+    static func writeCrops(_ resolved: [String: ResolvedFigure], to folder: URL) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        var images: [String: CGImage] = [:]
-        for (id, item) in resolved {
+        for item in resolved.values {
             let image = try crop(item.figure, from: item.imageURL)
             guard let data = ImageFiles.jpegData(image, quality: 0.9) else { throw ImageFileError.unreadable(item.imageURL) }
             try data.write(to: folder.appendingPathComponent(item.fileName))
-            images[id] = image
         }
-        return images
     }
 
     /// Crops in memory, for the Word document and the PDF.

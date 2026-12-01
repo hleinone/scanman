@@ -5,8 +5,6 @@ import CoreGraphics
 /// `scanman.json` manifest that records page order, check results and OCR text.
 final class DocumentSet: ObservableObject, Identifiable, Hashable {
     static let manifestName = "scanman.json"
-    /// Selection tag of the "Document text" row in the page list.
-    static let documentRowID = UUID(uuidString: "00000000-0000-0000-0000-00000000D0C5")!
 
     /// The page list's selection after `added` joins the set: the new page only for a set's
     /// first page or when nothing is selected, so a scan or import finishing doesn't pull the
@@ -69,15 +67,15 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         let set = DocumentSet(folder: folder, manifest: manifest)
         var migrated = set.migratePerPageJoining()
         if manifest.detectedFiguresInText != true, set.addDetectedFiguresToText() > 0 { migrated = true }
-        // Drop pages whose file name isn't a plain name in `pages/`: a manifest from elsewhere
-        // could point at any file, which Remove, Rescan or Rotate would then trash or delete.
-        // Pages whose image is just missing are kept (with their text) and marked instead, since
-        // the folder may only be out of reach for a moment.
         // A document from before its pages were kept: keep them now, while they still match.
         if set.document != nil, set.document?.pageIDs == nil {
             set.document?.pageIDs = set.documentPageIDs
             migrated = true
         }
+        // Drop pages whose file name isn't a plain name in `pages/`: a manifest from elsewhere
+        // could point at any file, which Remove, Rescan or Rotate would then trash or delete.
+        // Pages whose image is just missing are kept (with their text) and marked instead, since
+        // the folder may only be out of reach for a moment.
         let before = set.pages.count
         set.pages.removeAll { !isPlainFileName($0.fileName) }
         set.checkImages()
@@ -462,8 +460,8 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         saveReportingErrors()
     }
 
-    /// Pages whose text still has [?] gaps: (page number, gap count).
-    /// After combining, the gaps in each page's part of the document text.
+    /// Pages whose text still has [?] gaps: (page number, gap count). After combining, the
+    /// gaps in each page's part of the document text.
     var pagesWithGaps: [(number: Int, gaps: Int)] {
         let slices = documentSlices
         return pages.enumerated().compactMap { index, page in
@@ -472,8 +470,6 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         }
     }
 
-    /// Lines used to be joined per page, which broke words and paragraphs that continue on
-    /// the next page. Put such pages back to their line-by-line text. Returns true if any.
     /// Detected areas used to be only suggested, outside the text, until kept. Now they're in
     /// the text like any other area: those left from before get their tags. Returns how many.
     @discardableResult
@@ -489,6 +485,8 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         return count
     }
 
+    /// Lines used to be joined per page, which broke words and paragraphs that continue on
+    /// the next page. Put such pages back to their line-by-line text. Returns true if any.
     private func migratePerPageJoining() -> Bool {
         var changed = false
         for index in pages.indices {

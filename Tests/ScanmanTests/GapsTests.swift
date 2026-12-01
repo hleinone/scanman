@@ -14,13 +14,6 @@ final class GapsTests: XCTestCase {
         XCTAssertEqual(gaps[0].line, "kiitos [?] kirjeestä ja [?].")
     }
 
-    func testFillReplacesInOrderAndKeepsBlankAnswers() {
-        XCTAssertEqual(Gaps.fill(text, with: ["pitkästä", " ", "Liisa"]),
-                       "Hyvä Matti,\nkiitos pitkästä kirjeestä ja [?].\nTerveisin Liisa")
-        XCTAssertEqual(Gaps.fill(text, with: []), text)
-        XCTAssertEqual(Gaps.fill("no gaps", with: ["x"]), "no gaps")
-    }
-
     func testNormalizeAndSimilarity() {
         XCTAssertEqual(Gaps.normalize("Kiitos [?] kirjeestä, ja"), "kiitos kirjeestä ja")
         XCTAssertEqual(Gaps.similarity("Abc", "abc!"), 1)
@@ -44,7 +37,8 @@ final class GapsTests: XCTestCase {
         XCTAssertNil(Gaps.gap(before: first, in: text))
         XCTAssertEqual(Gaps.gap(before: Gaps.position(of: gaps[2]), in: text), gaps[1])
         // After the first gap is filled, "next" from its old position is still the second one.
-        let filled = Gaps.fill(text, with: ["pitkästä"])
+        let filled = text.replacingOccurrences(of: Gaps.marker, with: "pitkästä",
+                                               range: text.range(of: Gaps.marker))
         XCTAssertEqual(Gaps.gap(after: first, in: filled)?.column, 29)
     }
 

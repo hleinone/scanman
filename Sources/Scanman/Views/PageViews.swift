@@ -125,7 +125,7 @@ struct PageDetailView: View {
     var onOpenInDocument: () -> Void = {}
     /// Set when every page is checked and the set isn't combined: Siirry viimeistelyyn.
     var onFinish: (() -> Void)? = nil
-    /// Set by the set view to open the gap filler for this page (from Join Lines…).
+    /// Set by the set view to open the gap filler for this page (Fill Gaps in Finishing).
     var gapFillRequested = false
     var onGapFillRequestHandled: () -> Void = {}
 
@@ -585,7 +585,6 @@ struct PageDetailView: View {
     }
 }
 
-/// Shows the page image fitted to the space and hands the overlay the image's displayed size.
 /// The page image, zoomable: drag to move, scroll or pinch to zoom, double-click to zoom in
 /// or back out. Never takes keyboard focus from the text.
 struct PagePreview: View {

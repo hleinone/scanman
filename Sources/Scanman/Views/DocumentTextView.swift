@@ -1,10 +1,9 @@
 import SwiftUI
 import AppKit
 
-/// The set's text as one document, with lines joined over all pages: the last step, for
-/// headings and other finishing touches. Shown when the "Document text" row above the page
-/// list is selected. The lines are joined by themselves whenever the pages have changed,
-/// unless the text here has been edited by hand.
+/// Viimeistely: the set's document text, made by combining the pages, with the scan of the
+/// page being read above it. The last stage, for headings and other finishing touches before
+/// export. Once combined, this text is the one that's edited; nothing joins it again by itself.
 struct DocumentTextView: View {
     @ObservedObject var set: DocumentSet
     /// Go to this page in the text (a page thumbnail was clicked); a new token asks again.
@@ -398,8 +397,6 @@ struct DocumentTextView: View {
         .controlSize(.small)
     }
 
-    static func unknownSummary(_ count: Int) -> String { TextToolButtons.unknownSummary(count) }
-
     /// Pages have changed since the lines were joined, and the text here was edited by hand,
     /// so it isn't joined again by itself.
     private var staleBanner: some View {
@@ -485,12 +482,12 @@ struct DocumentTextView: View {
     }
 }
 
-/// Find & Replace, Next Unknown Word and the unknown-word count, for a `DocumentEditor`.
-/// Shared by the document text and the page text.
 extension Array {
     subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
 
+/// Find & Replace, Next Unknown Word and the unknown-word count, for a `DocumentEditor`.
+/// Shared by the document text and the page text.
 struct TextToolButtons: View {
     @ObservedObject var tools: DocumentEditorTools
 
@@ -606,7 +603,7 @@ struct DocumentEditor: NSViewRepresentable {
             parent.tools.textChanged()
         }
 
-        /// Every edit, typing included (this supersedes the single-range method): refused if
+        /// Every edit, typing included: refused if
         /// it touches a page marker line. Replace All is the exception: it replaces everywhere
         /// else and leaves the markers as they are.
         func textView(_ textView: NSTextView, shouldChangeTextInRanges affectedRanges: [NSValue],
@@ -639,14 +636,6 @@ struct DocumentEditor: NSViewRepresentable {
         func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
             if selector == #selector(NSResponder.cancelOperation(_:)) { return parent.tools.onEscape() }
             return false
-        }
-
-        func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
-            if DocumentEditor.touches(range, DocumentEditor.protectedRanges(in: textView.string as NSString)) {
-                NSSound.beep()
-                return false
-            }
-            return true
         }
 
         private var lastCursorFigure: String??
@@ -722,7 +711,7 @@ struct DocumentEditor: NSViewRepresentable {
                 let text = string.substring(with: line)
                 if let level = Markdown.headingLevel(text) {
                     // Headings in bold, their hashes dimmed; the same size, so nothing moves.
-                    storage.addAttribute(.font, value: DocumentEditor.headingFont(level: level), range: line)
+                    storage.addAttribute(.font, value: DocumentEditor.headingFont, range: line)
                     storage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor,
                                          range: NSRange(location: line.location, length: min(level, line.length)))
                 } else if Markdown.isImageLine(text) {
@@ -763,7 +752,6 @@ struct DocumentEditor: NSViewRepresentable {
         ]
     }()
 
-    /// Marker lines with their line break: deleting the break would pull the next line in.
     /// Code blocks (fenced or indented), inline code, links' targets and web addresses: not
     /// words, so not spell checked.
     static func codeAndLinkRanges(in string: NSString) -> [NSRange] {
@@ -799,6 +787,7 @@ struct DocumentEditor: NSViewRepresentable {
         return ranges
     }
 
+    /// Marker lines with their line break: deleting the break would pull the next line in.
     static func protectedRanges(in string: NSString) -> [(line: NSRange, content: NSRange)] {
         markerLineRanges(in: string).map { content in
             var line = content
@@ -826,9 +815,8 @@ struct DocumentEditor: NSViewRepresentable {
         }
     }
 
-    static func headingFont(level: Int) -> NSFont {
-        NSFont.monospacedSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .body).pointSize, weight: .bold)
-    }
+    /// Headings: the body font in bold, the same size, so nothing moves.
+    static let headingFont = NSFont.monospacedSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .body).pointSize, weight: .bold)
 
     /// Every line's range, without its line break.
     static func lineRanges(in string: NSString) -> [NSRange] {

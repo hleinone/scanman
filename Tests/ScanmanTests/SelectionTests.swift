@@ -7,8 +7,7 @@ final class SelectionTests: XCTestCase {
 
     func testFirstPageOfASetIsSelected() {
         XCTAssertEqual(DocumentSet.selection(afterAdding: new, current: nil, hadPages: false), new)
-        // Even when the (empty) set's document text row was selected.
-        XCTAssertEqual(DocumentSet.selection(afterAdding: new, current: DocumentSet.documentRowID, hadPages: false), new)
+        XCTAssertEqual(DocumentSet.selection(afterAdding: new, current: other, hadPages: false), new)
     }
 
     func testNewPageIsSelectedWhenNothingIs() {
@@ -17,7 +16,5 @@ final class SelectionTests: XCTestCase {
 
     func testSelectionStaysOnThePageBeingWorkedOn() {
         XCTAssertEqual(DocumentSet.selection(afterAdding: new, current: other, hadPages: true), other)
-        XCTAssertEqual(DocumentSet.selection(afterAdding: new, current: DocumentSet.documentRowID, hadPages: true),
-                       DocumentSet.documentRowID)
     }
 }

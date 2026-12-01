@@ -50,8 +50,6 @@ final class RichExportTests: XCTestCase {
             .pageMarker(2),
             .list(.init(ordered: true, items: [.init(blocks: [.paragraph([.text("eka")])])])),
         ])
-        XCTAssertEqual(Markdown.listParts("2) toinen").marker, "2)")
-        XCTAssertEqual(Markdown.listParts("- yksi").marker, "•")
     }
 
     func testResolvingNamesCropsPerPage() {

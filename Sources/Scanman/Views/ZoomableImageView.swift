@@ -17,7 +17,7 @@ struct PageMarks: Equatable {
 }
 
 /// The whole page in a native scroll view: drag to move, scroll or pinch to zoom around the
-/// pointer, double-click to switch between the whole page and the gap, and commands to zoom
+/// pointer, double-click to zoom in or back out (to `focus`, when given), and commands to zoom
 /// and to centre on a point.
 struct ZoomableImageView: NSViewRepresentable {
     /// How the page is sized in the view. While it's `.page` or `.width` the view keeps to it
@@ -342,7 +342,8 @@ struct ZoomableImageView: NSViewRepresentable {
     }
 
     /// Draws the page, top-left origin, with its marks and image areas. Dragging moves the
-    /// page, or, while editing image areas, draws, moves and resizes them.
+    /// page; on the selected area's corners and edges it reshapes the area; while an area is
+    /// being drawn (`drawID`) it draws it.
     final class PageView: NSView {
         let image: CGImage
         /// Double-click at a point (document coordinates).
@@ -406,10 +407,6 @@ struct ZoomableImageView: NSViewRepresentable {
                 if selectedID != oldValue, notifiesSelection { onSelect(selectedID) }
             }
         }
-
-        /// Whether area `id` can be changed: only the selected one (selecting an area is what
-        /// starts editing it).
-        private func isEditable(_ id: String) -> Bool { id == selectedID }
 
         /// An area to bring into view once the view has its size.
         private var pendingReveal: CGRect?
@@ -499,7 +496,7 @@ struct ZoomableImageView: NSViewRepresentable {
         }
 
         private func button(at event: NSEvent) -> (Button, String)? {
-            guard drawID == nil, let id = selectedID, isEditable(id), let figure = figures.first(where: { $0.id == id }) else { return nil }
+            guard drawID == nil, let id = selectedID, let figure = figures.first(where: { $0.id == id }) else { return nil }
             let p = convert(event.locationInWindow, from: nil)
             let radius = Self.buttonSize / magnification * 0.6
             return buttonCenters(for: figure).first { hypot(p.x - $0.1.x, p.y - $0.1.y) <= radius }.map { ($0.0, id) }
@@ -540,20 +537,15 @@ struct ZoomableImageView: NSViewRepresentable {
             if drawID != nil { return .crosshair }
             if button(at: event) != nil { return .arrow }
             let point = normalized(event)
-            if let (_, part) = figurePart(at: point) {
-                switch part {
-                case .corner(let i):
-                    if #available(macOS 15, *) {
-                        let positions: [NSCursor.FrameResizePosition] = [.topLeft, .topRight, .bottomRight, .bottomLeft]
-                        return .frameResize(position: positions[i], directions: .all)
-                    }
-                    return .crosshair
-                case .edge(let i):
-                    return i % 2 == 0 ? .resizeUpDown : .resizeLeftRight
-                case .body:
-                    return .openHand
+            let part = figurePart(at: point)?.1
+            if case .corner(let i)? = part {
+                if #available(macOS 15, *) {
+                    let positions: [NSCursor.FrameResizePosition] = [.topLeft, .topRight, .bottomRight, .bottomLeft]
+                    return .frameResize(position: positions[i], directions: .all)
                 }
+                return .crosshair
             }
+            if case .edge(let i)? = part { return i % 2 == 0 ? .resizeUpDown : .resizeLeftRight }
             if let figure = figure(at: point), figure.id != selectedID { return .pointingHand }
             return .openHand
         }
@@ -692,7 +684,7 @@ struct ZoomableImageView: NSViewRepresentable {
                 shape.move(to: points[0])
                 for p in points.dropFirst() { shape.line(to: p) }
                 shape.close()
-                let selected = figure.id == selectedID && isEditable(figure.id)
+                let selected = figure.id == selectedID
                 let color = NSColor.controlAccentColor
                 if selected {
                     color.withAlphaComponent(0.18).setFill()
