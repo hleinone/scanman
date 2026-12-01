@@ -39,7 +39,7 @@ final class MetadataTests: XCTestCase {
             ---
             title: "Kokoelma"
             author: "Matti Meikäläinen"
-            date: "1.1.1950"
+            date: "1950-01-01"
             lang: "fi"
             description: "Kyläkoulun \\"historia\\" ja\\nmuistelmat"
             keywords:
@@ -65,7 +65,7 @@ final class MetadataTests: XCTestCase {
         XCTAssertTrue(html.contains("<meta name=\"author\" content=\"Matti Meikäläinen\">"))
         XCTAssertTrue(html.contains("<meta name=\"description\" content=\"Kyläkoulun &quot;historia&quot; ja\nmuistelmat\">"))
         XCTAssertTrue(html.contains("<meta name=\"keywords\" content=\"koulu, kylä, 1950-luku\">"))
-        XCTAssertTrue(html.contains("<meta name=\"date\" content=\"1.1.1950\">"))
+        XCTAssertTrue(html.contains("<meta name=\"date\" content=\"1950-01-01\">"))
         XCTAssertTrue(html.contains("<meta name=\"dcterms.source\""))
         // Nothing of it in the visible page.
         let body = html.components(separatedBy: "<body>").last ?? ""

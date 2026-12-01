@@ -7,7 +7,8 @@ struct DocumentMetadata: Codable, Equatable {
     /// Otsikko; empty means the set's name.
     var title = ""
     var author = ""
-    /// Free text: old documents may have only a year, or a partial date.
+    /// As exact as it's known, in its stored form (`DocumentDate`): "1987-03-14", "2022-07",
+    /// "2001", or text typed before dates were picked that couldn't be read.
     var date = ""
     /// Kieli, such as "fi"; empty means the set's text language.
     var language = ""
@@ -34,6 +35,9 @@ struct DocumentMetadata: Codable, Equatable {
         return m
     }
 
+    /// The date as picked (`DocumentDate`).
+    var documentDate: DocumentDate { DocumentDate(stored: date) }
+
     /// "fi-FI" → "fi".
     static func languageCode(_ textLanguage: String) -> String {
         String(textLanguage.prefix { $0 != "-" && $0 != "_" })
@@ -50,7 +54,7 @@ struct DocumentMetadata: Codable, Equatable {
         }
         field("title", title)
         field("author", author)
-        field("date", date)
+        field("date", documentDate.stored)
         field("lang", language)
         field("description", description)
         let keywords = keywordList
@@ -92,7 +96,7 @@ struct DocumentMetadata: Codable, Equatable {
         var info: [CFString: Any] = [kCGPDFContextTitle: title, kCGPDFContextCreator: "Scanman"]
         if !author.isEmpty { info[kCGPDFContextAuthor] = author }
         let subject = [description,
-                       date.isEmpty ? "" : String(localized: "Date: \(date)"),
+                       date.isEmpty ? "" : String(localized: "Date: \(documentDate.finnish)"),
                        source.isEmpty ? "" : String(localized: "Source: \(source)")]
             .filter { !$0.isEmpty }.joined(separator: "\n")
         if !subject.isEmpty { info[kCGPDFContextSubject] = subject }
@@ -111,7 +115,7 @@ struct DocumentMetadata: Codable, Equatable {
         meta("author", author)
         meta("description", description)
         meta("keywords", keywordList.joined(separator: ", "))
-        meta("date", date)
+        meta("date", documentDate.stored)
         meta("dcterms.source", source)
         return tags
     }

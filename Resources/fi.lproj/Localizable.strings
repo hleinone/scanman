@@ -296,7 +296,14 @@
 "Add an image at the cursor: then drag on the scan to mark its area (Escape cancels)" = "Lisää kuva kohdistimen kohdalle: vedä sitten skannauksessa sen alue (Esc peruu)";
 "Drag to move the page. Scroll or pinch to zoom. Double-click to zoom in or back out. Click an image's area to select it and adjust its corners." = "Siirrä sivua vetämällä. Lähennä vierittämällä tai nipistämällä. Kaksoisosoitus lähentää tai loitontaa. Valitse kuvan alue osoittamalla sitä ja säädä sen kulmia.";
 "First Name Last Name" = "Etunimi Sukunimi";
-"1.1.1950 or 1950" = "1.1.1950 tai 1950";
 "A short description of the document" = "Lyhyt kuvaus asiakirjasta";
 "subject, place, year" = "aihe, paikka, vuosi";
-"E.g. an archive or a collection" = "Esim. arkisto tai kokoelma";
+"E.g. an archive or a collection" = "Esim. arkisto tai kokoelma";"Other…" = "Muu…";
+"e.g. smn" = "esim. smn";
+"A language code (BCP 47), such as \"smn\" for Inari Sami" = "Kielikoodi (BCP 47), esimerkiksi ”smn” inarinsaamelle";
+"Precision" = "Tarkkuus";
+"Day" = "Päivä";
+"Month" = "Kuukausi";
+"Year" = "Vuosi";
+"No Date" = "Ei päivää";
+"“%@” isn't a date Scanman can read: it's kept as it is. Choose the precision to pick the date instead." = "”%@” ei ole päivämäärä, jonka Scanman tunnistaa: se säilytetään sellaisenaan. Valitse tarkkuus, niin voit valita päivämäärän.";

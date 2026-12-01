@@ -296,7 +296,14 @@
 "Add an image at the cursor: then drag on the scan to mark its area (Escape cancels)" = "Add an image at the cursor: then drag on the scan to mark its area (Escape cancels)";
 "Drag to move the page. Scroll or pinch to zoom. Double-click to zoom in or back out. Click an image's area to select it and adjust its corners." = "Drag to move the page. Scroll or pinch to zoom. Double-click to zoom in or back out. Click an image's area to select it and adjust its corners.";
 "First Name Last Name" = "First Name Last Name";
-"1.1.1950 or 1950" = "1.1.1950 or 1950";
 "A short description of the document" = "A short description of the document";
 "subject, place, year" = "subject, place, year";
-"E.g. an archive or a collection" = "E.g. an archive or a collection";
+"E.g. an archive or a collection" = "E.g. an archive or a collection";"Other…" = "Other…";
+"e.g. smn" = "e.g. smn";
+"A language code (BCP 47), such as \"smn\" for Inari Sami" = "A language code (BCP 47), such as \"smn\" for Inari Sami";
+"Precision" = "Precision";
+"Day" = "Day";
+"Month" = "Month";
+"Year" = "Year";
+"No Date" = "No Date";
+"“%@” isn't a date Scanman can read: it's kept as it is. Choose the precision to pick the date instead." = "“%@” isn't a date Scanman can read: it's kept as it is. Choose the precision to pick the date instead.";
