@@ -4,9 +4,19 @@ import AppKit
 /// Tiedot: the document's details, for the exports' metadata. Saved when closed.
 struct MetadataEditor: View {
     @ObservedObject var set: DocumentSet
-    @State private var draft = DocumentMetadata()
+    /// Starts with the set's details (not filled in later, on appear): the popover takes its
+    /// size from the first layout, and with empty fields it was sized for a one-line
+    /// description, which was then squeezed.
+    @State private var draft: DocumentMetadata
+
+    init(set: DocumentSet) {
+        self.set = set
+        _draft = State(initialValue: set.metadata)
+        _otherLanguage = State(initialValue: !set.metadata.language.isEmpty
+                               && !Self.languages.contains(set.metadata.language))
+    }
     /// "Muu…" chosen in the language menu: any code can be typed.
-    @State private var otherLanguage = false
+    @State private var otherLanguage: Bool
     /// Asking Claude for a description and keywords.
     @State private var suggesting: Task<Void, Never>?
     @State private var suggestionError: String?
@@ -38,22 +48,22 @@ struct MetadataEditor: View {
                 // edited (a vertical field cuts off what's past its limit until it's focused).
                 TextField("Description", text: $draft.description, prompt: Text("A short description of the document"),
                           axis: .vertical)
-                    .lineLimit(1...10)
+                    // Always a box of several lines, growing with the text; its full height
+                    // asked for, or the popover sizes it as its first lines only.
+                    .lineLimit(3...10)
+                    .fixedSize(horizontal: false, vertical: true)
                 TextField("Keywords", text: Binding(
                     get: { draft.keywords },
                     // One value: a line break becomes a space.
                     set: { draft.keywords = Self.oneLine($0) }), prompt: Text("subject, place, year"), axis: .vertical)
                     .lineLimit(1...4)
+                    .fixedSize(horizontal: false, vertical: true)
                 TextField("Source", text: $draft.source, prompt: Text("E.g. an archive or a collection"))
             }
             .formStyle(.columns)
         }
         .padding(16)
         .frame(width: 440)
-        .onAppear {
-            draft = set.metadata
-            otherLanguage = !draft.language.isEmpty && !Self.languages.contains(draft.language)
-        }
         .onDisappear {
             suggesting?.cancel()
             set.setMetadata(draft)
