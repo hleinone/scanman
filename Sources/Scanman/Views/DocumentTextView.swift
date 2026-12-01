@@ -15,6 +15,8 @@ struct DocumentTextView: View {
     /// Open the gap filler on this page.
     let onFillGaps: (UUID) -> Void
 
+    /// The document text is saved once typing has stopped this long.
+    private static let autosaveDelay: Duration = .milliseconds(1500)
     /// A clicked page thumbnail waits this long before going to its page, for the text to be
     /// laid out first (the view may have only just opened).
     private static let layoutWait: Duration = .milliseconds(250)
@@ -94,9 +96,6 @@ struct DocumentTextView: View {
                 Button("Combine Again") { confirmCombineAgain = true }
                     .controlSize(.small)
                     .help("Make the document text anew from the pages. Your edits here are replaced (Undo brings them back).")
-                Button("Save Text", action: save)
-                    .controlSize(.small)
-                    .disabled(draft == document.text)
             }
             pagesBanners
             let gaps = set.pagesWithGaps
@@ -144,6 +143,14 @@ struct DocumentTextView: View {
         .onAppear { draft = document.text }
         .onChange(of: document.text) { old, new in
             draft = Draft.updated(draft, keptTextChangedFrom: old, to: new)
+        }
+        // Saved shortly after typing stops (a new keystroke starts the wait again), and when
+        // the view closes or the app quits. Saving the text as it is changes nothing else: the
+        // draft is then the document's text, which `Draft.updated` keeps.
+        .task(id: draft) {
+            try? await Task.sleep(for: Self.autosaveDelay)
+            guard !Task.isCancelled else { return }
+            save()
         }
         .onDisappear(perform: save)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
