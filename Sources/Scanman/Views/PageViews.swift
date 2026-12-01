@@ -577,16 +577,18 @@ struct ScanPageToolbar: View {
     var body: some View {
         let reading = set.reading.contains(pageID), missing = set.isImageMissing(pageID)
         let improving = set.improving.contains(pageID)
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             Button { actions.rescan(pageID) } label: {
                 Label("Rescan", systemImage: "scanner")
             }
             .help("Scan this page again")
+            separator
             Button { actions.readAgain(pageID) } label: {
                 Label("Read Again", systemImage: "text.viewfinder")
             }
             .disabled(reading || missing)
             .help("Read this page's text from its scan again")
+            separator
             Button { actions.improveWithAI(pageID) } label: {
                 if improving {
                     HStack(spacing: 4) {
@@ -594,18 +596,55 @@ struct ScanPageToolbar: View {
                         Text("Improving…")
                     }
                 } else {
-                    Label("Improve with AI", systemImage: "sparkles")
+                    Label {
+                        Text("Improve with AI")
+                    } icon: {
+                        Image(systemName: "sparkles").foregroundStyle(Color(nsColor: .systemPurple))
+                    }
                 }
             }
             .disabled(improving || reading || missing)
             .help("Send this page image to Claude to read the text, for example handwriting")
         }
-        .buttonStyle(.borderless)
-        .labelStyle(.titleAndIcon)
+        // Own colours, not the accent's (grey with Graphite) nor dimmed in an inactive window.
+        .buttonStyle(PageActionButtonStyle())
         .controlSize(.small)
-        .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+        .padding(.vertical, 3)
+        .background(.regularMaterial, in: Capsule(style: .circular))
+        .overlay(Capsule(style: .circular).stroke(Color.primary.opacity(0.15), lineWidth: 1))
         .padding(8)
         .onHover { inside in (inside ? NSCursor.arrow : NSCursor.openHand).set() }
+    }
+
+    /// A thin line between two buttons.
+    private var separator: some View {
+        Rectangle().fill(Color.primary.opacity(0.2)).frame(width: 1, height: 14)
+    }
+}
+
+/// A page action in the scan's bar: its icon close to its title, room on both sides, a light
+/// highlight while pressed; faded when it can't be used.
+struct PageActionButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .labelStyle(TightLabelStyle())
+            .foregroundStyle(Color.primary)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(Color.primary.opacity(configuration.isPressed ? 0.12 : 0)))
+            .contentShape(Rectangle())
+            .opacity(isEnabled ? 1 : 0.4)
+    }
+}
+
+/// Icon and title, close together.
+struct TightLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon
+            configuration.title
+        }
     }
 }
