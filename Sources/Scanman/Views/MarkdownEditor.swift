@@ -103,7 +103,7 @@ struct MarkdownEditor: NSViewRepresentable {
         /// at the reading line: the visible text wins over the cursor.
         var loaded = false
         func textReplaced(_ view: NSTextView, scroll: NSScrollView, selection: NSRange, origin: CGPoint) {
-            blocks = nil
+            follow.invalidate()
             let first = !loaded
             loaded = true
             DispatchQueue.main.async { [weak self, weak view, weak scroll] in
@@ -131,22 +131,25 @@ struct MarkdownEditor: NSViewRepresentable {
 
         /// What the scan follows at `line` of the visible text: the reading line, or a clicked one.
         func followPoint(atLine line: Double, in view: NSTextView, atTop: Bool = false) -> ScrollSync.FollowPoint {
-            let string = view.string as NSString
-            if blocks == nil { blocks = ScrollSync.blocks(in: string) }
-            return view.followPoint(atLine: line, blocks: blocks ?? [], source: string, atTop: atTop) { index in
+            textView = view
+            return view.followPoint(atLine: line, layout: follow, source: view.string as NSString, atTop: atTop)
+        }
+
+        /// The text's blocks (`ScrollSync.blocks`) and their tops, found anew when the text
+        /// changes (typed, `textDidChange`, or set from outside, `textReplaced`).
+        private(set) lazy var follow = FollowLayout { [weak self] in
+            guard let string = self?.textView?.string as NSString? else { return [] }
+            return ScrollSync.followBlocks(ScrollSync.blocks(in: string), source: string, shown: string) { index in
                 Markdown.figureID(inLine: string.substring(with: string.lineRange(for: NSRange(location: index, length: 0)))
                     .trimmingCharacters(in: .whitespacesAndNewlines))
             }
         }
-
-        /// The text's blocks (`ScrollSync.blocks`), found anew when the text changes (typed,
-        /// `textDidChange`, or set from outside, `textReplaced`).
-        private var blocks: [TextPlaces.Span]?
+        private weak var textView: NSTextView?
 
         init(_ parent: MarkdownEditor) { self.parent = parent }
 
         func textDidChange(_ notification: Notification) {
-            blocks = nil
+            follow.invalidate()
             guard let view = notification.object as? NSTextView else { return }
             parent.text = MarkdownEditor.stored(view.string)
             restyle(view)

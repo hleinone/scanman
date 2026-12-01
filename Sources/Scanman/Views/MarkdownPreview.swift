@@ -98,14 +98,21 @@ struct MarkdownPreview: NSViewRepresentable {
 
         /// What the scan follows at `line` of the visible text: the reading line, or a clicked one.
         func followPoint(atLine line: Double, in view: NSTextView, atTop: Bool = false) -> ScrollSync.FollowPoint {
+            textView = view
             let spans = spans
-            let storage = view.textStorage
-            return view.followPoint(atLine: line, blocks: spans, source: source, atTop: atTop,
-                                    sourceOffset: { TextPlaces.sourceOffset(forPreview: $0, spans: spans) }) { index in
-                guard let storage, index < storage.length else { return nil }
-                return storage.attribute(RichExport.figureIDKey, at: index, effectiveRange: nil) as? String
+            return view.followPoint(atLine: line, layout: follow, source: source, atTop: atTop,
+                                    sourceOffset: { TextPlaces.sourceOffset(forPreview: $0, spans: spans) })
+        }
+
+        /// The rendered blocks with their pages and anchors, and their tops, found anew when
+        /// the preview is rendered.
+        private(set) lazy var follow = FollowLayout { [weak self] in
+            guard let self, let storage = self.textView?.textStorage else { return [] }
+            return ScrollSync.followBlocks(self.spans, source: self.source, shown: storage.string as NSString) { index in
+                index < storage.length ? storage.attribute(RichExport.figureIDKey, at: index, effectiveRange: nil) as? String : nil
             }
         }
+        private weak var textView: NSTextView?
 
         /// What the scan follows for a click at `point`: the clicked line, as scrolling it to
         /// the reading line would.
@@ -227,6 +234,7 @@ struct MarkdownPreview: NSViewRepresentable {
         coordinator.spans = TextPlaces.spans(in: rendered)
         coordinator.figures = Self.figureRanges(in: rendered)
         coordinator.source = text as NSString
+        coordinator.follow.invalidate()
         view.textStorage?.setAttributedString(rendered)
         scroll.contentView.scroll(to: origin)
         scroll.reflectScrolledClipView(scroll.contentView)

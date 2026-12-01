@@ -54,9 +54,9 @@ final class ScanPageEdgesTests: XCTestCase {
         view.layoutManager?.ensureLayout(for: view.textContainer!)
         view.sizeToFit()
         let source = view.string as NSString
-        let blocks = ScrollSync.blocks(in: source)
+        let layout = Self.layout(source)
         func scanY(atLine line: Double) -> Double? {
-            view.pageMap(atLine: line, blocks: blocks, source: source, figure: { _ in nil }).map {
+            view.pageMap(atLine: line, layout: layout).map {
                 ScrollSync.scanY(following: .init(position: .init(page: 1, fraction: 0), line: line, map: $0),
                                  figures: [], lines: lines)
             }
@@ -84,17 +84,52 @@ final class ScanPageEdgesTests: XCTestCase {
         view.layoutManager?.ensureLayout(for: view.textContainer!)
         view.sizeToFit()
         let source = view.string as NSString
-        let blocks = ScrollSync.blocks(in: source)
+        let layout = Self.layout(source)
         let clicked = source.range(of: DocumentText.markerLine(page: 2)).location + 4
         view.scroll(character: clicked, toFraction: 0.8)
         let line = view.visibleFraction(ofCharacter: clicked)
-        let click = view.followPoint(atLine: line, blocks: blocks, source: source, figure: { _ in nil })
+        let click = view.followPoint(atLine: line, layout: layout, source: source)
         // Scrolled so that the clicked line is at the reading line.
         view.scroll(character: clicked, toFraction: ScrollSync.readingLineBase)
-        let scrolled = view.followPoint(atLine: ScrollSync.readingLineBase, blocks: blocks, source: source, figure: { _ in nil })
+        let scrolled = view.followPoint(atLine: ScrollSync.readingLineBase, layout: layout, source: source)
         XCTAssertEqual(click.position, scrolled.position)
         XCTAssertEqual(click.map, scrolled.map)
         XCTAssertEqual(click.position.page, 2)
         XCTAssertNotNil(click.map)
+    }
+
+    private static func layout(_ text: NSString) -> FollowLayout {
+        FollowLayout { ScrollSync.followBlocks(ScrollSync.blocks(in: text), source: text, shown: text, figure: { _ in nil }) }
+    }
+
+    /// The page markers found once give the same places as walking the text for each.
+    func testThePageIndexIsPagePosition() {
+        let text = ("Alku.\n\(DocumentText.markerLine(page: 2))\nToinen sivu\nja lisää.\n\u{E000}x\nLuku ei luettu.\n"
+            + "\(DocumentText.markerLine(page: 5))\n\n\(DocumentText.markerLine(page: 6))\nLoppu") as NSString
+        let index = ScrollSync.PageIndex(text)
+        for offset in 0...text.length {
+            XCTAssertEqual(index.position(at: offset), ScrollSync.pagePosition(at: offset, in: text), "\(offset)")
+        }
+        XCTAssertEqual(ScrollSync.PageIndex("" as NSString).position(at: 0), ScrollSync.pagePosition(at: 0, in: ""))
+    }
+
+    /// The page map from the blocks' tops: the reading line's block found by halving.
+    func testThePageMapFromTheBlocksTops() throws {
+        let text = "Eka.\n\n\(DocumentText.markerLine(page: 2))\nToka.\n\nVielä.\n\(DocumentText.markerLine(page: 3))\nKolmas." as NSString
+        let blocks = ScrollSync.followBlocks(ScrollSync.blocks(in: text), source: text, shown: text, figure: { _ in nil })
+        XCTAssertEqual(blocks.map(\.isMarker), [false, true, false, false, true, false])
+        XCTAssertEqual(blocks.map(\.page), [1, 2, 2, 2, 3, 3])
+        let tops: [Double] = [0, 40, 60, 100, 140, 160]
+        func map(_ y: Double) throws -> ScrollSync.PageMap {
+            try XCTUnwrap(ScrollSync.pageMap(at: y, blocks: blocks, tops: tops, textTop: -10, textBottom: 200))
+        }
+        XCTAssertEqual(try map(-5).page, 1)
+        XCTAssertEqual(try map(-5).knots.map(\.y), [-10, 0, 40])
+        XCTAssertEqual(try map(40).page, 2)
+        XCTAssertEqual(try map(99).knots.map(\.y), [40, 60, 100, 140])
+        XCTAssertEqual(try map(100).knots[2].anchor.snippet, "Vielä.")
+        XCTAssertEqual(try map(170).knots.map(\.y), [140, 160, 200])
+        XCTAssertEqual(try map(170).page, 3)
+        XCTAssertNil(ScrollSync.pageMap(at: 0, blocks: [], tops: [], textTop: 0, textBottom: 0))
     }
 }

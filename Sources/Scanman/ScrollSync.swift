@@ -113,6 +113,65 @@ enum ScrollSync {
         var page: Int = 1
     }
 
+    /// A block of the text for following it: its ranges, its page, whether it's the page's
+    /// marker line, and where it starts on the scan. Found for the whole text at once
+    /// (`followBlocks`), when the text changes, not on every scroll.
+    struct FollowBlock: Equatable {
+        var span: TextPlaces.Span
+        var page: Int
+        var isMarker: Bool
+        var anchor: Anchor
+    }
+
+    /// The blocks (`spans`: their ranges in `source`, the stored text, and in `shown`, the
+    /// view's text) with their pages and anchors, in one pass over the text: the text found
+    /// by its words is the block's start in `shown`, how far through its page by `source`;
+    /// `figure` tells the image a block is, by its first character in `shown`.
+    static func followBlocks(_ spans: [TextPlaces.Span], source: NSString, shown: NSString,
+                             figure: (Int) -> String?) -> [FollowBlock] {
+        let pages = PageIndex(source)
+        return spans.map { span in
+            let location = span.source.location
+            let position = pages.position(at: location)
+            return FollowBlock(span: span, page: position.page,
+                               isMarker: location < source.length && source.character(at: location) == DocumentText.markerPrefixUnit,
+                               anchor: Anchor(snippet: snippet(in: shown, at: span.preview.location),
+                                              fraction: position.fraction, figure: figure(span.preview.location)))
+        }
+    }
+
+    /// The page map at `y` (in the text view's points, as `tops`, each block's top, which
+    /// never go up): the page of the block last at or above `y` (found by halving), from its
+    /// marker's top (or `textTop`) through its blocks' tops to the next marker's top (or
+    /// `textBottom`).
+    static func pageMap(at y: Double, blocks: [FollowBlock], tops: [Double], textTop: Double, textBottom: Double) -> PageMap? {
+        guard !blocks.isEmpty, blocks.count == tops.count else { return nil }
+        // The last block whose top is at or above y.
+        var low = 0, high = tops.count
+        while low < high {
+            let mid = (low + high) / 2
+            if tops[mid] <= y { low = mid + 1 } else { high = mid }
+        }
+        let index = low - 1
+        // The page's marker: at or before the reading line's block (none: the first page).
+        var marker: Int?
+        if index >= 0 {
+            var i = index
+            while i >= 0, !blocks[i].isMarker { i -= 1 }
+            marker = i >= 0 ? i : nil
+        }
+        let page = marker.map { blocks[$0].page } ?? 1
+        var knots = [Knot(y: marker.map { tops[$0] } ?? textTop, anchor: .pageTop)]
+        var next = (marker ?? -1) + 1
+        while next < blocks.count, !blocks[next].isMarker {
+            knots.append(Knot(y: tops[next], anchor: blocks[next].anchor))
+            next += 1
+        }
+        let bottom = next < blocks.count ? tops[next] : textBottom
+        knots.append(Knot(y: max(bottom, knots.last?.y ?? bottom), anchor: .pageBottom))
+        return PageMap(knots: knots, y: y, page: page)
+    }
+
     /// How much faster than on average over its page the scan may move through a part of the
     /// text: an image tag, one short line in the Markdown, covers a big area on the scan, so
     /// that area is spread over the text around it instead of racing past.
@@ -175,13 +234,18 @@ enum ScrollSync {
     /// between blocks moves it on too, at a limited speed (`rateLimited`). Without a map (an
     /// empty text), by how far through the page the point is.
     static func scanY(following point: FollowPoint, figures: [Figure], lines: [TextLine]) -> Double {
-        guard let map = point.map else { return scanY(fraction: point.position.fraction, lines: lines) }
+        scanY(following: point, figures: figures, scan: ScanText(lines))
+    }
+
+    /// `scanY(following:figures:lines:)` with the page's letters found already (`ScanText`).
+    static func scanY(following point: FollowPoint, figures: [Figure], scan: ScanText) -> Double {
+        guard let map = point.map else { return scanY(fraction: point.position.fraction, lines: scan.lines) }
         func start(_ anchor: Anchor) -> Double {
             if let edge = anchor.edge { return edge }
             if let id = anchor.figure, let rect = figures.first(where: { $0.id == id })?.rect, rect.height > 0 {
                 return Double(rect.minY)
             }
-            return scanY(snippet: anchor.snippet, fraction: anchor.fraction, lines: lines)
+            return scanY(snippet: anchor.snippet, fraction: anchor.fraction, in: scan)
         }
         return min(max(scanY(along: map, start: start), 0), 1)
     }
@@ -235,6 +299,47 @@ enum ScrollSync {
         return PagePosition(page: page, fraction: min(max(fraction, 0), 1))
     }
 
+    /// A text's page markers, found in one pass, for `pagePosition(at:in:)` at many offsets
+    /// without walking the text each time.
+    struct PageIndex {
+        /// Each marker line: where it starts, where its page's text starts (after its line),
+        /// and the page it starts (the page before when its number can't be read).
+        private(set) var markers: [(start: Int, body: Int, page: Int)] = []
+        let length: Int
+
+        init(_ text: NSString) {
+            length = text.length
+            var page = 1
+            var start = 0
+            while start < text.length {
+                let line = text.lineRange(for: NSRange(location: start, length: 0))
+                if text.character(at: start) == DocumentText.markerPrefixUnit {
+                    let content = text.substring(with: line).trimmingCharacters(in: .newlines)
+                    page = DocumentText.page(ofMarkerLine: content) ?? page
+                    markers.append((start, NSMaxRange(line), page))
+                }
+                start = NSMaxRange(line)
+            }
+        }
+
+        /// The same as `ScrollSync.pagePosition(at:in:)`.
+        func position(at offset: Int) -> PagePosition {
+            // The last marker starting at or before offset (found by halving).
+            var low = 0, high = markers.count
+            while low < high {
+                let mid = (low + high) / 2
+                if markers[mid].start <= offset { low = mid + 1 } else { high = mid }
+            }
+            let page = low > 0 ? markers[low - 1].page : 1
+            let bodyStart = low > 0 ? markers[low - 1].body : 0
+            let bodyEnd = low < markers.count ? markers[low].start : length
+            let count = bodyEnd - bodyStart
+            guard count > 0 else { return PagePosition(page: page, fraction: 0) }
+            let fraction = Double(offset - bodyStart) / Double(count)
+            return PagePosition(page: page, fraction: min(max(fraction, 0), 1))
+        }
+    }
+
     /// Where the eye reads at `offset`: `pagePosition`, except that scrolled to the very top
     /// it is always the start of page 1, even when the text starts with a page marker.
     static func readingPosition(at offset: Int, in text: NSString, atTop: Bool) -> PagePosition {
@@ -257,41 +362,69 @@ enum ScrollSync {
     /// runs of letters recur on a page, so one far off is more likely other text.
     static let shortMatchReach = 0.12
 
+    /// A page's recognized lines as one run of letters and digits, lowercased (so line breaks,
+    /// hyphenation and Markdown don't matter), with each letter's line: what
+    /// `scanY(snippet:fraction:in:)` searches. Made once per page and kept while the page's
+    /// lines stay the same, not for every snippet.
+    struct ScanText {
+        let lines: [TextLine]
+        let letters: [Character]
+        /// The line of each of `letters`.
+        let lineOf: [Int]
+        /// Where each line's letters start in `letters`, and how many it has.
+        let lineStart: [Int]
+        let lineCount: [Int]
+
+        init(_ lines: [TextLine]) {
+            self.lines = lines
+            var letters: [Character] = [], lineOf: [Int] = [], lineStart: [Int] = [], lineCount: [Int] = []
+            for (index, line) in lines.enumerated() {
+                let l = ScrollSync.letters(line.text)
+                lineStart.append(letters.count)
+                lineCount.append(l.count)
+                letters += l
+                lineOf += repeatElement(index, count: l.count)
+            }
+            self.letters = letters
+            self.lineOf = lineOf
+            self.lineStart = lineStart
+            self.lineCount = lineCount
+        }
+    }
+
+    /// Letters and digits only, lowercased.
+    static func letters(_ s: String) -> [Character] { s.lowercased().filter { $0.isLetter || $0.isNumber } }
+
     /// Where on the scan (normalized, 0 at the top) the text `snippet` is, the text `fraction`
     /// of the way through the page: found by the snippet's words on the recognized lines (the
     /// place nearest the fraction if they're on several), between the lines' tops as far as
     /// its first letter is into its line; else by the fraction alone. A short snippet's match
     /// counts only near where the fraction puts it.
     static func scanY(snippet: String, fraction: Double, lines: [TextLine]) -> Double {
+        scanY(snippet: snippet, fraction: fraction, in: ScanText(lines))
+    }
+
+    static func scanY(snippet: String, fraction: Double, in scan: ScanText) -> Double {
+        let lines = scan.lines, text = scan.letters
         let estimate = scanY(fraction: fraction, lines: lines)
-        // Letters and digits only, so line breaks, hyphenation and Markdown don't matter.
-        func letters(_ s: String) -> [Character] { s.lowercased().filter { $0.isLetter || $0.isNumber } }
-        var text: [Character] = []
-        var lineOf: [Int] = []
-        var lineStart: [Int] = []
-        for (index, line) in lines.enumerated() {
-            let l = letters(line.text)
-            lineStart.append(text.count)
-            text += l
-            lineOf += Array(repeating: index, count: l.count)
-        }
         func top(_ index: Int) -> Double { 1 - Double(lines[index].box.maxY) }
         /// Letter `q` on the scan: between its line's top and the next one's.
         func y(atLetter q: Int) -> Double {
-            let i = lineOf[q]
-            let count = Double(max(letters(lines[i].text).count, 1))
-            let within = min(max(Double(q - lineStart[i]) / count, 0), 1)
+            let i = scan.lineOf[q]
+            let count = Double(max(scan.lineCount[i], 1))
+            let within = min(max(Double(q - scan.lineStart[i]) / count, 0), 1)
             let next = i + 1 < lines.count ? top(i + 1) : 1 - Double(lines[i].box.minY)
             return top(i) + within * (next - top(i))
         }
         let wanted = letters(snippet)
         for length in [24, 16, 10] where wanted.count >= length {
-            let needle = Array(wanted.prefix(length))
+            let needle = wanted[..<length]
+            let first = needle[needle.startIndex]
             var best: (start: Int, y: Double)?
             var start = 0
             while start + length <= text.count {
-                if text[start] == needle[0], Array(text[start..<start + length]) == needle {
-                    let y = top(lineOf[start])
+                if text[start] == first, text[start..<start + length].elementsEqual(needle) {
+                    let y = top(scan.lineOf[start])
                     let near = length == 24 || abs(y - estimate) <= shortMatchReach
                     if near, best.map({ abs(y - estimate) < abs($0.y - estimate) }) ?? true { best = (start, y) }
                 }

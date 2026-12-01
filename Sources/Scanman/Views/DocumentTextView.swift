@@ -44,6 +44,8 @@ struct DocumentTextView: View {
     @State private var sync = DocumentViewSync()
     /// The scan's zoom and place, kept as it goes from page to page.
     @State private var scanPlacement = ScanPlacementMemory()
+    /// The followed pages' letters, found once per page's lines.
+    @State private var scanTexts = ScanTextCache()
     @State private var showMetadata = false
     /// Asking before combining again, which replaces the document text.
     @State private var confirmCombineAgain = false
@@ -236,7 +238,7 @@ struct DocumentTextView: View {
                                follow: target.flatMap { target in
                                    target.page == set.markerNumber(of: pageID)
                                        ? .init(y: ScrollSync.scanY(following: target.point, figures: page.figureList,
-                                                                        lines: page.ocrLines ?? []),
+                                                                        scan: scanTexts.text(for: page)),
                                                at: target.line, forward: target.forward, token: target.token)
                                        : nil
                                },
@@ -388,5 +390,20 @@ struct DocumentTextView: View {
 
     private func save() {
         set.saveDocumentText(draft)
+    }
+}
+
+/// The pages' recognized lines as letters to find text in (`ScrollSync.ScanText`), each made
+/// once and kept while the page's image and lines stay the same, so following the text
+/// doesn't make them anew on every scroll.
+final class ScanTextCache {
+    private var texts: [UUID: (version: Int, lines: [TextLine], text: ScrollSync.ScanText)] = [:]
+
+    func text(for page: Page) -> ScrollSync.ScanText {
+        let lines = page.ocrLines ?? []
+        if let kept = texts[page.id], kept.version == page.imageVersion, kept.lines == lines { return kept.text }
+        let text = ScrollSync.ScanText(lines)
+        texts[page.id] = (page.imageVersion, lines, text)
+        return text
     }
 }

@@ -12,12 +12,13 @@ extension NSTextView {
     /// reading line when scrolled, or a clicked line (`visibleFraction(ofCharacter:)`), so a
     /// click places the scan just as scrolling to it would. Its page and how far into it, by
     /// the line's first character (`sourceOffset` maps it to `source`, the stored text; at
-    /// the very top, page 1's start), and its page's map (`pageMap`).
-    func followPoint(atLine line: Double, blocks: [TextPlaces.Span], source: NSString, atTop: Bool = false,
-                     sourceOffset: (Int) -> Int = { $0 }, figure: (Int) -> String?) -> ScrollSync.FollowPoint {
+    /// the very top, page 1's start), and its page's map (`pageMap`), along `layout`'s blocks.
+    func followPoint(atLine line: Double, layout: FollowLayout, source: NSString, atTop: Bool = false,
+                     sourceOffset: (Int) -> Int = { $0 }) -> ScrollSync.FollowPoint {
         let offset = sourceOffset(visibleCharacter(at: line))
-        let point = ScrollSync.FollowPoint(position: ScrollSync.readingPosition(at: offset, in: source, atTop: atTop), line: line)
-        return point.following(pageMap(atLine: line, blocks: blocks, source: source, figure: figure))
+        let position = atTop ? ScrollSync.PagePosition(page: 1, fraction: 0) : layout.pages(source).position(at: offset)
+        let point = ScrollSync.FollowPoint(position: position, line: line)
+        return point.following(pageMap(atLine: line, layout: layout))
     }
 
     /// The character at the top of the visible text: the start of the top line, even when
@@ -44,47 +45,16 @@ extension NSTextView {
                                       visibleHeight: extent.visible)
     }
 
-    /// The reading line's page, block by block (`ScrollSync.PageMap`; `blocks` are ranges in
-    /// this view's text and in `source`): the page's top edge at its marker (or the top of
-    /// the text), each block's top, and its bottom edge at the next marker (or the end of the
-    /// text). `figure` tells the image a block is, by its first character.
-    func pageMap(atLine line: Double, blocks: [TextPlaces.Span], source: NSString,
-                 figure: (Int) -> String?) -> ScrollSync.PageMap? {
-        guard !blocks.isEmpty, let layoutManager, let textContainer, (string as NSString).length > 0 else { return nil }
-        let length = (string as NSString).length
-        func top(_ span: TextPlaces.Span) -> Double {
-            Double(layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: min(span.preview.location, length - 1)),
-                                                  effectiveRange: nil).minY)
-        }
-        func isMarker(_ span: TextPlaces.Span) -> Bool {
-            span.source.location < source.length && source.character(at: span.source.location) == DocumentText.markerPrefixUnit
-        }
-        func anchor(_ span: TextPlaces.Span) -> ScrollSync.Anchor {
-            ScrollSync.Anchor(snippet: snippet(at: span.preview.location),
-                              fraction: ScrollSync.pagePosition(at: span.source.location, in: source).fraction,
-                              figure: figure(span.preview.location))
-        }
+    /// The reading line's page, block by block (`ScrollSync.pageMap`): the page's top edge at
+    /// its marker (or the top of the text), each block's top, and its bottom edge at the next
+    /// marker (or the end of the text).
+    func pageMap(atLine line: Double, layout: FollowLayout) -> ScrollSync.PageMap? {
+        guard let layoutManager, let textContainer, (string as NSString).length > 0 else { return nil }
         let visible = visibleRect
         let y = Double(visible.minY + visible.height * line - textContainerOrigin.y)
-        // The block whose top is last at or above the reading line, and its page's blocks.
-        let index = blocks.lastIndex { top($0) <= y }
-        // The page's marker: at or before the reading line's block (none: the first page).
-        var marker: Int?
-        if let index {
-            var i = index
-            while i >= 0, !isMarker(blocks[i]) { i -= 1 }
-            marker = i >= 0 ? i : nil
-        }
-        let page = marker.map { ScrollSync.pagePosition(at: blocks[$0].source.location, in: source).page } ?? 1
-        var knots = [ScrollSync.Knot(y: marker.map { top(blocks[$0]) } ?? -Double(textContainerOrigin.y), anchor: .pageTop)]
-        var next = (marker ?? -1) + 1
-        while next < blocks.count, !isMarker(blocks[next]) {
-            knots.append(.init(y: top(blocks[next]), anchor: anchor(blocks[next])))
-            next += 1
-        }
-        let bottom = next < blocks.count ? top(blocks[next]) : Double(layoutManager.usedRect(for: textContainer).maxY)
-        knots.append(.init(y: max(bottom, knots.last?.y ?? bottom), anchor: .pageBottom))
-        return ScrollSync.PageMap(knots: knots, y: y, page: page)
+        return ScrollSync.pageMap(at: y, blocks: layout.blocks, tops: layout.tops(in: self),
+                                  textTop: -Double(textContainerOrigin.y),
+                                  textBottom: Double(layoutManager.usedRect(for: textContainer).maxY))
     }
 
     /// The character starting the line at `fraction` of the visible height (0 the top).
@@ -132,5 +102,58 @@ extension NSTextView {
             scroll.reflectScrolledClipView(clip)
         }
         if let scroll = scroll as? SyncScrollView { scroll.scrollProgrammatically(apply) } else { apply() }
+    }
+}
+
+/// A text view's blocks for the scan to follow (`ScrollSync.FollowBlock`) and their tops in
+/// the view, kept between scroll events: the blocks are made once per text (`invalidate()`
+/// when it changes), their tops once per text and width (the text wraps anew at another
+/// width), so a scroll asks the layout for nothing but the reading line's place.
+final class FollowLayout {
+    private let make: () -> [ScrollSync.FollowBlock]
+    private var made: [ScrollSync.FollowBlock]?
+    private var pageIndex: ScrollSync.PageIndex?
+    private var cachedTops: [Double]?
+    private var topsWidth: CGFloat = -1
+
+    /// `make` makes the blocks of the text as it is then.
+    init(_ make: @escaping () -> [ScrollSync.FollowBlock]) { self.make = make }
+
+    /// The text changed (or was rendered anew): everything is found again when next needed.
+    func invalidate() {
+        made = nil
+        pageIndex = nil
+        cachedTops = nil
+    }
+
+    var blocks: [ScrollSync.FollowBlock] {
+        if let made { return made }
+        let blocks = make()
+        made = blocks
+        return blocks
+    }
+
+    /// The pages of `source`, the stored text (`ScrollSync.PageIndex`).
+    func pages(_ source: NSString) -> ScrollSync.PageIndex {
+        if let pageIndex, pageIndex.length == source.length { return pageIndex }
+        let index = ScrollSync.PageIndex(source)
+        pageIndex = index
+        return index
+    }
+
+    /// Each block's top in `view` (in its text container's points).
+    func tops(in view: NSTextView) -> [Double] {
+        let width = view.textContainer?.size.width ?? 0
+        if let cachedTops, width == topsWidth, cachedTops.count == blocks.count { return cachedTops }
+        guard let layoutManager = view.layoutManager else { return [] }
+        let length = (view.string as NSString).length
+        let tops = blocks.map { block -> Double in
+            guard length > 0 else { return 0 }
+            let glyph = layoutManager.glyphIndexForCharacter(at: min(block.span.preview.location, length - 1))
+            return Double(layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY)
+        }
+        cachedTops = tops
+        topsWidth = width
+        return tops
     }
 }
