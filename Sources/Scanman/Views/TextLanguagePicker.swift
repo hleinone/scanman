@@ -54,6 +54,6 @@ private struct ReadAgainInNewLanguage: ViewModifier {
     private var message: String {
         let kept = String(localized: "Pages you've corrected by hand keep your text.")
         guard set?.isCombined == true else { return kept }
-        return kept + " " + String(localized: "The document text isn't changed: Read Again on a page updates its part of it.")
+        return kept + " " + String(localized: "The document text isn't changed: Read Again on a page updates its section of it.")
     }
 }

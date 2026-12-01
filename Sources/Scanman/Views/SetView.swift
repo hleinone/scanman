@@ -107,7 +107,7 @@ struct SetView: View {
     private func dialogs<V: View>(_ view: V) -> some View {
         exportDialogs(view)
             .confirmationDialog(
-                "Send \(set.pagesNeedingAI) page images to Claude for transcription?",
+                "Send \(set.pagesNeedingAI) page images to Claude to read?",
                 isPresented: $confirmImproveAll
             ) {
                 Button("Send") { improveAllWithAI() }
@@ -147,7 +147,7 @@ struct SetView: View {
                 Button("Combine and Continue", action: combine)
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("The pages are combined into one document text. From now on the text is edited in Finishing, and the pages' texts in Pages are read-only. Read Again and Improve with AI still update a page's part of the document.")
+                Text("The pages are combined into one document text. From now on the text is edited in Finishing, and the pages' texts in Pages are read-only. Read Again and Improve with AI still update a page's section of the document.")
             }
             .alert("Add an API key first", isPresented: $showNoAPIKey) {
                 Button("Open Settings") { openSettings() }
@@ -424,11 +424,11 @@ struct SetView: View {
         let number = set.shownNumber(of: request.page) ?? 1
         switch request.kind {
         case .readAgain:
-            return String(localized: "Page \(number) is read again, and its part of the document text (between its page markers) is replaced with the new text. Your other edits stay. Undo (⌘Z) brings the old text back.")
+            return String(localized: "Page \(number) is read again, and its section of the document text (between its page markers) is replaced with the new text. Your other edits stay. Undo (⌘Z) brings the old text back.")
         case .ai:
-            return String(localized: "Page \(number) is sent to Claude, and its part of the document text (between its page markers) is replaced with Claude's text. Your other edits stay. Undo (⌘Z) brings the old text back.")
+            return String(localized: "Page \(number) is sent to Claude, and its section of the document text (between its page markers) is replaced with Claude's text. Your other edits stay. Undo (⌘Z) brings the old text back.")
         case .rescanned:
-            return String(localized: "The new scan of page \(number) is being read. Should its text also replace the page's part of the document text (between its page markers)? Your other edits stay.")
+            return String(localized: "The new scan of page \(number) is being read. Should its text also replace the page's section of the document text (between its page markers)? Your other edits stay.")
         }
     }
 

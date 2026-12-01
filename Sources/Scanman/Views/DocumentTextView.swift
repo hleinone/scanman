@@ -327,7 +327,7 @@ struct DocumentTextView: View {
             banner(removed == 1 ? String(localized: "The text of 1 removed page is still in the document")
                                 : String(localized: "The text of \(removed) removed pages is still in the document"),
                    systemImage: "doc.badge.minus", button: String(localized: "Remove from Document"),
-                   help: String(localized: "Remove the removed pages' parts, with their page markers, from the document text. Undo (⌘Z) brings them back.")) {
+                   help: String(localized: "Remove the removed pages' sections, with their page markers, from the document text. Undo (⌘Z) brings them back.")) {
                 save()
                 if let before = set.removeRemovedPagesFromDocument() {
                     set.registerDocumentUndo(undoManager, restoring: before, actionName: String(localized: "Remove from Document"))

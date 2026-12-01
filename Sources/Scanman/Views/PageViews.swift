@@ -33,7 +33,7 @@ struct PageRow: View {
                         Image(systemName: "sparkles")
                             .font(.caption)
                             .foregroundStyle(.purple)
-                            .help("AI transcription available")
+                            .help("AI text available")
                     }
                 }
                 Text(snippet)
@@ -362,7 +362,7 @@ struct PageDetailView: View {
         let text = set.documentSections[page.id] ?? page.text
         HStack(spacing: 8) {
             Text("Text").font(.headline)
-            Text("The text is now edited in the document text. This is this page's part of it.")
+            Text("The text is now edited in the document text. This is this page's section of it.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer()
@@ -370,7 +370,7 @@ struct PageDetailView: View {
             if gaps > 0 {
                 Button("Fill Gaps (\(gaps))") { openGapFiller(page) }
                     .controlSize(.small)
-                    .help("Fill in the words marked [?] in this page's part of the document text, with the matching part of the scan shown")
+                    .help("Fill in the words marked [?] in this page's section of the document text, with the matching part of the scan shown")
             }
             Button("Edit in Document", action: onOpenInDocument)
                 .controlSize(.small)
@@ -453,7 +453,7 @@ struct PageDetailView: View {
             }
             .controlSize(.small)
             .disabled(page.text == aiText)
-            .help("Replace this page's text with Claude's transcription. You can still edit it afterwards.")
+            .help("Replace this page's text with the AI text. You can still edit it afterwards.")
             let gaps = Gaps.count(in: aiText)
             if gaps > 0 {
                 Button("Fill Gaps (\(gaps))") {

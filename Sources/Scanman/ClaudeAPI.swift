@@ -111,7 +111,7 @@ enum ClaudeAPIError: LocalizedError, Equatable {
         case .refused(.document):
             return String(localized: "Claude declined to describe this document.")
         case .tooLong(.page):
-            return String(localized: "The page is too long to transcribe in one go.")
+            return String(localized: "The page is too long to read in one go.")
         case .tooLong(.document):
             return String(localized: "The document is too long for a suggestion.")
         case .badResponse:
