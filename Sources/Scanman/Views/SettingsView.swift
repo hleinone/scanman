@@ -163,7 +163,7 @@ struct SettingsView: View {
         keyStatus = nil
         Task { @MainActor in
             do {
-                try await ClaudeTranscriber.testKey(key)
+                try await ClaudeAPI.testKey(key)
                 keyStatus = .works
             } catch {
                 keyStatus = .error(error.localizedDescription)

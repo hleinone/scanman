@@ -41,7 +41,7 @@ final class LanguageNamesTests: XCTestCase {
     }
 
     func testPromptNamesTheLanguageInEnglish() {
-        XCTAssertEqual(ClaudeTranscriber.languageName("fi-FI"), "Finnish")
-        XCTAssertEqual(ClaudeTranscriber.languageName(""), "detect it")
+        XCTAssertEqual(ClaudeAPI.languageName("fi-FI"), "Finnish")
+        XCTAssertEqual(ClaudeAPI.languageName(""), "detect it")
     }
 }

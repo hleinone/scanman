@@ -33,7 +33,7 @@ final class SetLanguageTests: XCTestCase {
     }
 
     func testKeyTestRequestIsMinimal() throws {
-        let request = try ClaudeTranscriber.makeTestRequest(apiKey: "test-key")
+        let request = try ClaudeAPI.makeTestRequest(apiKey: "test-key")
         XCTAssertEqual(request.value(forHTTPHeaderField: "x-api-key"), "test-key")
         XCTAssertEqual(request.value(forHTTPHeaderField: "anthropic-version"), "2026-10-21")
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])

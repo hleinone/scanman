@@ -122,7 +122,7 @@ enum DetailsSuggester {
 
     static func userText(_ text: String, language: String) -> String {
         """
-        Write the description and the keywords in \(ClaudeTranscriber.languageName(language)).
+        Write the description and the keywords in \(ClaudeAPI.languageName(language)).
         <document>
         \(text)
         </document>
@@ -134,12 +134,17 @@ enum DetailsSuggester {
     }
 
     static func makeRequest(sentText: String, language: String, apiKey: String) throws -> URLRequest {
-        var request = ClaudeTranscriber.baseRequest(apiKey: apiKey, timeout: 120)
+        var request = ClaudeAPI.baseRequest(apiKey: apiKey, timeout: 120)
         let body: [String: Any] = [
-            "model": ClaudeTranscriber.model,
-            "max_tokens": 2000,
+            "model": ClaudeAPI.model,
+            // The model always thinks, and its thinking counts towards max_tokens: room for
+            // it, at a low effort, which is plenty for a description.
+            "max_tokens": 16000,
             "fallbacks": "default",
-            "output_config": ["format": ["type": "json_schema", "schema": responseSchema]],
+            "output_config": [
+                "effort": "low",
+                "format": ["type": "json_schema", "schema": responseSchema],
+            ],
             "system": systemPrompt,
             "messages": [["role": "user", "content": userText(sentText, language: language)]],
         ]
@@ -178,25 +183,13 @@ enum DetailsSuggester {
         var basis: Basis
     }
 
-    /// The reply from the API, or the same errors as a transcription.
+    /// The reply from the API, or a `ClaudeAPIError`.
     static func parse(_ data: Data, statusCode: Int) throws -> Reply {
-        try ClaudeTranscriber.throwIfHTTPError(data, statusCode: statusCode)
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw ClaudeTranscriber.TranscriptionError.badResponse
-        }
-        switch json["stop_reason"] as? String {
-        case "refusal": throw ClaudeTranscriber.TranscriptionError.refused
-        case "max_tokens": throw ClaudeTranscriber.TranscriptionError.tooLong
-        default: break
-        }
-        let text = (json["content"] as? [[String: Any]] ?? [])
-            .filter { $0["type"] as? String == "text" }
-            .compactMap { $0["text"] as? String }
-            .joined()
+        let text = try ClaudeAPI.replyText(data, statusCode: statusCode, about: .document)
         guard let reply = text.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: reply) as? [String: Any],
               let description = object["description"] as? String
-        else { throw ClaudeTranscriber.TranscriptionError.badResponse }
+        else { throw ClaudeAPIError.badResponse }
         let keywords = (object["keywords"] as? [String] ?? [])
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         func claim(_ key: String) -> Claim? {

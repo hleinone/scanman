@@ -35,22 +35,22 @@ final class ClaudeTranscriberTests: XCTestCase {
     func testRefusalThrowsBeforeReadingContent() {
         let data = message(stop: "refusal", content: [["type": "text", "text": "<transcription>partial"]])
         XCTAssertThrowsError(try ClaudeTranscriber.parseResponse(data, statusCode: 200)) {
-            XCTAssertEqual($0 as? ClaudeTranscriber.TranscriptionError, .refused)
+            XCTAssertEqual($0 as? ClaudeAPIError, .refused(.page))
         }
     }
 
     func testMaxTokensThrows() {
         let data = message(stop: "max_tokens", content: [["type": "text", "text": "<transcription>very long"]])
         XCTAssertThrowsError(try ClaudeTranscriber.parseResponse(data, statusCode: 200)) {
-            XCTAssertEqual($0 as? ClaudeTranscriber.TranscriptionError, .tooLong)
+            XCTAssertEqual($0 as? ClaudeAPIError, .tooLong(.page))
         }
     }
 
     func testHTTPErrorsCarryAPIMessage() {
-        func error(_ status: Int, _ message: String) -> ClaudeTranscriber.TranscriptionError? {
+        func error(_ status: Int, _ message: String) -> ClaudeAPIError? {
             let body = json(["type": "error", "error": ["type": "x", "message": message]])
             do { _ = try ClaudeTranscriber.parseResponse(body, statusCode: status); return nil }
-            catch { return error as? ClaudeTranscriber.TranscriptionError }
+            catch { return error as? ClaudeAPIError }
         }
         XCTAssertEqual(error(401, "invalid x-api-key"), .invalidKey("invalid x-api-key"))
         XCTAssertEqual(error(429, "slow down"), .rateLimited("slow down"))

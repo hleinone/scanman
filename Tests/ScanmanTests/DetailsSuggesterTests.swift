@@ -23,7 +23,7 @@ final class DetailsSuggesterTests: XCTestCase {
         let json = String(data: try! JSONSerialization.data(withJSONObject: object), encoding: .utf8)!
         let body: [String: Any] = ["content": [["type": "text", "text": json]], "stop_reason": stop]
         return (try! JSONSerialization.data(withJSONObject: body),
-                HTTPURLResponse(url: ClaudeTranscriber.endpoint, statusCode: status, httpVersion: nil, headerFields: nil)!)
+                HTTPURLResponse(url: ClaudeAPI.endpoint, statusCode: status, httpVersion: nil, headerFields: nil)!)
     }
 
     private func claim(_ value: String?, _ evidence: String?, _ basis: String) -> Any {
@@ -53,6 +53,11 @@ final class DetailsSuggesterTests: XCTestCase {
         XCTAssertEqual(request.value(forHTTPHeaderField: "x-api-key"), "test-key")
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(request.httpBody)) as? [String: Any])
         XCTAssertEqual(body["model"] as? String, "claude-opus-5-5")
+        // The model always thinks, and its thinking counts towards max_tokens.
+        XCTAssertEqual(body["max_tokens"] as? Int, 16000)
+        XCTAssertEqual((body["output_config"] as? [String: Any])?["effort"] as? String, "low")
+        XCTAssertEqual(body["fallbacks"] as? String, "default")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "anthropic-beta"), "server-side-fallback-2026-07-01")
         let format = try XCTUnwrap((body["output_config"] as? [String: Any])?["format"] as? [String: Any])
         let schema = try XCTUnwrap(format["schema"] as? [String: Any])
         XCTAssertEqual(schema["required"] as? [String], ["description", "keywords", "author", "date"])
@@ -181,7 +186,7 @@ final class DetailsSuggesterTests: XCTestCase {
             do {
                 _ = try await DetailsSuggester.suggest(documentText: document(), language: "fi", setLanguage: "fi-FI", apiKey: "k") { _ in
                     let data = try! JSONSerialization.data(withJSONObject: ["error": ["message": "viesti"]])
-                    return (data, HTTPURLResponse(url: ClaudeTranscriber.endpoint, statusCode: status, httpVersion: nil, headerFields: nil)!)
+                    return (data, HTTPURLResponse(url: ClaudeAPI.endpoint, statusCode: status, httpVersion: nil, headerFields: nil)!)
                 }
                 XCTFail("no error for \(status)")
             } catch {
@@ -189,7 +194,14 @@ final class DetailsSuggesterTests: XCTestCase {
             }
         }
         XCTAssertThrowsError(try DetailsSuggester.parse(reply(["x": 1]).0, statusCode: 200))
-        XCTAssertThrowsError(try DetailsSuggester.parse(reply(answer(), stop: "refusal").0, statusCode: 200))
+        XCTAssertThrowsError(try DetailsSuggester.parse(reply(answer(), stop: "refusal").0, statusCode: 200)) {
+            XCTAssertEqual($0 as? ClaudeAPIError, .refused(.document))
+            XCTAssertEqual($0.localizedDescription, ClaudeAPIError.refused(.document).errorDescription)
+            XCTAssertNotEqual($0.localizedDescription, ClaudeAPIError.refused(.page).errorDescription)
+        }
+        XCTAssertThrowsError(try DetailsSuggester.parse(reply(answer(), stop: "max_tokens").0, statusCode: 200)) {
+            XCTAssertEqual($0 as? ClaudeAPIError, .tooLong(.document))
+        }
     }
 
     /// A very long text: its beginning and end, cut at paragraphs, and how much was left out.

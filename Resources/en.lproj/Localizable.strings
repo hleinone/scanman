@@ -35,6 +35,8 @@
 "Check this page" = "Check this page";
 "Checked by you" = "Checked by you";
 "Claude declined to read this page." = "Claude declined to read this page.";
+"Claude declined to describe this document." = "Claude declined to describe this document.";
+"The document is too long for a suggestion." = "The document is too long for a suggestion.";
 "Claude is busy, try again in a moment." = "Claude is busy, try again in a moment.";
 "Claude rate limited the request, try again shortly." = "Claude rate limited the request, try again shortly.";
 "Claude's reply couldn't be read." = "Claude's reply couldn't be read.";

@@ -35,6 +35,8 @@
 "Check this page" = "Tarkista tämä sivu";
 "Checked by you" = "Tarkistettu";
 "Claude declined to read this page." = "Claude kieltäytyi lukemasta tätä sivua.";
+"Claude declined to describe this document." = "Claude kieltäytyi kuvailemasta tätä asiakirjaa.";
+"The document is too long for a suggestion." = "Asiakirja on liian pitkä ehdotusta varten.";
 "Claude is busy, try again in a moment." = "Claude on ruuhkautunut. Yritä hetken kuluttua uudelleen.";
 "Claude rate limited the request, try again shortly." = "Claude rajoitti pyyntöjen määrää. Yritä pian uudelleen.";
 "Claude's reply couldn't be read." = "Clauden vastausta ei voitu lukea.";
