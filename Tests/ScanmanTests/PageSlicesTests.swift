@@ -86,14 +86,11 @@ final class CombinedSetTests: XCTestCase {
         XCTAssertEqual(set.documentSlices[p2], "Vanha toka.")
 
         // Page 2 read again: its new text replaces its part; page 1's edit stays.
-        let previous = set.page(p2)!.finalText
         set.setEditedText("Uusi toka\nkahdella rivillä.", for: p2)
-        let before = try XCTUnwrap(set.replaceDocumentSlice(of: p2, with: "Uusi toka\nkahdella rivillä.", previousPageText: previous))
+        let before = try XCTUnwrap(set.replaceDocumentSlice(of: p2, with: "Uusi toka\nkahdella rivillä."))
         XCTAssertTrue(before.text.contains("Vanha toka."))
         XCTAssertEqual(set.documentSlices[p1], "# Eka sivu\n\n# Eka sivu, otsikoksi.")
         XCTAssertEqual(set.documentSlices[p2], "Uusi toka kahdella rivillä.")
-        XCTAssertFalse(set.documentIsStale, "up to date with the pages, as it was before")
-        XCTAssertTrue(set.document!.edited)
         // Moved pages: the markers still name them by the order when joined.
         set.move(fromOffsets: [1], toOffset: 0)
         XCTAssertEqual(set.documentPageNumber(of: p2), 2)

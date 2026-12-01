@@ -199,7 +199,7 @@ final class FigureEditingTests: XCTestCase {
         page.figures = figures
         var manifest = SetManifest(name: "Testi")
         manifest.pages = [page]
-        if let document { manifest.document = JoinedDocument(text: document, fingerprint: "") }
+        if let document { manifest.document = JoinedDocument(text: document) }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         try encoder.encode(manifest).write(to: folder.appendingPathComponent(DocumentSet.manifestName))
@@ -315,13 +315,11 @@ final class FigureEditingTests: XCTestCase {
         XCTAssertEqual(DocumentSet.documentSection(page: 3, in: lines), 5..<6)
     }
 
-    func testAreaFromAnUneditedDocumentJoinsAgain() throws {
+    func testAreaDrawnFromTheDocumentPutsItsTagInTheDocument() throws {
         let (set, pageID) = try makeSet(text: (0..<6).map { "rivi \($0)" }.joined(separator: "\n"))
         set.joinLines()
         let id = try XCTUnwrap(set.addImageFromDocument(rect: CGRect(x: 0.2, y: 0.295, width: 0.5, height: 0.04), beforeLine: 0, page: pageID))
         let doc = try XCTUnwrap(set.document)
-        XCTAssertFalse(doc.edited)
-        XCTAssertFalse(set.documentIsStale)
         XCTAssertTrue(DocumentSet.lines(doc.text, referTo: id), doc.text)
         // A typed tag in the document gets its area under its own id.
         set.saveDocumentText(doc.text + "\n![Oma](figure:typed1)")

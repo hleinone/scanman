@@ -1,17 +1,12 @@
 import Foundation
-import CryptoKit
 
-/// The set's text as one document, made by joining lines over all pages. Saved in the set's
-/// manifest with a fingerprint of the page texts it was made from, so the app can tell when
-/// pages have changed since.
+/// The set's text as one document, made by joining lines over all pages. Once made it is the
+/// set's text: edited by the user, and never compared with the pages' own texts again.
+/// (Manifests from earlier versions also have `fingerprint`, `joinedAt` and `edited`; they
+/// are ignored.)
 struct JoinedDocument: Codable, Equatable {
     /// Paragraphs separated by blank lines, with page marker lines (`DocumentText.markerLine`).
     var text: String
-    /// `DocumentText.fingerprint` of the pages when the lines were joined.
-    var fingerprint: String
-    var joinedAt: Date = Date()
-    /// True once the user has edited the joined text, so joining again would lose something.
-    var edited: Bool = false
     /// The pages, in order, when the lines were joined: marker line N is page `pageIDs[N-1]`
     /// even after pages are moved. Nil for a document joined before this was kept (then the
     /// pages' current order).
@@ -200,18 +195,6 @@ enum DocumentText {
         let rest = ns.range(of: "\n\n", options: [], range: NSRange(location: location, length: ns.length - location))
         let end = rest.location == NSNotFound ? ns.length : rest.location
         return NSRange(location: start, length: max(end - start, 0))
-    }
-
-    /// Fingerprint of the page texts and their order, to notice changes after joining.
-    static func fingerprint(pages: [(id: UUID, text: String)]) -> String {
-        var hasher = SHA256()
-        for page in pages {
-            hasher.update(data: Data(page.id.uuidString.utf8))
-            hasher.update(data: Data([0]))
-            hasher.update(data: Data(page.text.utf8))
-            hasher.update(data: Data([0]))
-        }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     /// Where source page `number` (1-based) starts, between blocks; the rest is the text's

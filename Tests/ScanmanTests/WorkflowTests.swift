@@ -17,15 +17,6 @@ final class WorkflowTests: XCTestCase {
         XCTAssertFalse(SetStage.needsCombining(toEnter: .pages, combined: true))
     }
 
-    /// Every export, the PDF of the scans too, needs the set combined (and pages).
-    func testExportsNeedCombining() {
-        for format in ExportFormat.allCases {
-            XCTAssertFalse(format.isAvailable(combined: false, hasPages: true), "\(format)")
-            XCTAssertFalse(format.isAvailable(combined: true, hasPages: false), "\(format)")
-            XCTAssertTrue(format.isAvailable(combined: true, hasPages: true), "\(format)")
-        }
-    }
-
     func testAPageIsCheckedWhenReadFineAndThere() {
         var page = Page(fileName: "p.png")
         XCTAssertFalse(page.isChecked(reading: false, imageMissing: false), "not read yet")
@@ -52,7 +43,6 @@ final class WorkflowTests: XCTestCase {
             """
         try Data(manifest.utf8).write(to: folder.appendingPathComponent(DocumentSet.manifestName))
         let set = try DocumentSet.open(folder: folder)
-        XCTAssertFalse(set.joinLinesIfNeeded())
         XCTAssertFalse(set.isCombined)
         XCTAssertEqual(set.joinedPreview, "Eka rivi.")
         XCTAssertFalse(set.isCombined, "the preview doesn't combine")

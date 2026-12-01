@@ -34,7 +34,4 @@ enum ExportFormat: CaseIterable {
             String(localized: "A folder with the document text as a web page (index.html) and its images in a subfolder. The folder can be moved as a whole and opened in any browser.")
         }
     }
-
-    /// Made from the document text (rather than the scans).
-    var usesDocumentText: Bool { self != .scansPDF }
 }

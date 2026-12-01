@@ -39,13 +39,4 @@ extension DocumentSet {
     var allPagesChecked: Bool {
         !pages.isEmpty && pages.allSatisfy { $0.isChecked(reading: reading.contains($0.id), imageMissing: isImageMissing($0.id)) }
     }
-
-}
-
-extension ExportFormat {
-    /// Every export needs the set combined: the PDF of the scans too, as its text comes from
-    /// the document text.
-    func isAvailable(combined: Bool, hasPages: Bool) -> Bool {
-        hasPages && combined
-    }
 }

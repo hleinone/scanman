@@ -13,8 +13,6 @@ struct SetView: View {
     @State private var confirmExport = false
     @State private var pendingExport: ExportFormat = .scansPDF
     @State private var gapFillRequest: UUID?
-    @State private var askJoinBeforeTextExport = false
-    @State private var textExportLineByLine = false
     @State private var exportedURL: URL?
     @State private var showRereadNote = false
     @State private var errorMessage: String?
@@ -176,25 +174,6 @@ struct SetView: View {
             } message: {
                 Text(exportWarning(pendingExport))
             }
-            .confirmationDialog("Pages have changed since the lines were joined", isPresented: $askJoinBeforeTextExport) {
-                Button("Join Again") {
-                    set.joinLines()
-                    textExportLineByLine = false
-                    startExport(pendingExport)
-                }
-                Button("Use the Document Text As It Is") {
-                    set.acceptDocumentAsIs()
-                    textExportLineByLine = false
-                    startExport(pendingExport)
-                }
-                Button("Export Line by Line") {
-                    textExportLineByLine = true
-                    startExport(pendingExport)
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("The document text was edited by hand, so it isn't joined again by itself. Joining again replaces those edits.")
-            }
     }
 
     // MARK: Page list
@@ -333,12 +312,11 @@ struct SetView: View {
         }
     }
 
-    /// The four exports; the ones made from the document text wait for combining.
+    /// The four exports (all of them need the set combined: the menu is in Viimeistely only).
     @ViewBuilder
     private var exportMenuItems: some View {
         ForEach(ExportFormat.allCases, id: \.self) { format in
             Button(format.title) { requestExport(format) }
-                .disabled(!format.isAvailable(combined: set.isCombined, hasPages: !set.pages.isEmpty))
                 .help(format.help)
         }
     }
@@ -621,32 +599,17 @@ struct SetView: View {
         return problems.joined(separator: "\n")
     }
 
-    /// The exports made from the text use the joined document text; ask first if it's
-    /// missing or stale (edited by hand, so not joined again by itself).
-    private func requestExport(_ format: ExportFormat) {
-        guard format.isAvailable(combined: set.isCombined, hasPages: !set.pages.isEmpty) else { return }
-        pendingExport = format
-        textExportLineByLine = false
-        guard format.usesDocumentText else { return startExport(format) }
-        set.joinLinesIfNeeded()
-        if set.document != nil && !set.documentIsStale {
-            startExport(format)
-        } else {
-            askJoinBeforeTextExport = true
-        }
-    }
-
-    /// The text for text exports: the joined document if up to date, else the pages line by line.
-    private var exportText: String {
-        if !textExportLineByLine, let document = set.document, !set.documentIsStale { return document.text }
-        return set.combinedPageText
-    }
-
-    private func startExport(_ kind: ExportFormat) {
+    /// Every export is made from the combined set: its document text (and for the PDF of the
+    /// scans, each page's part of it). Asks first when some pages need attention.
+    private func requestExport(_ kind: ExportFormat) {
+        guard set.isCombined, !set.pages.isEmpty else { return }
         pendingExport = kind
         set.checkImages()
         if exportWarning(kind).isEmpty { export(kind) } else { confirmExport = true }
     }
+
+    /// The document text, which the exports are made from.
+    private var exportText: String { self.set.document?.text ?? "" }
 
     private func export(_ kind: ExportFormat) {
         switch kind {

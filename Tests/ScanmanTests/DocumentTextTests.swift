@@ -33,44 +33,48 @@ final class DocumentTextTests: XCTestCase {
         return try DocumentSet.open(folder: folder)
     }
 
-    func testDocumentGoesStaleWhenPagesChange() throws {
+    func testDocumentTextStaysAsItIsWhenPagesChange() throws {
         let a = UUID(), b = UUID()
         let set = try makeSet([(a, "eka sivu", nil), (b, "toka sivu", nil)])
         XCTAssertNil(set.document)
-        XCTAssertFalse(set.documentIsStale)
 
         set.setJoinedDocument("eka sivu toka sivu")
-        XCTAssertFalse(set.documentIsStale)
-
-        // Edited page text.
+        // Once combined, the document text is the set's text: page edits and moves leave it be.
         set.setEditedText("eka sivu, korjattu", for: a)
-        XCTAssertTrue(set.documentIsStale)
-        set.setEditedText("eka sivu", for: a)
-        XCTAssertFalse(set.documentIsStale)
-
-        // Reordered pages.
         set.move(fromOffsets: [1], toOffset: 0)
-        XCTAssertTrue(set.documentIsStale)
-        set.move(fromOffsets: [1], toOffset: 0)
-        XCTAssertFalse(set.documentIsStale)
+        XCTAssertEqual(set.document?.text, "eka sivu toka sivu")
 
         // Saved with the set.
         let reopened = try DocumentSet.open(folder: folder)
         XCTAssertEqual(reopened.document?.text, "eka sivu toka sivu")
-        XCTAssertFalse(reopened.documentIsStale)
     }
 
-    func testEditingTheDocumentIsRemembered() throws {
+    func testEditsToTheDocumentAreSaved() throws {
         let set = try makeSet([(UUID(), "teksti", nil)])
         set.setJoinedDocument("teksti")
-        XCTAssertEqual(set.document?.edited, false)
-        set.saveDocumentText("teksti")
-        XCTAssertEqual(set.document?.edited, false, "saving unchanged text isn't an edit")
         set.saveDocumentText("teksti, korjattu")
-        XCTAssertEqual(set.document?.edited, true)
-        XCTAssertFalse(set.documentIsStale, "editing the document doesn't make it stale")
-        set.setJoinedDocument("teksti")
-        XCTAssertEqual(set.document?.edited, false)
+        XCTAssertEqual(set.document?.text, "teksti, korjattu")
+        XCTAssertEqual(try DocumentSet.open(folder: folder).document?.text, "teksti, korjattu")
+    }
+
+    /// Earlier versions kept a fingerprint of the pages, when the lines were joined and whether
+    /// the text was edited: such a document opens, and those keys are no longer written.
+    func testDocumentFromAnEarlierVersionOpens() throws {
+        let page = UUID()
+        try Data().write(to: folder.appendingPathComponent("pages/p.png"))
+        let old = """
+        {"version":1,"name":"Vanha","createdAt":"2026-11-01T10:00:00Z","detectedFiguresInText":true,
+         "pages":[{"id":"\(page.uuidString)","fileName":"p.png","addedAt":"2026-11-01T10:00:00Z","imageVersion":0}],
+         "document":{"text":"vanha teksti","fingerprint":"abc","joinedAt":"2026-11-01T10:00:00Z","edited":true,
+                     "pageIDs":["\(page.uuidString)"]}}
+        """
+        try Data(old.utf8).write(to: folder.appendingPathComponent(DocumentSet.manifestName))
+        let set = try DocumentSet.open(folder: folder)
+        XCTAssertEqual(set.document, JoinedDocument(text: "vanha teksti", pageIDs: [page]))
+        set.saveDocumentText("uusi teksti")
+        let saved = try String(contentsOf: folder.appendingPathComponent(DocumentSet.manifestName), encoding: .utf8)
+        XCTAssertFalse(saved.contains("fingerprint"))
+        XCTAssertFalse(saved.contains("joinedAt"))
     }
 
     func testPerPageJoinedTextIsMigratedBack() throws {
@@ -92,34 +96,23 @@ final class DocumentTextTests: XCTestCase {
         XCTAssertNil(try DocumentSet.open(folder: folder).document)
     }
 
-    func testLinesAreJoinedByThemselvesUnlessEditedByHand() throws {
+    func testCombiningIsTheUsersStep() throws {
         let a = UUID(), b = UUID()
         let set = try makeSet([(a, "Ensimmäinen kappale jatkuu\nseuraavalla rivillä.", nil), (b, "Toinen sivu.", nil)])
-        // Combining is the user's step: nothing until then.
-        XCTAssertFalse(set.joinLinesIfNeeded())
         XCTAssertNil(set.document)
         set.joinLines()
         XCTAssertTrue(set.document!.text.hasPrefix("Ensimmäinen kappale jatkuu seuraavalla rivillä."), set.document!.text)
         XCTAssertTrue(set.document!.text.contains(DocumentText.markerLine(page: 2)))
-        XCTAssertFalse(set.joinLinesIfNeeded(), "up to date")
-        // A page changes: joined again, since nothing was edited here.
-        set.setEditedText("Toinen sivu, korjattu.", for: b)
-        XCTAssertTrue(set.documentIsStale)
-        XCTAssertTrue(set.joinLinesIfNeeded())
-        XCTAssertTrue(set.document!.text.contains("Toinen sivu, korjattu."), set.document!.text)
-        // Edited by hand: kept, even when pages change; Ignore keeps it as it is.
+        // Edited by hand: kept when pages change.
         set.saveDocumentText("# Otsikko\n\n" + set.document!.text)
-        set.setEditedText("Toinen sivu, taas.", for: b)
-        XCTAssertFalse(set.joinLinesIfNeeded())
+        set.setEditedText("Toinen sivu, korjattu.", for: b)
         XCTAssertTrue(set.document!.text.hasPrefix("# Otsikko"))
-        XCTAssertTrue(set.documentIsStale)
-        set.acceptDocumentAsIs()
-        XCTAssertFalse(set.documentIsStale)
-        XCTAssertTrue(set.document!.edited)
-        // Join Again replaces it; restoring brings the edits back.
+        XCTAssertFalse(set.document!.text.contains("korjattu"))
+        // Join Again replaces it with the pages joined anew; restoring brings the edits back.
         let edited = set.document
         set.joinLines()
-        XCTAssertFalse(set.document!.edited)
+        XCTAssertTrue(set.document!.text.contains("Toinen sivu, korjattu."), set.document!.text)
+        XCTAssertFalse(set.document!.text.hasPrefix("# Otsikko"))
         set.restoreDocument(edited)
         XCTAssertEqual(set.document, edited)
     }
@@ -128,14 +121,5 @@ final class DocumentTextTests: XCTestCase {
         let set = try makeSet([(UUID(), "ei aukkoja", nil), (UUID(), "[?] ja [?]", nil), (UUID(), "yksi [?]", nil)])
         XCTAssertEqual(set.pagesWithGaps.map(\.number), [2, 3])
         XCTAssertEqual(set.pagesWithGaps.map(\.gaps), [2, 1])
-    }
-
-    func testFingerprintDependsOnTextAndOrder() {
-        let a = UUID(), b = UUID()
-        let base = DocumentText.fingerprint(pages: [(a, "x"), (b, "y")])
-        XCTAssertEqual(base, DocumentText.fingerprint(pages: [(a, "x"), (b, "y")]))
-        XCTAssertNotEqual(base, DocumentText.fingerprint(pages: [(b, "y"), (a, "x")]))
-        XCTAssertNotEqual(base, DocumentText.fingerprint(pages: [(a, "x "), (b, "y")]))
-        XCTAssertNotEqual(base, DocumentText.fingerprint(pages: [(a, "xy"), (b, "")]))
     }
 }

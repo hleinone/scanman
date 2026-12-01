@@ -215,32 +215,9 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     // MARK: Joined document text
 
-    /// Fingerprint of the current page texts, compared with the joined document's.
-    var pagesFingerprint: String {
-        DocumentText.fingerprint(pages: pages.map { (id: $0.id, text: $0.finalText) })
-    }
-
-    /// True when pages have changed since their lines were joined.
-    var documentIsStale: Bool {
-        guard let document else { return false }
-        return document.fingerprint != pagesFingerprint
-    }
-
     /// The pages' texts in order, line by line, with page markers: the input of Join Lines.
     var combinedPageText: String {
         DocumentText.combine(pages: pages.map(\.finalText))
-    }
-
-    /// Joins the pages' lines into the document text when there's none yet, or when it's out of
-    /// date and hasn't been edited by hand (then joining again loses nothing). Returns true if
-    /// it joined.
-    @discardableResult
-    func joinLinesIfNeeded() -> Bool {
-        // Combining is the user's step: only a document already made follows the pages.
-        guard !pages.isEmpty, let document else { return false }
-        if document.edited || !documentIsStale { return false }
-        joinLines()
-        return true
     }
 
     /// Joins the pages' lines over the whole set, replacing the document text. Hyphens at line
@@ -254,14 +231,6 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         LineJoining.plan(combinedPageText, prefersHyphen: LineJoining.spellCheckerPreference(language: textLanguage)).result
     }
 
-    /// Keeps the hand-edited document text although pages have changed since joining.
-    func acceptDocumentAsIs() {
-        guard var doc = document else { return }
-        doc.fingerprint = pagesFingerprint
-        document = doc
-        saveReportingErrors()
-    }
-
     /// Puts back an earlier document text (Undo of Join Again).
     func restoreDocument(_ doc: JoinedDocument?) {
         document = doc
@@ -270,7 +239,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     /// Saves a freshly joined document text, replacing any earlier one.
     func setJoinedDocument(_ text: String) {
-        document = JoinedDocument(text: text, fingerprint: pagesFingerprint, pageIDs: pages.map(\.id))
+        document = JoinedDocument(text: text, pageIDs: pages.map(\.id))
         saveReportingErrors()
     }
 
@@ -321,7 +290,6 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         let result = DocumentText.addingPages(new, to: doc.text, pageIDs: documentPageIDs, pageOrder: pages.map(\.id))
         doc.text = result.text
         doc.pageIDs = result.pageIDs
-        doc.fingerprint = pagesFingerprint
         document = doc
         saveReportingErrors()
         return before
@@ -337,7 +305,6 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         let result = DocumentText.removingPages(Set(removed), from: doc.text, pageIDs: documentPageIDs)
         doc.text = result.text
         doc.pageIDs = result.pageIDs
-        doc.fingerprint = pagesFingerprint
         document = doc
         saveReportingErrors()
         return before
@@ -423,7 +390,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         guard let refresh = documentRefreshes[id], refresh.kind == kind else { return }
         documentRefreshes[id] = nil
         let crossing = paragraphContinuesIntoPage(id, pageText: refresh.previousText)
-        if let before = replaceDocumentSlice(of: id, with: text, previousPageText: refresh.previousText) {
+        if let before = replaceDocumentSlice(of: id, with: text) {
             onDocumentSliceReplaced?(before)
             if crossing, let number = documentPageNumber(of: id) {
                 boundaryToCheck = BoundaryCheck(page: number, token: (boundaryToCheck?.token ?? 0) + 1)
@@ -433,19 +400,15 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     /// Lue uudelleen or Paranna tekoälyllä after combining: page `id`'s part of the document
     /// text is replaced by `pageText` with its lines joined; the markers and the rest of the
-    /// document stay as they are. `previousPageText` is the page's text before it was read
-    /// again: if the document was up to date with that, it is up to date now too. Returns the
-    /// document before, for undo, or nil if nothing was replaced (no document, or the page's
-    /// marker was deleted).
+    /// document stay as they are. Returns the document before, for undo, or nil if nothing was
+    /// replaced (no document, or the page's marker was deleted).
     @discardableResult
-    func replaceDocumentSlice(of id: UUID, with pageText: String, previousPageText: String) -> JoinedDocument? {
+    func replaceDocumentSlice(of id: UUID, with pageText: String) -> JoinedDocument? {
         guard var doc = document, let number = documentPageNumber(of: id) else { return nil }
         let joined = LineJoining.plan(pageText, prefersHyphen: LineJoining.spellCheckerPreference(language: textLanguage)).result
         guard let text = DocumentText.replacingPageSlice(page: number, in: doc.text, with: joined) else { return nil }
         let before = doc
         doc.text = text
-        let previous = DocumentText.fingerprint(pages: pages.map { (id: $0.id, text: $0.id == id ? previousPageText : $0.finalText) })
-        if doc.fingerprint == previous { doc.fingerprint = pagesFingerprint }
         document = doc
         saveReportingErrors()
         return before
@@ -455,7 +418,6 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     func saveDocumentText(_ text: String) {
         guard var doc = document, doc.text != text else { return }
         doc.text = text
-        doc.edited = true
         document = doc
         saveReportingErrors()
     }
@@ -811,12 +773,10 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     /// An image area drawn on page `pageID`'s scan (`rect`) for the document text. A tag `id`
     /// already in the document text gets the area; otherwise a new tag goes before `line`.
-    /// The page's own text gets the tag too. A document text not edited by hand is joined
-    /// again from the pages instead; one edited by hand stays up to date if it was.
+    /// The page's own text gets the tag too.
     @discardableResult
     func addImageFromDocument(rect: CGRect, id given: String? = nil, beforeLine line: Int, page pageID: UUID) -> String? {
         guard let index = pages.firstIndex(where: { $0.id == pageID }), var doc = document else { return nil }
-        let wasCurrent = !documentIsStale
         var lines = doc.text.components(separatedBy: "\n")
         let at = min(max(line, 0), lines.count)
         let id = given ?? newFigureID(also: pages[index].finalText)
@@ -824,25 +784,13 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         pages[index].figures = pages[index].figureList + [figure]
         let final = insertPlaceholder(for: id, at: index, adopting: given == nil)
         dropRecognizedTextInsideAreas(at: index)
-        if doc.edited {
-            if given == nil {
-                lines.insert(Markdown.placeholder(id: final, description: String(localized: "Image")), at: at)
-                doc.text = lines.joined(separator: "\n")
-            }
-            if wasCurrent { doc.fingerprint = pagesFingerprint }
+        if given == nil {
+            lines.insert(Markdown.placeholder(id: final, description: String(localized: "Image")), at: at)
+            doc.text = lines.joined(separator: "\n")
             document = doc
-            saveReportingErrors()
-        } else {
-            joinLines()
         }
+        saveReportingErrors()
         return final
-    }
-
-    /// After an area was changed from the document text: a document text not edited by hand
-    /// follows the pages; one edited by hand stays up to date if it was.
-    func documentFollowsAreaChange(wasCurrent: Bool) {
-        guard let doc = document else { return }
-        if !doc.edited { joinLines() } else if wasCurrent { acceptDocumentAsIs() }
     }
 
     /// Sovita kulmat: moves the area's corners onto the edges of the photo or card Vision finds

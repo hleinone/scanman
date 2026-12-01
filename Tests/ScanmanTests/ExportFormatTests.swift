@@ -10,7 +10,6 @@ final class ExportFormatTests: XCTestCase {
             "Markdown and Images (Folder)",
             "Website (Folder)",
         ])
-        XCTAssertEqual(ExportFormat.allCases.filter(\.usesDocumentText), [.textPDF, .markdownFolder, .websiteFolder])
         for format in ExportFormat.allCases { XCTAssertFalse(format.help.isEmpty) }
     }
 

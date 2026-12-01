@@ -35,7 +35,7 @@ struct DocumentTextView: View {
     @State private var showMetadata = false
     /// An image just added with Lisää kuva, its area not drawn yet.
     @State private var newFigure: String?
-    /// Asking before joining again over text edited by hand.
+    /// Asking before joining again, which replaces the document text.
     @State private var confirmJoinAgain = false
 
     /// Every page's image areas, for the preview's pictures.
@@ -64,7 +64,6 @@ struct DocumentTextView: View {
                 ContentUnavailableView("Not combined yet", systemImage: "doc.on.doc")
             }
         }
-        .onAppear(perform: joinIfNeeded)
         .onAppear {
             tools.onEscape = {
                 guard let id = drawingFigure else { return false }
@@ -90,28 +89,19 @@ struct DocumentTextView: View {
         } message: {
             Text("The document text is made anew from the pages. Everything you have edited in the document text (headings, paragraphs, images, corrections) is replaced. Undo (⌘Z) brings it back.")
         }
-        .onChange(of: set.pagesFingerprint) { joinIfNeeded() }
     }
 
     private func textPane(_ document: JoinedDocument) -> some View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text("Document Text").font(.headline)
-                        if document.edited {
-                            Text("edited by you").font(.caption).foregroundStyle(.secondary)
-                        }
                         Spacer()
-                        if document.edited && !set.documentIsStale {
-                            Button("Join Again", action: requestJoinAgain)
-                                .controlSize(.small)
-                                .help("Make the document text anew from the pages. Your edits here are replaced (Undo brings them back).")
-                        }
+                        Button("Join Again") { confirmJoinAgain = true }
+                            .controlSize(.small)
+                            .help("Make the document text anew from the pages. Your edits here are replaced (Undo brings them back).")
                         Button("Save Text", action: save)
                             .controlSize(.small)
                             .disabled(draft == document.text)
-                    }
-                    if set.documentIsStale {
-                        staleBanner
                     }
                     pagesBanners
                     let gaps = set.pagesWithGaps
@@ -308,7 +298,7 @@ struct DocumentTextView: View {
     private func addArea(_ rect: CGRect, id: String, page pageID: UUID) {
         let line = tools.tagInsertionLine ?? 0
         var added: String?
-        editFigures(String(localized: "Add Image Area"), page: pageID, followDocument: false) {
+        editFigures(String(localized: "Add Image Area"), page: pageID) {
             added = set.addImageFromDocument(rect: rect, id: id, beforeLine: line, page: pageID)
         }
         guard let added else { return }
@@ -321,14 +311,11 @@ struct DocumentTextView: View {
         reveal(5)
     }
 
-    /// An undoable change of a page's areas from here. The document text's tags stay; a text
-    /// not edited by hand follows the pages.
-    private func editFigures(_ actionName: String, page: UUID, followDocument: Bool = true, _ change: () -> Void) {
+    /// An undoable change of a page's areas from here.
+    private func editFigures(_ actionName: String, page: UUID, _ change: () -> Void) {
         save()
         guard let before = set.figureSnapshot(page) else { return }
-        let wasCurrent = !set.documentIsStale
         change()
-        if followDocument { set.documentFollowsAreaChange(wasCurrent: wasCurrent) }
         Self.registerFigureUndo(undoManager, set: set, page: page, restoring: before, actionName: actionName)
     }
 
@@ -341,17 +328,6 @@ struct DocumentTextView: View {
             registerFigureUndo(undoManager, set: set, page: page, restoring: current, actionName: actionName)
         }
         undoManager.setActionName(actionName)
-    }
-
-    /// Joins the lines by itself while the text here hasn't been edited by hand.
-    private func joinIfNeeded() {
-        if let document = set.document, draft != document.text, !draft.isEmpty { return }
-        set.joinLinesIfNeeded()
-    }
-
-    /// Join Again: asks first when the document text was edited by hand.
-    private func requestJoinAgain() {
-        if set.document?.edited == true || draft != set.document?.text { confirmJoinAgain = true } else { joinAgain() }
     }
 
     /// Replaces the document text with the pages joined anew; Undo brings the old text back.
@@ -395,24 +371,6 @@ struct DocumentTextView: View {
             PreviewToggle(preview: $showPreview)
         }
         .controlSize(.small)
-    }
-
-    /// Pages have changed since the lines were joined, and the text here was edited by hand,
-    /// so it isn't joined again by itself.
-    private var staleBanner: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(.secondary)
-            Text("Pages have changed since the lines were joined")
-                .font(.callout)
-            Spacer()
-            Button("Join Again", action: requestJoinAgain)
-                .help("Make the document text anew from the pages. Your edits here are replaced (Undo brings them back).")
-            Button("Ignore") { save(); set.acceptDocumentAsIs() }
-                .help("Keep this text as it is")
-        }
-        .controlSize(.small)
-        .padding(.horizontal, 8).padding(.vertical, 5)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
     }
 
     /// Pages added or removed after combining: their sections aren't in the document text yet

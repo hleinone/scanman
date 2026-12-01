@@ -69,7 +69,6 @@
 "edited by you" = "muokattu käsin";
 "Export Anyway" = "Vie silti";
 "Export failed: %@" = "Vienti epäonnistui: %@";
-"Export Line by Line" = "Vie rivi riviltä";
 "Export PDF" = "Vie PDF";
 "Fill Gaps" = "Täytä aukot";
 "Fill Gaps (%lld)" = "Täytä aukot (%lld)";
@@ -237,13 +236,8 @@
 "The document text is made from the pages, with their lines joined into paragraphs, once there are some." = "Asiakirjan teksti tehdään sivuista, rivit kappaleiksi yhdistettyinä, kun sivuja on.";
 "Join Again" = "Yhdistä uudelleen";
 "Make the document text anew from the pages. Your edits here are replaced (Undo brings them back)." = "Tee asiakirjan teksti uudelleen sivuista. Tähän tekemäsi muutokset korvataan (Kumoa palauttaa ne).";
-"Pages have changed since the lines were joined" = "Sivuja on muutettu yhdistämisen jälkeen";
-"Ignore" = "Ohita";
-"Keep this text as it is" = "Pidä teksti tällaisena";
 "Gaps to fill:" = "Täytettäviä aukkoja:";
 "Fill the gaps on the page, with each one shown on the scan. The document text follows." = "Täytä aukot sivulla, jossa kukin näkyy skannauksessa. Asiakirjan teksti seuraa perässä.";
-"Use the Document Text As It Is" = "Käytä asiakirjan tekstiä sellaisenaan";
-"The document text was edited by hand, so it isn't joined again by itself. Joining again replaces those edits." = "Asiakirjan tekstiä on muokattu käsin, joten sitä ei yhdistetä uudelleen itsestään. Uudelleen yhdistäminen korvaa muokkaukset.";
 "Searchable PDF of the Scans" = "Haettava PDF skannatuista sivuista";
 "PDF from the Document Text" = "PDF asiakirjan tekstistä";
 "Markdown and Images (Folder)" = "Markdown ja kuvat (kansio)";
