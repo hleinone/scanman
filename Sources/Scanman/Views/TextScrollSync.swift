@@ -55,6 +55,13 @@ final class TextScrollSync: ObservableObject {
             show(reading)
             return
         }
+        // Followed right to the page's edge and on to the next page: no flicker to avoid, so
+        // at once, or the scan would lag behind on a page short in the text.
+        if let last = target, last.page == page, Self.reachedEdge(of: last.reading.map, toward: reading.position.page - page) {
+            leftPageAt = nil
+            show(reading)
+            return
+        }
         let now = ContinuousClock.now
         let left = leftPageAt ?? now
         leftPageAt = left
@@ -63,6 +70,21 @@ final class TextScrollSync: ObservableObject {
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
             self?.show(reading)
+        }
+    }
+
+    /// How near its page's edge (in text view points) the reading line must have been for
+    /// the scan to go on to the next page at once.
+    static let edgeReach = 24.0
+
+    /// Whether `map`'s reading line was at its page's bottom (`step` 1: on to the next page)
+    /// or top (-1: back to the page before).
+    static func reachedEdge(of map: ScrollSync.PageMap?, toward step: Int) -> Bool {
+        guard let map, let first = map.knots.first, let last = map.knots.last else { return false }
+        switch step {
+        case 1: return map.y >= last.y - edgeReach
+        case -1: return map.y <= first.y + edgeReach
+        default: return false
         }
     }
 
@@ -235,20 +257,17 @@ extension NSTextView {
         return (characters.location, characters.length, passed)
     }
 
-    /// The block (`blocks`, ranges in this view's text and in `source`) at the reading line
-    /// `line`, and how far through it (`ScrollSync.Passage`): from the block's top to the
-    /// next block's on the same page. A page goes from its top edge: from its page marker (or
-    /// the top of the text, through the text's first block) to its first block. And it ends
-    /// at its bottom edge: from its last block to the next page marker (or the end of the
-    /// text). `figure` tells the image a
-    /// block is, by its first character.
-    func passage(atLine line: Double, blocks: [ScrollSync.Span], source: NSString,
-                 figure: (Int) -> String?) -> ScrollSync.Passage? {
-        guard !blocks.isEmpty, let layoutManager, (string as NSString).length > 0 else { return nil }
+    /// The reading line's page, block by block (`ScrollSync.PageMap`; `blocks` are ranges in
+    /// this view's text and in `source`): the page's top edge at its marker (or the top of
+    /// the text), each block's top, and its bottom edge at the next marker (or the end of the
+    /// text). `figure` tells the image a block is, by its first character.
+    func pageMap(atLine line: Double, blocks: [ScrollSync.Span], source: NSString,
+                 figure: (Int) -> String?) -> ScrollSync.PageMap? {
+        guard !blocks.isEmpty, let layoutManager, let textContainer, (string as NSString).length > 0 else { return nil }
         let length = (string as NSString).length
-        func top(_ span: ScrollSync.Span) -> CGFloat {
-            layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: min(span.preview.location, length - 1)),
-                                           effectiveRange: nil).minY
+        func top(_ span: ScrollSync.Span) -> Double {
+            Double(layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: min(span.preview.location, length - 1)),
+                                                  effectiveRange: nil).minY)
         }
         func isMarker(_ span: ScrollSync.Span) -> Bool {
             span.source.location < source.length && source.character(at: span.source.location) == DocumentText.markerPrefixUnit
@@ -259,35 +278,26 @@ extension NSTextView {
                               figure: figure(span.preview.location))
         }
         let visible = visibleRect
-        let y = visible.minY + visible.height * line - textContainerOrigin.y
-        let end = layoutManager.usedRect(for: textContainer!).maxY
-        func passage(_ from: ScrollSync.Anchor, _ fromY: CGFloat, _ to: ScrollSync.Anchor?, _ toY: CGFloat) -> ScrollSync.Passage {
-            let through = toY > fromY ? Double((y - fromY) / (toY - fromY)) : (y > fromY ? 1 : 0)
-            return ScrollSync.Passage(from: from, to: to, through: min(max(through, 0), 1))
-        }
-        // The block whose top is last at or above the reading line.
+        let y = Double(visible.minY + visible.height * line - textContainerOrigin.y)
+        // The block whose top is last at or above the reading line, and its page's blocks.
         let index = blocks.lastIndex { top($0) <= y }
-        guard let index else {
-            // Above the first block: from the top of the text, the first page's top edge.
-            let first = blocks[0]
-            if isMarker(first) { return ScrollSync.Passage(from: .pageTop, to: nil, through: 0) }
-            return passage(.pageTop, -textContainerOrigin.y, anchor(first), top(first))
+        // The page's marker: at or before the reading line's block (none: the first page).
+        var marker: Int?
+        if let index {
+            var i = index
+            while i >= 0, !isMarker(blocks[i]) { i -= 1 }
+            marker = i >= 0 ? i : nil
         }
-        let block = blocks[index]
-        let next = blocks[safe: index + 1]
-        if isMarker(block) {
-            // From the marker to the page's first block: from the page's top edge.
-            guard let next, !isMarker(next) else { return ScrollSync.Passage(from: .pageTop, to: nil, through: 0) }
-            return passage(.pageTop, top(block), anchor(next), top(next))
+        let page = marker.map { ScrollSync.pagePosition(at: blocks[$0].source.location, in: source).page } ?? 1
+        var knots = [ScrollSync.Knot(y: marker.map { top(blocks[$0]) } ?? -Double(textContainerOrigin.y), anchor: .pageTop)]
+        var next = (marker ?? -1) + 1
+        while next < blocks.count, !isMarker(blocks[next]) {
+            knots.append(.init(y: top(blocks[next]), anchor: anchor(blocks[next])))
+            next += 1
         }
-        // The text's first block (no page marker before it) starts at the first page's top
-        // edge, so that scrolled to the very top, the scan is too.
-        let from = index == 0 ? ScrollSync.Anchor.pageTop : anchor(block)
-        guard let next, !isMarker(next) else {
-            // The page's last block: on to the page's bottom edge, at the next marker.
-            return passage(from, top(block), .pageBottom, next.map(top) ?? end)
-        }
-        return passage(from, top(block), anchor(next), top(next))
+        let bottom = next < blocks.count ? top(blocks[next]) : Double(layoutManager.usedRect(for: textContainer).maxY)
+        knots.append(.init(y: max(bottom, knots.last?.y ?? bottom), anchor: .pageBottom))
+        return ScrollSync.PageMap(knots: knots, y: y, page: page)
     }
 
     /// The character starting the line at `fraction` of the visible height (0 the top).

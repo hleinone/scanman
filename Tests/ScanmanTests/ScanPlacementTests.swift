@@ -195,7 +195,8 @@ final class ScanFollowSmoothnessTests: XCTestCase {
     }
 }
 
-/// Following the preview block by block: a rendered image moves the scan through its area.
+/// Following the text block by block along its page (`ScrollSync.PageMap`): a rendered image
+/// moves the scan through its area; a short image tag is spread over the text around it.
 final class ScanFollowBlockTests: XCTestCase {
     private func line(_ text: String, top: Double) -> TextLine {
         TextLine(text: text, box: CGRect(x: 0.1, y: 1 - top - 0.03, width: 0.8, height: 0.03), confidence: 1)
@@ -209,41 +210,122 @@ final class ScanFollowBlockTests: XCTestCase {
 
     private let photo = Figure(id: "ab12cd", quad: Quad(rect: CGRect(x: 0.1, y: 0.2, width: 0.8, height: 0.4)), source: .user)
 
-    private func reading(_ passage: ScrollSync.Passage) -> ScrollSync.Reading {
-        .init(position: .init(page: 1, fraction: 0.5), snippet: "", line: 1.0 / 3, passage: passage)
+    /// A page as the preview shows it: a paragraph, a tall image, two more paragraphs.
+    private func map(at y: Double, imageHeight: Double = 400) -> ScrollSync.PageMap {
+        ScrollSync.PageMap(knots: [
+            .init(y: 0, anchor: .pageTop),
+            .init(y: 40, anchor: .init(snippet: "Ensimmäinen kappale alkaa tästä ja jatkuu.", fraction: 0)),
+            .init(y: 100, anchor: .init(figure: "ab12cd")),
+            .init(y: 100 + imageHeight, anchor: .init(snippet: "Toinen kappale kuvan alla kertoo lisää.", fraction: 0.6)),
+            .init(y: 200 + imageHeight, anchor: .init(snippet: "Sivun viimeinen rivi on tässä kohdassa.", fraction: 0.9)),
+            .init(y: 300 + imageHeight, anchor: .pageBottom),
+        ], y: y)
+    }
+
+    private func scanY(_ map: ScrollSync.PageMap) -> Double {
+        ScrollSync.scanY(following: .init(position: .init(page: 1, fraction: 0.5), snippet: "", line: 1.0 / 3, map: map),
+                         figures: [photo], lines: lines)
     }
 
     func testScrollingPastAnImageGoesEvenlyThroughItsArea() {
-        let passage = { (through: Double) in
-            ScrollSync.Passage(from: .init(figure: "ab12cd"),
-                               to: .init(snippet: "Toinen kappale kuvan alla kertoo lisää.", fraction: 0.6), through: through)
-        }
-        let ys = stride(from: 0.0, through: 1.0, by: 0.1).map {
-            ScrollSync.scanY(following: reading(passage($0)), figures: [photo], lines: lines)
-        }
+        let ys = stride(from: 100.0, through: 500, by: 40).map { scanY(map(at: $0)) }
         XCTAssertEqual(ys.first ?? 0, 0.2, accuracy: 0.0001, "the image's top")
         XCTAssertEqual(ys.last ?? 0, 0.7, accuracy: 0.0001, "the next text's line")
-        let steps = zip(ys.dropFirst(), ys).map { $0 - $1 }
-        for step in steps { XCTAssertEqual(step, 0.05, accuracy: 0.0001, "evenly") }
+        for step in zip(ys.dropFirst(), ys).map({ $0 - $1 }) { XCTAssertEqual(step, 0.05, accuracy: 0.0001, "evenly") }
     }
 
     func testTextBeforeAnImageGoesOnToTheImage() {
-        let passage = ScrollSync.Passage(from: .init(snippet: "Ensimmäinen kappale alkaa tästä ja jatkuu.", fraction: 0),
-                                         to: .init(figure: "ab12cd"), through: 0.5)
-        XCTAssertEqual(ScrollSync.scanY(following: reading(passage), figures: [photo], lines: lines), 0.15, accuracy: 0.0001)
+        XCTAssertEqual(scanY(map(at: 70)), 0.15, accuracy: 0.0001)
     }
 
-    func testThePagesLastBlockGoesOnToTheEndOfItsText() {
-        let text = ScrollSync.Passage(from: .init(snippet: "Sivun viimeinen rivi on tässä kohdassa.", fraction: 0.9),
-                                      to: nil, through: 1)
-        XCTAssertEqual(ScrollSync.scanY(following: reading(text), figures: [photo], lines: lines), 0.88, accuracy: 0.0001)
-        let image = ScrollSync.Passage(from: .init(figure: "ab12cd"), to: nil, through: 0.5)
-        XCTAssertEqual(ScrollSync.scanY(following: reading(image), figures: [photo], lines: lines), 0.4, accuracy: 0.0001)
+    func testThePageGoesFromItsTopToItsBottom() {
+        XCTAssertEqual(scanY(map(at: 0)), 0)
+        XCTAssertEqual(scanY(map(at: 700)), 1)
+        XCTAssertEqual(scanY(map(at: 650)), 0.925, accuracy: 0.0001)
     }
 
-    func testAnImageTagInTheMarkdownGoesThroughTheImagesArea() {
+    func testAShortImageTagIsSpreadOverTheTextAroundIt() {
+        // The Markdown: the image is one 10 pt tag line, covering 0.2 to 0.7 of the scan.
+        let ys = stride(from: 0.0, through: 310, by: 2).map { scanY(map(at: $0, imageHeight: 10)) }
+        let steps = zip(ys.dropFirst(), ys).map { $0 - $1 }
+        XCTAssertTrue(steps.allSatisfy { $0 >= -1e-9 }, "never back")
+        // Average speed over the page: 1 per 310 pt; at most 3.5 times that, here per 2 pt.
+        XCTAssertLessThanOrEqual(steps.max() ?? 0, 3.5 * 2 / 310 + 1e-9)
+        XCTAssertEqual(ys.first ?? -1, 0)
+        XCTAssertEqual(ys.last ?? -1, 1, accuracy: 1e-9)
+    }
+
+    func testAnImageTagWithoutAMapGoesThroughTheImagesArea() {
         let tag = ScrollSync.Reading(position: .init(page: 1, fraction: 0.5), snippet: "![Kuva](figure:ab12cd)",
                                      line: 1.0 / 3, figure: "ab12cd", figurePassed: 0.25)
         XCTAssertEqual(ScrollSync.scanY(following: tag, figures: [photo], lines: lines), 0.3, accuracy: 0.0001)
+    }
+}
+
+/// The scan's speed limit along a page (`ScrollSync.rateLimited`).
+final class RateLimitedMapTests: XCTestCase {
+    func testASteepPartIsSpreadToItsNeighboursKeepingTheEnds() {
+        let xs: [Double] = [0, 100, 200, 210, 300, 400]
+        let ys: [Double] = [0, 0.1, 0.2, 0.7, 0.8, 1]
+        let out = ScrollSync.rateLimited(xs: xs, ys: ys, cap: 3)
+        XCTAssertEqual(out.first, 0)
+        XCTAssertEqual(out.last ?? 0, 1, accuracy: 1e-12)
+        let limit = 3 * 1.0 / 400
+        for i in 0..<(xs.count - 1) {
+            let slope = (out[i + 1] - out[i]) / (xs[i + 1] - xs[i])
+            XCTAssertGreaterThanOrEqual(slope, -1e-12, "increasing")
+            XCTAssertLessThanOrEqual(slope, limit + 1e-12, "within the cap")
+        }
+        // The steep part takes all it may; its neighbours take the rest.
+        XCTAssertEqual(out[3] - out[2], 10 * limit, accuracy: 1e-12)
+        XCTAssertGreaterThan(out[2] - out[1], 0.1)
+        XCTAssertGreaterThan(out[4] - out[3] - 0, 0)
+    }
+
+    func testAnEvenMapStaysAsItIs() {
+        let xs: [Double] = [0, 50, 100, 300]
+        let ys: [Double] = [0, 0.2, 0.3, 1]
+        XCTAssertEqual(ScrollSync.rateLimited(xs: xs, ys: ys, cap: 3.5), ys)
+    }
+
+    func testAPartWithNoHeightGetsNone() {
+        let out = ScrollSync.rateLimited(xs: [0, 100, 100, 200], ys: [0, 0.3, 0.6, 1], cap: 3)
+        XCTAssertEqual(out[2], out[1], accuracy: 1e-12)
+        XCTAssertEqual(out.last ?? 0, 1, accuracy: 1e-12)
+    }
+}
+
+/// Going on from page to page along the page maps.
+@MainActor
+final class PageMapPageTests: XCTestCase {
+    private func map(page: Int, y: Double) -> ScrollSync.PageMap {
+        .init(knots: [.init(y: 100, anchor: .pageTop), .init(y: 130, anchor: .init(figure: "ab12cd")),
+                      .init(y: 190, anchor: .pageBottom)], y: y, page: page)
+    }
+
+    func testTheReadingIsOnItsMapsPage() {
+        // By its characters on page 9's marker line, by the blocks still page 8's end.
+        let reading = ScrollSync.Reading(position: .init(page: 9, fraction: 0), snippet: "", line: 1.0 / 3)
+        let followed = reading.following(map(page: 8, y: 189))
+        XCTAssertEqual(followed.position, .init(page: 8, fraction: 1))
+        XCTAssertEqual(reading.following(map(page: 9, y: 101)).position, reading.position)
+    }
+
+    func testReachingThePagesEdgeGoesOnAtOnce() {
+        XCTAssertTrue(TextScrollSync.reachedEdge(of: map(page: 8, y: 180), toward: 1))
+        XCTAssertFalse(TextScrollSync.reachedEdge(of: map(page: 8, y: 150), toward: 1))
+        XCTAssertTrue(TextScrollSync.reachedEdge(of: map(page: 8, y: 110), toward: -1))
+        XCTAssertFalse(TextScrollSync.reachedEdge(of: map(page: 8, y: 180), toward: -1))
+        XCTAssertFalse(TextScrollSync.reachedEdge(of: map(page: 8, y: 189), toward: 2), "not when skipping pages")
+    }
+
+    func testFollowingToThePagesEdgeShowsTheNextPageWithoutWaiting() {
+        let sync = TextScrollSync()
+        sync.cursorMoved(toPage: 8)
+        let base = ScrollSync.Reading(position: .init(page: 8, fraction: 0.99), snippet: "", line: 1.0 / 3)
+        sync.textScrolled(to: base.following(map(page: 8, y: 185)))
+        sync.textScrolled(to: ScrollSync.Reading(position: .init(page: 9, fraction: 0), snippet: "", line: 1.0 / 3)
+            .following(map(page: 9, y: 101)))
+        XCTAssertEqual(sync.page, 9)
     }
 }

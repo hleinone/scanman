@@ -36,9 +36,22 @@ enum ScrollSync {
         /// 1 its bottom): the scan goes through the image's area as the text scrolls past it.
         var figure: String? = nil
         var figurePassed: Double = 0
-        /// The block the reading line is in, as rendered in the preview, and how far through
-        /// it: the scan goes from the block's place to the next one's as the block scrolls by.
-        var passage: Passage? = nil
+        /// The reading line's page, block by block, as the text view shows it
+        /// (`PageMap`): the scan follows it through the page from its top to its bottom.
+        /// Set with `following(_:)`, so the page is the map's.
+        var map: PageMap? = nil
+
+        /// This reading along `map`: on the map's page. (By its characters the reading line
+        /// can already be on a page marker's line while by the blocks' tops it's still on the
+        /// page before; the scan must not take one page's place for the other's.)
+        func following(_ map: PageMap?) -> Reading {
+            var reading = self
+            reading.map = map
+            if let map, map.page != position.page {
+                reading.position = PagePosition(page: map.page, fraction: map.page < position.page ? 1 : 0)
+            }
+            return reading
+        }
     }
 
     /// Where a block of the text starts on the scan: its text, found by its words (its first
@@ -86,19 +99,83 @@ enum ScrollSync {
         return blocks
     }
 
-    /// The reading line `through` of the way (0 to 1) from the top of block `from` to the
-    /// top of the next block on the page, `to` (nil: `from` is the page's last block).
-    struct Passage: Equatable {
-        var from: Anchor
-        var to: Anchor?
-        var through: Double
+    /// A block's top in the text view (`y`, in points) and where it starts on the scan.
+    struct Knot: Equatable {
+        var y: Double
+        var anchor: Anchor
     }
 
-    /// Where on the scan (normalized, 0 at the top) the reading line is. Going through a
-    /// rendered block of the preview, the scan goes evenly from where the block starts on the
-    /// scan to where the next one does, so that a tall image moves it as much as its area on
-    /// the scan, and the space between blocks moves it on too. On an image (in the Markdown,
-    /// its tag), through the image's area. Else by the text (`scanY(snippet:...)`).
+    /// The reading line's page in the text view: its top edge (at its page marker, or the top
+    /// of the text), each block's top, and its bottom edge (at the next marker, or the end of
+    /// the text), top-down; and where the reading line is (`y`, in the same points).
+    struct PageMap: Equatable {
+        var knots: [Knot]
+        var y: Double
+        /// The page (1-based) the map is of.
+        var page: Int = 1
+    }
+
+    /// How much faster than on average over its page the scan may move through a part of the
+    /// text: an image tag, one short line in the Markdown, covers a big area on the scan, so
+    /// that area is spread over the text around it instead of racing past.
+    static let maxScanSpeed = 3.5
+
+    /// The scan places `ys` for text places `xs` (both increasing), changed so that between
+    /// two places the scan moves at most `cap` times its average speed: where it would move
+    /// faster, the excess goes to the nearest parts on either side with room for it, nearest
+    /// first. The first and last places stay; the result is increasing too.
+    static func rateLimited(xs: [Double], ys: [Double], cap: Double = maxScanSpeed) -> [Double] {
+        guard xs.count == ys.count, xs.count > 2, let x0 = xs.first, let xn = xs.last, xn > x0,
+              let y0 = ys.first, let yn = ys.last, yn > y0 else { return ys }
+        let n = xs.count - 1
+        let limit = cap * (yn - y0) / (xn - x0)
+        var rise = (0..<n).map { max(ys[$0 + 1] - ys[$0], 0) }
+        let room = (0..<n).map { (xs[$0 + 1] - xs[$0]) * limit }
+        for i in 0..<n where rise[i] > room[i] {
+            var excess = rise[i] - room[i]
+            rise[i] = room[i]
+            var distance = 1
+            while excess > 1e-12, distance <= n {
+                for j in [i - distance, i + distance] where j >= 0 && j < n {
+                    let spare = room[j] - rise[j]
+                    guard spare > 0 else { continue }
+                    let moved = min(spare, excess)
+                    rise[j] += moved
+                    excess -= moved
+                }
+                distance += 1
+            }
+        }
+        // Back to places, ending exactly where it did.
+        var out = [y0]
+        for r in rise { out.append(out.last! + r) }
+        let total = out.last! - y0
+        return out.map { total > 0 ? y0 + ($0 - y0) * (yn - y0) / total : $0 }
+    }
+
+    /// Where on the scan the reading line is along a page map: each knot's place on the scan
+    /// (going on, never back), rate limited (`rateLimited`), and between knots in proportion.
+    static func scanY(along map: PageMap, start: (Anchor) -> Double) -> Double {
+        let knots = map.knots
+        guard let first = knots.first, let last = knots.last else { return 0 }
+        if knots.count == 1 || map.y <= first.y { return start(first.anchor) }
+        var ys: [Double] = []
+        for knot in knots { ys.append(max(start(knot.anchor), ys.last ?? 0)) }
+        let xs = knots.map(\.y)
+        let limited = rateLimited(xs: xs, ys: ys)
+        if map.y >= last.y { return limited[limited.count - 1] }
+        let i = (xs.lastIndex { $0 <= map.y } ?? 0)
+        let width = xs[i + 1] - xs[i]
+        let through = width > 0 ? (map.y - xs[i]) / width : 1
+        return limited[i] + through * (limited[i + 1] - limited[i])
+    }
+
+    /// Where on the scan (normalized, 0 at the top) the reading line is. Along its page's
+    /// blocks (`map`): going through a block, the scan goes evenly from where the block
+    /// starts on the scan to where the next one does (an image's area, text found by its
+    /// words, the page's edges), so a tall image moves it as much as its area, and the space
+    /// between blocks moves it on too, at a limited speed (`rateLimited`). Without a map: on
+    /// an image, through its area; else by the text (`scanY(snippet:...)`).
     static func scanY(following reading: Reading, figures: [Figure], lines: [TextLine]) -> Double {
         func area(_ id: String?) -> CGRect? {
             guard let id, let rect = figures.first(where: { $0.id == id })?.rect, rect.height > 0 else { return nil }
@@ -110,19 +187,8 @@ enum ScrollSync {
             if let rect = area(anchor.figure) { return Double(rect.minY) }
             return scanY(snippet: anchor.snippet, fraction: anchor.fraction, lines: lines)
         }
-        if let passage = reading.passage {
-            let from = start(passage.from)
-            let end: Double
-            if let to = passage.to {
-                end = start(to)
-            } else if let rect = area(passage.from.figure) {
-                end = Double(rect.maxY)
-            } else {
-                // The page's last block: on to the end of the page's text.
-                end = max(from, lines.map { 1 - Double($0.box.minY) }.max() ?? from)
-            }
-            let through = min(max(passage.through, 0), 1)
-            return clamped(from + through * (end - from))
+        if let map = reading.map {
+            return clamped(scanY(along: map, start: start))
         }
         if let rect = area(reading.figure) {
             return clamped(Double(rect.minY) + min(max(reading.figurePassed, 0), 1) * Double(rect.height))

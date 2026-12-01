@@ -153,10 +153,10 @@ struct MarkdownPreview: NSViewRepresentable {
                                            guard let storage, index < storage.length else { return nil }
                                            return storage.attribute(RichExport.figureIDKey, at: index, effectiveRange: nil) as? String
                                        })
-            reading.passage = view.passage(atLine: view.readingLine, blocks: spans, source: source) { index in
+            reading = reading.following(view.pageMap(atLine: view.readingLine, blocks: spans, source: source) { index in
                 guard let storage, index < storage.length else { return nil }
                 return storage.attribute(RichExport.figureIDKey, at: index, effectiveRange: nil) as? String
-            }
+            })
             onScroll(ScrollSync.point(at: top, in: source), reading, force || scroll.isUserScrolling)
         }
 

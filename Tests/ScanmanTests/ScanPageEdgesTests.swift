@@ -27,18 +27,22 @@ final class ScanPageEdgesTests: XCTestCase {
     }
 
     func testThePageEdgesAreTheScansEdges() {
-        func reading(_ passage: ScrollSync.Passage) -> ScrollSync.Reading {
-            .init(position: .init(page: 1, fraction: 0), snippet: "", line: 0, passage: passage)
+        func scanY(at y: Double) -> Double {
+            let map = ScrollSync.PageMap(knots: [
+                .init(y: 0, anchor: .pageTop),
+                .init(y: 50, anchor: .init(snippet: "Otsikko sivun alussa", fraction: 0)),
+                .init(y: 200, anchor: .init(snippet: "Sivun viimeinen rivi päättyy tähän", fraction: 0.95)),
+                .init(y: 300, anchor: .pageBottom),
+            ], y: y)
+            return ScrollSync.scanY(following: .init(position: .init(page: 1, fraction: 0), snippet: "", line: 0, map: map),
+                                    figures: [], lines: lines)
         }
-        let first = ScrollSync.Anchor(snippet: "Otsikko sivun alussa", fraction: 0)
-        XCTAssertEqual(ScrollSync.scanY(following: reading(.init(from: .pageTop, to: first, through: 0)), figures: [], lines: lines), 0)
-        XCTAssertEqual(ScrollSync.scanY(following: reading(.init(from: .pageTop, to: first, through: 1)), figures: [], lines: lines),
-                       0.12, accuracy: 0.0001)
-        let last = ScrollSync.Anchor(snippet: "Sivun viimeinen rivi päättyy tähän", fraction: 0.95)
-        XCTAssertEqual(ScrollSync.scanY(following: reading(.init(from: last, to: .pageBottom, through: 1)), figures: [], lines: lines), 1)
+        XCTAssertEqual(scanY(at: 0), 0)
+        XCTAssertEqual(scanY(at: 50), 0.12, accuracy: 0.0001)
+        XCTAssertEqual(scanY(at: 300), 1)
     }
 
-    /// The Markdown in a text view: the passage at the reading line at the text's very top,
+    /// The Markdown in a text view: the page map at the reading line at the text's very top,
     /// with page 2's marker at it, and at the very end.
     func testScrolledToTheTopTheMarkerAndTheEnd() throws {
         let scroll = MarkdownEditor.textKit1ScrollView()
@@ -52,8 +56,8 @@ final class ScanPageEdgesTests: XCTestCase {
         let source = view.string as NSString
         let blocks = ScrollSync.blocks(in: source)
         func scanY(atLine line: Double) -> Double? {
-            view.passage(atLine: line, blocks: blocks, source: source, figure: { _ in nil }).map {
-                ScrollSync.scanY(following: .init(position: .init(page: 1, fraction: 0), snippet: "", line: line, passage: $0),
+            view.pageMap(atLine: line, blocks: blocks, source: source, figure: { _ in nil }).map {
+                ScrollSync.scanY(following: .init(position: .init(page: 1, fraction: 0), snippet: "", line: line, map: $0),
                                  figures: [], lines: lines)
             }
         }

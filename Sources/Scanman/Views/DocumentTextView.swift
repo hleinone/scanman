@@ -237,13 +237,28 @@ struct DocumentTextView: View {
                 }
                 ScanPageToolbar(set: set, pageID: pageID, actions: pageActions)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                    .onChange(of: pageID, initial: true) { onShownPage(pageID) }
+                    .onChange(of: pageID, initial: true) {
+                        onShownPage(pageID)
+                        preloadScans(around: followed)
+                    }
                 Text("Page \(number)")
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(.regularMaterial, in: Capsule())
                     .padding(8)
             }
+        }
+    }
+
+    /// Loads the scans of the pages before and after page `number` (in the document's order)
+    /// ahead of time, so that following the text on to them shows them at once.
+    private func preloadScans(around number: Int) {
+        let urls = [number - 1, number + 1].compactMap { set.documentPageIDs[safe: $0 - 1].flatMap(set.page) }
+            .filter { !set.isImageMissing($0.id) }
+            .map { (set.url(for: $0), $0.imageVersion) }
+        guard !urls.isEmpty else { return }
+        Task.detached(priority: .utility) {
+            for (url, version) in urls { _ = ThumbnailCache.shared.image(for: url, version: version, maxPixel: 2000) }
         }
     }
 

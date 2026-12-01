@@ -127,12 +127,13 @@ struct MarkdownEditor: NSViewRepresentable {
             guard parent.isActive, let onScroll = parent.onScroll, let view = scroll.documentView as? NSTextView else { return }
             let string = view.string as NSString
             func figure(_ index: Int) -> String? {
-                Markdown.figureID(inLine: string.substring(with: string.lineRange(for: NSRange(location: index, length: 0))))
+                Markdown.figureID(inLine: string.substring(with: string.lineRange(for: NSRange(location: index, length: 0)))
+                    .trimmingCharacters(in: .whitespacesAndNewlines))
             }
             var reading = view.reading(atLine: view.readingLine, in: string, atTop: view.isScrolledToTop, figure: figure)
             if blocks == nil || blocksLength != string.length { blocks = ScrollSync.blocks(in: string) }
             blocksLength = string.length
-            reading.passage = view.passage(atLine: view.readingLine, blocks: blocks ?? [], source: string, figure: figure)
+            reading = reading.following(view.pageMap(atLine: view.readingLine, blocks: blocks ?? [], source: string, figure: figure))
             onScroll(ScrollSync.point(at: view.topVisibleCharacter, in: string), reading, force || scroll.isUserScrolling)
         }
 
