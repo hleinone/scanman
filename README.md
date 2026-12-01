@@ -91,7 +91,7 @@ Anthropic's Claude to read the page:
    and after it in an editor. The `[?]` is selected, so you can just type the word, and you can
    correct other words there too. Return goes to the next gap (Shift-Return adds a line);
    **Leave as [?]** keeps a mark. **Done** (⌘S) saves the text as the page's text (after
-   combining, as the page's part of the document text); **Cancel** discards the whole session.
+   combining, as the page's section of the document text); **Cancel** discards the whole session.
 
    Where to zoom is estimated, not exact: Scanman finds the rows of writing in the scan image,
    uses lines that Apple's text recognition also read as anchors, and counts rows between them
@@ -126,16 +126,21 @@ In Finishing:
   paragraph continues on the next page, the marker comes after the paragraph. The exports made
   from the text leave the markers out.
 - The text can be edited: headings, emphasis and other finishing touches, with Find & Replace,
-  spell checking and a Markdown preview. **Details** sets the title, author, date and other
-  details written into the exports' metadata.
+  spell checking and a Markdown preview. It's saved by itself a moment after you stop typing
+  (and when you leave Finishing or quit). **Details** sets the title, author, date and other
+  details written into the exports' metadata; they're saved as you type them too.
 - Pages that still have [?] gaps are listed above the text, with **Fill Gaps** to fill them on
-  the page, where each one is shown on the scan; the filled text goes into the page's part of the
+  the page, where each one is shown on the scan; the filled text goes into the page's section of the
   document text.
 - **Read Again**, **Improve with AI** and **Rescan** on a page ask first, then replace that
-  page's part of the document text (between its page markers) with its new text. Your other
+  page's section of the document text (between its page markers) with its new text. Your other
   edits stay, and Undo brings the old text back.
 - Pages added after combining aren't in the document text until you click **Add to Document**;
-  removed pages' parts stay until **Remove from Document**.
+  removed pages' sections stay until **Remove from Document**.
+- Pages moved in the list after combining keep their place (and number) in the document text
+  until you click **Reorder Document**, which puts the pages' sections in the new order and
+  numbers the page markers anew. Until then, "Page N" in Finishing, in dialogs and in messages is
+  the page's number in the document text, and the exports follow the document's order.
 - **Combine Again** makes the document text anew from the pages, replacing your edits (it asks
   first, and Undo brings them back).
 
@@ -152,7 +157,7 @@ The preview, the website and the PDF from the document text understand full Mark
 strikethrough, `<u>underline</u>`, quotes, nested and task lists, code, links, rules and tables
 with alignment. Other HTML is shown as text.
 
-- Claude returns the areas it finds with its transcription, and reading a page finds areas on
+- Claude returns the areas it finds with its text, and reading a page finds areas on
   its own (dense blocks of ink that aren't text). Both go into the text right away, at their
   place; areas you remove stay removed when the page is read again.
 - Selecting an image (the cursor in its tag, a click on its area on the scan, or a click on it in
@@ -169,7 +174,7 @@ with alignment. Other HTML is shown as text.
 The exports are in Finishing, under **Export PDF** in the toolbar (the button exports the PDF
 from the document text; the arrow next to it offers all four):
 
-- **Searchable PDF of the Scans**: the scanned pages, with each page's part of the document text
+- **Searchable PDF of the Scans**: the scanned pages (in the document's order), with each page's section of the document text
   as an invisible layer, so the PDF can be searched and its text copied. Saved as
   "<set name>.pdf".
 - **PDF from the Document Text**: the document text typeset anew on A4, with its headings, lists,
@@ -196,7 +201,7 @@ its text.
     Tax return 2025 (website)/   Website (Folder)
 ```
 
-Removed pages and sets are moved to the Trash, so they can be recovered in Finder. If a page's image file goes missing (for
+Removed pages and sets, and the old images of rescanned or rotated pages, are moved to the Trash, so they can be recovered in Finder. If a page's image file goes missing (for
 example the drive with the library isn't connected), the page and its text are kept and the page
 is marked **Image missing** until the file is back.
 
@@ -207,7 +212,7 @@ with AI. You pick it when you create the set (preselected from Settings > Text r
 Default language for new sets, Finnish to start with) and can change it in the toolbar's
 language menu or with **Edit Set…** in the set's right-click menu. Scanman then offers to read
 all pages again; pages you've corrected by hand keep your text, and once the set is combined
-the document text isn't changed (**Read Again** on a page updates its part of it). Sets made before this setting existed are treated as Finnish.
+the document text isn't changed (**Read Again** on a page updates its section of it). Sets made before this setting existed are treated as Finnish.
 
 **App language.** The app itself is available in English and Finnish. Pick one under
 Settings > General > App language (or System Default to follow macOS). Scanman offers to restart
