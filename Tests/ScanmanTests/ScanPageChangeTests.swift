@@ -9,15 +9,6 @@ import SwiftUI
 /// on by hand, so nothing here depends on how fast the machine is.
 @MainActor
 final class ScanPageChangeTests: XCTestCase {
-    /// Overlay scrollers, as with a trackpad, so the page's width doesn't depend on the Mac's
-    /// scroll bar setting (CI machines without a trackpad show scroll bars that take 17 points).
-    override func setUp() {
-        UserDefaults.standard.setVolatileDomain(["AppleShowScrollBars": "WhenScrolling"], forName: UserDefaults.argumentDomain)
-    }
-
-    override func tearDown() {
-        UserDefaults.standard.removeVolatileDomain(forName: UserDefaults.argumentDomain)
-    }
     private func image(width: Int = 1000, height: Int = 2000) -> CGImage {
         let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
@@ -67,13 +58,16 @@ final class ScanPageChangeTests: XCTestCase {
         XCTAssertGreaterThan(bottom, 1000)
         // Page 4: the text is a fifth of the way down it.
         let after = try showPage(4, follow: .init(y: 0.2, at: 1.0 / 3, forward: true, token: 2), memory: memory, window: window, clock: clock)
-        let target = 0.2 * 2000 - 300 / after.scroll.magnification / 3
+        // What shows of the page, in its own points: the view less any scroll bars (always
+        // shown on a Mac without a trackpad, like GitHub's).
+        let visible = after.scroll.contentView.bounds.height
+        let target = 0.2 * 2000 - visible / 3
         XCTAssertEqual(after.offsets.first ?? -1, 0, accuracy: 1, "starts at the top")
         XCTAssertEqual(after.offsets.last ?? -1, target, accuracy: 1.5, "ends where the text is (to the pixel)")
         // On the way: only down, never past the text, so never the middle of the page.
         XCTAssertTrue(zip(after.offsets.dropFirst(), after.offsets).allSatisfy { $0 >= $1 - 1.5 })
         XCTAssertTrue(after.offsets.allSatisfy { $0 <= target + 1.5 })
-        XCTAssertEqual(after.scroll.magnification, 0.4, accuracy: 0.001, "fit width kept")
+        XCTAssertEqual(after.scroll.magnification, after.scroll.contentView.frame.width / 1000, accuracy: 0.001, "fit width kept")
     }
 
     func testGoingBackStartsAtTheBottomOfThePageBefore() throws {
@@ -83,8 +77,9 @@ final class ScanPageChangeTests: XCTestCase {
         let clock = ManualClock()
         _ = try showPage(5, follow: .init(y: 0.05, at: 1.0 / 3, token: 1), memory: memory, window: window, clock: clock, eases: false)
         let after = try showPage(4, follow: .init(y: 0.5, at: 1.0 / 3, forward: false, token: 2), memory: memory, window: window, clock: clock, eases: false)
-        let bottom = 2000 - 300 / after.scroll.magnification
-        let target = 0.5 * 2000 - 300 / after.scroll.magnification / 3
+        let visible = after.scroll.contentView.bounds.height
+        let bottom = 2000 - visible
+        let target = 0.5 * 2000 - visible / 3
         XCTAssertEqual(after.offsets.first ?? -1, bottom, accuracy: 1, "starts at the bottom")
         XCTAssertEqual(after.offsets.last ?? -1, target, accuracy: 1.5)
         XCTAssertTrue(zip(after.offsets.dropFirst(), after.offsets).allSatisfy { $0 <= $1 + 1.5 }, "only up")
