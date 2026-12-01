@@ -82,7 +82,8 @@ final class DocumentViewSyncSelectionTests: XCTestCase {
     }
 
     func testTheScanFollowingToAnotherPageClearsTheSelection() async throws {
-        let sync = DocumentViewSync()
+        let clock = ManualClock()
+        let sync = DocumentViewSync(clock: clock)
         sync.select("ef56gh", page: 7)
         XCTAssertEqual(sync.shownPage, 7)
         // Scrolling within page 7 keeps it.
@@ -90,7 +91,7 @@ final class DocumentViewSyncSelectionTests: XCTestCase {
         XCTAssertEqual(sync.selection.figure, "ef56gh")
         // Scrolling on to page 6: once the scan follows there, the selection is gone.
         sync.textScrolled(to: reading(page: 6))
-        try await Task.sleep(for: .milliseconds(300))
+        await clock.advance(by: .milliseconds(300))
         XCTAssertNil(sync.selection.figure)
         XCTAssertEqual(sync.shownPage, 6)
     }
@@ -98,10 +99,11 @@ final class DocumentViewSyncSelectionTests: XCTestCase {
     /// Clicking an image whose page the scan doesn't show: a follow still waiting from the
     /// scrolling before must not take the scan back and clear the selection.
     func testASelectionCancelsAFollowStillWaiting() async throws {
-        let sync = DocumentViewSync()
+        let clock = ManualClock()
+        let sync = DocumentViewSync(clock: clock)
         sync.textScrolled(to: reading(page: 5))   // waits to switch pages
         sync.select("ef56gh", page: 7)
-        try await Task.sleep(for: .milliseconds(300))
+        await clock.advance(by: .milliseconds(300))
         XCTAssertEqual(sync.selection.figure, "ef56gh")
         XCTAssertEqual(sync.shownPage, 7)
     }

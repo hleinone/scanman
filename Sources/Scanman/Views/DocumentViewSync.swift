@@ -32,7 +32,13 @@ final class DocumentViewSync: ObservableObject {
     private var token = 0
     private var pending: Task<Void, Never>?
     /// When the reading line first left the shown page, while the scan hasn't followed yet.
-    private var leftPageAt: ContinuousClock.Instant?
+    private var leftPageAt: Duration?
+    /// The time the page changes go by (the real clock; one moved by hand in tests).
+    private let clock: SyncClock
+
+    init(clock: SyncClock? = nil) {
+        self.clock = clock ?? RealClock.shared
+    }
     /// How long scrolling must settle before the scan goes to another page, so pages don't
     /// flicker past.
     private static let pageChangeDelay: Duration = .milliseconds(120)
@@ -59,12 +65,13 @@ final class DocumentViewSync: ObservableObject {
             show(point)
             return
         }
-        let now = ContinuousClock.now
+        let now = clock.now
         let left = leftPageAt ?? now
         leftPageAt = left
         let delay = min(Self.pageChangeDelay, max(.zero, left + Self.pageChangeMaxDelay - now))
+        let clock = clock
         pending = Task { [weak self] in
-            try? await Task.sleep(for: delay)
+            try? await clock.sleep(for: delay)
             guard !Task.isCancelled else { return }
             self?.show(point)
         }

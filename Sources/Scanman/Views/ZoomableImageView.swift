@@ -77,6 +77,8 @@ struct ZoomableImageView: NSViewRepresentable {
     /// Where the scan was on the page before: a new view starts there (`ScanPlacement`), and
     /// keeps it up to date.
     var placement: ScanPlacementMemory? = nil
+    /// The time the easing goes by (the real clock; one moved by hand in tests).
+    var clock: SyncClock = RealClock.shared
     /// The page's number in the document, for `placement`.
     var pageNumber = 0
 
@@ -103,6 +105,7 @@ struct ZoomableImageView: NSViewRepresentable {
         var lastFollow: CGFloat?
         /// Eases the scan to where a follow sends it.
         var easer: FollowEaser?
+        var clock: SyncClock?
 
         deinit {
             if let resizeObserver { NotificationCenter.default.removeObserver(resizeObserver) }
@@ -126,6 +129,7 @@ struct ZoomableImageView: NSViewRepresentable {
         coordinator.mode = preferredFit == .none ? .page : preferredFit
         coordinator.placement = placement
         coordinator.pageNumber = pageNumber
+        coordinator.clock = clock
         if let last = placement?.last {
             coordinator.entry = last
             coordinator.mode = last.fit
@@ -290,7 +294,7 @@ struct ZoomableImageView: NSViewRepresentable {
             clip.setBoundsOrigin(clip.constrainBoundsRect(bounds).origin)
             scroll.reflectScrolledClipView(clip)
         } else if y != coordinator.lastFollow {
-            let easer = coordinator.easer ?? FollowEaser()
+            let easer = coordinator.easer ?? FollowEaser(clock: coordinator.clock ?? RealClock.shared)
             coordinator.easer = easer
             easer.move(scroll, to: y)
         }
@@ -304,35 +308,35 @@ struct ZoomableImageView: NSViewRepresentable {
         private var target: CGFloat = 0
         /// Where the ease has got to (the view rounds its offset to whole pixels).
         private var current: CGFloat?
-        private var timer: Timer?
-        private var last = Date()
+        /// Stops the frames, while they come.
+        private var timer: (() -> Void)?
+        private let clock: SyncClock
+        private var last: Duration = .zero
+
+        init(clock: SyncClock) { self.clock = clock }
 
         func move(_ scroll: NSScrollView, to y: CGFloat) {
             if self.scroll !== scroll || timer == nil { current = scroll.contentView.bounds.minY }
             self.scroll = scroll
             target = y
             guard timer == nil else { return }
-            last = Date()
-            let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.step() }
-            }
-            RunLoop.main.add(timer, forMode: .common)
-            self.timer = timer
+            last = clock.now
+            timer = clock.everyFrame { [weak self] in self?.step() }
         }
 
         var isRunning: Bool { timer != nil }
 
         func stop() {
-            timer?.invalidate()
+            timer?()
             timer = nil
         }
 
         private func step() {
             guard let scroll, (scroll as? ZoomScrollView)?.isInteracting != true else { return stop() }
-            let now = Date()
+            let now = clock.now
             let clip = scroll.contentView
             var bounds = clip.bounds
-            let y = ScanFollow.eased(from: current ?? bounds.minY, to: target, dt: now.timeIntervalSince(last))
+            let y = ScanFollow.eased(from: current ?? bounds.minY, to: target, dt: (now - last).seconds)
             current = y
             bounds.origin.y = y
             last = now
@@ -341,7 +345,7 @@ struct ZoomableImageView: NSViewRepresentable {
             if y == target { stop() }
         }
 
-        deinit { timer?.invalidate() }
+        deinit { MainActor.assumeIsolated { timer?() } }
     }
 
     /// Zoom limits: from the whole page to `maxZoom` times that.

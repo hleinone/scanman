@@ -5,7 +5,8 @@ import SwiftUI
 
 /// The scan going to another page while it follows the text: placed at once at the new page's
 /// top (going forward) or bottom (going back), at the same zoom, then eased to the place the
-/// text is at, never by way of the page's middle.
+/// text is at, never by way of the page's middle. The easing's frames come from a clock moved
+/// on by hand, so nothing here depends on how fast the machine is.
 @MainActor
 final class ScanPageChangeTests: XCTestCase {
     private func image(width: Int = 1000, height: Int = 2000) -> CGImage {
@@ -17,24 +18,29 @@ final class ScanPageChangeTests: XCTestCase {
     }
 
     /// Shows page `number` in a fresh scan view (as a page change does), following the text
-    /// to `follow`, and returns the scroll offsets seen over the next 400 ms, and the view.
+    /// to `follow`, and returns the scroll offsets: where the page was placed, then after each
+    /// frame of the easing over the next 400 ms (by `clock`, moved on by hand), and the view.
     private func showPage(_ number: Int, follow: ZoomableImageView.Follow, memory: ScanPlacementMemory,
-                          window: NSWindow) -> (offsets: [CGFloat], scroll: NSScrollView) {
+                          window: NSWindow, clock: ManualClock, eases: Bool = true) throws -> (offsets: [CGFloat], scroll: NSScrollView) {
         let view = ZoomableImageView(image: image(), focus: nil, focusToken: 0,
                                      command: .init(kind: .none, token: 0), preferredFit: .constant(.width),
-                                     follow: follow, placement: memory, pageNumber: number)
+                                     follow: follow, placement: memory, clock: clock, pageNumber: number)
         let host = NSHostingView(rootView: view.frame(width: 400, height: 300))
         host.frame = CGRect(x: 0, y: 0, width: 400, height: 300)
         window.contentView = host
-        var offsets: [CGFloat] = []
+        // Let the view lay out and place the page (its updates come on later run loop turns);
+        // the easing starts then and waits for the clock's frames.
         var scroll: NSScrollView?
-        let end = Date().addingTimeInterval(0.4)
-        while Date() < end {
-            RunLoop.main.run(until: Date().addingTimeInterval(1.0 / 120))
+        let giveUp = Date().addingTimeInterval(5)
+        while !(scroll.map { $0.magnification > 0 } ?? false) || (eases && !clock.hasFrames), Date() < giveUp {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.005))
             scroll = scroll ?? Self.find(NSScrollView.self, in: host)
-            if let scroll, scroll.magnification > 0 { offsets.append(scroll.contentView.bounds.minY) }
         }
-        return (offsets, scroll!)
+        let found = try XCTUnwrap(scroll, "the view was never laid out")
+        if eases { XCTAssertTrue(clock.hasFrames, "the scan never started easing") }
+        var offsets = [found.contentView.bounds.minY]
+        clock.stepFrames(48) { offsets.append(found.contentView.bounds.minY) }
+        return (offsets, found)
     }
 
     private static func find<T: NSView>(_ type: T.Type, in view: NSView) -> T? {
@@ -45,12 +51,13 @@ final class ScanPageChangeTests: XCTestCase {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.borderless],
                               backing: .buffered, defer: false)
         let memory = ScanPlacementMemory()
+        let clock = ManualClock()
         // Page 3 followed to its end.
-        let before = showPage(3, follow: .init(y: 0.95, at: 1.0 / 3, token: 1), memory: memory, window: window)
+        let before = try showPage(3, follow: .init(y: 0.95, at: 1.0 / 3, token: 1), memory: memory, window: window, clock: clock, eases: false)
         let bottom = try XCTUnwrap(before.offsets.last)
         XCTAssertGreaterThan(bottom, 1000)
         // Page 4: the text is a fifth of the way down it.
-        let after = showPage(4, follow: .init(y: 0.2, at: 1.0 / 3, forward: true, token: 2), memory: memory, window: window)
+        let after = try showPage(4, follow: .init(y: 0.2, at: 1.0 / 3, forward: true, token: 2), memory: memory, window: window, clock: clock)
         let target = 0.2 * 2000 - 300 / after.scroll.magnification / 3
         XCTAssertEqual(after.offsets.first ?? -1, 0, accuracy: 1, "starts at the top")
         XCTAssertEqual(after.offsets.last ?? -1, target, accuracy: 1.5, "ends where the text is (to the pixel)")
@@ -64,8 +71,9 @@ final class ScanPageChangeTests: XCTestCase {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.borderless],
                               backing: .buffered, defer: false)
         let memory = ScanPlacementMemory()
-        _ = showPage(5, follow: .init(y: 0.05, at: 1.0 / 3, token: 1), memory: memory, window: window)
-        let after = showPage(4, follow: .init(y: 0.5, at: 1.0 / 3, forward: false, token: 2), memory: memory, window: window)
+        let clock = ManualClock()
+        _ = try showPage(5, follow: .init(y: 0.05, at: 1.0 / 3, token: 1), memory: memory, window: window, clock: clock, eases: false)
+        let after = try showPage(4, follow: .init(y: 0.5, at: 1.0 / 3, forward: false, token: 2), memory: memory, window: window, clock: clock, eases: false)
         let bottom = 2000 - 300 / after.scroll.magnification
         let target = 0.5 * 2000 - 300 / after.scroll.magnification / 3
         XCTAssertEqual(after.offsets.first ?? -1, bottom, accuracy: 1, "starts at the bottom")

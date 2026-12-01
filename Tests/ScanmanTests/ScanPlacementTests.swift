@@ -79,7 +79,8 @@ final class ScanPlacementTests: XCTestCase {
 
     @MainActor
     func testSteadyScrollingStillGoesToTheNextPage() async throws {
-        let sync = DocumentViewSync()
+        let clock = ManualClock()
+        let sync = DocumentViewSync(clock: clock)
         func reading(_ page: Int, _ fraction: Double) -> ScrollSync.FollowPoint {
             .init(position: .init(page: page, fraction: fraction), line: 1.0 / 3)
         }
@@ -88,7 +89,7 @@ final class ScanPlacementTests: XCTestCase {
         // On page 2, a scroll every 50 ms: the scan doesn't wait for the scrolling to stop.
         for step in 0..<12 {
             sync.textScrolled(to: reading(2, Double(step) / 100))
-            try await Task.sleep(for: .milliseconds(50))
+            await clock.advance(by: .milliseconds(50))
         }
         XCTAssertEqual(sync.page, 2)
     }
