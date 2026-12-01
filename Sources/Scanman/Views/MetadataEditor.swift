@@ -34,9 +34,15 @@ struct MetadataEditor: View {
                 TextField("Author", text: $draft.author, prompt: Text("First Name Last Name"))
                 LabeledContent("Date") { DateDetailField(date: $draft.date) }
                 LabeledContent("Language") { languageField(default: defaults.language) }
-                TextField("Description", text: $draft.description, prompt: Text("A short description of the document"), axis: .vertical)
-                    .lineLimit(2...4)
-                TextField("Keywords", text: $draft.keywords, prompt: Text("subject, place, year"))
+                // All of the text shows, focused or not (growing, then scrolling).
+                LabeledContent("Description") {
+                    GrowingTextField(text: $draft.description,
+                                     placeholder: String(localized: "A short description of the document"), maxLines: 6)
+                }
+                LabeledContent("Keywords") {
+                    GrowingTextField(text: $draft.keywords, placeholder: String(localized: "subject, place, year"),
+                                     maxLines: 3, singleParagraph: true)
+                }
                 TextField("Source", text: $draft.source, prompt: Text("E.g. an archive or a collection"))
             }
             .formStyle(.columns)
@@ -315,9 +321,9 @@ struct SuggestionBox: View {
     }
 }
 
-/// A filled button with a white label and icon that looks the same whether its window is
-/// active or not; only a disabled one is faded. Purple, as the app's other AI marks are: not
-/// the accent colour, which with the Graphite accent is the same grey as a turned-off button.
+/// A neutral button with its icon and label in the AI purple (as the app's other AI marks),
+/// drawn the same whether its window is active or not; only a disabled one is faded. Not the
+/// accent colour, which with the Graphite accent is the same grey as a turned-off button.
 struct AIButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
@@ -325,14 +331,14 @@ struct AIButtonStyle: ButtonStyle {
         configuration.label
             .labelStyle(.titleAndIcon)
             .font(.body.weight(.medium))
-            .foregroundStyle(Color.white)
+            .foregroundStyle(Color(nsColor: .systemPurple))
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
             .background(
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Color(nsColor: .systemPurple))
+                    .fill(Color.primary.opacity(configuration.isPressed ? 0.16 : 0.07))
                     .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(Color.black.opacity(configuration.isPressed ? 0.2 : 0)))
+                        .strokeBorder(Color.primary.opacity(0.18), lineWidth: 1))
             )
             .opacity(isEnabled ? 1 : 0.4)
             .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
