@@ -88,10 +88,18 @@ struct MarkdownEditor: NSViewRepresentable {
     /// False to show the text read-only (a page's text after combining).
     var isEditable = true
 
-    final class Coordinator: NSObject, NSTextViewDelegate {
+    final class Coordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         var parent: MarkdownEditor
         var restyling = false
         var scrollObserver: NSObjectProtocol?
+        /// The stored text last sent to `parent.text` or set from it: a text the binding
+        /// brings back unchanged needn't be compared with (or converted from) the view's.
+        var lastText: String?
+        /// The characters changed since the text was last styled: the range they're now in
+        /// and the change in length, for one edit; nil when unknown (several edits), so all
+        /// of the text is styled again.
+        private var pendingEdit: (range: NSRange, delta: Int)?
+        private var pendingEdits = 0
 
         deinit {
             if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
@@ -151,9 +159,23 @@ struct MarkdownEditor: NSViewRepresentable {
         func textDidChange(_ notification: Notification) {
             follow.invalidate()
             guard let view = notification.object as? NSTextView else { return }
-            parent.text = MarkdownEditor.stored(view.string)
-            restyle(view)
+            let stored = MarkdownEditor.stored(view.string)
+            lastText = stored
+            parent.text = stored
+            if pendingEdits == 1, let edit = pendingEdit {
+                restyle(view, edited: edit.range, delta: edit.delta)
+            } else {
+                restyle(view)
+            }
             parent.tools.textChanged()
+        }
+
+        /// Notes where the characters changed (not when only styles did), for `textDidChange`.
+        func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions,
+                         range editedRange: NSRange, changeInLength delta: Int) {
+            guard editedMask.contains(.editedCharacters), !restyling else { return }
+            pendingEdits += 1
+            pendingEdit = (editedRange, delta)
         }
 
         /// Every edit, typing included: refused if
@@ -243,23 +265,61 @@ struct MarkdownEditor: NSViewRepresentable {
             }
         }
 
+        /// Styles all of the text.
         func restyle(_ view: NSTextView) {
+            guard let storage = view.textStorage else { return }
+            restyle(view, lines: NSRange(location: 0, length: storage.length))
+            pendingEdit = nil
+            pendingEdits = 0
+        }
+
+        /// Styles the lines of one edit (`edited`, the range its characters are now in, and the
+        /// change in length): only those lines, unless the edit may change how others look (a
+        /// code fence anywhere in the text, or an indented line by the edit), then all of it.
+        func restyle(_ view: NSTextView, edited: NSRange, delta: Int) {
+            pendingEdit = nil
+            pendingEdits = 0
+            guard let storage = view.textStorage else { return }
+            let string = storage.string as NSString
+            guard let lines = MarkdownEditor.restyleRange(forEdit: edited, in: string) else { return restyle(view) }
+            // Code and link ranges outside the restyled lines stay, moved by the edit.
+            let oldEnd = NSMaxRange(lines) - delta
+            unchecked = unchecked.compactMap { range in
+                if NSMaxRange(range) <= lines.location { return range }
+                if range.location >= oldEnd { return NSRange(location: range.location + delta, length: range.length) }
+                return nil
+            }
+            restyle(view, lines: lines, keeping: true)
+        }
+
+        /// Styles the whole lines in `range`: body text, code and links dimmed, headings bold,
+        /// image tag lines dimmed (red without an area), page markers as labels.
+        /// The lines last styled (for tests).
+        private(set) var lastRestyled: NSRange?
+
+        private func restyle(_ view: NSTextView, lines range: NSRange, keeping: Bool = false) {
             guard !restyling, let storage = view.textStorage else { return }
+            lastRestyled = range
             restyling = true
             defer { restyling = false }
-            let full = NSRange(location: 0, length: storage.length)
             storage.beginEditing()
-            storage.setAttributes(MarkdownEditor.bodyAttributes, range: full)
-            unchecked = MarkdownEditor.codeAndLinkRanges(in: storage.string as NSString)
-            for range in unchecked {
+            storage.setAttributes(MarkdownEditor.bodyAttributes, range: range)
+            let string = storage.string as NSString
+            let codeAndLinks = MarkdownEditor.codeAndLinkRanges(in: string, lines: range)
+            unchecked = keeping ? unchecked + codeAndLinks : codeAndLinks
+            for range in codeAndLinks {
                 storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: range)
             }
             // Light Markdown styling: headings bold and larger, image lines dimmed. Only
             // attributes change, so find, spell checking and markers work as on plain text.
-            let string = storage.string as NSString
-            for line in MarkdownEditor.lineRanges(in: string) {
+            for line in MarkdownEditor.lineRanges(in: string, within: range) {
                 let text = string.substring(with: line)
-                if let level = Markdown.headingLevel(text) {
+                if line.length > 0, string.character(at: line.location) == DocumentText.markerPrefixUnit {
+                    storage.addAttributes(MarkdownEditor.markerAttributes, range: line)
+                    // Hide the private-use character that identifies the line.
+                    storage.addAttributes([.foregroundColor: NSColor.clear, .font: NSFont.systemFont(ofSize: 1)],
+                                          range: NSRange(location: line.location, length: 1))
+                } else if let level = Markdown.headingLevel(text) {
                     // Headings in bold, their hashes dimmed; the same size, so nothing moves.
                     storage.addAttribute(.font, value: MarkdownEditor.headingFont, range: line)
                     storage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor,
@@ -274,12 +334,6 @@ struct MarkdownEditor: NSViewRepresentable {
                         storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: line)
                     }
                 }
-            }
-            for marker in MarkdownEditor.markerLineRanges(in: storage.string as NSString) {
-                storage.addAttributes(MarkdownEditor.markerAttributes, range: marker)
-                // Hide the private-use character that identifies the line.
-                storage.addAttributes([.foregroundColor: NSColor.clear, .font: NSFont.systemFont(ofSize: 1)],
-                                      range: NSRange(location: marker.location, length: 1))
             }
             storage.endEditing()
             view.typingAttributes = MarkdownEditor.bodyAttributes
@@ -302,14 +356,36 @@ struct MarkdownEditor: NSViewRepresentable {
         ]
     }()
 
+    /// The whole lines to style again after an edit whose characters are now in `edited`: its
+    /// lines; nil when the edit may change how other lines look, so all of the text is styled
+    /// again (a code fence anywhere: everything after it is code; an indented line by the
+    /// edit: it may start or end an indented code block).
+    static func restyleRange(forEdit edited: NSRange, in string: NSString) -> NSRange? {
+        guard NSMaxRange(edited) <= string.length else { return nil }
+        if string.range(of: "```").location != NSNotFound || string.range(of: "~~~").location != NSNotFound { return nil }
+        let lines = string.lineRange(for: edited)
+        // With the line after it: a line that became blank (or not) can make it code.
+        let around = NSMaxRange(lines) < string.length ? string.lineRange(for: NSRange(location: NSMaxRange(lines), length: 0)) : lines
+        let checked = NSUnionRange(lines, around)
+        for line in lineRanges(in: string, within: checked) {
+            let text = string.substring(with: line)
+            if text.hasPrefix("    ") || text.hasPrefix("\t") { return nil }
+        }
+        return lines
+    }
+
     /// Code blocks (fenced or indented), inline code, links' targets and web addresses: not
-    /// words, so not spell checked.
-    static func codeAndLinkRanges(in string: NSString) -> [NSRange] {
+    /// words, so not spell checked. With `lines` (whole lines), only those lines'.
+    static func codeAndLinkRanges(in string: NSString, lines: NSRange? = nil) -> [NSRange] {
         var ranges: [NSRange] = []
         var fence: Character?
-        var previousBlank = true
-        var location = 0
-        while location < string.length {
+        let all = lines ?? NSRange(location: 0, length: string.length)
+        // An indented line starts a code block after a blank line (or at the start).
+        var previousBlank = all.location == 0
+            || string.substring(with: string.lineRange(for: NSRange(location: all.location - 1, length: 0)))
+                .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        var location = all.location
+        while location < NSMaxRange(all) {
             let line = string.lineRange(for: NSRange(location: location, length: 0))
             let text = string.substring(with: line).trimmingCharacters(in: .newlines)
             let trimmed = text.trimmingCharacters(in: .whitespaces)
@@ -328,7 +404,6 @@ struct MarkdownEditor: NSViewRepresentable {
             previousBlank = trimmed.isEmpty
             location = NSMaxRange(line)
         }
-        let all = NSRange(location: 0, length: string.length)
         let patterns = [#"`[^`\n]+`"#, #"\]\([^)\s]*\)"#, #"<[a-zA-Z][a-zA-Z0-9+.-]*:[^>\s]*>"#, #"\b(?:https?://|www\.)[^\s<>()]+"#]
         for pattern in patterns {
             guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
@@ -368,11 +443,12 @@ struct MarkdownEditor: NSViewRepresentable {
     /// Headings: the body font in bold, the same size, so nothing moves.
     static let headingFont = NSFont.monospacedSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .body).pointSize, weight: .bold)
 
-    /// Every line's range, without its line break.
-    static func lineRanges(in string: NSString) -> [NSRange] {
+    /// Every line's range, without its line break (with `range`, of the lines in it).
+    static func lineRanges(in string: NSString, within range: NSRange? = nil) -> [NSRange] {
         var ranges: [NSRange] = []
-        var location = 0
-        while location < string.length {
+        let end = range.map(NSMaxRange) ?? string.length
+        var location = range?.location ?? 0
+        while location < end {
             let line = string.lineRange(for: NSRange(location: location, length: 0))
             var content = line
             while content.length > 0,
@@ -426,6 +502,7 @@ struct MarkdownEditor: NSViewRepresentable {
         let scroll = Self.textKit1ScrollView()
         if let view = scroll.documentView as? NSTextView {
             view.delegate = context.coordinator
+            view.textStorage?.delegate = context.coordinator
             view.isRichText = false
             view.allowsUndo = true
             view.isAutomaticQuoteSubstitutionEnabled = false
@@ -479,8 +556,10 @@ struct MarkdownEditor: NSViewRepresentable {
         if let view = scroll.documentView as? NSTextView, view.isEditable != isEditable { view.isEditable = isEditable }
         guard let view = scroll.documentView as? NSTextView else { return }
         var needsRestyle = false
-        if Self.stored(view.string) != text {
+        // The text the editor sent itself comes back through the binding: nothing to compare.
+        if text != context.coordinator.lastText, Self.stored(view.string) != text {
             let selection = view.selectedRange(), origin = scroll.contentView.bounds.origin
+            context.coordinator.lastText = text
             view.string = Self.display(text)
             needsRestyle = true
             tools.textChanged()

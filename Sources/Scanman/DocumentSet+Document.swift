@@ -239,10 +239,13 @@ extension DocumentSet {
     /// Pages whose text still has [?] gaps: (page, its shown number, gap count), in the
     /// document's order. After combining, the gaps in each page's section of the document text.
     var pagesWithGaps: [(page: UUID, number: Int, gaps: Int)] {
+        if let gapsCache { return gapsCache }
         let slices = documentSections
-        return pagesInDocumentOrder.compactMap { page in
+        let gaps = pagesInDocumentOrder.compactMap { page -> (page: UUID, number: Int, gaps: Int)? in
             let gaps = Gaps.count(in: slices[page.id] ?? page.text)
             return gaps > 0 ? (page.id, shownNumber(of: page.id) ?? 1, gaps) : nil
         }
+        gapsCache = gaps
+        return gaps
     }
 }

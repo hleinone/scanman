@@ -14,11 +14,11 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     // setters can't be private.
     @Published private(set) var folder: URL
     @Published private(set) var name: String
-    @Published var pages: [Page]
+    @Published var pages: [Page] { didSet { gapsCache = nil } }
     /// Language the pages are written in (Vision code, "" = detect). Used for OCR and AI.
     @Published private(set) var textLanguage: String
     /// The document text, once the set is combined (Viimeistely).
-    @Published var document: CombinedDocument?
+    @Published var document: CombinedDocument? { didSet { gapsCache = nil } }
     /// The document's details (Tiedot), as the user set them.
     @Published private(set) var metadata = DocumentMetadata()
     @Published var reading: Set<UUID> = []
@@ -32,6 +32,10 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     @Published var boundaryToCheck: BoundaryCheck?
 
     private let createdAt: Date
+
+    /// `pagesWithGaps`, kept until the pages or the document change (the views ask for it on
+    /// every redraw, typing included).
+    var gapsCache: [(page: UUID, number: Int, gaps: Int)]?
 
     /// Pages from Improve All with AI that haven't been sent yet, and how many are in flight.
     var aiQueue: [UUID] = []
