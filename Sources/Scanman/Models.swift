@@ -264,8 +264,7 @@ struct Page: Codable, Identifiable, Hashable {
     var aiText: String?
     /// Image areas on the page. Missing in manifests from before image areas.
     var figures: [Figure]?
-    /// Detected areas the user removed: left out when the page is read again, and offered
-    /// back by Add Image.
+    /// Detected areas the user removed: left out when the page is read again.
     var dismissedFigures: [Figure]?
     /// Which version of `TextStyleAnalysis` measured the lines (nil: none yet).
     var textStyleVersion: Int?
@@ -277,13 +276,12 @@ struct Page: Codable, Identifiable, Hashable {
 
     var figureList: [Figure] { figures ?? [] }
 
-    /// The page's text from OCR: the recognized lines, except those inside a confirmed image
-    /// area (text that's part of a picture, like a printed form or a sign), with a placeholder
-    /// line for each confirmed area where it is on the page, tables as Markdown tables, and
-    /// headings marked.
+    /// The page's text from OCR: the recognized lines, except those inside an image area
+    /// (text that's part of a picture, like a printed form or a sign), with a placeholder line
+    /// for each area where it is on the page, tables as Markdown tables, and headings marked.
     var recognizedText: String {
         let lines = ocrLines ?? []
-        let areas = confirmedFigures
+        let areas = figureList
         let kept = areas.isEmpty ? lines : lines.filter { !Self.isInside($0.box, areas) }
         // Tables (rows of cells that line up) become Markdown tables where their first line was.
         let tables = TableDetection.tables(in: kept.map { ($0.text, $0.box) })
@@ -330,13 +328,9 @@ struct Page: Codable, Identifiable, Hashable {
         return out.flatMap { $0 }.joined(separator: "\n")
     }
 
-    /// Image areas that count: all of them (detected ones too, since they're no longer only
-    /// suggested).
-    var confirmedFigures: [Figure] { figureList }
-
-    /// Recognized lines that lie inside a confirmed image area.
+    /// Recognized lines that lie inside an image area.
     var recognizedLinesInsideAreas: [String] {
-        let areas = confirmedFigures
+        let areas = figureList
         guard !areas.isEmpty else { return [] }
         return (ocrLines ?? []).filter { Self.isInside($0.box, areas) }.map(\.text)
     }

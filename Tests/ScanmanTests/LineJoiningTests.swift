@@ -40,19 +40,21 @@ final class LineJoiningTests: XCTestCase {
         XCTAssertEqual(LineJoining.join("sana -\ntoinen"), "sana - toinen")
     }
 
-    func testAmbiguousHyphensAreListedAndDecidable() {
-        let spelling: (String, String) -> Bool? = { hyphenated, _ in hyphenated == "linja-auto" ? true : false }
-        var plan = LineJoining.plan("Menimme linja-\nautolla ja kirjoit-\nimme.", prefersHyphen: spelling)
-        XCTAssertEqual(plan.hyphens.map(\.hyphenated), ["linja-autolla", "kirjoit-imme"])
-        // The checker knows "linja-auto" but not "linja-autolla"; the default is to remove.
-        XCTAssertEqual(plan.hyphens.map(\.removeHyphen), [true, true])
-        plan.hyphens[0].removeHyphen = false
-        XCTAssertEqual(plan.result, "Menimme linja-autolla ja kirjoitimme.")
-
-        let known = LineJoining.plan("Menimme linja-\nauto", prefersHyphen: spelling)
-        XCTAssertEqual(known.hyphens.first?.joined, "linjaauto")
-        XCTAssertEqual(known.hyphens.first?.removeHyphen, false)
-        XCTAssertEqual(known.result, "Menimme linja-auto")
+    func testTheSpellingPreferenceDecidesAmbiguousHyphens() {
+        var asked: [[String]] = []
+        let spelling: (String, String) -> Bool? = { hyphenated, joined in
+            asked.append([hyphenated, joined])
+            return hyphenated == "linja-auto" ? true : hyphenated == "kirjoit-imme" ? false : nil
+        }
+        // The checker knows "linja-auto" but not "linja-autolla": unknown words lose the hyphen.
+        XCTAssertEqual(LineJoining.join("Menimme linja-\nautolla ja kirjoit-\nimme.", prefersHyphen: spelling),
+                       "Menimme linjaautolla ja kirjoitimme.")
+        XCTAssertEqual(asked, [["linja-autolla", "linjaautolla"], ["kirjoit-imme", "kirjoitimme"]])
+        XCTAssertEqual(LineJoining.join("Menimme linja-\nauto", prefersHyphen: spelling), "Menimme linja-auto")
+        // A real hyphen (capital or abbreviation) isn't asked about.
+        asked = []
+        XCTAssertEqual(LineJoining.join("kaikki EU-\nmaat", prefersHyphen: spelling), "kaikki EU-maat")
+        XCTAssertEqual(asked, [])
     }
 
     func testShortSentenceEndStartsParagraph() {
@@ -118,11 +120,7 @@ final class LineJoiningTests: XCTestCase {
             "tossa ja loppuu tähän.\n\nKolmas kappale.",
         ])
         XCTAssertEqual(text, "Ensimmäinen kappale.\n\nToinen kappale jatkuu kirjas-\n\(m(2))\ntossa ja loppuu tähän.\n\nKolmas kappale.")
-        let plan = LineJoining.plan(text)
-        XCTAssertEqual(plan.hyphens.count, 1)
-        XCTAssertEqual(plan.hyphens[0].fromPage, 1)
-        XCTAssertEqual(plan.hyphens[0].toPage, 2)
-        XCTAssertEqual(plan.result, "Ensimmäinen kappale.\n\nToinen kappale jatkuu kirjastossa ja loppuu tähän.\n\n\(m(2))\n\nKolmas kappale.")
+        XCTAssertEqual(LineJoining.join(text), "Ensimmäinen kappale.\n\nToinen kappale jatkuu kirjastossa ja loppuu tähän.\n\n\(m(2))\n\nKolmas kappale.")
     }
 
     func testParagraphAcrossPagesWithoutHyphen() {

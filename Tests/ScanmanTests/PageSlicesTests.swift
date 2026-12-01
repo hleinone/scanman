@@ -157,7 +157,7 @@ final class CombinedEditingTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: folder) }
         set.joinLines()
         set.saveDocumentText(set.document!.text + "\n")   // edited by hand
-        let id = try XCTUnwrap(set.addFigureToDocument(CGRect(x: 0.2, y: 0.1, width: 0.5, height: 0.3), page: p2))
+        let id = try XCTUnwrap(set.addFigure(CGRect(x: 0.2, y: 0.1, width: 0.5, height: 0.3), page: p2))
         XCTAssertTrue(set.documentSlices[p2]?.contains("figure:\(id)") == true)
         XCTAssertFalse(set.documentSlices[p1]?.contains("figure:\(id)") == true)
         XCTAssertTrue(set.page(p2)?.figureList.contains { $0.id == id } == true)

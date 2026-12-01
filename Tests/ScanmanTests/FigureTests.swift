@@ -60,29 +60,29 @@ final class FigureTests: XCTestCase {
         // Photo at x 60...240, y 200...330 (top-first pixel rows).
         let regions = FigureDetection.inkRegions(pixels: page(photo: CGRect(x: 60, y: 200, width: 180, height: 130)),
                                                  width: 300, height: 400, textBoxes: [])
-        let suggestions = FigureDetection.suggestions(candidates: regions, lines: [])
-        XCTAssertEqual(suggestions.count, 1)
-        let r = suggestions[0]
+        let detected = FigureDetection.detect(candidates: regions, lines: [])
+        XCTAssertEqual(detected.count, 1)
+        let r = detected[0]
         XCTAssertEqual(r.minX, 0.2, accuracy: 0.03)
         XCTAssertEqual(r.minY, 0.5, accuracy: 0.03)
         XCTAssertEqual(r.width, 0.6, accuracy: 0.04)
         XCTAssertEqual(r.height, 0.325, accuracy: 0.04)
     }
 
-    func testBlankPageAndTextHaveNoSuggestions() {
+    func testNothingIsDetectedOnABlankPageOrText() {
         XCTAssertEqual(FigureDetection.inkRegions(pixels: page(photo: nil), width: 300, height: 400, textBoxes: []), [])
         // A region full of prose lines isn't a picture, however Vision rates it.
         let prose = (0..<8).map { i in
             (box: CGRect(x: 0.1, y: 0.2 + Double(i) * 0.05, width: 0.8, height: 0.02),
              text: "Aino matkusti Tampereelle ja sieltä Turkuun syksyllä")
         }
-        XCTAssertEqual(FigureDetection.suggestions(candidates: [CGRect(x: 0.05, y: 0.15, width: 0.9, height: 0.5)], lines: prose), [])
+        XCTAssertEqual(FigureDetection.detect(candidates: [CGRect(x: 0.05, y: 0.15, width: 0.9, height: 0.5)], lines: prose), [])
         // A table: many short lines.
         let table = (0..<30).map { i in (box: CGRect(x: 0.1, y: 0.1 + Double(i) * 0.02, width: 0.1, height: 0.01), text: "opettaja") }
-        XCTAssertEqual(FigureDetection.suggestions(candidates: [CGRect(x: 0.05, y: 0.05, width: 0.9, height: 0.7)], lines: table), [])
+        XCTAssertEqual(FigureDetection.detect(candidates: [CGRect(x: 0.05, y: 0.05, width: 0.9, height: 0.7)], lines: table), [])
         // A form with a few short entries still counts as a picture.
         let form = (0..<4).map { i in (box: CGRect(x: 0.3, y: 0.5 + Double(i) * 0.05, width: 0.1, height: 0.02), text: "1.2.1960") }
-        XCTAssertEqual(FigureDetection.suggestions(candidates: [CGRect(x: 0.2, y: 0.4, width: 0.5, height: 0.35)], lines: form).count, 1)
+        XCTAssertEqual(FigureDetection.detect(candidates: [CGRect(x: 0.2, y: 0.4, width: 0.5, height: 0.35)], lines: form).count, 1)
     }
 
     func testCaptionAcrossTheEdgeIsTrimmedOffButFormTextStays() {
@@ -105,9 +105,9 @@ final class FigureTests: XCTestCase {
         XCTAssertEqual(card.minY, 0.30, accuracy: 1e-9)
     }
 
-    func testTooSmallOrTooLargeIsNoSuggestion() {
-        XCTAssertEqual(FigureDetection.suggestions(candidates: [CGRect(x: 0.1, y: 0.1, width: 0.05, height: 0.05)], lines: []), [])
-        XCTAssertEqual(FigureDetection.suggestions(candidates: [CGRect(x: 0, y: 0, width: 0.95, height: 0.95)], lines: []), [])
+    func testTooSmallOrTooLargeIsNotDetected() {
+        XCTAssertEqual(FigureDetection.detect(candidates: [CGRect(x: 0.1, y: 0.1, width: 0.05, height: 0.05)], lines: []), [])
+        XCTAssertEqual(FigureDetection.detect(candidates: [CGRect(x: 0, y: 0, width: 0.95, height: 0.95)], lines: []), [])
     }
 
     // MARK: Into the set

@@ -1,51 +1,48 @@
 import Foundation
 
 /// "Join lines": turns text with the paper's line breaks into paragraphs. Lines within a
-/// paragraph are joined with a space, end-of-line hyphenation is removed, and paragraph
+/// paragraph are joined with a space, end-of-line hyphenation is removed (unless the word is
+/// really written with a hyphen), and paragraph
 /// breaks (blank lines, short last lines, list items) are kept. Markdown headings, image
 /// lines and tables stay blocks of their own. Page marker lines
 /// (`DocumentText.markerLine`) are looked through, so words and paragraphs that continue on
 /// the next page are joined too; the marker then moves to the end of that paragraph.
 /// Pure, unit tested.
 enum LineJoining {
-    /// A line that ended in a hyphen and was joined with the next one.
-    struct HyphenJoin: Identifiable, Equatable {
-        let id: Int
-        /// The word as written across the lines, e.g. "linja-auto".
-        let hyphenated: String
-        /// The word without the hyphen, e.g. "linjaauto".
-        let joined: String
-        /// Proposed choice: true removes the hyphen.
-        var removeHyphen: Bool
-        /// Source pages of the two halves (1-based); different when the word crosses pages.
-        var fromPage: Int = 1
-        var toPage: Int = 1
+    /// The text joined, with a hyphen at a line end kept when the macOS spell checker knows
+    /// the word only with it (`spellCheckerPreference`) in `language` (a Vision code).
+    static func join(_ text: String, language: String) -> String {
+        join(text, prefersHyphen: spellCheckerPreference(language: language))
+    }
+
+    /// The text joined. `prefersHyphen(hyphenated, joined)` can say that a word broken over
+    /// two lines is really written with a hyphen (e.g. from a spell checker); nil if unknown,
+    /// and then the hyphen is removed.
+    static func join(_ text: String, prefersHyphen: (String, String) -> Bool? = { _, _ in nil }) -> String {
+        plan(text, prefersHyphen: prefersHyphen).result
     }
 
     /// How two neighbouring lines are put together.
-    enum Joint: Equatable {
+    private enum Joint: Equatable {
         case paragraphBreak
         case lineBreak      // kept as its own line, e.g. list items
         case space
         case keepHyphen     // "EU-" + "maat" → "EU-maat"
-        case hyphen(Int)    // a HyphenJoin, decided by the user
+        case removeHyphen   // "kirjas-" + "tossa" → "kirjastossa"
     }
 
-    struct Plan: Equatable {
+    private struct Plan {
         /// Non-blank, non-marker lines, trimmed (code as it is; list items and quotes keep their indentation).
         var lines: [String]
-        /// Page (1-based) each line is on.
-        var pages: [Int]
         /// Page markers that came right before line i (from the text's marker lines).
         var markersBefore: [Int: [Int]] = [:]
         /// Markers after the last line (e.g. empty last pages).
         var trailingMarkers: [Int] = []
         /// joints[i] is between lines[i] and lines[i + 1].
         var joints: [Joint]
-        var hyphens: [HyphenJoin]
 
-        /// The joined text with the hyphen choices in `hyphens`. Paragraphs are separated by
-        /// blank lines; page markers stand on their own between paragraphs.
+        /// The joined text. Paragraphs are separated by blank lines; page markers stand on
+        /// their own between paragraphs.
         var result: String {
             var out = ""
             func emit(_ markers: [Int]) {
@@ -77,14 +74,9 @@ enum LineJoining {
                     deferred += markers
                     if out.last == "¬" || out.last == "\u{00AD}" { out = String(out.dropLast()) + "-" }
                     out += next
-                case .hyphen(let id):
+                case .removeHyphen:
                     deferred += markers
-                    if hyphens.first(where: { $0.id == id })?.removeHyphen ?? true {
-                        out = String(out.dropLast()) + next
-                    } else {
-                        if out.last == "¬" || out.last == "\u{00AD}" { out = String(out.dropLast()) + "-" }
-                        out += next
-                    }
+                    out = String(out.dropLast()) + next
                 }
             }
             emit(deferred + trailingMarkers)
@@ -95,23 +87,19 @@ enum LineJoining {
     static let hyphenMarks: Set<Character> = ["-", "¬", "\u{00AD}"]
     static let sentenceEnds: Set<Character> = [".", "!", "?", ":", "…", "\"", "”", "»", "’", "'"]
 
-    /// Works out how to join the lines. `prefersHyphen(hyphenated, joined)` can say that a
-    /// word is really written with a hyphen (e.g. from a spell checker); return nil if unknown.
-    static func plan(_ text: String, prefersHyphen: (String, String) -> Bool? = { _, _ in nil }) -> Plan {
+    /// Works out how to join the lines (see `join`).
+    private static func plan(_ text: String, prefersHyphen: (String, String) -> Bool?) -> Plan {
         var lines: [String] = []
-        var pages: [Int] = []
         var breakBefore: [Bool] = []
         var markersBefore: [Int: [Int]] = [:]
         var pendingMarkers: [Int] = []
         var pendingBreak = false
-        var page = 1
         // Lines of code (fenced or indented) are kept exactly, blank ones included.
         var code: [Bool] = []
         var fence: Character?
         var previousBlank = true
         for raw in text.components(separatedBy: "\n") {
             if let marker = DocumentText.page(ofMarkerLine: raw) {
-                page = marker
                 pendingMarkers.append(marker)
                 continue
             }
@@ -128,7 +116,6 @@ enum LineJoining {
                 if !pendingMarkers.isEmpty { markersBefore[lines.count] = pendingMarkers }
                 pendingMarkers = []
                 lines.append(raw.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression))
-                pages.append(page)
                 breakBefore.append(pendingBreak)
                 code.append(true)
                 pendingBreak = false
@@ -147,14 +134,12 @@ enum LineJoining {
                 if !pendingMarkers.isEmpty { markersBefore[lines.count] = pendingMarkers }
                 pendingMarkers = []
                 lines.append(line)
-                pages.append(page)
                 breakBefore.append(pendingBreak)
                 code.append(false)
                 pendingBreak = false
             }
         }
-        var plan = Plan(lines: lines, pages: pages, markersBefore: markersBefore,
-                        trailingMarkers: pendingMarkers, joints: [], hyphens: [])
+        var plan = Plan(lines: lines, markersBefore: markersBefore, trailingMarkers: pendingMarkers, joints: [])
         guard lines.count > 1 else { return plan }
 
         let lengths = lines.filter { !isListItem($0) && !Markdown.isStandalone($0) && !Markdown.isTableLine($0) }.map(\.count)
@@ -184,22 +169,13 @@ enum LineJoining {
                 plan.joints.append(isListItem(line) ? .lineBreak : .paragraphBreak)
             } else if endsParagraph(line, next: next, median: median) {
                 plan.joints.append(.paragraphBreak)
-            } else if let joint = hyphenJoint(line, next, id: plan.hyphens.count, prefersHyphen: prefersHyphen) {
-                if case .hyphen = joint.0, var h = joint.1 {
-                    h.fromPage = pages[i]
-                    h.toPage = pages[i + 1]
-                    plan.hyphens.append(h)
-                }
-                plan.joints.append(joint.0)
+            } else if let joint = hyphenJoint(line, next, prefersHyphen: prefersHyphen) {
+                plan.joints.append(joint)
             } else {
                 plan.joints.append(.space)
             }
         }
         return plan
-    }
-
-    static func join(_ text: String, prefersHyphen: (String, String) -> Bool? = { _, _ in nil }) -> String {
-        plan(text, prefersHyphen: prefersHyphen).result
     }
 
     // MARK: Rules
@@ -230,9 +206,9 @@ enum LineJoining {
         return first.isUppercase || first.isNumber || "-–—•*".contains(first)
     }
 
-    /// Joint for a line ending in a hyphen right after a letter, or nil if it doesn't.
-    static func hyphenJoint(_ line: String, _ next: String, id: Int,
-                            prefersHyphen: (String, String) -> Bool?) -> (Joint, HyphenJoin?)? {
+    /// Joint for a line ending in a hyphen right after a letter, or nil if it doesn't. The
+    /// hyphen is removed unless it's a real one or `prefersHyphen` says the word has it.
+    private static func hyphenJoint(_ line: String, _ next: String, prefersHyphen: (String, String) -> Bool?) -> Joint? {
         guard let mark = line.last, hyphenMarks.contains(mark),
               let beforeMark = line.dropLast().last, beforeMark.isLetter || beforeMark.isNumber,
               let first = next.first
@@ -241,12 +217,9 @@ enum LineJoining {
         let tail = String(next.prefix { $0.isLetter || $0.isNumber || $0 == "-" })
         // "Etelä-" + "Suomi", "EU-" + "maat", "2-" + "3": a real hyphen.
         if !first.isLowercase || head.allSatisfy({ $0.isUppercase || $0.isNumber }) {
-            return (.keepHyphen, nil)
+            return .keepHyphen
         }
-        let hyphenated = head + "-" + tail
-        let joined = head + tail
-        let remove = !(prefersHyphen(hyphenated, joined) ?? false)
-        return (.hyphen(id), HyphenJoin(id: id, hyphenated: hyphenated, joined: joined, removeHyphen: remove))
+        return prefersHyphen(head + "-" + tail, head + tail) == true ? .keepHyphen : .removeHyphen
     }
 
     /// Hyphen preference from the macOS spell checker for a Vision language code ("fi-FI"):

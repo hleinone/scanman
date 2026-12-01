@@ -228,7 +228,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     /// The pages' lines joined as combining would, without saving or combining the set.
     var joinedPreview: String {
-        LineJoining.plan(combinedPageText, prefersHyphen: LineJoining.spellCheckerPreference(language: textLanguage)).result
+        LineJoining.join(combinedPageText, language: textLanguage)
     }
 
     /// Puts back an earlier document text (Undo of Join Again).
@@ -312,7 +312,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     /// A page's text with its lines joined into paragraphs, as combining does.
     private func joinedText(of text: String) -> String {
-        LineJoining.plan(text, prefersHyphen: LineJoining.spellCheckerPreference(language: textLanguage)).result
+        LineJoining.join(text, language: textLanguage)
     }
 
     /// Each page's part of the document text (`DocumentText.pageSlices`); empty before combining.
@@ -352,8 +352,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     /// After combining, a new image area drawn on page `pageID`'s scan: its tag goes into the
     /// page's part of the document text, where the area is on the page.
-    @discardableResult
-    func addFigureToDocument(_ rect: CGRect, id: String? = nil, page pageID: UUID) -> String? {
+    private func addFigureToDocument(_ rect: CGRect, id: String?, page pageID: UUID) -> String? {
         guard let page = page(pageID), let doc = document, let number = documentPageNumber(of: pageID) else { return nil }
         let lines = doc.text.components(separatedBy: "\n")
         let section = Self.documentSection(page: number, in: lines)
@@ -405,7 +404,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     @discardableResult
     func replaceDocumentSlice(of id: UUID, with pageText: String) -> JoinedDocument? {
         guard var doc = document, let number = documentPageNumber(of: id) else { return nil }
-        let joined = LineJoining.plan(pageText, prefersHyphen: LineJoining.spellCheckerPreference(language: textLanguage)).result
+        let joined = LineJoining.join(pageText, language: textLanguage)
         guard let text = DocumentText.replacingPageSlice(page: number, in: doc.text, with: joined) else { return nil }
         let before = doc
         doc.text = text
@@ -517,7 +516,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
             pages[index].textStyleVersion = TextStyleAnalysis.version
             var ids = figureIDs
             let before = Set(pages[index].figureList.map(\.id))
-            pages[index].figures = Self.figures(pages[index].figureList, withDetected: analysis.figureSuggestions,
+            pages[index].figures = Self.figures(pages[index].figureList, withDetected: analysis.detectedFigures,
                                                 dismissed: pages[index].dismissedFigures ?? [], ids: &ids)
             // New detected areas go into the text (hand-edited text too: it's only an addition).
             let added = pages[index].figureList.filter { !before.contains($0.id) }
@@ -670,7 +669,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
 
     /// Claude's transcription for a page: `figure:N` placeholders become figure ids, and the
     /// boxes become the page's AI figures. Earlier AI figures go, unless the page's own text
-    /// or `documentText` still uses them; suggestions overlapping an AI figure go too.
+    /// or `documentText` still uses them; detected areas overlapping an AI figure go too.
     static func applying(_ transcription: ClaudeTranscriber.Transcription, to page: Page, keeping documentText: String,
                          ids: inout Set<String>) -> (text: String, figures: [Figure]) {
         let inUse = Set((page.editedText ?? "").components(separatedBy: "\n").compactMap(Markdown.figureID(inLine:))
@@ -722,11 +721,17 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         saveReportingErrors()
     }
 
-    /// A new image area drawn by the user; its placeholder goes into the page's text at the
-    /// line nearest the area's top, unless the text already has a tag for `id`. Returns the
-    /// figure's id.
+    /// A new image area drawn on page `pageID`'s scan. Its tag goes into the text that's
+    /// edited: before combining the page's own text, after combining the page's part of the
+    /// document text; at the line nearest the area's top, unless that text already has a tag
+    /// for `id` (typed by hand). Returns the figure's id.
     @discardableResult
-    func addFigure(_ rect: CGRect, id given: String? = nil, page pageID: UUID) -> String? {
+    func addFigure(_ rect: CGRect, id: String? = nil, page pageID: UUID) -> String? {
+        isCombined ? addFigureToDocument(rect, id: id, page: pageID) : addFigureToPageText(rect, id: id, page: pageID)
+    }
+
+    /// Before combining: a new area's tag goes into the page's text.
+    private func addFigureToPageText(_ rect: CGRect, id given: String?, page pageID: UUID) -> String? {
         guard let index = pages.firstIndex(where: { $0.id == pageID }) else { return nil }
         // A given id is one whose tag is already in the text (Add Image, or a typed tag).
         let id = given ?? Figure.newID(avoiding: figureIDs)

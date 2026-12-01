@@ -7,8 +7,8 @@ enum PageAnalyzer {
     struct Analysis {
         var check: PageCheck
         var lines: [TextLine]
-        /// Suggested image areas (normalized, origin top-left), from `FigureDetection`.
-        var figureSuggestions: [CGRect] = []
+        /// Detected image areas (normalized, origin top-left), from `FigureDetection`.
+        var detectedFigures: [CGRect] = []
     }
 
     /// What the checks are computed from. Kept separate from Vision so the rules can be unit tested.
@@ -94,8 +94,8 @@ enum PageAnalyzer {
             }
             return words
         }
-        let suggestions = FigureDetection.suggestions(for: image, lines: lines.map { ($0.box, $0.text) })
-        return Analysis(check: check, lines: lines, figureSuggestions: suggestions)
+        let detected = FigureDetection.detect(in: image, lines: lines.map { ($0.box, $0.text) })
+        return Analysis(check: check, lines: lines, detectedFigures: detected)
     }
 
     /// Dark-pixel share along each edge and overall. `pixels` is grayscale, top row first.

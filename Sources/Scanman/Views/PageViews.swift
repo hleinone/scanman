@@ -377,14 +377,9 @@ struct PageDetailView: View {
         gapFilling = GapFillSession(text: text, ocrLines: page.ocrLines ?? [], imageURL: set.url(for: page))
     }
 
-    /// A new image area drawn on the scan: after combining its tag goes into the document text
-    /// (the page's part of it), before into the page's text.
+    /// A new image area drawn on the scan (its tag goes into the text that's edited).
     private func addArea(_ rect: CGRect, id: String? = nil) {
-        if set.isCombined {
-            editFigures(String(localized: "Add Image Area")) { set.addFigureToDocument(rect, id: id, page: pageID) }
-        } else {
-            editFigures(String(localized: "Add Image Area")) { set.addFigure(rect, id: id, page: pageID) }
-        }
+        editFigures(String(localized: "Add Image Area")) { set.addFigure(rect, id: id, page: pageID) }
     }
 
     private func issueRow(_ issue: PageCheck.Issue, index: Int, page: Page) -> some View {

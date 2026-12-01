@@ -1,7 +1,8 @@
 import CoreGraphics
 import Vision
 
-/// On-device suggestions for image areas, for pages Claude hasn't looked at. Two sources:
+/// On-device detection of image areas, for pages Claude hasn't looked at. Detected areas go
+/// into the page's text like any other (`Figure.Source.vision`). Two sources:
 /// dense blocks of non-paper ink that recognized text doesn't explain (printed photos,
 /// halftones, forms), and regions Vision finds salient. Only sizeable regions that don't
 /// read as text are kept.
@@ -9,23 +10,23 @@ enum FigureDetection {
     /// A recognized line: normalized box (origin bottom-left) and its text.
     typealias TextLineBox = (box: CGRect, text: String)
 
-    /// Smallest and largest share of the page a suggestion may cover.
+    /// Smallest and largest share of the page a detected area may cover.
     static let minArea: CGFloat = 0.015
     static let maxArea: CGFloat = 0.6
     /// Shortest side, as a share of the page.
     static let minSide: CGFloat = 0.06
-    /// Most of a suggestion's area that recognized text lines may cover.
+    /// Most of a detected area that recognized text lines may cover.
     static let maxTextCoverage: CGFloat = 0.25
 
-    /// Suggestions for a page image, given its recognized lines. Origin top-left.
-    static func suggestions(for image: CGImage, lines: [TextLineBox]) -> [CGRect] {
+    /// The image areas on a page image, given its recognized lines. Origin top-left.
+    static func detect(in image: CGImage, lines: [TextLineBox]) -> [CGRect] {
         var candidates: [CGRect] = []
         if let gray = ImageFiles.grayscalePixels(image, maxSide: 480) {
             candidates += inkRegions(pixels: gray.pixels, width: gray.width, height: gray.height,
                                      textBoxes: lines.map(\.box))
         }
         candidates += salientRegions(in: image)
-        return suggestions(candidates: candidates, lines: lines)
+        return detect(candidates: candidates, lines: lines)
     }
 
     /// Salient regions of the image (normalized, origin bottom-left, as Vision gives them).
@@ -105,7 +106,7 @@ enum FigureDetection {
 
     /// The plausible image areas among `candidates` (origin bottom-left), in order of
     /// preference, given the recognized lines. Returned with origin top-left, like `Figure.rect`.
-    static func suggestions(candidates: [CGRect], lines: [TextLineBox]) -> [CGRect] {
+    static func detect(candidates: [CGRect], lines: [TextLineBox]) -> [CGRect] {
         var kept: [CGRect] = []
         for box in candidates {
             let clipped = box.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
