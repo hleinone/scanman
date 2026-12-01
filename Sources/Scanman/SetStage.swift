@@ -29,11 +29,20 @@ extension Page {
 }
 
 extension DocumentSet {
-    /// The stage last used for this set, remembered on this Mac.
+    /// The stage last used for this set, remembered on this Mac by the set's folder (moved
+    /// along when the set is renamed).
     var savedStage: SetStage? {
-        get { UserDefaults.standard.string(forKey: "setStage:" + folder.path).flatMap(SetStage.init(rawValue:)) }
-        set { UserDefaults.standard.set(newValue?.rawValue, forKey: "setStage:" + folder.path) }
+        get { UserDefaults.standard.string(forKey: Self.stageKey(folder)).flatMap(SetStage.init(rawValue:)) }
+        set {
+            if let newValue {
+                UserDefaults.standard.set(newValue.rawValue, forKey: Self.stageKey(folder))
+            } else {
+                UserDefaults.standard.removeObject(forKey: Self.stageKey(folder))
+            }
+        }
     }
+
+    nonisolated static func stageKey(_ folder: URL) -> String { "setStage:" + folder.path }
 
     /// Every page is checked: the set is ready to be combined into a document.
     var allPagesChecked: Bool {

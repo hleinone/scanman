@@ -1,6 +1,7 @@
 import XCTest
 @testable import Scanman
 
+@MainActor
 final class SetStageTests: XCTestCase {
     func testTheStageASetOpensIn() {
         XCTAssertEqual(SetStage.initial(saved: nil, combined: false), .pages)
@@ -28,6 +29,21 @@ final class SetStageTests: XCTestCase {
         XCTAssertFalse(page.isChecked(reading: false, imageMissing: false))
         page.check?.issues[0].dismissed = true
         XCTAssertTrue(page.isChecked(reading: false, imageMissing: false), "its warnings dismissed")
+    }
+
+    /// The stage remembered for a set goes with it when it's renamed (its folder moves).
+    func testTheSavedStageFollowsARename() throws {
+        let parent = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ScanmanTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let set = try DocumentSet.open(folder: parent.appendingPathComponent("Vanha", isDirectory: true))
+        let oldKey = DocumentSet.stageKey(set.folder)
+        set.savedStage = .finishing
+        try set.rename(to: "Uusi nimi")
+        XCTAssertEqual(set.savedStage, .finishing)
+        XCTAssertNil(UserDefaults.standard.string(forKey: oldKey), "the old folder's entry goes")
+        set.savedStage = nil
+        XCTAssertNil(UserDefaults.standard.string(forKey: DocumentSet.stageKey(set.folder)))
     }
 
     /// Combining is the user's step: nothing makes the document text by itself.

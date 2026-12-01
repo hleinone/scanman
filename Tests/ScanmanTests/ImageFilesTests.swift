@@ -3,6 +3,7 @@ import ImageIO
 import UniformTypeIdentifiers
 @testable import Scanman
 
+@MainActor
 final class ImageFilesTests: XCTestCase {
     private var folder: URL!
 

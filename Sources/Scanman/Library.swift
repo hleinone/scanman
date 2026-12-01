@@ -1,7 +1,8 @@
 import Foundation
 
 /// The library is a root folder (by default ~/Documents/Scanman). Every subfolder
-/// in it is one document set.
+/// in it is one document set. Main thread only, as its sets.
+@MainActor
 final class Library: ObservableObject {
     private static let rootKey = "libraryRoot"
 

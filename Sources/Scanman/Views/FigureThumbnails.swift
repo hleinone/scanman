@@ -11,6 +11,7 @@ enum FigureThumbnails {
     }
 
     /// The image areas of `pages` whose scans are there.
+    @MainActor
     static func sources(for pages: [Page], in set: DocumentSet) -> [Source] {
         pages.filter { !set.isImageMissing($0.id) }.flatMap { page in
             page.figureList.map { Source(id: $0.id, imageURL: set.url(for: page), imageVersion: page.imageVersion, quad: $0.quad) }

@@ -1,6 +1,7 @@
 import XCTest
 @testable import Scanman
 
+@MainActor
 final class DocumentTextTests: XCTestCase {
     private var folder: URL!
 

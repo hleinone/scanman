@@ -2,6 +2,7 @@ import XCTest
 import PDFKit
 @testable import Scanman
 
+@MainActor
 final class MetadataTests: XCTestCase {
     private var details: DocumentMetadata {
         var m = DocumentMetadata()

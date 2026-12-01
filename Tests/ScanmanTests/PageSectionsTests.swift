@@ -1,6 +1,7 @@
 import XCTest
 @testable import Scanman
 
+@MainActor
 final class PageSectionsTests: XCTestCase {
     private let a = UUID(), b = UUID(), c = UUID()
     private func m(_ n: Int) -> String { DocumentText.markerLine(page: n) }
@@ -62,6 +63,7 @@ final class PageSectionsTests: XCTestCase {
 }
 
 /// After combining: the set's pages' parts of the document, and replacing one page's part.
+@MainActor
 final class CombinedSetTests: XCTestCase {
     func testReplacingAPagesPartKeepsTheOtherEditsAndUpToDateness() throws {
         let folder = FileManager.default.temporaryDirectory
@@ -98,6 +100,7 @@ final class CombinedSetTests: XCTestCase {
     }
 }
 
+@MainActor
 final class PageBoundaryTests: XCTestCase {
     private func m(_ n: Int) -> String { DocumentText.markerLine(page: n) }
 
@@ -122,6 +125,7 @@ final class PageBoundaryTests: XCTestCase {
     }
 }
 
+@MainActor
 final class CombinedEditingTests: XCTestCase {
     private func makeSet() throws -> (DocumentSet, UUID, UUID, URL) {
         let folder = FileManager.default.temporaryDirectory
@@ -164,6 +168,7 @@ final class CombinedEditingTests: XCTestCase {
     }
 }
 
+@MainActor
 final class AddingAndRemovingPagesTests: XCTestCase {
     private let a = UUID(), b = UUID(), c = UUID(), n = UUID()
     private func m(_ x: Int) -> String { DocumentText.markerLine(page: x) }
@@ -202,6 +207,7 @@ final class AddingAndRemovingPagesTests: XCTestCase {
 }
 
 /// Pages moved after combining: the document's sections put in the new order.
+@MainActor
 final class ReorderingPagesTests: XCTestCase {
     private let a = UUID(), b = UUID(), c = UUID(), gone = UUID()
     private func m(_ x: Int) -> String { DocumentText.markerLine(page: x) }
@@ -239,6 +245,7 @@ final class ReorderingPagesTests: XCTestCase {
 }
 
 /// Pages added or removed after combining, and the banners' actions.
+@MainActor
 final class PagesAfterCombiningTests: XCTestCase {
     func testNewAndRemovedPagesAndTheirSections() throws {
         let folder = FileManager.default.temporaryDirectory

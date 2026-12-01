@@ -1,6 +1,7 @@
 import XCTest
 @testable import Scanman
 
+@MainActor
 final class SetLanguageTests: XCTestCase {
     private var folder: URL!
 

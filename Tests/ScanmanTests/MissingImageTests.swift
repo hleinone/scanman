@@ -1,6 +1,7 @@
 import XCTest
 @testable import Scanman
 
+@MainActor
 final class MissingImageTests: XCTestCase {
     func testPageWithMissingImageIsKeptAndMarked() throws {
         let folder = FileManager.default.temporaryDirectory

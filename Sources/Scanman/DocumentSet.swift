@@ -4,7 +4,9 @@ import CoreGraphics
 /// A document set: one folder on disk holding page images in `pages/` and a
 /// `scanman.json` manifest that records page order, check results and OCR text. The document
 /// text is in `DocumentSet+Document.swift`, reading the pages in `DocumentSet+Reading.swift`
-/// and image areas in `DocumentSet+Figures.swift`.
+/// and image areas in `DocumentSet+Figures.swift`. Used on the main thread only; its work off
+/// it (reading, AI, measuring) comes back to it to change the set.
+@MainActor
 final class DocumentSet: ObservableObject, Identifiable, Hashable {
     static let manifestName = "scanman.json"
 
@@ -52,8 +54,8 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
     var pagesFolder: URL { folder.appendingPathComponent("pages", isDirectory: true) }
     var manifestURL: URL { folder.appendingPathComponent(Self.manifestName) }
 
-    static func == (a: DocumentSet, b: DocumentSet) -> Bool { a.id == b.id }
-    func hash(into h: inout Hasher) { h.combine(id) }
+    nonisolated static func == (a: DocumentSet, b: DocumentSet) -> Bool { a.id == b.id }
+    nonisolated func hash(into h: inout Hasher) { h.combine(id) }
 
     private init(folder: URL, manifest: SetManifest) {
         self.folder = folder
@@ -161,7 +163,8 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         guard let index = pages.firstIndex(where: { $0.id == id }) else { return try addPage(imageAt: source, move: move) }
         let old = url(for: pages[index])
         let fileName = try storeImage(source, move: move)
-        try? FileManager.default.removeItem(at: old)
+        // To the Trash, as Remove Page does, so the old scan can still be found in Finder.
+        try? FileManager.default.trashItem(at: old, resultingItemURL: nil)
         pages[index].fileName = fileName
         pages[index].imageVersion += 1
         // A refresh of the document asked for the old image is dropped; for the new scan it's
@@ -184,7 +187,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         guard let rotated = ImageFiles.rotate(image, clockwise: clockwise) else { throw ImageFileError.unreadable(old) }
         let fileName = UUID().uuidString + ".png"
         try ImageFiles.writePNG(rotated, to: pagesFolder.appendingPathComponent(fileName), dpi: ImageFiles.dpi(of: old))
-        try? FileManager.default.removeItem(at: old)
+        try? FileManager.default.trashItem(at: old, resultingItemURL: nil)
         pages[index].fileName = fileName
         pages[index].imageVersion += 1
         documentRefreshes[id] = nil
@@ -254,7 +257,11 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
             throw NSError(domain: "Scanman", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "A set named \(clean) already exists.")])
         }
         try FileManager.default.moveItem(at: folder, to: target)
+        // The stage remembered for the set goes with it to its new folder.
+        let stage = savedStage
+        savedStage = nil
         folder = target
+        savedStage = stage
         name = newName
         try save()
     }
