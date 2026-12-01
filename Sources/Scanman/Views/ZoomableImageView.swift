@@ -38,6 +38,8 @@ struct ZoomableImageView: NSViewRepresentable {
     struct Follow: Equatable {
         var y: Double
         var at: Double
+        /// Which way the text scrolled (`ScanFollow.offset`); nil: not known.
+        var forward: Bool? = nil
         var token: Int
     }
 
@@ -96,6 +98,11 @@ struct ZoomableImageView: NSViewRepresentable {
         var placement: ScanPlacementMemory?
         var pageNumber = 0
         var scrollObserver: NSObjectProtocol?
+        /// Where the last follow sent the scan (its scroll offset), while the user hasn't
+        /// moved it since.
+        var lastFollow: CGFloat?
+        /// Eases the scan to where a follow sends it.
+        var easer: FollowEaser?
 
         deinit {
             if let resizeObserver { NotificationCenter.default.removeObserver(resizeObserver) }
@@ -255,18 +262,79 @@ struct ZoomableImageView: NSViewRepresentable {
         return true
     }
 
-    /// Scrolls to the pending follow: the page's `y` at its place in the view. Not while the
-    /// user is moving or zooming the page, and not when the whole height shows.
+    /// Scrolls to the pending follow: the page's `y` at its place in the view, never against
+    /// the way the text scrolls, eased there (`ScanFollow`); the first one on a page at once.
+    /// Not while the user is moving or zooming the page, and not when the whole height shows.
     private static func applyFollow(_ scroll: NSScrollView, _ coordinator: Coordinator) {
         guard let follow = coordinator.pendingFollow, let page = scroll.documentView, page.bounds.height > 0 else { return }
         coordinator.pendingFollow = nil
-        if (scroll as? ZoomScrollView)?.isInteracting == true { return }
+        if (scroll as? ZoomScrollView)?.isInteracting == true {
+            coordinator.easer?.stop()
+            coordinator.lastFollow = nil
+            return
+        }
         let clip = scroll.contentView
         guard page.bounds.height * scroll.magnification > clip.frame.height + 1 else { return }
         var bounds = clip.bounds
         bounds.origin.y = follow.y * page.bounds.height - bounds.height * min(max(follow.at, 0), 1)
-        clip.setBoundsOrigin(clip.constrainBoundsRect(bounds).origin)
-        scroll.reflectScrolledClipView(clip)
+        let target = clip.constrainBoundsRect(bounds).origin.y
+        // Moved since by the user (or resized): start from where it is.
+        if let last = coordinator.lastFollow, coordinator.easer?.isRunning != true, abs(clip.bounds.minY - last) > 1 {
+            coordinator.lastFollow = nil
+        }
+        let y = ScanFollow.offset(target: target, last: coordinator.lastFollow, forward: follow.forward)
+        if coordinator.lastFollow == nil {
+            bounds.origin.y = y
+            clip.setBoundsOrigin(clip.constrainBoundsRect(bounds).origin)
+            scroll.reflectScrolledClipView(clip)
+        } else if y != coordinator.lastFollow {
+            let easer = coordinator.easer ?? FollowEaser()
+            coordinator.easer = easer
+            easer.move(scroll, to: y)
+        }
+        coordinator.lastFollow = y
+    }
+
+    /// Moves the scan smoothly to a scroll offset, a step every frame (`ScanFollow.eased`).
+    @MainActor
+    final class FollowEaser {
+        private weak var scroll: NSScrollView?
+        private var target: CGFloat = 0
+        private var timer: Timer?
+        private var last = Date()
+
+        func move(_ scroll: NSScrollView, to y: CGFloat) {
+            self.scroll = scroll
+            target = y
+            guard timer == nil else { return }
+            last = Date()
+            let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.step() }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            self.timer = timer
+        }
+
+        var isRunning: Bool { timer != nil }
+
+        func stop() {
+            timer?.invalidate()
+            timer = nil
+        }
+
+        private func step() {
+            guard let scroll, (scroll as? ZoomScrollView)?.isInteracting != true else { return stop() }
+            let now = Date()
+            let clip = scroll.contentView
+            var bounds = clip.bounds
+            bounds.origin.y = ScanFollow.eased(from: bounds.minY, to: target, dt: now.timeIntervalSince(last))
+            last = now
+            clip.setBoundsOrigin(clip.constrainBoundsRect(bounds).origin)
+            scroll.reflectScrolledClipView(clip)
+            if abs(clip.bounds.minY - target) < 0.5 { stop() }
+        }
+
+        deinit { timer?.invalidate() }
     }
 
     /// Zoom limits: from the whole page to `maxZoom` times that.

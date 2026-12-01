@@ -111,8 +111,10 @@ final class ScrollSyncTests: XCTestCase {
             line("nettiin uusi venevaja kesäksi jo.", top: 0.44),
             line("Sen jälkeen rannalle tuli muuta.", top: 0.8),
         ]
-        // Found across a hyphenated line break and Markdown, whatever the fraction says.
-        XCTAssertEqual(ScrollSync.scanY(snippet: "**rakennettiin** uusi venevaja", fraction: 0.9, lines: lines), 0.4, accuracy: 0.0001)
+        // Found across a hyphenated line break and Markdown, whatever the fraction says: where
+        // "raken-" is on its line, between that line's top and the next one's.
+        XCTAssertEqual(ScrollSync.scanY(snippet: "**rakennettiin** uusi venevaja", fraction: 0.9, lines: lines),
+                       0.4 + 0.04 * 18 / 23, accuracy: 0.0001)
         // On several lines: the one nearest the fraction.
         XCTAssertEqual(ScrollSync.scanY(snippet: "Sen jälkeen rannalle", fraction: 0.95, lines: lines), 0.8, accuracy: 0.0001)
         XCTAssertEqual(ScrollSync.scanY(snippet: "Sen jälkeen rannalle", fraction: 0.3, lines: lines), 0.4, accuracy: 0.0001)

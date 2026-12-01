@@ -29,6 +29,9 @@ enum ScrollSync {
         var position: PagePosition
         var snippet: String
         var line: Double
+        /// How far into `snippet` (in characters, with a fraction) the reading line is: it
+        /// goes on smoothly as the text scrolls through the snippet's line.
+        var advance: Double = 0
     }
 
     /// Where the eye reads: a third of the way down the visible text. Near the top or end of
@@ -160,10 +163,11 @@ enum ScrollSync {
         atTop ? PagePosition(page: 1, fraction: 0) : pagePosition(at: offset, in: text)
     }
 
-    /// Up to 80 characters of `text` from `index` on, ending at the end of the paragraph.
+    /// Up to 300 characters of `text` from `index` on (a whole line of text and more),
+    /// ending at the end of the paragraph.
     static func snippet(in text: NSString, at index: Int) -> String {
         let index = min(max(index, 0), text.length)
-        var range = NSRange(location: index, length: min(80, text.length - index))
+        var range = NSRange(location: index, length: min(300, text.length - index))
         let lineBreak = text.rangeOfCharacter(from: .newlines, range: range)
         if lineBreak.location != NSNotFound { range.length = lineBreak.location - index }
         return text.substring(with: range)
@@ -173,36 +177,55 @@ enum ScrollSync {
     /// runs of letters recur on a page, so one far off is more likely other text.
     static let shortMatchReach = 0.12
 
-    /// Where on the scan (normalized, 0 at the top) the text `snippet` is, the text `fraction`
-    /// of the way through the page: the recognized line where the snippet's words are (the
-    /// one nearest the fraction if they're on several), else by the fraction alone. A short
-    /// snippet's match counts only near where the fraction puts it.
-    static func scanY(snippet: String, fraction: Double, lines: [TextLine]) -> Double {
+    /// Where on the scan (normalized, 0 at the top) the text `snippet` is, `advance`
+    /// characters into it, the text `fraction` of the way through the page: found by the
+    /// snippet's words on the recognized lines (the place nearest the fraction if they're on
+    /// several), and from there as many letters on, between the lines' tops; else by the
+    /// fraction alone. A short snippet's match counts only near where the fraction puts it.
+    /// As the reading line moves smoothly through the text, so does this, from line to line.
+    static func scanY(snippet: String, advance: Double = 0, fraction: Double, lines: [TextLine]) -> Double {
         let estimate = scanY(fraction: fraction, lines: lines)
         // Letters and digits only, so line breaks, hyphenation and Markdown don't matter.
-        func letters(_ s: String) -> [Character] { s.lowercased().filter { $0.isLetter || $0.isNumber } }
+        func isLetter(_ c: Character) -> Bool { c.isLetter || c.isNumber }
+        func letters(_ s: String) -> [Character] { s.lowercased().filter(isLetter) }
         var text: [Character] = []
         var lineOf: [Int] = []
+        var lineStart: [Int] = []
         for (index, line) in lines.enumerated() {
             let l = letters(line.text)
+            lineStart.append(text.count)
             text += l
             lineOf += Array(repeating: index, count: l.count)
         }
+        func top(_ index: Int) -> Double { 1 - Double(lines[index].box.maxY) }
+        /// Letter `q` (with a fraction) on the scan: between its line's top and the next one's.
+        func y(atLetter q: Double) -> Double {
+            let q = min(max(q, 0), Double(max(text.count - 1, 0)))
+            let i = lineOf[Int(q)]
+            let count = Double(max(letters(lines[i].text).count, 1))
+            let within = min(max((q - Double(lineStart[i])) / count, 0), 1)
+            let next = i + 1 < lines.count ? top(i + 1) : 1 - Double(lines[i].box.minY)
+            return top(i) + within * (next - top(i))
+        }
         let wanted = letters(snippet)
+        // The letters before the reading line's place in the snippet.
+        let characters = Array(snippet)
+        let whole = min(max(Int(advance), 0), characters.count)
+        var passed = Double(characters[..<whole].filter(isLetter).count)
+        if whole < characters.count, isLetter(characters[whole]) { passed += advance - Double(whole) }
         for length in [24, 16, 10] where wanted.count >= length {
             let needle = Array(wanted.prefix(length))
-            var best: Double?
+            var best: (start: Int, y: Double)?
             var start = 0
             while start + length <= text.count {
                 if text[start] == needle[0], Array(text[start..<start + length]) == needle {
-                    let box = lines[lineOf[start]].box
-                    let y = 1 - Double(box.maxY)
+                    let y = top(lineOf[start])
                     let near = length == 24 || abs(y - estimate) <= shortMatchReach
-                    if near, best.map({ abs(y - estimate) < abs($0 - estimate) }) ?? true { best = y }
+                    if near, best.map({ abs(y - estimate) < abs($0.y - estimate) }) ?? true { best = (start, y) }
                 }
                 start += 1
             }
-            if let best { return min(max(best, 0), 1) }
+            if let best { return min(max(y(atLetter: Double(best.start) + passed), 0), 1) }
         }
         return estimate
     }

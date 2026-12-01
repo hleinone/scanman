@@ -93,3 +93,104 @@ final class ScanPlacementTests: XCTestCase {
         XCTAssertEqual(sync.page, 2)
     }
 }
+
+/// The scan following the text smoothly: as the reading line moves through the text, the place
+/// on the scan moves on steadily, never back, from one line to the next.
+final class ScanFollowSmoothnessTests: XCTestCase {
+    private let paragraph = "Kylän koulu aloitti toimintansa syksyllä uudessa rakennuksessa, jonka kyläläiset "
+        + "olivat rakentaneet talkoilla kesän aikana. Ensimmäisenä vuonna oppilaita oli kaksikymmentä, "
+        + "ja opettajana toimi naapurikylästä muuttanut nuori opettaja, joka asui koulun yläkerrassa."
+
+    /// The paragraph wrapped at `width` characters, as lines.
+    private func wrapped(_ text: String, width: Int) -> [String] {
+        var lines: [String] = [], line = ""
+        for word in text.split(separator: " ") {
+            if !line.isEmpty, line.count + 1 + word.count > width { lines.append(line); line = "" }
+            line += (line.isEmpty ? "" : " ") + word
+        }
+        if !line.isEmpty { lines.append(line) }
+        return lines
+    }
+
+    /// The scan's lines: the paragraph wrapped narrower than the text view does, top-down.
+    private var scanLines: [TextLine] {
+        wrapped(paragraph, width: 45).enumerated().map { index, text in
+            TextLine(text: text, box: CGRect(x: 0.1, y: 1 - (0.2 + Double(index) * 0.05) - 0.03, width: 0.8, height: 0.03),
+                     confidence: 1)
+        }
+    }
+
+    func testThePlaceOnTheScanMovesOnSteadilyThroughTheLines() {
+        // The text view wraps the paragraph wider; read through it line by line, a few
+        // characters at a time, as scrolling moves the reading line down each line.
+        let viewLines = wrapped(paragraph, width: 70)
+        var offset = 0
+        var ys: [Double] = []
+        for line in viewLines {
+            let rest = String(paragraph.dropFirst(offset))
+            for step in 0..<10 {
+                let advance = Double(line.count + 1) * Double(step) / 10
+                let fraction = (Double(offset) + advance) / Double(paragraph.count)
+                ys.append(ScrollSync.scanY(snippet: rest, advance: advance, fraction: fraction, lines: scanLines))
+            }
+            offset += line.count + 1
+        }
+        let steps = zip(ys.dropFirst(), ys).map { $0 - $1 }
+        XCTAssertTrue(steps.allSatisfy { $0 >= -0.0001 }, "never back: \(steps)")
+        // No jumps: at most a little more than a line's share at a time (lines are 0.05 apart).
+        XCTAssertLessThan(steps.max() ?? 0, 0.03)
+        XCTAssertEqual(ys.first ?? 0, 0.2, accuracy: 0.0001)
+        XCTAssertGreaterThan(ys.last ?? 0, 0.2 + 0.05 * Double(scanLines.count - 2))
+    }
+
+    func testTheScanDoesntMoveAgainstTheScrolling() {
+        // Targets found while scrolling down: one a little behind stays put.
+        var last: CGFloat?
+        var offsets: [CGFloat] = []
+        for target: CGFloat in [100, 120, 115, 140, 90, 160] {
+            let y = ScanFollow.offset(target: target, last: last, forward: true)
+            offsets.append(y)
+            last = y
+        }
+        XCTAssertEqual(offsets, [100, 120, 120, 140, 140, 160])
+        // Scrolling up, the other way round; the way not known, as it comes.
+        XCTAssertEqual(ScanFollow.offset(target: 130, last: 120, forward: false), 120)
+        XCTAssertEqual(ScanFollow.offset(target: 110, last: 120, forward: false), 110)
+        XCTAssertEqual(ScanFollow.offset(target: 130, last: 120, forward: nil), 130)
+        XCTAssertEqual(ScanFollow.offset(target: 130, last: nil, forward: false), 130)
+    }
+
+    func testEasingGetsThereWithinAHundredMilliseconds() {
+        var y: CGFloat = 0
+        var t = 0.0
+        while y != 100, t < 1 {
+            y = ScanFollow.eased(from: y, to: 100, dt: 1.0 / 120)
+            t += 1.0 / 120
+        }
+        XCTAssertEqual(y, 100)
+        XCTAssertLessThan(t, 0.25)
+        // Within 5 % by 100 ms, and never past it.
+        var z: CGFloat = 0
+        for _ in 0..<12 { z = ScanFollow.eased(from: z, to: 100, dt: 1.0 / 120); XCTAssertLessThanOrEqual(z, 100) }
+        XCTAssertGreaterThan(z, 95)
+    }
+
+    @MainActor
+    func testScrollingKeepsItsWayAndSkipsUpdatesWithNothingNew() {
+        let sync = TextScrollSync()
+        func reading(_ fraction: Double, advance: Double = 0) -> ScrollSync.Reading {
+            .init(position: .init(page: 1, fraction: fraction), snippet: "Rivi", line: 1.0 / 3, advance: advance)
+        }
+        sync.textScrolled(to: reading(0.2))
+        sync.textScrolled(to: reading(0.3))
+        XCTAssertEqual(sync.target?.forward, true)
+        // The same place in the stored text (a line not on the scan): still going down.
+        sync.textScrolled(to: reading(0.3, advance: 2))
+        XCTAssertEqual(sync.target?.forward, true)
+        let token = sync.target?.token
+        sync.textScrolled(to: reading(0.3, advance: 2))
+        XCTAssertEqual(sync.target?.token, token, "nothing new: no update")
+        sync.textScrolled(to: reading(0.25))
+        XCTAssertEqual(sync.target?.forward, false)
+    }
+}

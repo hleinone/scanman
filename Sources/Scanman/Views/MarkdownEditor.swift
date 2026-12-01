@@ -125,11 +125,8 @@ struct MarkdownEditor: NSViewRepresentable {
         func scrolled(_ scroll: SyncScrollView, force: Bool = false) {
             guard parent.isActive, let onScroll = parent.onScroll, let view = scroll.documentView as? NSTextView else { return }
             let string = view.string as NSString
-            let line = view.readingLine
-            let reading = view.visibleCharacter(at: line)
             onScroll(ScrollSync.point(at: view.topVisibleCharacter, in: string),
-                     ScrollSync.Reading(position: ScrollSync.readingPosition(at: reading, in: string, atTop: view.isScrolledToTop),
-                                        snippet: view.snippet(at: reading), line: line),
+                     view.reading(atLine: view.readingLine, in: string, atTop: view.isScrolledToTop),
                      force || scroll.isUserScrolling)
         }
 

@@ -15,6 +15,11 @@ final class TextScrollSync: ObservableObject {
         /// The reading line's place in the text view (0 top, 1 bottom): the text found on the
         /// scan goes to the same place in the scan's view.
         var line: Double
+        /// How far into the snippet the reading line is (`ScrollSync.Reading.advance`).
+        var advance: Double = 0
+        /// Which way the text was scrolled to get here: forward (down), back (up), or not
+        /// known (nil). The scan doesn't move against it (`ScanFollow`).
+        var forward: Bool?
         var token: Int
     }
 
@@ -44,6 +49,9 @@ final class TextScrollSync: ObservableObject {
         pending?.cancel()
         if reading.position.page == page {
             leftPageAt = nil
+            // Nothing new to follow: no update.
+            if let target, target.page == page, target.fraction == reading.position.fraction,
+               target.snippet == reading.snippet, target.advance == reading.advance, target.line == reading.line { return }
             show(reading)
             return
         }
@@ -60,11 +68,19 @@ final class TextScrollSync: ObservableObject {
 
     private func show(_ reading: ScrollSync.Reading) {
         leftPageAt = nil
+        let forward = target.flatMap { last -> Bool? in
+            let now = reading.position, before = (page: last.page, fraction: last.fraction)
+            if now.page != before.page { return now.page > before.page }
+            // Still at the same place in the stored text (say, a line not on the scan): the
+            // same way as before.
+            if now.fraction == before.fraction { return last.forward }
+            return now.fraction > before.fraction
+        }
         token += 1
         selection.scanFollowed(toPage: reading.position.page)
         page = reading.position.page
         target = Target(page: reading.position.page, fraction: reading.position.fraction, snippet: reading.snippet,
-                        line: reading.line, token: token)
+                        line: reading.line, advance: reading.advance, forward: forward, token: token)
     }
 
     /// Selects image `figure` on page `page` (nil clears): the scan shows that page.
@@ -165,6 +181,18 @@ extension NSTextView {
     /// next page's text.
     func snippet(at index: Int) -> String { ScrollSync.snippet(in: string as NSString, at: index) }
 
+    /// What the scan follows at the reading line `line`: the reading line's line, from its
+    /// start, and how far into it the reading line is, by its characters, so the scan moves
+    /// on smoothly as the text scrolls. `sourceOffset` maps a character to the stored text's.
+    func reading(atLine line: Double, in source: NSString, atTop: Bool,
+                 sourceOffset: (Int) -> Int = { $0 }) -> ScrollSync.Reading {
+        let place = visibleLine(at: line)
+        let advance = place.passed * Double(place.length)
+        let offset = sourceOffset(place.start + Int(advance))
+        return ScrollSync.Reading(position: ScrollSync.readingPosition(at: offset, in: source, atTop: atTop),
+                                  snippet: snippet(at: place.start), line: line, advance: advance)
+    }
+
     /// The character at the top of the visible text: the start of the top line, even when
     /// only part of it shows.
     var topVisibleCharacter: Int { visibleCharacter(at: 0) }
@@ -187,6 +215,22 @@ extension NSTextView {
         guard let extent = scrollExtent else { return ScrollSync.readingLineBase }
         return ScrollSync.readingLine(scrollOffset: extent.offset, contentHeight: extent.range + extent.visible,
                                       visibleHeight: extent.visible)
+    }
+
+    /// The line at `fraction` of the visible height (0 the top): its first character, its
+    /// length, and how far down it the height is (0 its top, 1 its bottom). As the text
+    /// scrolls, `passed` goes smoothly through each line.
+    func visibleLine(at fraction: Double) -> (start: Int, length: Int, passed: Double) {
+        guard let layoutManager, let textContainer, (string as NSString).length > 0 else { return (0, 0, 0) }
+        let visible = visibleRect
+        let y = fraction >= 1 ? visible.maxY - 2 : visible.minY + visible.height * fraction
+        let point = CGPoint(x: textContainerOrigin.x + 1, y: max(y - textContainerOrigin.y, 0) + 1)
+        let glyph = layoutManager.glyphIndex(for: point, in: textContainer)
+        var glyphs = NSRange()
+        let rect = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: &glyphs)
+        let characters = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        let passed = rect.height > 0 ? min(max((y - textContainerOrigin.y - rect.minY) / rect.height, 0), 1) : 0
+        return (characters.location, characters.length, passed)
     }
 
     /// The character starting the line at `fraction` of the visible height (0 the top).

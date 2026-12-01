@@ -62,3 +62,26 @@ struct ScanPlacement: Equatable {
 final class ScanPlacementMemory {
     var last: ScanPlacement?
 }
+
+/// Moving the scan along with the text: the scroll offset it goes to, and how it gets there.
+/// Pure, unit tested.
+enum ScanFollow {
+    /// The scroll offset to go to for `target`: while the text scrolls one way, the scan
+    /// never moves the other way (a place found a little behind the last one stays put).
+    static func offset(target: CGFloat, last: CGFloat?, forward: Bool?) -> CGFloat {
+        guard let last, let forward else { return target }
+        return forward ? max(target, last) : min(target, last)
+    }
+
+    /// How quickly the scan catches up: the time constant of an exponential ease, so it is
+    /// within 5 % of the way in three times it (about 90 ms).
+    static let easeTime = 0.03
+
+    /// The offset `dt` seconds on from `current`, easing towards `target`; at `target` once
+    /// within a fraction of a point.
+    static func eased(from current: CGFloat, to target: CGFloat, dt: Double) -> CGFloat {
+        let k = 1 - exp(-max(dt, 0) / easeTime)
+        let next = current + (target - current) * CGFloat(k)
+        return abs(target - next) < 0.25 ? target : next
+    }
+}

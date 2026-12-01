@@ -145,13 +145,11 @@ struct MarkdownPreview: NSViewRepresentable {
         func scrolled(_ scroll: SyncScrollView, force: Bool = false) {
             guard started, let onScroll = parent.onScroll, let view = scroll.documentView as? NSTextView else { return }
             let top = ScrollSync.sourceOffset(forPreview: view.topVisibleCharacter, spans: spans)
-            let line = view.readingLine
-            let reading = view.visibleCharacter(at: line)
-            let offset = ScrollSync.sourceOffset(forPreview: reading, spans: spans)
-            onScroll(ScrollSync.point(at: top, in: source),
-                     ScrollSync.Reading(position: ScrollSync.readingPosition(at: offset, in: source, atTop: view.isScrolledToTop),
-                                        snippet: view.snippet(at: reading), line: line),
-                     force || scroll.isUserScrolling)
+            let spans = spans
+            let reading = view.reading(atLine: view.readingLine, in: source, atTop: view.isScrolledToTop) {
+                ScrollSync.sourceOffset(forPreview: $0, spans: spans)
+            }
+            onScroll(ScrollSync.point(at: top, in: source), reading, force || scroll.isUserScrolling)
         }
 
         /// Scrolls so that the Markdown at `point` is at the top.
