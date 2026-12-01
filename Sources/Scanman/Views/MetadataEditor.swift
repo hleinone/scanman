@@ -43,10 +43,6 @@ struct MetadataEditor: View {
         }
         .padding(16)
         .frame(width: 440)
-        // The popover opens without becoming the key window, and macOS then draws its buttons
-        // and menus as inactive, dimmed as if they were turned off (Ehdota looked disabled
-        // though it worked). Make it key when it opens.
-        .background(KeyWindowOnAppear())
         .onAppear {
             draft = set.metadata
             otherLanguage = !draft.language.isEmpty && !Self.languages.contains(draft.language)
@@ -77,9 +73,10 @@ struct MetadataEditor: View {
                 } label: {
                     Label("Suggest", systemImage: "sparkles")
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.accentColor)
-                .controlSize(.regular)
+                // Drawn in its own colours: the system styles draw a popover's buttons grey
+                // (or without a label) whenever its window isn't the active one, which made
+                // Ehdota look turned off although it worked.
+                .buttonStyle(AIButtonStyle())
                 .disabled(reason != nil)
                 .help(reason ?? String(localized: "Suggest a description, keywords, and the author, date and language where the document states them, with AI"))
             }
@@ -318,19 +315,26 @@ struct SuggestionBox: View {
     }
 }
 
-/// Makes its window the key window once it's shown (for a popover, whose controls macOS
-/// otherwise draws as inactive until it's clicked).
-struct KeyWindowOnAppear: NSViewRepresentable {
-    final class View: NSView {
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            DispatchQueue.main.async { [weak self] in
-                guard let window = self?.window, window.canBecomeKey, !window.isKeyWindow else { return }
-                window.makeKey()
-            }
-        }
-    }
+/// A filled button with a white label and icon that looks the same whether its window is
+/// active or not; only a disabled one is faded. Purple, as the app's other AI marks are: not
+/// the accent colour, which with the Graphite accent is the same grey as a turned-off button.
+struct AIButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
 
-    func makeNSView(context: Context) -> NSView { View() }
-    func updateNSView(_ view: NSView, context: Context) {}
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .labelStyle(.titleAndIcon)
+            .font(.body.weight(.medium))
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color(nsColor: .systemPurple))
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(Color.black.opacity(configuration.isPressed ? 0.2 : 0)))
+            )
+            .opacity(isEnabled ? 1 : 0.4)
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
 }

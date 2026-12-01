@@ -221,19 +221,4 @@ final class SuggestButtonTests: XCTestCase {
                        String(localized: "Getting a suggestion…"))
     }
 
-    /// The popover's window is made key when it opens, so its controls aren't drawn dimmed.
-    func testThePopoverIsMadeTheKeyWindow() throws {
-        final class Window: NSWindow {
-            var madeKey = false
-            override func makeKey() { madeKey = true; super.makeKey() }
-        }
-        let host = NSHostingView(rootView: Text(verbatim: "x").background(KeyWindowOnAppear()))
-        let window = Window(contentRect: CGRect(x: -5000, y: -5000, width: 100, height: 100),
-                            styleMask: [.titled], backing: .buffered, defer: false)
-        window.contentView = host
-        window.orderFront(nil)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
-        XCTAssertTrue(window.madeKey)
-        window.orderOut(nil)
-    }
 }
