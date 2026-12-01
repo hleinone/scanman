@@ -8,7 +8,7 @@ import SwiftUI
 final class ImageAreaEditingViewTests: XCTestCase {
     private var window: NSWindow!
     private var page: ZoomableImageView.PageView!
-    private var added: [CGRect] = []
+    private var cancelled: [String] = []
     private var changed: [(String, Quad)] = []
     private var removed: [String] = []
 
@@ -20,15 +20,15 @@ final class ImageAreaEditingViewTests: XCTestCase {
         return ctx.makeImage()!
     }
 
-    private func host(figures: [Figure], editing: Bool) throws {
+    private func host(figures: [Figure]) throws {
         var fit = ZoomableImageView.FitMode.page
         let view = ZoomableImageView(
             image: pageImage(), focus: nil, focusToken: 0, command: .init(kind: .none, token: 0),
             preferredFit: Binding(get: { fit }, set: { fit = $0 }),
-            figures: figures, editingFigures: editing,
-            onFigureAdded: { [unowned self] in added.append($0) },
+            figures: figures,
             onFigureChanged: { [unowned self] in changed.append(($0, $1)) },
-            onFigureRemoved: { [unowned self] in removed.append($0) })
+            onFigureRemoved: { [unowned self] in removed.append($0) },
+            onDrawCancelled: { [unowned self] in cancelled.append($0) })
         let hosting = NSHostingView(rootView: view.frame(width: 500, height: 500))
         hosting.frame = CGRect(x: 0, y: 0, width: 500, height: 500)
         window = NSWindow(contentRect: hosting.frame, styleMask: [.titled], backing: .buffered, defer: false)
@@ -62,121 +62,115 @@ final class ImageAreaEditingViewTests: XCTestCase {
                                             charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)!)
     }
 
-    func testDrawingANewArea() throws {
-        try host(figures: [], editing: true)
-        drag(from: CGPoint(x: 0.2, y: 0.3), to: CGPoint(x: 0.6, y: 0.5))
-        let rect = try XCTUnwrap(added.first)
-        XCTAssertEqual(rect.minX, 0.2, accuracy: 0.01)
-        XCTAssertEqual(rect.minY, 0.3, accuracy: 0.01)
-        XCTAssertEqual(rect.width, 0.4, accuracy: 0.01)
-        XCTAssertEqual(rect.height, 0.2, accuracy: 0.01)
-        // A click isn't an area.
-        drag(from: CGPoint(x: 0.8, y: 0.8), to: CGPoint(x: 0.801, y: 0.801))
-        XCTAssertEqual(added.count, 1)
+    private func click(_ p: CGPoint) {
+        page.mouseDown(with: event(.leftMouseDown, at: p))
+        page.mouseUp(with: event(.leftMouseUp, at: p))
     }
 
-    func testMovingResizingAndRemoving() throws {
-        let figure = Figure(id: "f1", rect: CGRect(x: 0.2, y: 0.2, width: 0.4, height: 0.3), source: .user)
-        try host(figures: [figure], editing: true)
-        // Drag the inside: moves.
+    private let first = Figure(id: "f1", rect: CGRect(x: 0.2, y: 0.2, width: 0.4, height: 0.3), source: .user)
+    private let second = Figure(id: "f2", rect: CGRect(x: 0.2, y: 0.6, width: 0.4, height: 0.2), source: .user)
+
+    /// Nothing selected: drags only move the page; nothing is drawn, moved or changed.
+    func testWithNothingSelectedDragsMoveThePage() throws {
+        try host(figures: [first])
+        drag(from: CGPoint(x: 0.4, y: 0.3), to: CGPoint(x: 0.6, y: 0.6))
+        drag(from: CGPoint(x: 0.8, y: 0.8), to: CGPoint(x: 0.9, y: 0.9))
+        XCTAssertTrue(changed.isEmpty)
+        XCTAssertNil(page.selectedID)
+        XCTAssertFalse(page.acceptsFirstResponder)
+    }
+
+    /// Clicking an area selects it (editing starts); clicking another selects that one;
+    /// clicking outside lets it go (editing ends).
+    func testClickingSelectsAndClickingOutsideDeselects() throws {
+        try host(figures: [first, second])
+        var selections: [String?] = []
+        page.onSelect = { selections.append($0) }
+        click(CGPoint(x: 0.4, y: 0.35))
+        XCTAssertEqual(page.selectedID, "f1")
+        XCTAssertTrue(page.acceptsFirstResponder)
+        click(CGPoint(x: 0.4, y: 0.7))
+        XCTAssertEqual(page.selectedID, "f2")
+        click(CGPoint(x: 0.9, y: 0.95))
+        XCTAssertNil(page.selectedID)
+        XCTAssertEqual(selections, ["f1", "f2", nil])
+    }
+
+    /// The selected area's corners and edges change it; dragging inside it moves the page,
+    /// not the area; Delete removes it, Escape lets it go.
+    func testTheSelectedAreasHandles() throws {
+        try host(figures: [first])
+        click(CGPoint(x: 0.4, y: 0.35))
+        // Inside: pans, the area stays.
         drag(from: CGPoint(x: 0.4, y: 0.35), to: CGPoint(x: 0.5, y: 0.45))
-        let moved = try XCTUnwrap(changed.last)
-        XCTAssertEqual(moved.0, "f1")
-        XCTAssertEqual(moved.1.boundingBox.minX, 0.3, accuracy: 0.01)
-        XCTAssertEqual(moved.1.boundingBox.minY, 0.3, accuracy: 0.01)
-        XCTAssertEqual(moved.1.boundingBox.width, 0.4, accuracy: 0.001)
-        // Drag the right edge: moves that side.
+        XCTAssertTrue(changed.isEmpty)
+        XCTAssertEqual(page.selectedID, "f1", "a drag isn't a click: still selected")
+        // The right edge moves that side.
         drag(from: CGPoint(x: 0.6, y: 0.35), to: CGPoint(x: 0.7, y: 0.35))
         let resized = try XCTUnwrap(changed.last)
         XCTAssertEqual(resized.1.boundingBox.minX, 0.2, accuracy: 0.01)
         XCTAssertEqual(resized.1.boundingBox.width, 0.5, accuracy: 0.01)
-        // Drag the bottom-right corner: only that corner moves, the shape becomes a skewed quad.
+        // A corner moves alone; one that would fold the shape is refused.
         drag(from: CGPoint(x: 0.6, y: 0.5), to: CGPoint(x: 0.65, y: 0.55))
         let skewed = try XCTUnwrap(changed.last).1
         XCTAssertEqual(skewed.bottomRight.x, 0.65, accuracy: 0.01)
-        XCTAssertEqual(skewed.bottomRight.y, 0.55, accuracy: 0.01)
         XCTAssertEqual(skewed.topRight.x, 0.6, accuracy: 0.01)
-        XCTAssertEqual(skewed.bottomLeft.y, 0.5, accuracy: 0.01)
-        // A corner dragged across the shape would fold it: refused, so nothing changes.
         let count = changed.count
         drag(from: CGPoint(x: 0.6, y: 0.5), to: CGPoint(x: 0.1, y: 0.1))
         XCTAssertEqual(changed.count, count)
-        // The area is selected now: Delete removes it.
-        XCTAssertEqual(page.selectedID, "f1")
+        key(53)
+        XCTAssertNil(page.selectedID)
+        click(CGPoint(x: 0.4, y: 0.35))
         key(51)
         XCTAssertEqual(removed, ["f1"])
         XCTAssertNil(page.selectedID)
     }
 
-    func testEscDeselectsAndOptionDragDoesntEdit() throws {
-        let figure = Figure(id: "f1", rect: CGRect(x: 0.2, y: 0.2, width: 0.4, height: 0.3), source: .user)
-        try host(figures: [figure], editing: true)
-        page.mouseDown(with: event(.leftMouseDown, at: CGPoint(x: 0.4, y: 0.3)))
-        page.mouseUp(with: event(.leftMouseUp, at: CGPoint(x: 0.4, y: 0.3)))
-        XCTAssertEqual(page.selectedID, "f1")
-        key(53)
-        XCTAssertNil(page.selectedID)
-        drag(from: CGPoint(x: 0.4, y: 0.3), to: CGPoint(x: 0.6, y: 0.6), flags: .option)
-        XCTAssertTrue(changed.isEmpty)
-        XCTAssertTrue(added.isEmpty)
-    }
-
-    func testNotEditingDragDoesntTouchAreas() throws {
-        let figure = Figure(id: "f1", rect: CGRect(x: 0.2, y: 0.2, width: 0.4, height: 0.3), source: .user)
-        try host(figures: [figure], editing: false)
-        drag(from: CGPoint(x: 0.4, y: 0.3), to: CGPoint(x: 0.6, y: 0.6))
-        drag(from: CGPoint(x: 0.8, y: 0.8), to: CGPoint(x: 0.9, y: 0.9))
-        XCTAssertTrue(changed.isEmpty)
-        XCTAssertTrue(added.isEmpty)
-        XCTAssertFalse(page.acceptsFirstResponder)
-    }
-
-    func testActiveAreaIsEditableWithoutEditingOrFocus() throws {
-        let figure = Figure(id: "f1", rect: CGRect(x: 0.2, y: 0.2, width: 0.4, height: 0.3), source: .user)
-        let other = Figure(id: "f2", rect: CGRect(x: 0.2, y: 0.6, width: 0.4, height: 0.2), source: .user)
-        try host(figures: [figure, other], editing: false)
+    /// Selected from the text (its tag has the cursor): editable at once, without a round trip.
+    func testSelectedFromTheText() throws {
+        try host(figures: [first, second])
         var selections: [String?] = []
         page.onSelect = { selections.append($0) }
         page.activeID = "f1"
         XCTAssertEqual(page.selectedID, "f1")
-        // The text already knows: no round trip.
         XCTAssertTrue(selections.isEmpty)
-        drag(from: CGPoint(x: 0.4, y: 0.35), to: CGPoint(x: 0.5, y: 0.45))
+        drag(from: CGPoint(x: 0.6, y: 0.35), to: CGPoint(x: 0.7, y: 0.35))
         XCTAssertEqual(changed.last?.0, "f1")
-        XCTAssertFalse(page.acceptsFirstResponder)
-        XCTAssertFalse(window.firstResponder === page)
-        // Other areas still only pan.
-        let count = changed.count
-        drag(from: CGPoint(x: 0.4, y: 0.7), to: CGPoint(x: 0.5, y: 0.75))
-        XCTAssertEqual(changed.count, count)
-        // The cursor leaving the tag deselects.
         page.activeID = nil
         XCTAssertNil(page.selectedID)
     }
 
+    /// Crosshair mode (Lisää kuva, or a tag without an area): a drag draws the area, even over
+    /// another; a click without a drag, or Escape, gives it up.
     func testDrawingATagsArea() throws {
-        let figure = Figure(id: "f1", rect: CGRect(x: 0.2, y: 0.2, width: 0.4, height: 0.3), source: .user)
-        try host(figures: [figure], editing: false)
+        try host(figures: [first])
         var drawn: [(String, CGRect)] = []
         page.onDrawn = { drawn.append(($0, $1)) }
         page.drawID = "new001"
-        // Even over an existing area, the drag draws the new one.
+        XCTAssertTrue(page.acceptsFirstResponder)
         drag(from: CGPoint(x: 0.3, y: 0.3), to: CGPoint(x: 0.7, y: 0.9))
         XCTAssertEqual(drawn.first?.0, "new001")
         XCTAssertEqual(drawn.first?.1.minX ?? 0, 0.3, accuracy: 0.01)
         XCTAssertEqual(drawn.first?.1.maxY ?? 0, 0.9, accuracy: 0.01)
-        XCTAssertTrue(added.isEmpty)
         XCTAssertTrue(changed.isEmpty)
-        // Once it arrives with that id while its tag has the cursor, it's the selected one.
+        XCTAssertTrue(cancelled.isEmpty)
+        // Once it arrives with that id, it's the selected one.
         page.activeID = "new001"
         page.drawID = nil
-        page.figures = [figure, Figure(id: "new001", rect: drawn[0].1, source: .user)]
+        page.figures = [first, Figure(id: "new001", rect: drawn[0].1, source: .user)]
         XCTAssertEqual(page.selectedID, "new001")
+        // A click without a drag gives drawing up; so does Escape.
+        page.drawID = "new002"
+        click(CGPoint(x: 0.5, y: 0.5))
+        XCTAssertEqual(cancelled, ["new002"])
+        key(53)
+        XCTAssertEqual(cancelled, ["new002", "new002"])
+        XCTAssertEqual(drawn.count, 1)
     }
 
     func testActiveAreaIsScrolledIntoView() throws {
         let figure = Figure(id: "f1", rect: CGRect(x: 0.7, y: 0.8, width: 0.2, height: 0.1), source: .user)
-        try host(figures: [figure], editing: false)
+        try host(figures: [figure])
         let scroll = try XCTUnwrap(page.enclosingScrollView)
         scroll.magnification = 4
         scroll.contentView.scroll(to: .zero)

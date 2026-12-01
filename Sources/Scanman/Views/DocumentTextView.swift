@@ -34,6 +34,8 @@ struct DocumentTextView: View {
     /// scrolling the text redraws only the scan.
     @State private var sync = TextScrollSync()
     @State private var showMetadata = false
+    /// An image just added with Lisää kuva, its area not drawn yet.
+    @State private var newFigure: String?
     /// Asking before joining again over text edited by hand.
     @State private var confirmJoinAgain = false
 
@@ -64,6 +66,13 @@ struct DocumentTextView: View {
             }
         }
         .onAppear(perform: joinIfNeeded)
+        .onAppear {
+            tools.onEscape = {
+                guard let id = drawingFigure else { return false }
+                drawingCancelled(id)
+                return true
+            }
+        }
         // A page's part was replaced while a paragraph continued across its marker: select the
         // boundary for checking.
         .onChange(of: set.boundaryToCheck) { _, check in
@@ -233,9 +242,6 @@ struct DocumentTextView: View {
                 } else {
                     PagePreview(url: set.url(for: page), version: page.imageVersion, marks: PageMarks(check: page.check),
                                 figures: page.figureList,
-                                onAdd: { rect in
-                                    addImage(rect: rect, page: pageID)
-                                },
                                 onChange: { id, quad in
                                     editFigures(String(localized: "Change Image Area"), page: pageID) { set.updateFigure(id, quad: quad, page: pageID) }
                                 },
@@ -249,8 +255,12 @@ struct DocumentTextView: View {
                                 },
                                 active: selected,
                                 drawing: drawingFigure,
-                                onDrawn: { id, rect in addImage(rect: rect, id: id, page: pageID) },
+                                onDrawn: { id, rect in
+                                    newFigure = nil
+                                    addArea(rect, id: id, page: pageID)
+                                },
                                 onSelect: { id in tools.areaSelectedOnScan(id, select: selectFigure) },
+                                onDrawCancelled: drawingCancelled,
                                 follow: target.flatMap { target in
                                     target.page == set.documentPageNumber(of: pageID)
                                         ? .init(y: ScrollSync.scanY(snippet: target.snippet, fraction: target.fraction,
@@ -280,17 +290,26 @@ struct DocumentTextView: View {
         return id
     }
 
-    /// Add Image here: the area goes on the cursor's page (estimated, to adjust), the tag into
-    /// the text at the cursor and into the page's text.
+    /// Lisää kuva: a new tag at the cursor; the scan (on the cursor's page) waits for its area
+    /// to be drawn (crosshair). Escape, or a click without a drag, takes the tag out again.
     private func addImageAtCursor() {
-        guard let page = set.documentPageIDs[safe: cursorPage - 1].flatMap(set.page) else { return }
-        addImage(rect: nil, page: page.id)
+        let id = Figure.newID(avoiding: set.figureIDs.union(DocumentSet.figureIDs(in: draft)))
+        if tools.insertImageTag(id) { newFigure = id } else { NSSound.beep() }
     }
 
-    private func addImage(rect: CGRect?, id: String? = nil, page pageID: UUID) {
+    /// Drawing an image's area was given up: a tag just added goes again; a tag typed by hand
+    /// stays, without its area.
+    private func drawingCancelled(_ id: String) {
+        if id == newFigure { tools.removeImageTag(id) }
+        newFigure = nil
+        cursorFigure = nil
+    }
+
+    /// An image's area drawn on the scan: the tag (just added, or typed by hand) gets it.
+    private func addArea(_ rect: CGRect, id: String, page pageID: UUID) {
         let line = tools.tagInsertionLine ?? 0
         var added: String?
-        editFigures(String(localized: id == nil ? "Add Image" : "Add Image Area"), page: pageID, followDocument: false) {
+        editFigures(String(localized: "Add Image Area"), page: pageID, followDocument: false) {
             added = set.addImageFromDocument(rect: rect, id: id, beforeLine: line, page: pageID)
         }
         guard let added else { return }
@@ -363,7 +382,7 @@ struct DocumentTextView: View {
                     Label("Add Image", systemImage: "photo.badge.plus")
                 }
                 .labelStyle(.iconOnly)
-                .help("Add an image at the cursor, with an estimated area on the page's scan to adjust")
+                .help("Add an image at the cursor: then drag on the scan to mark its area (Escape cancels)")
                 TextToolButtons(tools: tools)
             }
             Spacer()
@@ -613,6 +632,12 @@ struct DocumentEditor: NSViewRepresentable {
             } else {
                 NSSound.beep()
             }
+            return false
+        }
+
+        /// Escape while an image's area is being drawn on the scan gives it up.
+        func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            if selector == #selector(NSResponder.cancelOperation(_:)) { return parent.tools.onEscape() }
             return false
         }
 
@@ -985,6 +1010,24 @@ final class DocumentEditorTools: ObservableObject {
 
     /// The line a new image tag goes before (see `EditorTextView.tagInsertionLine`).
     var tagInsertionLine: Int? { (view as? EditorTextView)?.tagInsertionLine }
+
+    /// Lisää kuva: a new tag for figure `id` at the cursor, the cursor then in it (so the scan
+    /// waits for its area to be drawn). False if it couldn't be added.
+    @discardableResult
+    func insertImageTag(_ id: String) -> Bool {
+        guard let view = view as? EditorTextView else { return false }
+        view.window?.makeFirstResponder(view)
+        return view.insertTagLine(Markdown.placeholder(id: id, description: String(localized: "Image")))
+    }
+
+    /// Drawing a just-added image's area was given up: its tag goes again.
+    @discardableResult
+    func removeImageTag(_ id: String) -> Bool {
+        (view as? EditorTextView)?.removeTagLine(figure: id) ?? false
+    }
+
+    /// Escape in the text while an image's area is being drawn: given up (true if handled).
+    var onEscape: () -> Bool = { false }
 
     /// Scrolls so that the Markdown at `point` is at the top.
     func scroll(to point: ScrollSync.SourcePoint, fraction: Double = 0) {

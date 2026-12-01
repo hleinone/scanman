@@ -793,43 +793,10 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         saveReportingErrors()
     }
 
-    /// Add Image: a new tag before line `line` of the page's text, with its area right away at
-    /// an estimated place for the user to adjust. A removed detected area near that place is
-    /// taken back; otherwise the area spans the text column from where that line is on the scan,
-    /// a quarter of the page tall. The text isn't trimmed for the area (it's only a guess).
-    /// Returns the new figure's id.
-    @discardableResult
-    func addImage(beforeLine line: Int, page pageID: UUID) -> String? {
-        guard let index = pages.firstIndex(where: { $0.id == pageID }) else { return nil }
-        let page = pages[index]
-        var lines = page.finalText.isEmpty ? [] : page.finalText.components(separatedBy: "\n")
-        let at = min(max(line, 0), lines.count)
-        let id = newFigureID(also: page.finalText)
-        let figure = estimatedFigure(id: id, top: Self.estimatedTop(beforeLine: at, of: lines, on: page), at: index)
-        lines.insert(Markdown.placeholder(id: id, description: String(localized: "Image")), at: at)
-        pages[index].figures = pages[index].figureList + [figure]
-        pages[index].editedText = page.editedText(forDraft: lines.joined(separator: "\n"))
-        saveReportingErrors()
-        return id
-    }
-
     /// An id used nowhere in the set, nor in `text`, nor by a dismissed area.
     private func newFigureID(also text: String) -> String {
         Figure.newID(avoiding: figureIDs.union(pages.flatMap { ($0.dismissedFigures ?? []).map(\.id) })
             .union(Self.figureIDs(in: text)).union(Self.figureIDs(in: document?.text ?? "")))
-    }
-
-    /// A new image's area on page `index` from `top` down: a removed detected area near there
-    /// (taken back), else the text column, a quarter of the page tall.
-    private func estimatedFigure(id: String, top: CGFloat, at index: Int) -> Figure {
-        let page = pages[index]
-        if let near = (page.dismissedFigures ?? []).filter({ abs($0.rect.minY - top) < 0.12 })
-            .min(by: { abs($0.rect.minY - top) < abs($1.rect.minY - top) }) {
-            pages[index].dismissedFigures?.removeAll { $0.id == near.id }
-            if pages[index].dismissedFigures?.isEmpty == true { pages[index].dismissedFigures = nil }
-            return Figure(id: id, quad: near.quad, source: .vision, caption: near.caption)
-        }
-        return Figure(id: id, rect: Self.estimatedArea(top: top, on: page), source: .user)
     }
 
     // MARK: Image areas from the document text
@@ -844,30 +811,21 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         return start..<max(start, end)
     }
 
-    /// An image area made from the document text, on page `pageID`: drawn on the scan (`rect`),
-    /// or estimated from where line `line` of the document text is on that page. A tag `id`
+    /// An image area drawn on page `pageID`'s scan (`rect`) for the document text. A tag `id`
     /// already in the document text gets the area; otherwise a new tag goes before `line`.
     /// The page's own text gets the tag too. A document text not edited by hand is joined
     /// again from the pages instead; one edited by hand stays up to date if it was.
     @discardableResult
-    func addImageFromDocument(rect: CGRect?, id given: String? = nil, beforeLine line: Int, page pageID: UUID) -> String? {
+    func addImageFromDocument(rect: CGRect, id given: String? = nil, beforeLine line: Int, page pageID: UUID) -> String? {
         guard let index = pages.firstIndex(where: { $0.id == pageID }), var doc = document else { return nil }
         let wasCurrent = !documentIsStale
         var lines = doc.text.components(separatedBy: "\n")
         let at = min(max(line, 0), lines.count)
         let id = given ?? newFigureID(also: pages[index].finalText)
-        let figure: Figure
-        if let rect {
-            figure = Figure(id: id, rect: rect, source: .user)
-        } else {
-            let section = Self.documentSection(page: documentPageNumber(of: pageID) ?? index + 1, in: lines)
-            let local = Array(lines[section])
-            let top = Self.estimatedTop(beforeLine: min(max(at - section.lowerBound, 0), local.count), of: local, on: pages[index])
-            figure = estimatedFigure(id: id, top: top, at: index)
-        }
+        let figure = Figure(id: id, rect: rect, source: .user)
         pages[index].figures = pages[index].figureList + [figure]
         let final = insertPlaceholder(for: id, at: index, adopting: given == nil)
-        if rect != nil { dropRecognizedTextInsideAreas(at: index) }
+        dropRecognizedTextInsideAreas(at: index)
         if doc.edited {
             if given == nil {
                 lines.insert(Markdown.placeholder(id: final, description: String(localized: "Image")), at: at)
@@ -888,54 +846,6 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         guard let doc = document else { return }
         if !doc.edited { joinLines() } else if wasCurrent { acceptDocumentAsIs() }
     }
-
-    /// Where on the scan (normalized, from the top) the text before line `at` ends: below the
-    /// nearest line above that matches a recognized line (or an image tag's area), else above
-    /// the nearest one below, else in proportion.
-    static func estimatedTop(beforeLine at: Int, of lines: [String], on page: Page) -> CGFloat {
-        func key(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
-        let ocr = (page.ocrLines ?? []).map { (key: key($0.text), top: 1 - $0.box.maxY, bottom: 1 - $0.box.minY) }
-        func span(_ i: Int) -> (top: CGFloat, bottom: CGFloat)? {
-            if let id = Markdown.figureID(inLine: lines[i]), let figure = page.figureList.first(where: { $0.id == id }) {
-                return (figure.rect.minY, figure.rect.maxY)
-            }
-            let k = key(lines[i])
-            guard k.count >= 3 else { return nil }
-            // A paragraph of joined lines: from its first recognized line to its last.
-            let inside = ocr.filter { $0.key.count >= 6 && k.contains($0.key) }
-            if inside.count >= 2, let first = inside.min(by: { $0.top < $1.top }), let last = inside.max(by: { $0.bottom < $1.bottom }) {
-                return (first.top, last.bottom)
-            }
-            return ocr.first { $0.key == k || (min($0.key.count, k.count) >= 6 && ($0.key.hasPrefix(k) || k.hasPrefix($0.key))) }
-                .map { ($0.top, $0.bottom) }
-        }
-        for i in stride(from: at - 1, through: 0, by: -1) { if let s = span(i) { return min(s.bottom + 0.01, 1) } }
-        if at < lines.count { for i in at..<lines.count { if let s = span(i) { return max(s.top - 0.01, 0) } } }
-        return lines.isEmpty ? 0.1 : 0.1 + 0.8 * CGFloat(at) / CGFloat(lines.count)
-    }
-
-    /// A new image's estimated area: the text column's width, from `top`, a quarter of the page
-    /// tall, kept on the page.
-    static func estimatedArea(top: CGFloat, on page: Page) -> CGRect {
-        let boxes = (page.ocrLines ?? []).map(\.box).filter { $0.width > 0.2 }
-        let left = boxes.map(\.minX).min() ?? 0.1, right = boxes.map(\.maxX).max() ?? 0.9
-        let height: CGFloat = 0.25
-        let y = min(max(top, 0.02), 0.98 - height)
-        return CGRect(x: left, y: y, width: max(right - left, 0.2), height: height)
-    }
-
-    /// Brings back a detected area the user removed, with its tag at its place in the text.
-    func restoreDetectedFigure(_ id: String, page pageID: UUID) {
-        guard let index = pages.firstIndex(where: { $0.id == pageID }),
-              let figure = pages[index].dismissedFigures?.first(where: { $0.id == id }) else { return }
-        pages[index].dismissedFigures?.removeAll { $0.id == id }
-        if pages[index].dismissedFigures?.isEmpty == true { pages[index].dismissedFigures = nil }
-        pages[index].figures = pages[index].figureList + [figure]
-        insertPlaceholder(for: id, at: index)
-        dropRecognizedTextInsideAreas(at: index)
-        saveReportingErrors()
-    }
-
 
     /// Sovita kulmat: moves the area's corners onto the edges of the photo or card Vision finds
     /// there, if it finds one close to the area. Returns false when it finds none.

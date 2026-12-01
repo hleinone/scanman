@@ -136,7 +136,8 @@ struct PageDetailView: View {
     @StateObject private var textTools = DocumentEditorTools()
     /// The area whose image tag has the text cursor: selected and editable on the scan.
     @State private var cursorFigure: String?
-    @State private var dismissedThumbnails: [String: NSImage] = [:]
+    /// An image just added with Lisää kuva, its area not drawn yet.
+    @State private var newFigure: String?
     @State private var previewImages: [String: CGImage] = [:]
     @AppStorage("markdownPreview") private var showPreview = false
     @Environment(\.undoManager) private var undoManager
@@ -234,7 +235,6 @@ struct PageDetailView: View {
             } else {
                 PagePreview(url: set.url(for: page), version: page.imageVersion, marks: PageMarks(check: page.check),
                             figures: page.figureList,
-                            onAdd: { rect in addArea(rect) },
                             onChange: { id, quad in
                                 editFigures(String(localized: "Change Image Area")) { set.updateFigure(id, quad: quad, page: pageID) }
                             },
@@ -247,9 +247,11 @@ struct PageDetailView: View {
                             active: cursorFigure,
                             drawing: drawingFigure(page),
                             onDrawn: { id, rect in
+                                newFigure = nil
                                 addArea(rect, id: id)
                             },
-                            onSelect: { id in textTools.areaSelectedOnScan(id) { cursorFigure = $0 } })
+                            onSelect: { id in textTools.areaSelectedOnScan(id) { cursorFigure = $0 } },
+                            onDrawCancelled: drawingCancelled)
                     // A new page (or a new image) starts at the last chosen fit.
                     .id("\(page.id)#\(page.imageVersion)")
                     .padding(16)
@@ -271,65 +273,27 @@ struct PageDetailView: View {
         return id
     }
 
-    /// Adds an image at the cursor right away: its tag, and its area at an estimated place,
-    /// selected on the scan to adjust. One step to undo.
+    /// Lisää kuva: a new tag at the cursor, and the scan waits for its area to be drawn
+    /// (crosshair). Escape, or a click without a drag, takes the tag out again.
     private func addImage() {
-        guard let line = textTools.tagInsertionLine else { return }
-        var id: String?
-        editFigures(String(localized: "Add Image")) { id = set.addImage(beforeLine: line, page: pageID) }
-        guard let id else { return }
-        // Once the text has the tag, put the cursor in it, which selects the area on the scan.
-        func reveal(_ tries: Int) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                if !textTools.revealFigure(id, focus: true), tries > 0 { reveal(tries - 1) }
-            }
-        }
-        reveal(5)
+        let id = Figure.newID(avoiding: set.figureIDs.union(DocumentSet.figureIDs(in: draft)))
+        if textTools.insertImageTag(id) { newFigure = id } else { NSSound.beep() }
     }
 
-    /// Add Image: a button that adds a tag and waits for its area, or, when detected images
-    /// were removed from this page, a menu that can also bring them back.
-    @ViewBuilder
-    private func addImageControl(_ page: Page) -> some View {
-        let dismissed = (page.dismissedFigures ?? []).sorted { ($0.rect.minY, $0.rect.minX) < ($1.rect.minY, $1.rect.minX) }
-        if dismissed.isEmpty {
-            Button(action: addImage) {
-                Label("Add Image", systemImage: "photo.badge.plus")
-            }
-            .labelStyle(.iconOnly)
-            .help("Add an image at the cursor, with an estimated area on the scan to adjust")
-        } else {
-            Menu {
-                ForEach(Array(dismissed.enumerated()), id: \.element.id) { number, figure in
-                    Button {
-                        editFigures(String(localized: "Restore Detected Image")) {
-                            set.restoreDetectedFigure(figure.id, page: pageID)
-                        }
-                    } label: {
-                        Label {
-                            Text(dismissed.count == 1 ? String(localized: "Restore Detected Image")
-                                                      : String(localized: "Restore Detected Image \(number + 1)"))
-                        } icon: {
-                            if let thumbnail = dismissedThumbnails[figure.id] { Image(nsImage: thumbnail) }
-                        }
-                    }
-                }
-                Divider()
-                Button("New Image") { addImage() }
-            } label: {
-                Label("Add Image", systemImage: "photo.badge.plus")
-            }
-            .menuIndicator(.visible)
-            .fixedSize()
-            .labelStyle(.iconOnly)
-            .help("Add an image, or bring back one found on the scan that was removed")
-            .task(id: dismissed.map(\.id)) {
-                let sources = dismissed.map {
-                    FigureThumbnails.Source(id: $0.id, imageURL: set.url(for: page), imageVersion: page.imageVersion, quad: $0.quad)
-                }
-                dismissedThumbnails = await FigureThumbnails.make(sources, maxSide: 32)
-            }
+    /// Drawing an image's area was given up: a tag just added goes again; a tag typed by hand
+    /// stays, without its area.
+    private func drawingCancelled(_ id: String) {
+        if id == newFigure { textTools.removeImageTag(id) }
+        newFigure = nil
+        cursorFigure = nil
+    }
+
+    private var addImageButton: some View {
+        Button(action: addImage) {
+            Label("Add Image", systemImage: "photo.badge.plus")
         }
+        .labelStyle(.iconOnly)
+        .help("Add an image at the cursor: then drag on the scan to mark its area (Escape cancels)")
     }
 
     // MARK: Check result and text
@@ -535,7 +499,7 @@ struct PageDetailView: View {
             }
             Spacer()
             if !showPreview {
-                addImageControl(page)
+                addImageButton
                 TextToolButtons(tools: textTools)
                     .labelStyle(.iconOnly)
             }
@@ -558,6 +522,13 @@ struct PageDetailView: View {
         }
         // The same rules as the document view (`FigureSelection`): switching clears it.
         .onChange(of: showPreview) { cursorFigure = nil }
+        .onAppear {
+            textTools.onEscape = {
+                guard let page = set.page(pageID), let id = drawingFigure(page) else { return false }
+                drawingCancelled(id)
+                return true
+            }
+        }
             .border(Color(nsColor: .separatorColor))
             .task(id: FigureThumbnails.sources(for: page, imageURL: set.url(for: page))) {
                 let sources = FigureThumbnails.sources(for: page, imageURL: set.url(for: page))
@@ -622,7 +593,6 @@ struct PagePreview: View {
     let version: Int
     let marks: PageMarks
     let figures: [Figure]
-    let onAdd: (CGRect) -> Void
     let onChange: (String, Quad) -> Void
     let onSnap: (String) -> Void
     let onRemove: (String) -> Void
@@ -630,10 +600,11 @@ struct PagePreview: View {
     let drawing: String?
     let onDrawn: (String, CGRect) -> Void
     let onSelect: (String?) -> Void
+    /// Drawing `drawing`'s area was given up.
+    var onDrawCancelled: (String) -> Void = { _ in }
     /// Where to scroll to, following the text.
     var follow: ZoomableImageView.Follow? = nil
     @State private var image: CGImage?
-    @AppStorage("editingImageAreas") private var editingFigures = false
     @State private var command = ZoomableImageView.Command(kind: .none, token: 0)
     @AppStorage("pageViewFit") private var fit = ZoomableImageView.FitMode.page
 
@@ -642,20 +613,21 @@ struct PagePreview: View {
             if let image {
                 ZoomableImageView(image: image, focus: nil, focusToken: 0, command: command,
                                   marks: marks, doubleClickZoom: 2.5, preferredFit: $fit,
-                                  figures: figures, editingFigures: editingFigures,
-                                  onFigureAdded: onAdd, onFigureChanged: onChange, onFigureSnap: onSnap,
+                                  figures: figures,
+                                  onFigureChanged: onChange, onFigureSnap: onSnap,
                                   onFigureRemoved: onRemove,
                                   activeFigure: active, drawFigure: drawing, onFigureDrawn: onDrawn,
+                                  onDrawCancelled: onDrawCancelled,
                                   onFigureSelected: onSelect, follow: follow)
                     .overlay(alignment: .topTrailing) {
-                        ZoomFitButtons(command: $command, editingFigures: $editingFigures)
+                        ZoomFitButtons(command: $command)
                     }
 
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .help("Drag to move the page. Scroll or pinch to zoom. Double-click to zoom in or back out.")
+        .help("Drag to move the page. Scroll or pinch to zoom. Double-click to zoom in or back out. Click an image's area to select it and adjust its corners.")
         .task(id: "\(url.path)#\(version)") {
             let url = url, version = version
             image = await Task.detached {

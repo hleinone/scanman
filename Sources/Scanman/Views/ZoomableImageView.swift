@@ -55,22 +55,20 @@ struct ZoomableImageView: NSViewRepresentable {
     @Binding var preferredFit: FitMode
     /// Image areas drawn over the page.
     var figures: [Figure] = []
-    /// When true, areas can be drawn, selected, moved, resized and removed; the page then
-    /// moves with Option-drag.
-    var editingFigures = false
-    var onFigureAdded: (CGRect) -> Void = { _ in }
     var onFigureChanged: (String, Quad) -> Void = { _, _ in }
     /// Sovita kulmat: fit the selected area's corners to the photo's edges.
     var onFigureSnap: (String) -> Void = { _ in }
     var onFigureRemoved: (String) -> Void = { _ in }
-    /// An area to highlight (its placeholder line has the text cursor).
-    /// The area whose image tag has the text cursor: selected and editable even when not
-    /// editing image areas, and scrolled into view.
+    /// The selected image (its tag has the text cursor, or it was clicked): its area is
+    /// editable (corners, edges, remove) and scrolled into view. Selecting is what starts
+    /// editing; there's no separate mode.
     var activeFigure: String? = nil
-    /// An image tag without an area: the next drag on the page draws its area.
+    /// An image tag without an area: the scan is in crosshair mode, and a drag draws its area.
     var drawFigure: String? = nil
     var onFigureDrawn: (String, CGRect) -> Void = { _, _ in }
-    /// The area selected while editing, or nil.
+    /// Drawing `drawFigure`'s area given up (Escape, or a click without a drag).
+    var onDrawCancelled: (String) -> Void = { _ in }
+    /// An area clicked on the scan (selected), or nil (a click elsewhere let it go).
     var onFigureSelected: (String?) -> Void = { _ in }
     /// Where to scroll to, following the text.
     var follow: Follow? = nil
@@ -133,13 +131,12 @@ struct ZoomableImageView: NSViewRepresentable {
             page.needsDisplay = true
         }
         if page.figures != figures { page.figures = figures }
-        if page.editing != editingFigures { page.editing = editingFigures }
-        page.onAdd = onFigureAdded
         page.onChange = onFigureChanged
         page.onSnap = onFigureSnap
         page.onRemove = onFigureRemoved
         page.onSelect = onFigureSelected
         page.onDrawn = onFigureDrawn
+        page.onDrawCancelled = onDrawCancelled
         if page.drawID != drawFigure { page.drawID = drawFigure }
         if page.activeID != activeFigure { page.activeID = activeFigure }
         let coordinator = context.coordinator
@@ -326,6 +323,11 @@ struct ZoomableImageView: NSViewRepresentable {
         }
 
         override func scrollWheel(with event: NSEvent) {
+            // While drawing an area (a drag draws), the trackpad's two-finger scroll moves the
+            // page; the mouse wheel and pinching still zoom.
+            if (documentView as? PageView)?.drawID != nil, event.hasPreciseScrollingDeltas {
+                return super.scrollWheel(with: event)
+            }
             var dy = event.scrollingDeltaY
             if event.isDirectionInvertedFromDevice { dy = -dy }
             guard dy != 0 else { return }
@@ -362,19 +364,13 @@ struct ZoomableImageView: NSViewRepresentable {
                 needsDisplay = true
             }
         }
-        var editing = false {
-            didSet {
-                if !editing { quietly { selectedID = activeID }; drag = nil; live = nil }
-                needsDisplay = true
-                window?.invalidateCursorRects(for: self)
-            }
-        }
-        var onAdd: (CGRect) -> Void = { _ in }
         var onChange: (String, Quad) -> Void = { _, _ in }
         var onSnap: (String) -> Void = { _ in }
         var onRemove: (String) -> Void = { _ in }
         var onSelect: (String?) -> Void = { _ in }
         var onDrawn: (String, CGRect) -> Void = { _, _ in }
+        /// Drawing `drawID`'s area was given up (Escape, or a click without a drag).
+        var onDrawCancelled: (String) -> Void = { _ in }
 
         /// The area whose tag has the text cursor. It becomes the selected one (without
         /// telling `onSelect`, the text already knows) and is scrolled into view.
@@ -411,8 +407,9 @@ struct ZoomableImageView: NSViewRepresentable {
             }
         }
 
-        /// Whether area `id` can be changed: all of them while editing, else the active one.
-        private func isEditable(_ id: String) -> Bool { editing || id == activeID }
+        /// Whether area `id` can be changed: only the selected one (selecting an area is what
+        /// starts editing it).
+        private func isEditable(_ id: String) -> Bool { id == selectedID }
 
         /// An area to bring into view once the view has its size.
         private var pendingReveal: CGRect?
@@ -438,6 +435,8 @@ struct ZoomableImageView: NSViewRepresentable {
             if let rect = pendingReveal { reveal(rect) }
         }
         private enum Drag {
+            /// Mouse down, not moved yet: a click, or the start of panning.
+            case press(at: CGPoint)
             case pan
             case draw(start: CGPoint)
             case grab(id: String, part: FigureEditing.Part, start: CGPoint, original: Quad)
@@ -456,7 +455,8 @@ struct ZoomableImageView: NSViewRepresentable {
         required init?(coder: NSCoder) { fatalError("not used") }
 
         override var isFlipped: Bool { true }
-        override var acceptsFirstResponder: Bool { editing }
+        /// With an area selected (Delete, Escape) or one being drawn (Escape).
+        override var acceptsFirstResponder: Bool { selectedID != nil || drawID != nil }
 
         private var magnification: CGFloat { max(enclosingScrollView?.magnification ?? 1, 0.0001) }
 
@@ -505,20 +505,23 @@ struct ZoomableImageView: NSViewRepresentable {
             return buttonCenters(for: figure).first { hypot(p.x - $0.1.x, p.y - $0.1.y) <= radius }.map { ($0.0, id) }
         }
 
-        /// The area and its part under the pointer: the selected one first, then the topmost.
+        /// The selected area's handle under the pointer: a corner or an edge. Its inside isn't
+        /// one: dragging there moves the page, as anywhere else.
         private func figurePart(at point: CGPoint) -> (Figure, FigureEditing.Part)? {
-            let grab = normalizedSize(5)
-            let ordered = (figures.filter { $0.id == selectedID } + figures.reversed().filter { $0.id != selectedID })
-                .filter { isEditable($0.id) }
-            for figure in ordered {
-                if let part = FigureEditing.part(at: point, of: figure.quad, grab: grab) { return (figure, part) }
-            }
-            return nil
+            guard let id = selectedID, let figure = figures.first(where: { $0.id == id }),
+                  let part = FigureEditing.part(at: point, of: figure.quad, grab: normalizedSize(5)), part != .body else { return nil }
+            return (figure, part)
+        }
+
+        /// The topmost area at `point`, to select with a click.
+        private func figure(at point: CGPoint) -> Figure? {
+            figures.reversed().first { FigureEditing.part(at: point, of: $0.quad, grab: normalizedSize(2)) != nil }
         }
 
         // MARK: Cursor
 
-        // Open hand over the page (crosshair while editing), closed while dragging, arrow outside.
+        // Crosshair while drawing, resize arrows over the selected area's handles, a pointing
+        // hand over an area to select, the open hand elsewhere (closed while dragging).
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
             trackingAreas.forEach(removeTrackingArea)
@@ -534,50 +537,38 @@ struct ZoomableImageView: NSViewRepresentable {
         override func mouseExited(with event: NSEvent) { NSCursor.arrow.set() }
 
         private func cursor(for event: NSEvent) -> NSCursor {
-            guard !event.modifierFlags.contains(.option) else { return .openHand }
             if drawID != nil { return .crosshair }
             if button(at: event) != nil { return .arrow }
-            guard let (_, part) = figurePart(at: normalized(event)) else { return editing ? .crosshair : .openHand }
-            switch part {
-            case .body:
-                return .openHand
-            case .corner(let i):
-                if #available(macOS 15, *) {
-                    let positions: [NSCursor.FrameResizePosition] = [.topLeft, .topRight, .bottomRight, .bottomLeft]
-                    return .frameResize(position: positions[i], directions: .all)
+            let point = normalized(event)
+            if let (_, part) = figurePart(at: point) {
+                switch part {
+                case .corner(let i):
+                    if #available(macOS 15, *) {
+                        let positions: [NSCursor.FrameResizePosition] = [.topLeft, .topRight, .bottomRight, .bottomLeft]
+                        return .frameResize(position: positions[i], directions: .all)
+                    }
+                    return .crosshair
+                case .edge(let i):
+                    return i % 2 == 0 ? .resizeUpDown : .resizeLeftRight
+                case .body:
+                    return .openHand
                 }
-                return .crosshair
-            case .edge(let i):
-                return i % 2 == 0 ? .resizeUpDown : .resizeLeftRight
             }
+            if let figure = figure(at: point), figure.id != selectedID { return .pointingHand }
+            return .openHand
         }
 
         // MARK: Mouse and keys
 
         override func mouseDown(with event: NSEvent) {
-            (enclosingScrollView as? ZoomScrollView)?.dragging = true
             let point = normalized(event)
-            let option = event.modifierFlags.contains(.option)
-            // Drawing an image tag's area: the text keeps the keyboard.
-            if drawID != nil, !option {
+            // Drawing an area (Lisää kuva, or a tag without one): any drag draws it.
+            if drawID != nil {
+                window?.makeFirstResponder(self)
                 drag = .draw(start: point)
                 return
             }
-            let onFigure = option ? nil : figurePart(at: point)
-            let onButton = option ? nil : button(at: event)
-            if event.clickCount == 2 && onFigure == nil && onButton == nil {
-                onDoubleClick(convert(event.locationInWindow, from: nil))
-                return
-            }
-            guard editing || onFigure != nil || onButton != nil, !option else {
-                drag = .pan
-                NSCursor.closedHand.set()
-                return
-            }
-            // Only while editing image areas; the active area is changed without taking the
-            // keyboard from the text.
-            if editing { window?.makeFirstResponder(self) }
-            if let (kind, id) = onButton {
+            if let (kind, id) = button(at: event) {
                 switch kind {
                 case .remove: selectedID = nil; onRemove(id)
                 case .snap: onSnap(id)
@@ -585,16 +576,26 @@ struct ZoomableImageView: NSViewRepresentable {
                 drag = nil
                 return
             }
-            if let (figure, part) = onFigure {
-                selectedID = figure.id
+            if let (figure, part) = figurePart(at: point) {
+                window?.makeFirstResponder(self)
                 drag = .grab(id: figure.id, part: part, start: point, original: figure.quad)
-            } else {
-                selectedID = nil
-                drag = .draw(start: point)
+                return
             }
+            if event.clickCount == 2 && figure(at: point) == nil {
+                onDoubleClick(convert(event.locationInWindow, from: nil))
+                drag = nil
+                return
+            }
+            drag = .press(at: convert(event.locationInWindow, from: nil))
         }
 
         override func mouseDragged(with event: NSEvent) {
+            if case .press(let start) = drag {
+                let p = convert(event.locationInWindow, from: nil)
+                // A few points of movement make a press a drag: the page moves.
+                guard hypot(p.x - start.x, p.y - start.y) * magnification > 3 else { return }
+                drag = .pan
+            }
             switch drag {
             case .pan:
                 guard let scroll = enclosingScrollView else { return }
@@ -617,15 +618,13 @@ struct ZoomableImageView: NSViewRepresentable {
                 } else if live == nil {
                     live = (id, original)
                 }
-                if part == .body { NSCursor.closedHand.set() }
                 needsDisplay = true
-            case nil:
+            case .press, nil:
                 break
             }
         }
 
         override func mouseUp(with event: NSEvent) {
-            (enclosingScrollView as? ZoomScrollView)?.dragging = false
             defer {
                 drag = nil
                 live = nil
@@ -634,24 +633,37 @@ struct ZoomableImageView: NSViewRepresentable {
             }
             switch drag {
             case .draw:
+                guard let id = drawID else { break }
                 if let rect = live?.quad.boundingBox, FigureEditing.isBigEnough(rect) {
                     pendingSelection = rect
-                    if let id = drawID { onDrawn(id, rect) } else { onAdd(rect) }
+                    onDrawn(id, rect)
+                } else {
+                    // A click, not a drag: drawing is given up.
+                    onDrawCancelled(id)
                 }
             case .grab(let id, _, _, let original):
                 if let quad = live?.quad, quad != original { onChange(id, quad) }
+            case .press:
+                // A click: on an area selects it, elsewhere lets the selected one go.
+                if let figure = figure(at: normalized(event)) {
+                    if figure.id != selectedID {
+                        selectedID = figure.id
+                        window?.makeFirstResponder(self)
+                    }
+                } else if selectedID != nil {
+                    selectedID = nil
+                }
             default:
                 break
             }
         }
 
         override func keyDown(with event: NSEvent) {
-            guard editing else { return super.keyDown(with: event) }
             switch event.keyCode {
-            case 51, 117: // Delete, Forward Delete
-                if let id = selectedID { selectedID = nil; onRemove(id) } else { NSSound.beep() }
             case 53: // Esc
-                selectedID = nil
+                if let id = drawID { onDrawCancelled(id) } else if selectedID != nil { selectedID = nil } else { super.keyDown(with: event) }
+            case 51, 117: // Delete, Forward Delete
+                if let id = selectedID { selectedID = nil; onRemove(id) } else { super.keyDown(with: event) }
             default:
                 super.keyDown(with: event)
             }
@@ -670,7 +682,7 @@ struct ZoomableImageView: NSViewRepresentable {
             drawFigures()
         }
 
-        /// Image areas: faint outlines normally; filled, with handles and buttons while editing.
+        /// Image areas: faint outlines, to click; the selected one filled, with handles and buttons.
         /// All areas look alike, wherever they came from. Line widths stay the same on screen at any zoom.
         private func drawFigures() {
             let m = magnification
@@ -682,13 +694,13 @@ struct ZoomableImageView: NSViewRepresentable {
                 shape.close()
                 let selected = figure.id == selectedID && isEditable(figure.id)
                 let color = NSColor.controlAccentColor
-                if editing || selected {
-                    color.withAlphaComponent(selected ? 0.18 : 0.1).setFill()
+                if selected {
+                    color.withAlphaComponent(0.18).setFill()
                     shape.fill()
                 }
                 let path = shape
-                path.lineWidth = (selected ? 2.5 : editing ? 1.5 : 1) / m
-                color.withAlphaComponent(editing || selected ? 0.9 : 0.45).setStroke()
+                path.lineWidth = (selected ? 2.5 : 1) / m
+                color.withAlphaComponent(selected ? 0.9 : 0.45).setStroke()
                 path.stroke()
                 if selected { drawHandles(points, color: color, figure: figure) }
             }
@@ -789,27 +801,8 @@ struct ZoomableImageView: NSViewRepresentable {
 /// an arrow over them, and the open hand again when it moves back onto the page.
 struct ZoomFitButtons: View {
     @Binding var command: ZoomableImageView.Command
-    /// Image Areas: shown only where image areas can be edited.
-    var editingFigures: Binding<Bool>? = nil
-
     var body: some View {
         HStack(spacing: 2) {
-            if let editingFigures {
-                Button {
-                    editingFigures.wrappedValue.toggle()
-                } label: {
-                    Label("Image Areas", systemImage: editingFigures.wrappedValue
-                          ? "photo.on.rectangle.angled.fill" : "photo.on.rectangle.angled")
-                        .labelStyle(.iconOnly)
-                        .foregroundStyle(editingFigures.wrappedValue ? Color.accentColor : Color.primary)
-                        .frame(width: 22, height: 20)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .focusable(false)
-                .help("Image Areas: drag on the page to add one, drag one to move it, a corner to move just that corner (for a slanted photo) or an edge to move that side. The blue button fits the corners to the photo, and Delete removes the selected one. Option-drag moves the page.")
-                Divider().frame(height: 14)
-            }
             button("Fit Page", systemImage: "arrow.down.right.and.arrow.up.left", .fit,
                    help: "Show the whole page")
             button("Fit Width", systemImage: "arrow.left.and.right", .fitWidth,

@@ -280,25 +280,19 @@ final class FigureEditingTests: XCTestCase {
         XCTAssertEqual(again.pages[0].dismissedFigures?.map(\.id), ["sug001"])
     }
 
-    func testRemovingADetectedAreaRemembersItAndRestoringBringsItBack() throws {
+    func testRemovingADetectedAreaRemembersIt() throws {
         let detected = Figure(id: "sug001", rect: CGRect(x: 0.1, y: 0.05, width: 0.3, height: 0.04), source: .vision)
         let (set, pageID) = try makeSet(text: "rivi 0\nrivi 1", figures: [detected])
         set.setEditedText("![Kuva](figure:sug001)\nrivi 0 (korjattu)\nrivi 1", for: pageID)
         set.removeFigure("sug001", page: pageID)
-        var page = try XCTUnwrap(set.page(pageID))
+        let page = try XCTUnwrap(set.page(pageID))
         XCTAssertEqual(page.figureList, [])
         XCTAssertEqual(page.dismissedFigures, [detected])
         XCTAssertEqual(page.finalText, "rivi 0 (korjattu)\nrivi 1")
-        // Restored: the area and its tag at its place.
-        set.restoreDetectedFigure("sug001", page: pageID)
-        page = try XCTUnwrap(set.page(pageID))
-        XCTAssertEqual(page.figureList, [detected])
-        XCTAssertNil(page.dismissedFigures)
-        XCTAssertEqual(page.finalText.components(separatedBy: "\n").first.flatMap(Markdown.figureID(inLine:)), "sug001")
-        // A drawn area removed is just gone.
+        // A drawn area removed is just gone: only the detected one is remembered.
         let drawn = try XCTUnwrap(set.addFigure(CGRect(x: 0.5, y: 0.6, width: 0.3, height: 0.2), page: pageID))
         set.removeFigure(drawn, page: pageID)
-        XCTAssertNil(set.page(pageID)?.dismissedFigures)
+        XCTAssertEqual(set.page(pageID)?.dismissedFigures, [detected])
     }
 
     func testDeletingADetectedAreasTagLineDismissesItAndUndoingBringsItBack() throws {
@@ -314,64 +308,11 @@ final class FigureEditingTests: XCTestCase {
         XCTAssertEqual(set.page(pageID)?.dismissedFigures, [])
     }
 
-    func testAddImageAddsTheTagAndAnEstimatedAreaAtOnce() throws {
-        // Lines 0...5 at tops 0.10, 0.18, ... 0.50, from x 0.1 to 0.9.
-        let (set, pageID) = try makeSet(text: (0..<6).map { "rivi \($0)" }.joined(separator: "\n"))
-        let before = try XCTUnwrap(set.figureSnapshot(pageID))
-        let id = try XCTUnwrap(set.addImage(beforeLine: 3, page: pageID))
-        let page = try XCTUnwrap(set.page(pageID))
-        let lines = page.finalText.components(separatedBy: "\n")
-        XCTAssertEqual(lines.count, 7)
-        XCTAssertEqual(Markdown.figureID(inLine: lines[3]), id)
-        XCTAssertTrue(lines.contains("rivi 3"), "the guessed area doesn't take text out")
-        let area = try XCTUnwrap(page.figureList.first { $0.id == id }).rect
-        // Below "rivi 2" (bottom 0.29), the column's width, a quarter of the page.
-        XCTAssertEqual(area.minY, 0.30, accuracy: 0.005)
-        XCTAssertEqual(area.minX, 0.1, accuracy: 0.001)
-        XCTAssertEqual(area.width, 0.8, accuracy: 0.001)
-        XCTAssertEqual(area.height, 0.25, accuracy: 0.001)
-        // Near the bottom it stays on the page.
-        let low = try XCTUnwrap(set.addImage(beforeLine: 99, page: pageID))
-        XCTAssertLessThanOrEqual(try XCTUnwrap(set.page(pageID)?.figureList.first { $0.id == low }).rect.maxY, 1)
-        // One step back.
-        set.restore(before, page: pageID)
-        XCTAssertEqual(set.page(pageID)?.figureList, [])
-        XCTAssertNil(set.page(pageID)?.editedText)
-    }
-
-    func testAddImageTakesBackARemovedDetectedAreaNearby() throws {
-        let detected = Figure(id: "sug001", rect: CGRect(x: 0.3, y: 0.31, width: 0.4, height: 0.1), source: .vision)
-        let (set, pageID) = try makeSet(text: (0..<6).map { "rivi \($0)" }.joined(separator: "\n"), figures: [detected])
-        set.removeFigure("sug001", page: pageID)
-        let id = try XCTUnwrap(set.addImage(beforeLine: 3, page: pageID))
-        let page = try XCTUnwrap(set.page(pageID))
-        XCTAssertEqual(page.figureList.first { $0.id == id }?.quad, detected.quad)
-        XCTAssertNil(page.dismissedFigures)
-    }
-
     func testDocumentSectionsFollowPageMarkers() {
         let lines = ["eka", "toka", DocumentText.markerLine(page: 2), "kolmas", DocumentText.markerLine(page: 3), "neljäs"]
         XCTAssertEqual(DocumentSet.documentSection(page: 1, in: lines), 0..<2)
         XCTAssertEqual(DocumentSet.documentSection(page: 2, in: lines), 3..<4)
         XCTAssertEqual(DocumentSet.documentSection(page: 3, in: lines), 5..<6)
-    }
-
-    func testAddImageFromAJoinedParagraphEstimatesBelowIt() throws {
-        // Lines 0...5 at tops 0.10 ... 0.50; the first three joined into one paragraph.
-        let (set, pageID) = try makeSet(text: ["Ensimmäinen rivi tekstiä", "toinen rivi jatkaa", "kolmas rivi loppuu.", "Neljäs", "Viides", "Kuudes"]
-            .joined(separator: "\n"))
-        set.joinLines()
-        set.saveDocumentText("Ensimmäinen rivi tekstiä toinen rivi jatkaa kolmas rivi loppuu.\n\nNeljäs\n\n# Viides\nKuudes")
-        // Edited by hand: the tag goes where the cursor is, the area below the paragraph.
-        let id = try XCTUnwrap(set.addImageFromDocument(rect: nil, beforeLine: 1, page: pageID))
-        let doc = try XCTUnwrap(set.document)
-        XCTAssertEqual(doc.text.components(separatedBy: "\n")[1], Markdown.placeholder(id: id, description: String(localized: "Image")))
-        XCTAssertTrue(doc.edited)
-        XCTAssertFalse(set.documentIsStale, "the page's text got the tag too, and the document stays up to date")
-        let page = try XCTUnwrap(set.page(pageID))
-        XCTAssertTrue(DocumentSet.lines(page.finalText, referTo: id))
-        // Below "kolmas rivi loppuu." (bottom 0.29).
-        XCTAssertEqual(try XCTUnwrap(page.figureList.first { $0.id == id }).rect.minY, 0.30, accuracy: 0.005)
     }
 
     func testAreaFromAnUneditedDocumentJoinsAgain() throws {
