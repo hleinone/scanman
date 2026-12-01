@@ -140,7 +140,7 @@ enum ClaudeTranscriber {
         return request
     }
 
-    private static func baseRequest(apiKey: String, timeout: TimeInterval) -> URLRequest {
+    static func baseRequest(apiKey: String, timeout: TimeInterval) -> URLRequest {
         var request = URLRequest(url: endpoint, timeoutInterval: timeout)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "content-type")

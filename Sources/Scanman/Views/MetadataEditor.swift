@@ -6,6 +6,11 @@ struct MetadataEditor: View {
     @State private var draft = DocumentMetadata()
     /// "Muu…" chosen in the language menu: any code can be typed.
     @State private var otherLanguage = false
+    /// Asking Claude for a description and keywords.
+    @State private var suggesting: Task<Void, Never>?
+    @State private var suggestionError: String?
+    /// A suggestion that would replace what was written: shown to accept or dismiss.
+    @State private var suggestion: DetailsSuggester.Suggestion?
 
     /// The languages in the menu, as codes (BCP 47), named in the app's language.
     static let languages = ["fi", "sv", "en", "de", "ru", "fr", "et", "no", "da", "la"]
@@ -26,6 +31,7 @@ struct MetadataEditor: View {
                 TextField("Description", text: $draft.description, prompt: Text("A short description of the document"), axis: .vertical)
                     .lineLimit(2...4)
                 TextField("Keywords", text: $draft.keywords, prompt: Text("subject, place, year"))
+                LabeledContent { suggestionRow(language: defaults.language) } label: { Text(verbatim: "") }
                 TextField("Source", text: $draft.source, prompt: Text("E.g. an archive or a collection"))
             }
             .formStyle(.columns)
@@ -36,7 +42,68 @@ struct MetadataEditor: View {
             draft = set.metadata
             otherLanguage = !draft.language.isEmpty && !Self.languages.contains(draft.language)
         }
-        .onDisappear { set.setMetadata(draft) }
+        .onDisappear {
+            suggesting?.cancel()
+            set.setMetadata(draft)
+        }
+    }
+
+    // MARK: Suggesting with AI
+
+    /// The button, its progress and error, and a suggestion waiting to be accepted.
+    @ViewBuilder
+    private func suggestionRow(language defaultLanguage: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Button {
+                    suggest(language: draft.language.isEmpty ? defaultLanguage : draft.language)
+                } label: {
+                    Label("Suggest with AI", systemImage: "sparkles")
+                }
+                .disabled(suggesting != nil || (set.document?.text ?? "").isEmpty)
+                .help("Suggest a description and keywords with AI")
+                if suggesting != nil {
+                    ProgressView().controlSize(.small)
+                    Button("Cancel") { suggesting?.cancel(); suggesting = nil }
+                        .buttonStyle(.link)
+                }
+            }
+            if let suggestionError {
+                Text(suggestionError).font(.caption).foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let suggestion {
+                SuggestionBox(suggestion: suggestion, onUse: {
+                    draft = draft.accepting(suggestion)
+                    self.suggestion = nil
+                }, onDismiss: { self.suggestion = nil })
+            }
+        }
+    }
+
+    /// Asks Claude; fills the empty fields, and shows what would replace written ones.
+    private func suggest(language: String) {
+        suggestionError = nil
+        suggestion = nil
+        guard let key = KeychainStore.readAPIKey() else {
+            suggestionError = String(localized: "Suggesting uses Anthropic's Claude API. Add your API key under Scanman > Settings > AI assist.")
+            return
+        }
+        let text = set.document?.text ?? ""
+        suggesting = Task {
+            defer { suggesting = nil }
+            do {
+                let result = try await DetailsSuggester.suggest(documentText: text, language: language, apiKey: key)
+                guard !Task.isCancelled else { return }
+                let (filled, leftover) = draft.filling(with: result)
+                draft = filled
+                suggestion = leftover
+            } catch is CancellationError {
+            } catch let error as URLError where error.code == .cancelled {
+            } catch {
+                suggestionError = error.localizedDescription
+            }
+        }
     }
 
     /// The language menu (the set's language by default), and with Muu… a field for any code.
@@ -72,6 +139,9 @@ struct MetadataEditor: View {
 /// Kept in its stored form (`DocumentDate`).
 struct DateDetailField: View {
     @Binding var date: String
+    /// What was typed couldn't be read: shown under the field until the next entry.
+    @State private var invalid: String?
+    @State private var calendarShown = false
 
     var body: some View {
         let value = DocumentDate(stored: date)
@@ -79,7 +149,7 @@ struct DateDetailField: View {
             HStack(spacing: 6) {
                 Picker("Precision", selection: Binding(
                     get: { value.precision },
-                    set: { date = value.with(precision: $0).stored })) {
+                    set: { invalid = nil; date = value.with(precision: $0).stored })) {
                     Text("Day").tag(DocumentDate.Precision.day)
                     Text("Month").tag(DocumentDate.Precision.month)
                     Text("Year").tag(DocumentDate.Precision.year)
@@ -89,7 +159,10 @@ struct DateDetailField: View {
                 .fixedSize()
                 controls(value)
             }
-            if case .text(let text) = value {
+            if let invalid {
+                Text(invalid).font(.caption).foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if case .text(let text) = value {
                 Text("“\(text)” isn't a date Scanman can read: it's kept as it is. Choose the precision to pick the date instead.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -101,12 +174,32 @@ struct DateDetailField: View {
     private func controls(_ value: DocumentDate) -> some View {
         switch value {
         case .day:
-            DatePicker("Date", selection: Binding(
-                get: { value.pickerDate ?? Date() },
-                set: { date = DocumentDate.day(from: $0).stored }), displayedComponents: .date)
-                .labelsHidden()
-                .datePickerStyle(.field)
-                .environment(\.timeZone, DocumentDate.calendar.timeZone)
+            // The whole date as text (selected all when entered), read when it's committed.
+            SelectAllField(text: value.finnish, placeholder: "1.1.1950", alignment: .left) { typed in
+                let parsed = DocumentDate(stored: typed)
+                if case .day = parsed {
+                    invalid = nil
+                    date = parsed.stored
+                } else {
+                    invalid = String(localized: "“\(typed)” isn't a date: write it as day.month.year, for example 1.1.1950.")
+                    date = value.stored
+                }
+            }
+            .frame(width: 100)
+            Button { calendarShown = true } label: {
+                Image(systemName: "calendar")
+            }
+            .buttonStyle(.borderless)
+            .help("Pick the date from a calendar")
+            .popover(isPresented: $calendarShown, arrowEdge: .bottom) {
+                DatePicker("Date", selection: Binding(
+                    get: { value.pickerDate ?? Date() },
+                    set: { invalid = nil; date = DocumentDate.day(from: $0).stored }), displayedComponents: .date)
+                    .labelsHidden()
+                    .datePickerStyle(.graphical)
+                    .environment(\.timeZone, DocumentDate.calendar.timeZone)
+                    .padding(8)
+            }
         case .month(let year, let month):
             Picker("Month", selection: Binding(
                 get: { month }, set: { date = DocumentDate.month(year: year, month: $0).stored })) {
@@ -122,14 +215,20 @@ struct DateDetailField: View {
         }
     }
 
+    /// The year as text (selected all when entered), and arrows to step it.
     private func yearField(_ year: Int, set: @escaping (Int) -> Void) -> some View {
         HStack(spacing: 2) {
-            TextField("Year", value: Binding(get: { year }, set: { set(min(max($0, 1), 9999)) }),
-                      format: .number.grouping(.never))
-                .labelsHidden()
-                .frame(width: 56)
-                .multilineTextAlignment(.trailing)
-            Stepper("Year", value: Binding(get: { year }, set: { set(min(max($0, 1), 9999)) }), in: 1...9999)
+            SelectAllField(text: String(year), alignment: .right) { typed in
+                if let y = Int(typed.trimmingCharacters(in: .whitespaces)), (1...9999).contains(y) {
+                    invalid = nil
+                    set(y)
+                } else {
+                    invalid = String(localized: "“\(typed)” isn't a year.")
+                    set(year)
+                }
+            }
+            .frame(width: 60)
+            Stepper("Year", value: Binding(get: { year }, set: { invalid = nil; set(min(max($0, 1), 9999)) }), in: 1...9999)
                 .labelsHidden()
         }
     }
@@ -139,5 +238,32 @@ struct DateDetailField: View {
         let formatter = DateFormatter()
         formatter.locale = LanguageNames.uiLocale
         return formatter.standaloneMonthSymbols[month - 1]
+    }
+}
+
+/// A suggested description and keywords that would replace what was written: Käytä or Hylkää.
+struct SuggestionBox: View {
+    let suggestion: DetailsSuggester.Suggestion
+    let onUse: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if !suggestion.description.isEmpty {
+                Text(suggestion.description).font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !suggestion.keywords.isEmpty {
+                Text(suggestion.keywords.joined(separator: ", ")).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Button("Use", action: onUse)
+                Button("Dismiss", action: onDismiss)
+            }
+            .controlSize(.small)
+        }
+        .padding(8)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
     }
 }
