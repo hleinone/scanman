@@ -9,6 +9,15 @@ import SwiftUI
 /// on by hand, so nothing here depends on how fast the machine is.
 @MainActor
 final class ScanPageChangeTests: XCTestCase {
+    /// Overlay scrollers, as with a trackpad, so the page's width doesn't depend on the Mac's
+    /// scroll bar setting (CI machines without a trackpad show scroll bars that take 17 points).
+    override func setUp() {
+        UserDefaults.standard.setVolatileDomain(["AppleShowScrollBars": "WhenScrolling"], forName: UserDefaults.argumentDomain)
+    }
+
+    override func tearDown() {
+        UserDefaults.standard.removeVolatileDomain(forName: UserDefaults.argumentDomain)
+    }
     private func image(width: Int = 1000, height: Int = 2000) -> CGImage {
         let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!

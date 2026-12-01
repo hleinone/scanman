@@ -36,6 +36,10 @@ final class SetSpellLanguageTests: XCTestCase {
 
     func testSetLanguageIsUsedAndRestored() throws {
         try XCTSkipUnless(NSSpellCheckerProxy.shared.knows("fi"), "no Finnish dictionary on this Mac")
+        // Some Macs (GitHub's runners) list Finnish but don't check with it.
+        try XCTSkipUnless(checker.checkSpelling(of: "house", startingAt: 0, language: "fi", wrap: false,
+                                                inSpellDocumentWithTag: 0, wordCount: nil).location != NSNotFound,
+                          "the Finnish dictionary doesn't check spelling on this Mac")
         let owner = UUID()
         SetSpellLanguage.shared.use("fi-FI", owner: owner)
         XCTAssertEqual(checker.language(), "fi")
