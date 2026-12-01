@@ -47,6 +47,43 @@ enum ScrollSync {
         var snippet: String = ""
         var fraction: Double = 0
         var figure: String? = nil
+        /// An edge of the page instead: 0 its top, 1 its bottom.
+        var edge: Double? = nil
+
+        static let pageTop = Anchor(edge: 0)
+        static let pageBottom = Anchor(edge: 1)
+    }
+
+    /// The blocks of the Markdown as the editor shows it, for following it like the preview's
+    /// rendered blocks (`Span`, the same range in both): a page marker line, an image tag line
+    /// or a heading on its own, and runs of other lines up to a blank line.
+    static func blocks(in text: NSString) -> [Span] {
+        var blocks: [Span] = []
+        var current: NSRange?
+        func close() {
+            if let range = current { blocks.append(Span(source: range, preview: range)) }
+            current = nil
+        }
+        var start = 0
+        while start < text.length {
+            let line = text.lineRange(for: NSRange(location: start, length: 0))
+            let content = text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
+            let first = text.character(at: start)
+            if content.isEmpty {
+                close()
+            } else if first == DocumentText.markerPrefixUnit || content.hasPrefix("#") || Markdown.figureID(inLine: content) != nil {
+                close()
+                blocks.append(Span(source: line, preview: line))
+            } else if var range = current {
+                range.length = NSMaxRange(line) - range.location
+                current = range
+            } else {
+                current = line
+            }
+            start = NSMaxRange(line)
+        }
+        close()
+        return blocks
     }
 
     /// The reading line `through` of the way (0 to 1) from the top of block `from` to the
@@ -69,6 +106,7 @@ enum ScrollSync {
         }
         func clamped(_ y: Double) -> Double { min(max(y, 0), 1) }
         func start(_ anchor: Anchor) -> Double {
+            if let edge = anchor.edge { return edge }
             if let rect = area(anchor.figure) { return Double(rect.minY) }
             return scanY(snippet: anchor.snippet, fraction: anchor.fraction, lines: lines)
         }

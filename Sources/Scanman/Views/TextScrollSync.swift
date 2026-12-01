@@ -235,6 +235,61 @@ extension NSTextView {
         return (characters.location, characters.length, passed)
     }
 
+    /// The block (`blocks`, ranges in this view's text and in `source`) at the reading line
+    /// `line`, and how far through it (`ScrollSync.Passage`): from the block's top to the
+    /// next block's on the same page. A page goes from its top edge: from its page marker (or
+    /// the top of the text, through the text's first block) to its first block. And it ends
+    /// at its bottom edge: from its last block to the next page marker (or the end of the
+    /// text). `figure` tells the image a
+    /// block is, by its first character.
+    func passage(atLine line: Double, blocks: [ScrollSync.Span], source: NSString,
+                 figure: (Int) -> String?) -> ScrollSync.Passage? {
+        guard !blocks.isEmpty, let layoutManager, (string as NSString).length > 0 else { return nil }
+        let length = (string as NSString).length
+        func top(_ span: ScrollSync.Span) -> CGFloat {
+            layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: min(span.preview.location, length - 1)),
+                                           effectiveRange: nil).minY
+        }
+        func isMarker(_ span: ScrollSync.Span) -> Bool {
+            span.source.location < source.length && source.character(at: span.source.location) == DocumentText.markerPrefixUnit
+        }
+        func anchor(_ span: ScrollSync.Span) -> ScrollSync.Anchor {
+            ScrollSync.Anchor(snippet: snippet(at: span.preview.location),
+                              fraction: ScrollSync.pagePosition(at: span.source.location, in: source).fraction,
+                              figure: figure(span.preview.location))
+        }
+        let visible = visibleRect
+        let y = visible.minY + visible.height * line - textContainerOrigin.y
+        let end = layoutManager.usedRect(for: textContainer!).maxY
+        func passage(_ from: ScrollSync.Anchor, _ fromY: CGFloat, _ to: ScrollSync.Anchor?, _ toY: CGFloat) -> ScrollSync.Passage {
+            let through = toY > fromY ? Double((y - fromY) / (toY - fromY)) : (y > fromY ? 1 : 0)
+            return ScrollSync.Passage(from: from, to: to, through: min(max(through, 0), 1))
+        }
+        // The block whose top is last at or above the reading line.
+        let index = blocks.lastIndex { top($0) <= y }
+        guard let index else {
+            // Above the first block: from the top of the text, the first page's top edge.
+            let first = blocks[0]
+            if isMarker(first) { return ScrollSync.Passage(from: .pageTop, to: nil, through: 0) }
+            return passage(.pageTop, -textContainerOrigin.y, anchor(first), top(first))
+        }
+        let block = blocks[index]
+        let next = blocks[safe: index + 1]
+        if isMarker(block) {
+            // From the marker to the page's first block: from the page's top edge.
+            guard let next, !isMarker(next) else { return ScrollSync.Passage(from: .pageTop, to: nil, through: 0) }
+            return passage(.pageTop, top(block), anchor(next), top(next))
+        }
+        // The text's first block (no page marker before it) starts at the first page's top
+        // edge, so that scrolled to the very top, the scan is too.
+        let from = index == 0 ? ScrollSync.Anchor.pageTop : anchor(block)
+        guard let next, !isMarker(next) else {
+            // The page's last block: on to the page's bottom edge, at the next marker.
+            return passage(from, top(block), .pageBottom, next.map(top) ?? end)
+        }
+        return passage(from, top(block), anchor(next), top(next))
+    }
+
     /// The character starting the line at `fraction` of the visible height (0 the top).
     func visibleCharacter(at fraction: Double) -> Int {
         guard let layoutManager, let textContainer, (string as NSString).length > 0 else { return 0 }

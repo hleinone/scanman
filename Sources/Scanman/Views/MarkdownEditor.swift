@@ -104,6 +104,7 @@ struct MarkdownEditor: NSViewRepresentable {
         /// at the reading line: the visible text wins over the cursor.
         var loaded = false
         func textReplaced(_ view: NSTextView, scroll: NSScrollView, selection: NSRange, origin: CGPoint) {
+            blocks = nil
             let first = !loaded
             loaded = true
             DispatchQueue.main.async { [weak self, weak view, weak scroll] in
@@ -125,17 +126,24 @@ struct MarkdownEditor: NSViewRepresentable {
         func scrolled(_ scroll: SyncScrollView, force: Bool = false) {
             guard parent.isActive, let onScroll = parent.onScroll, let view = scroll.documentView as? NSTextView else { return }
             let string = view.string as NSString
-            onScroll(ScrollSync.point(at: view.topVisibleCharacter, in: string),
-                     view.reading(atLine: view.readingLine, in: string, atTop: view.isScrolledToTop,
-                                  figure: { index in
-                                      Markdown.figureID(inLine: string.substring(with: string.lineRange(for: NSRange(location: index, length: 0))))
-                                  }),
-                     force || scroll.isUserScrolling)
+            func figure(_ index: Int) -> String? {
+                Markdown.figureID(inLine: string.substring(with: string.lineRange(for: NSRange(location: index, length: 0))))
+            }
+            var reading = view.reading(atLine: view.readingLine, in: string, atTop: view.isScrolledToTop, figure: figure)
+            if blocks == nil || blocksLength != string.length { blocks = ScrollSync.blocks(in: string) }
+            blocksLength = string.length
+            reading.passage = view.passage(atLine: view.readingLine, blocks: blocks ?? [], source: string, figure: figure)
+            onScroll(ScrollSync.point(at: view.topVisibleCharacter, in: string), reading, force || scroll.isUserScrolling)
         }
+
+        /// The text's blocks (`ScrollSync.blocks`), found anew when the text changes.
+        private var blocks: [ScrollSync.Span]?
+        private var blocksLength = 0
 
         init(_ parent: MarkdownEditor) { self.parent = parent }
 
         func textDidChange(_ notification: Notification) {
+            blocks = nil
             guard let view = notification.object as? NSTextView else { return }
             parent.text = MarkdownEditor.stored(view.string)
             restyle(view)
