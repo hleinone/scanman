@@ -228,8 +228,7 @@ struct DocumentTextView: View {
                                onDrawingCancelled: { cursorFigure = nil },
                                follow: target.flatMap { target in
                                    target.page == set.documentPageNumber(of: pageID)
-                                       ? .init(y: ScrollSync.scanY(snippet: target.snippet, advance: target.advance,
-                                                                        fraction: target.fraction,
+                                       ? .init(y: ScrollSync.scanY(following: target.reading, figures: page.figureList,
                                                                         lines: page.ocrLines ?? []),
                                                at: target.line, forward: target.forward, token: target.token)
                                        : nil

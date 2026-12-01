@@ -32,6 +32,64 @@ enum ScrollSync {
         /// How far into `snippet` (in characters, with a fraction) the reading line is: it
         /// goes on smoothly as the text scrolls through the snippet's line.
         var advance: Double = 0
+        /// The image the reading line is on (its figure), and how far down it (0 its top,
+        /// 1 its bottom): the scan goes through the image's area as the text scrolls past it.
+        var figure: String? = nil
+        var figurePassed: Double = 0
+        /// The block the reading line is in, as rendered in the preview, and how far through
+        /// it: the scan goes from the block's place to the next one's as the block scrolls by.
+        var passage: Passage? = nil
+    }
+
+    /// Where a block of the text starts on the scan: its text, found by its words (its first
+    /// characters, and how far through the page they are), or an image's area.
+    struct Anchor: Equatable {
+        var snippet: String = ""
+        var fraction: Double = 0
+        var figure: String? = nil
+    }
+
+    /// The reading line `through` of the way (0 to 1) from the top of block `from` to the
+    /// top of the next block on the page, `to` (nil: `from` is the page's last block).
+    struct Passage: Equatable {
+        var from: Anchor
+        var to: Anchor?
+        var through: Double
+    }
+
+    /// Where on the scan (normalized, 0 at the top) the reading line is. Going through a
+    /// rendered block of the preview, the scan goes evenly from where the block starts on the
+    /// scan to where the next one does, so that a tall image moves it as much as its area on
+    /// the scan, and the space between blocks moves it on too. On an image (in the Markdown,
+    /// its tag), through the image's area. Else by the text (`scanY(snippet:...)`).
+    static func scanY(following reading: Reading, figures: [Figure], lines: [TextLine]) -> Double {
+        func area(_ id: String?) -> CGRect? {
+            guard let id, let rect = figures.first(where: { $0.id == id })?.rect, rect.height > 0 else { return nil }
+            return rect
+        }
+        func clamped(_ y: Double) -> Double { min(max(y, 0), 1) }
+        func start(_ anchor: Anchor) -> Double {
+            if let rect = area(anchor.figure) { return Double(rect.minY) }
+            return scanY(snippet: anchor.snippet, fraction: anchor.fraction, lines: lines)
+        }
+        if let passage = reading.passage {
+            let from = start(passage.from)
+            let end: Double
+            if let to = passage.to {
+                end = start(to)
+            } else if let rect = area(passage.from.figure) {
+                end = Double(rect.maxY)
+            } else {
+                // The page's last block: on to the end of the page's text.
+                end = max(from, lines.map { 1 - Double($0.box.minY) }.max() ?? from)
+            }
+            let through = min(max(passage.through, 0), 1)
+            return clamped(from + through * (end - from))
+        }
+        if let rect = area(reading.figure) {
+            return clamped(Double(rect.minY) + min(max(reading.figurePassed, 0), 1) * Double(rect.height))
+        }
+        return scanY(snippet: reading.snippet, advance: reading.advance, fraction: reading.position.fraction, lines: lines)
     }
 
     /// Where the eye reads: a third of the way down the visible text. Near the top or end of

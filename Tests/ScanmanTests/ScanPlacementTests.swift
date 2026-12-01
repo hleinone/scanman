@@ -194,3 +194,56 @@ final class ScanFollowSmoothnessTests: XCTestCase {
         XCTAssertEqual(sync.target?.forward, false)
     }
 }
+
+/// Following the preview block by block: a rendered image moves the scan through its area.
+final class ScanFollowBlockTests: XCTestCase {
+    private func line(_ text: String, top: Double) -> TextLine {
+        TextLine(text: text, box: CGRect(x: 0.1, y: 1 - top - 0.03, width: 0.8, height: 0.03), confidence: 1)
+    }
+
+    private var lines: [TextLine] {
+        [line("Ensimmäinen kappale alkaa tästä ja jatkuu.", top: 0.1),
+         line("Toinen kappale kuvan alla kertoo lisää.", top: 0.7),
+         line("Sivun viimeinen rivi on tässä kohdassa.", top: 0.85)]
+    }
+
+    private let photo = Figure(id: "ab12cd", quad: Quad(rect: CGRect(x: 0.1, y: 0.2, width: 0.8, height: 0.4)), source: .user)
+
+    private func reading(_ passage: ScrollSync.Passage) -> ScrollSync.Reading {
+        .init(position: .init(page: 1, fraction: 0.5), snippet: "", line: 1.0 / 3, passage: passage)
+    }
+
+    func testScrollingPastAnImageGoesEvenlyThroughItsArea() {
+        let passage = { (through: Double) in
+            ScrollSync.Passage(from: .init(figure: "ab12cd"),
+                               to: .init(snippet: "Toinen kappale kuvan alla kertoo lisää.", fraction: 0.6), through: through)
+        }
+        let ys = stride(from: 0.0, through: 1.0, by: 0.1).map {
+            ScrollSync.scanY(following: reading(passage($0)), figures: [photo], lines: lines)
+        }
+        XCTAssertEqual(ys.first ?? 0, 0.2, accuracy: 0.0001, "the image's top")
+        XCTAssertEqual(ys.last ?? 0, 0.7, accuracy: 0.0001, "the next text's line")
+        let steps = zip(ys.dropFirst(), ys).map { $0 - $1 }
+        for step in steps { XCTAssertEqual(step, 0.05, accuracy: 0.0001, "evenly") }
+    }
+
+    func testTextBeforeAnImageGoesOnToTheImage() {
+        let passage = ScrollSync.Passage(from: .init(snippet: "Ensimmäinen kappale alkaa tästä ja jatkuu.", fraction: 0),
+                                         to: .init(figure: "ab12cd"), through: 0.5)
+        XCTAssertEqual(ScrollSync.scanY(following: reading(passage), figures: [photo], lines: lines), 0.15, accuracy: 0.0001)
+    }
+
+    func testThePagesLastBlockGoesOnToTheEndOfItsText() {
+        let text = ScrollSync.Passage(from: .init(snippet: "Sivun viimeinen rivi on tässä kohdassa.", fraction: 0.9),
+                                      to: nil, through: 1)
+        XCTAssertEqual(ScrollSync.scanY(following: reading(text), figures: [photo], lines: lines), 0.88, accuracy: 0.0001)
+        let image = ScrollSync.Passage(from: .init(figure: "ab12cd"), to: nil, through: 0.5)
+        XCTAssertEqual(ScrollSync.scanY(following: reading(image), figures: [photo], lines: lines), 0.4, accuracy: 0.0001)
+    }
+
+    func testAnImageTagInTheMarkdownGoesThroughTheImagesArea() {
+        let tag = ScrollSync.Reading(position: .init(page: 1, fraction: 0.5), snippet: "![Kuva](figure:ab12cd)",
+                                     line: 1.0 / 3, figure: "ab12cd", figurePassed: 0.25)
+        XCTAssertEqual(ScrollSync.scanY(following: tag, figures: [photo], lines: lines), 0.3, accuracy: 0.0001)
+    }
+}

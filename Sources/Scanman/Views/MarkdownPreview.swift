@@ -146,10 +146,52 @@ struct MarkdownPreview: NSViewRepresentable {
             guard started, let onScroll = parent.onScroll, let view = scroll.documentView as? NSTextView else { return }
             let top = ScrollSync.sourceOffset(forPreview: view.topVisibleCharacter, spans: spans)
             let spans = spans
-            let reading = view.reading(atLine: view.readingLine, in: source, atTop: view.isScrolledToTop) {
-                ScrollSync.sourceOffset(forPreview: $0, spans: spans)
-            }
+            let storage = view.textStorage
+            var reading = view.reading(atLine: view.readingLine, in: source, atTop: view.isScrolledToTop,
+                                       sourceOffset: { ScrollSync.sourceOffset(forPreview: $0, spans: spans) },
+                                       figure: { index in
+                                           guard let storage, index < storage.length else { return nil }
+                                           return storage.attribute(RichExport.figureIDKey, at: index, effectiveRange: nil) as? String
+                                       })
+            reading.passage = passage(in: view, atLine: view.readingLine)
             onScroll(ScrollSync.point(at: top, in: source), reading, force || scroll.isUserScrolling)
+        }
+
+        /// The rendered block at the reading line `line`, and how far through it from its top
+        /// to the next block's (`ScrollSync.Passage`). On a page marker, the next block.
+        func passage(in view: NSTextView, atLine line: Double) -> ScrollSync.Passage? {
+            guard !spans.isEmpty, let layoutManager = view.layoutManager, let storage = view.textStorage,
+                  storage.length > 0 else { return nil }
+            let character = view.visibleCharacter(at: line)
+            guard let index = spans.lastIndex(where: { $0.preview.location <= character }) else { return nil }
+            func top(_ span: ScrollSync.Span) -> CGFloat {
+                layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: span.preview.location),
+                                               effectiveRange: nil).minY
+            }
+            func bottom(_ span: ScrollSync.Span) -> CGFloat {
+                let last = max(NSMaxRange(span.preview) - 1, span.preview.location)
+                return layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: last),
+                                                      effectiveRange: nil).maxY
+            }
+            func isMarker(_ span: ScrollSync.Span) -> Bool {
+                span.source.location < source.length && source.character(at: span.source.location) == DocumentText.markerPrefixUnit
+            }
+            func anchor(_ span: ScrollSync.Span) -> ScrollSync.Anchor {
+                ScrollSync.Anchor(snippet: view.snippet(at: span.preview.location),
+                                  fraction: ScrollSync.pagePosition(at: span.source.location, in: source).fraction,
+                                  figure: storage.attribute(RichExport.figureIDKey, at: span.preview.location,
+                                                            effectiveRange: nil) as? String)
+            }
+            let span = spans[index]
+            let next = spans[safe: index + 1].flatMap { isMarker($0) ? nil : $0 }
+            if isMarker(span) {
+                return next.map { ScrollSync.Passage(from: anchor($0), to: nil, through: 0) }
+            }
+            let visible = view.visibleRect
+            let y = visible.minY + visible.height * line - view.textContainerOrigin.y
+            let from = top(span), to = next.map(top) ?? bottom(span)
+            let through = to > from ? Double((y - from) / (to - from)) : 0
+            return ScrollSync.Passage(from: anchor(span), to: next.map(anchor), through: min(max(through, 0), 1))
         }
 
         /// Scrolls so that the Markdown at `point` is at the top.

@@ -8,15 +8,16 @@ import AppKit
 final class TextScrollSync: ObservableObject {
     /// Where the scan scrolls to on page `page`: `fraction` of the way through its text.
     struct Target: Equatable {
-        var page: Int
-        var fraction: Double
+        /// What's at the reading line: its page, the text and image there
+        /// (`ScrollSync.scanY(following:figures:lines:)` finds it on the scan).
+        var reading: ScrollSync.Reading
+        var page: Int { reading.position.page }
+        var fraction: Double { reading.position.fraction }
         /// The text at the reading line, to find on the scan.
-        var snippet: String
+        var snippet: String { reading.snippet }
         /// The reading line's place in the text view (0 top, 1 bottom): the text found on the
         /// scan goes to the same place in the scan's view.
-        var line: Double
-        /// How far into the snippet the reading line is (`ScrollSync.Reading.advance`).
-        var advance: Double = 0
+        var line: Double { reading.line }
         /// Which way the text was scrolled to get here: forward (down), back (up), or not
         /// known (nil). The scan doesn't move against it (`ScanFollow`).
         var forward: Bool?
@@ -50,8 +51,7 @@ final class TextScrollSync: ObservableObject {
         if reading.position.page == page {
             leftPageAt = nil
             // Nothing new to follow: no update.
-            if let target, target.page == page, target.fraction == reading.position.fraction,
-               target.snippet == reading.snippet, target.advance == reading.advance, target.line == reading.line { return }
+            if let target, target.reading == reading { return }
             show(reading)
             return
         }
@@ -79,8 +79,7 @@ final class TextScrollSync: ObservableObject {
         token += 1
         selection.scanFollowed(toPage: reading.position.page)
         page = reading.position.page
-        target = Target(page: reading.position.page, fraction: reading.position.fraction, snippet: reading.snippet,
-                        line: reading.line, advance: reading.advance, forward: forward, token: token)
+        target = Target(reading: reading, forward: forward, token: token)
     }
 
     /// Selects image `figure` on page `page` (nil clears): the scan shows that page.
@@ -184,13 +183,16 @@ extension NSTextView {
     /// What the scan follows at the reading line `line`: the reading line's line, from its
     /// start, and how far into it the reading line is, by its characters, so the scan moves
     /// on smoothly as the text scrolls. `sourceOffset` maps a character to the stored text's.
+    /// On an image (`figure` tells, for a line's first character), the reading line goes
+    /// down through it.
     func reading(atLine line: Double, in source: NSString, atTop: Bool,
-                 sourceOffset: (Int) -> Int = { $0 }) -> ScrollSync.Reading {
+                 sourceOffset: (Int) -> Int = { $0 }, figure: (Int) -> String? = { _ in nil }) -> ScrollSync.Reading {
         let place = visibleLine(at: line)
         let advance = place.passed * Double(place.length)
         let offset = sourceOffset(place.start + Int(advance))
         return ScrollSync.Reading(position: ScrollSync.readingPosition(at: offset, in: source, atTop: atTop),
-                                  snippet: snippet(at: place.start), line: line, advance: advance)
+                                  snippet: snippet(at: place.start), line: line, advance: advance,
+                                  figure: figure(place.start), figurePassed: place.passed)
     }
 
     /// The character at the top of the visible text: the start of the top line, even when

@@ -126,7 +126,10 @@ struct MarkdownEditor: NSViewRepresentable {
             guard parent.isActive, let onScroll = parent.onScroll, let view = scroll.documentView as? NSTextView else { return }
             let string = view.string as NSString
             onScroll(ScrollSync.point(at: view.topVisibleCharacter, in: string),
-                     view.reading(atLine: view.readingLine, in: string, atTop: view.isScrolledToTop),
+                     view.reading(atLine: view.readingLine, in: string, atTop: view.isScrolledToTop,
+                                  figure: { index in
+                                      Markdown.figureID(inLine: string.substring(with: string.lineRange(for: NSRange(location: index, length: 0))))
+                                  }),
                      force || scroll.isUserScrolling)
         }
 

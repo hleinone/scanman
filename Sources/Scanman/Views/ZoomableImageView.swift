@@ -250,6 +250,8 @@ struct ZoomableImageView: NSViewRepresentable {
             let clip = scroll.contentView
             clip.setBoundsOrigin(clip.constrainBoundsRect(CGRect(origin: place.origin, size: clip.bounds.size)).origin)
             scroll.reflectScrolledClipView(clip)
+            // Following the text on this page goes on from here (top or bottom), eased.
+            coordinator.lastFollow = clip.bounds.minY
         } else {
             apply(coordinator.mode, to: scroll, animated: false, fromFit: first)
         }
@@ -300,10 +302,13 @@ struct ZoomableImageView: NSViewRepresentable {
     final class FollowEaser {
         private weak var scroll: NSScrollView?
         private var target: CGFloat = 0
+        /// Where the ease has got to (the view rounds its offset to whole pixels).
+        private var current: CGFloat?
         private var timer: Timer?
         private var last = Date()
 
         func move(_ scroll: NSScrollView, to y: CGFloat) {
+            if self.scroll !== scroll || timer == nil { current = scroll.contentView.bounds.minY }
             self.scroll = scroll
             target = y
             guard timer == nil else { return }
@@ -327,11 +332,13 @@ struct ZoomableImageView: NSViewRepresentable {
             let now = Date()
             let clip = scroll.contentView
             var bounds = clip.bounds
-            bounds.origin.y = ScanFollow.eased(from: bounds.minY, to: target, dt: now.timeIntervalSince(last))
+            let y = ScanFollow.eased(from: current ?? bounds.minY, to: target, dt: now.timeIntervalSince(last))
+            current = y
+            bounds.origin.y = y
             last = now
             clip.setBoundsOrigin(clip.constrainBoundsRect(bounds).origin)
             scroll.reflectScrolledClipView(clip)
-            if abs(clip.bounds.minY - target) < 0.5 { stop() }
+            if y == target { stop() }
         }
 
         deinit { timer?.invalidate() }
