@@ -317,7 +317,7 @@ struct PageDetailView: View {
 
     private func issueRow(_ issue: PageCheck.Issue, index: Int, page: Page) -> some View {
         HStack(alignment: .top, spacing: 6) {
-            Label(issue.displayMessage, systemImage: issue.severity == .error ? "xmark.octagon" : "exclamationmark.triangle")
+            Label(issue.message, systemImage: issue.severity == .error ? "xmark.octagon" : "exclamationmark.triangle")
                 .foregroundStyle(issue.dismissed ? Color.secondary : (issue.severity == .error ? Color.red : Color.orange))
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)

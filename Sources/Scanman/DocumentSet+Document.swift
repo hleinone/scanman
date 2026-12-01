@@ -39,14 +39,9 @@ extension DocumentSet {
     /// (the pages' own texts are read-only).
     var isCombined: Bool { document != nil }
 
-    /// The pages in the order the document's markers number them. A document combined before
-    /// this was kept has as many pages as its highest marker, in the pages' current order.
-    var documentPageIDs: [UUID] {
-        if let ids = document?.pageIDs { return ids }
-        guard let text = document?.text else { return pages.map(\.id) }
-        let highest = text.components(separatedBy: "\n").compactMap(DocumentText.page(ofMarkerLine:)).max() ?? 1
-        return Array(pages.map(\.id).prefix(highest))
-    }
+    /// The pages in the order the document's markers number them (before combining, the
+    /// pages' order).
+    var documentPageIDs: [UUID] { document?.pageIDs ?? pages.map(\.id) }
 
     /// Pages added after combining, not in the document text yet (in page order).
     var pagesNotInDocument: [UUID] {

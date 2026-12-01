@@ -64,16 +64,17 @@ final class FigureEditingTests: XCTestCase {
 
     // MARK: The quad model
 
-    func testOldRectAreasLoadAsQuadsAndBothAreSaved() throws {
-        let old = #"{"id": "abc123", "rect": [[0.1, 0.2], [0.3, 0.4]], "source": "user"}"#
-        let figure = try JSONDecoder().decode(Figure.self, from: Data(old.utf8))
-        XCTAssertEqual(figure.quad, Quad(rect: CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.4)))
-        var skewed = figure
+    func testAreasAreSavedAsQuads() throws {
+        var skewed = Figure(id: "abc123", rect: CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.4), source: .user)
         skewed.quad.topRight = CGPoint(x: 0.42, y: 0.18)
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(skewed)) as? [String: Any])
         XCTAssertNotNil(json["quad"])
-        XCTAssertNotNil(json["rect"], "an earlier Scanman can still open the set")
+        XCTAssertNil(json["rect"])
         XCTAssertEqual(try JSONDecoder().decode(Figure.self, from: JSONEncoder().encode(skewed)), skewed)
+        // An area saved by an earlier version also has its bounding box as `rect`: ignored.
+        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(skewed)) as? [String: Any])
+        old["rect"] = [[0.1, 0.2], [0.3, 0.4]]
+        XCTAssertEqual(try JSONDecoder().decode(Figure.self, from: JSONSerialization.data(withJSONObject: old)), skewed)
     }
 
     func testRotationTurnsTheCorners() {
@@ -199,7 +200,7 @@ final class FigureEditingTests: XCTestCase {
         page.figures = figures
         var manifest = SetManifest(name: "Testi")
         manifest.pages = [page]
-        if let document { manifest.document = CombinedDocument(text: document) }
+        if let document { manifest.document = CombinedDocument(text: document, pageIDs: [page.id]) }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         try encoder.encode(manifest).write(to: folder.appendingPathComponent(DocumentSet.manifestName))
@@ -255,29 +256,6 @@ final class FigureEditingTests: XCTestCase {
         // Removing the area puts nothing back.
         set.removeFigure(id, page: pageID)
         XCTAssertFalse(set.page(pageID)!.text.contains("JÄSENKORTTI"))
-    }
-
-    func testDetectedAreasFromBeforeGetTheirTagsWhenTheSetIsOpened() throws {
-        let detected = Figure(id: "sug001", rect: CGRect(x: 0.1, y: 0.05, width: 0.3, height: 0.04), source: .vision)
-        var page = Page(fileName: "p.png")
-        try Data().write(to: folder.appendingPathComponent("pages/p.png"))
-        page.ocrLines = [TextLine(text: "rivi 0", box: CGRect(x: 0.1, y: 0.8, width: 0.8, height: 0.03), confidence: 1)]
-        page.figures = [detected]
-        page.editedText = "rivi 0 (korjattu)"
-        var manifest = SetManifest(name: "Testi")
-        manifest.pages = [page]
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        try encoder.encode(manifest).write(to: folder.appendingPathComponent(DocumentSet.manifestName))
-        let set = try DocumentSet.open(folder: folder)
-        let lines = set.pages[0].text.components(separatedBy: "\n")
-        XCTAssertEqual(lines.map { Markdown.figureID(inLine: $0) }, ["sug001", nil])
-        XCTAssertEqual(lines[1], "rivi 0 (korjattu)")
-        // Once: after that, removing the tag by hand isn't undone by opening the set again.
-        set.setEditedText("rivi 0 (korjattu)", for: set.pages[0].id)
-        let again = try DocumentSet.open(folder: folder)
-        XCTAssertEqual(again.pages[0].text, "rivi 0 (korjattu)")
-        XCTAssertEqual(again.pages[0].dismissedFigures?.map(\.id), ["sug001"])
     }
 
     func testRemovingADetectedAreaRemembersIt() throws {

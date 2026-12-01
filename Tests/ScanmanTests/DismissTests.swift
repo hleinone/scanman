@@ -21,25 +21,14 @@ final class DismissTests: XCTestCase {
         check.setDismissed(true, at: 9) // out of range: ignored
     }
 
-    func testOldIssueDecodesAndIsRecognized() throws {
-        let json = #"{"severity":"warning","message":"The text was hard to read, which is common for handwriting. Check and correct the text below."}"#
+    /// An issue saved by an earlier version also has its message as it was then: ignored.
+    func testAnIssueWithItsOldMessageDecodes() throws {
+        let json = #"{"severity":"warning","kind":"inkAtEdge","edge":"left","message":"Something said then."}"#
         let issue = try JSONDecoder().decode(PageCheck.Issue.self, from: Data(json.utf8))
-        XCTAssertFalse(issue.dismissed)
-        XCTAssertNil(issue.kind)
-        XCTAssertTrue(issue.displayMessage.hasSuffix("on the right."), issue.displayMessage)
-
-        let finnish = #"{"severity":"warning","message":"Tekstiä oli vaikea lukea, mikä on tavallista käsialalle. Tarkista ja korjaa teksti alla."}"#
-        XCTAssertTrue(try JSONDecoder().decode(PageCheck.Issue.self, from: Data(finnish.utf8)).displayMessage.hasSuffix("on the right."))
-
-        let tilted = #"{"severity":"warning","message":"Sivu on noin 4° vinossa. Suorista se skannerin kulmamerkkiä vasten ja skannaa uudelleen."}"#
-        XCTAssertTrue(try JSONDecoder().decode(PageCheck.Issue.self, from: Data(tilted.utf8)).displayMessage.contains("about 4°"))
-
-        let edge = #"{"severity":"warning","message":"There is ink right at the left edge. Check that nothing is cut off there.","edge":"left"}"#
-        let edgeIssue = try JSONDecoder().decode(PageCheck.Issue.self, from: Data(edge.utf8))
-        XCTAssertEqual(edgeIssue.displayMessage, "There is ink right at the left edge. Check that nothing is cut off there.")
-
-        let unknown = #"{"severity":"warning","message":"Something else entirely."}"#
-        XCTAssertEqual(try JSONDecoder().decode(PageCheck.Issue.self, from: Data(unknown.utf8)).displayMessage, "Something else entirely.")
+        XCTAssertEqual(issue, PageCheck.Issue(severity: .warning, kind: .inkAtEdge, edge: .left))
+        XCTAssertEqual(issue.message, "There is ink right at the left edge. Check that nothing is cut off there.")
+        let saved = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(issue)) as? [String: Any])
+        XCTAssertNil(saved["message"])
     }
 
     func testDismissalRoundTrips() throws {
@@ -47,6 +36,6 @@ final class DismissTests: XCTestCase {
         issue.dismissed = true
         let decoded = try JSONDecoder().decode(PageCheck.Issue.self, from: JSONEncoder().encode(issue))
         XCTAssertEqual(decoded, issue)
-        XCTAssertTrue(decoded.displayMessage.contains("about 3°"))
+        XCTAssertTrue(decoded.message.contains("about 3°"))
     }
 }

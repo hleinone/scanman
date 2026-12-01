@@ -15,7 +15,7 @@ final class DocumentTextTests: XCTestCase {
     }
 
     /// A set with pages whose (empty) image files exist, so opening keeps them.
-    private func makeSet(_ pages: [(id: UUID, edited: String?, reflowedFrom: String?)], document: CombinedDocument? = nil) throws -> DocumentSet {
+    private func makeSet(_ pages: [(id: UUID, edited: String?)], document: CombinedDocument? = nil) throws -> DocumentSet {
         var manifest = SetManifest(name: "Testi")
         for page in pages {
             let file = page.id.uuidString + ".png"
@@ -23,7 +23,6 @@ final class DocumentTextTests: XCTestCase {
             var p = Page(fileName: file)
             p.id = page.id
             p.editedText = page.edited
-            p.reflowedFrom = page.reflowedFrom
             manifest.pages.append(p)
         }
         manifest.document = document
@@ -35,7 +34,7 @@ final class DocumentTextTests: XCTestCase {
 
     func testDocumentTextStaysAsItIsWhenPagesChange() throws {
         let a = UUID(), b = UUID()
-        let set = try makeSet([(a, "eka sivu", nil), (b, "toka sivu", nil)])
+        let set = try makeSet([(a, "eka sivu"), (b, "toka sivu")])
         XCTAssertNil(set.document)
 
         set.setCombinedDocument("eka sivu toka sivu")
@@ -50,7 +49,7 @@ final class DocumentTextTests: XCTestCase {
     }
 
     func testEditsToTheDocumentAreSaved() throws {
-        let set = try makeSet([(UUID(), "teksti", nil)])
+        let set = try makeSet([(UUID(), "teksti")])
         set.setCombinedDocument("teksti")
         set.saveDocumentText("teksti, korjattu")
         XCTAssertEqual(set.document?.text, "teksti, korjattu")
@@ -77,19 +76,6 @@ final class DocumentTextTests: XCTestCase {
         XCTAssertFalse(saved.contains("joinedAt"))
     }
 
-    func testPerPageJoinedTextIsMigratedBack() throws {
-        let a = UUID(), b = UUID()
-        let set = try makeSet([
-            (a, "rivit yhdistetty yhdeksi kappaleeksi", "rivit yhdis-\ntetty yhdeksi\nkappaleeksi"),
-            (b, nil, nil),
-        ])
-        XCTAssertEqual(set.page(a)?.editedText, "rivit yhdis-\ntetty yhdeksi\nkappaleeksi")
-        XCTAssertNil(set.page(a)?.reflowedFrom)
-        XCTAssertNil(set.page(b)?.editedText)
-        // And it was saved.
-        XCTAssertNil(try DocumentSet.open(folder: folder).page(a)?.reflowedFrom)
-    }
-
     func testOldManifestWithoutDocumentDecodes() throws {
         let old = #"{"version":1,"name":"Vanha","createdAt":"2026-11-01T10:00:00Z","pages":[]}"#
         try Data(old.utf8).write(to: folder.appendingPathComponent(DocumentSet.manifestName))
@@ -98,7 +84,7 @@ final class DocumentTextTests: XCTestCase {
 
     func testCombiningIsTheUsersStep() throws {
         let a = UUID(), b = UUID()
-        let set = try makeSet([(a, "Ensimmäinen kappale jatkuu\nseuraavalla rivillä.", nil), (b, "Toinen sivu.", nil)])
+        let set = try makeSet([(a, "Ensimmäinen kappale jatkuu\nseuraavalla rivillä."), (b, "Toinen sivu.")])
         XCTAssertNil(set.document)
         set.combine()
         XCTAssertTrue(set.document!.text.hasPrefix("Ensimmäinen kappale jatkuu seuraavalla rivillä."), set.document!.text)
@@ -120,14 +106,14 @@ final class DocumentTextTests: XCTestCase {
     /// A view saving its typed text as a trashed set closes doesn't make the set's folder again.
     func testSavingASetWhoseFolderIsGoneDoesNothing() throws {
         let page = UUID()
-        let set = try makeSet([(page, "teksti", nil)])
+        let set = try makeSet([(page, "teksti")])
         try FileManager.default.removeItem(at: folder)
         set.setEditedText("uusi teksti", for: page)
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
     }
 
     func testPagesWithGaps() throws {
-        let set = try makeSet([(UUID(), "ei aukkoja", nil), (UUID(), "[?] ja [?]", nil), (UUID(), "yksi [?]", nil)])
+        let set = try makeSet([(UUID(), "ei aukkoja"), (UUID(), "[?] ja [?]"), (UUID(), "yksi [?]")])
         XCTAssertEqual(set.pagesWithGaps.map(\.number), [2, 3])
         XCTAssertEqual(set.pagesWithGaps.map(\.gaps), [2, 1])
     }

@@ -72,13 +72,6 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
         let set = DocumentSet(folder: folder, manifest: manifest)
-        var migrated = set.migratePerPageJoining()
-        if manifest.detectedFiguresInText != true, set.addDetectedFiguresToText() > 0 { migrated = true }
-        // A document from before its pages were kept: keep them now, while they still match.
-        if set.document != nil, set.document?.pageIDs == nil {
-            set.document?.pageIDs = set.documentPageIDs
-            migrated = true
-        }
         // Drop pages whose file name isn't a plain name in `pages/`: a manifest from elsewhere
         // could point at any file, which Remove, Rescan or Rotate would then trash or delete.
         // Pages whose image is just missing are kept (with their text) and marked instead, since
@@ -86,7 +79,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         let before = set.pages.count
         set.pages.removeAll { !isPlainFileName($0.fileName) }
         set.checkImages()
-        if migrated || set.pages.count != before || !FileManager.default.fileExists(atPath: url.path) {
+        if set.pages.count != before || !FileManager.default.fileExists(atPath: url.path) {
             try set.save()
         }
         return set
@@ -129,7 +122,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         guard FileManager.default.fileExists(atPath: folder.path) else { return }
         try FileManager.default.createDirectory(at: pagesFolder, withIntermediateDirectories: true)
         let manifest = SetManifest(name: name, createdAt: createdAt, textLanguage: textLanguage,
-                                   pages: pages, document: document, detectedFiguresInText: true,
+                                   pages: pages, document: document,
                                    metadata: metadata == DocumentMetadata() ? nil : metadata)
         try Self.encoder.encode(manifest).write(to: manifestURL, options: .atomic)
     }
@@ -253,21 +246,6 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         guard new != metadata else { return }
         metadata = new
         saveReportingErrors()
-    }
-
-    // MARK: Migrations
-
-    /// Lines used to be joined per page, which broke words and paragraphs that continue on
-    /// the next page. Put such pages back to their line-by-line text. Returns true if any.
-    private func migratePerPageJoining() -> Bool {
-        var changed = false
-        for index in pages.indices {
-            guard let original = pages[index].reflowedFrom else { continue }
-            pages[index].editedText = pages[index].editedText(forDraft: original)
-            pages[index].reflowedFrom = nil
-            changed = true
-        }
-        return changed
     }
 
     // MARK: Helpers

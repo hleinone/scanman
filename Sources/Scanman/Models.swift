@@ -34,11 +34,8 @@ struct PageCheck: Codable, Hashable {
         }
 
         var severity: Severity
-        /// The message as it was when the check ran. Shown only for checks saved before
-        /// `kind` existed; otherwise the text is built from `kind` in the current language.
-        var message: String
+        var kind: Kind
         var edge: Edge?
-        var kind: Kind?
         /// For `.tilted`: the angle in whole degrees.
         var degrees: Int?
         /// Set when the user has looked at the page and dismissed this warning.
@@ -49,27 +46,23 @@ struct PageCheck: Codable, Hashable {
             self.kind = kind
             self.edge = edge
             self.degrees = degrees
-            self.message = IssueText.text(kind, edge: edge, degrees: degrees)
         }
+
+        // Checks saved by earlier versions also have the message as it was then (`message`);
+        // it's ignored, the text is made from `kind` in the current language.
+        private enum CodingKeys: String, CodingKey { case severity, kind, edge, degrees, dismissed }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             severity = try c.decode(Severity.self, forKey: .severity)
-            message = try c.decode(String.self, forKey: .message)
+            kind = try c.decode(Kind.self, forKey: .kind)
             edge = try c.decodeIfPresent(Edge.self, forKey: .edge)
-            kind = try c.decodeIfPresent(Kind.self, forKey: .kind)
             degrees = try c.decodeIfPresent(Int.self, forKey: .degrees)
             dismissed = try c.decodeIfPresent(Bool.self, forKey: .dismissed) ?? false
         }
 
         /// The message in the app's current language.
-        var displayMessage: String {
-            if let kind { return IssueText.text(kind, edge: edge, degrees: degrees) }
-            if let legacy = IssueText.recognize(message) {
-                return IssueText.text(legacy.kind, edge: legacy.edge, degrees: legacy.degrees)
-            }
-            return message
-        }
+        var message: String { IssueText.text(kind, edge: edge, degrees: degrees) }
     }
 
     var issues: [Issue] = []
@@ -92,74 +85,33 @@ struct PageCheck: Codable, Hashable {
 /// Text of the page-check messages. Whole sentences per edge, so each language can phrase
 /// the edge naturally.
 enum IssueText {
-    static func text(_ kind: PageCheck.Issue.Kind, edge: PageCheck.Edge?, degrees: Int?, bundle: Bundle = .main) -> String {
+    static func text(_ kind: PageCheck.Issue.Kind, edge: PageCheck.Edge?, degrees: Int?) -> String {
         switch kind {
         case .textAtEdge:
             switch edge ?? .top {
-            case .top: return String(localized: "Text runs into the top edge, so part of the page is probably cut off. Move the page and rescan.", bundle: bundle)
-            case .bottom: return String(localized: "Text runs into the bottom edge, so part of the page is probably cut off. Move the page and rescan.", bundle: bundle)
-            case .left: return String(localized: "Text runs into the left edge, so part of the page is probably cut off. Move the page and rescan.", bundle: bundle)
-            case .right: return String(localized: "Text runs into the right edge, so part of the page is probably cut off. Move the page and rescan.", bundle: bundle)
+            case .top: return String(localized: "Text runs into the top edge, so part of the page is probably cut off. Move the page and rescan.")
+            case .bottom: return String(localized: "Text runs into the bottom edge, so part of the page is probably cut off. Move the page and rescan.")
+            case .left: return String(localized: "Text runs into the left edge, so part of the page is probably cut off. Move the page and rescan.")
+            case .right: return String(localized: "Text runs into the right edge, so part of the page is probably cut off. Move the page and rescan.")
             }
         case .inkAtEdge:
             switch edge ?? .top {
-            case .top: return String(localized: "There is ink right at the top edge. Check that nothing is cut off there.", bundle: bundle)
-            case .bottom: return String(localized: "There is ink right at the bottom edge. Check that nothing is cut off there.", bundle: bundle)
-            case .left: return String(localized: "There is ink right at the left edge. Check that nothing is cut off there.", bundle: bundle)
-            case .right: return String(localized: "There is ink right at the right edge. Check that nothing is cut off there.", bundle: bundle)
+            case .top: return String(localized: "There is ink right at the top edge. Check that nothing is cut off there.")
+            case .bottom: return String(localized: "There is ink right at the bottom edge. Check that nothing is cut off there.")
+            case .left: return String(localized: "There is ink right at the left edge. Check that nothing is cut off there.")
+            case .right: return String(localized: "There is ink right at the right edge. Check that nothing is cut off there.")
             }
         case .tilted:
             let degrees = degrees ?? 0
-            return String(localized: "The page is tilted by about \(degrees)°. Straighten it against the scanner's corner mark and rescan.", bundle: bundle)
+            return String(localized: "The page is tilted by about \(degrees)°. Straighten it against the scanner's corner mark and rescan.")
         case .blank:
-            return String(localized: "The page looks blank. Check it was placed face down.", bundle: bundle)
+            return String(localized: "The page looks blank. Check it was placed face down.")
         case .noText:
-            return String(localized: "No text was found on this page.", bundle: bundle)
+            return String(localized: "No text was found on this page.")
         case .hardToRead:
-            return String(localized: "The text was hard to read, which is common for handwriting. Check and correct the text on the right.", bundle: bundle)
+            return String(localized: "The text was hard to read, which is common for handwriting. Check and correct the text on the right.")
         }
     }
-
-    /// Works out what a message saved by an older version was about, in any of the app's
-    /// languages, so it can be shown in the current language with current wording.
-    static func recognize(_ message: String) -> (kind: PageCheck.Issue.Kind, edge: PageCheck.Edge?, degrees: Int?)? {
-        let older: [String: PageCheck.Issue.Kind] = [
-            "The text was hard to read, which is common for handwriting. Check and correct the text below.": .hardToRead,
-            "Tekstiä oli vaikea lukea, mikä on tavallista käsialalle. Tarkista ja korjaa teksti alla.": .hardToRead,
-        ]
-        if let kind = older[message] { return (kind, nil, nil) }
-        if let degrees = tiltDegrees(in: message) { return (.tilted, nil, degrees) }
-
-        for bundle in languageBundles {
-            for kind in PageCheck.Issue.Kind.allCases where kind != .tilted {
-                let edges: [PageCheck.Edge?] = (kind == .textAtEdge || kind == .inkAtEdge) ? PageCheck.Edge.allCases : [nil]
-                for edge in edges where text(kind, edge: edge, degrees: nil, bundle: bundle) == message {
-                    return (kind, edge, nil)
-                }
-            }
-        }
-        return nil
-    }
-
-    private static func tiltDegrees(in message: String) -> Int? {
-        for pattern in [#"^The page is tilted by about (\d+)°"#, #"^Sivu on noin (\d+)° vinossa"#] {
-            if let r = message.range(of: pattern, options: .regularExpression) {
-                return Int(message[r].filter(\.isNumber))
-            }
-        }
-        return nil
-    }
-
-    /// The main bundle plus each of its .lproj tables, so messages in any language match.
-    private static let languageBundles: [Bundle] = {
-        var bundles = [Bundle.main]
-        for code in Bundle.main.localizations where code != "Base" {
-            if let path = Bundle.main.path(forResource: code, ofType: "lproj"), let b = Bundle(path: path) {
-                bundles.append(b)
-            }
-        }
-        return bundles
-    }()
 }
 
 /// An image area on a page: a picture, photo, drawing, map or stamp to export as an image.
@@ -178,6 +130,7 @@ struct Figure: Codable, Hashable, Identifiable {
     /// Short and unique within the set, so image tags stay readable.
     var id: String
     /// The area's four corners (normalized, origin top-left of the upright page image).
+    /// (Areas saved by earlier versions also have their bounding box as `rect`; it's ignored.)
     var quad: Quad
     var source: Source
     var caption: String?
@@ -197,31 +150,6 @@ struct Figure: Codable, Hashable, Identifiable {
 
     init(id: String, rect: CGRect, source: Source, caption: String? = nil) {
         self.init(id: id, quad: Quad(rect: rect), source: source, caption: caption)
-    }
-
-    // Areas used to be rectangles (`rect`); those load as the same four corners. The bounding
-    // box is still written as `rect`, so an earlier Scanman can open the set.
-    private enum CodingKeys: String, CodingKey { case id, quad, rect, source, caption }
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = try c.decode(String.self, forKey: .id)
-        if let quad = try c.decodeIfPresent(Quad.self, forKey: .quad) {
-            self.quad = quad
-        } else {
-            quad = Quad(rect: try c.decode(CGRect.self, forKey: .rect))
-        }
-        source = try c.decode(Source.self, forKey: .source)
-        caption = try c.decodeIfPresent(String.self, forKey: .caption)
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(id, forKey: .id)
-        try c.encode(quad, forKey: .quad)
-        try c.encode(rect, forKey: .rect)
-        try c.encode(source, forKey: .source)
-        try c.encodeIfPresent(caption, forKey: .caption)
     }
 
     static let idCharacters = Array("abcdefghijkmnpqrstuvwxyz23456789")
@@ -268,9 +196,6 @@ struct Page: Codable, Identifiable, Hashable {
     var dismissedFigures: [Figure]?
     /// Which version of `TextStyleAnalysis` measured the lines (nil: none yet).
     var textStyleVersion: Int?
-    /// Legacy: from when lines could be joined per page, the text before joining. Pages are
-    /// migrated back to that text when a set is opened (`DocumentSet.open`); never set now.
-    var reflowedFrom: String?
 
     var hasBeenRead: Bool { check != nil }
 
@@ -298,15 +223,13 @@ struct SetManifest: Codable {
     var pages: [Page] = []
     /// The document text, once the set is combined.
     var document: CombinedDocument?
-    /// Set once detected areas from before they were added to the text automatically have
-    /// been given their tags (`DocumentSet.open`).
-    var detectedFiguresInText: Bool?
     /// The document's details (Tiedot), if any were set.
     var metadata: DocumentMetadata?
 
-    /// `textLanguage` keeps its original key, so existing sets open unchanged.
+    /// `textLanguage` keeps its original key, so existing sets open unchanged. (Keys of earlier
+    /// versions no longer used, such as `detectedFiguresInText`, are ignored.)
     enum CodingKeys: String, CodingKey {
-        case version, name, createdAt, pages, document, detectedFiguresInText, metadata
+        case version, name, createdAt, pages, document, metadata
         case textLanguage = "ocrLanguage"
     }
 }

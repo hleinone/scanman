@@ -9,9 +9,8 @@ struct CombinedDocument: Codable, Equatable {
     /// Paragraphs separated by blank lines, with page marker lines (`DocumentText.markerLine`).
     var text: String
     /// The pages, in order, when the set was combined: marker line N is page `pageIDs[N-1]`
-    /// even after pages are moved. Nil for a document combined before this was kept (then the
-    /// pages' current order).
-    var pageIDs: [UUID]? = nil
+    /// even after pages are moved.
+    var pageIDs: [UUID]
 }
 
 /// Page markers and sections of the document text. Pure, unit tested.

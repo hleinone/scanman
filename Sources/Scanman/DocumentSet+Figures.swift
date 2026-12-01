@@ -257,21 +257,4 @@ extension DocumentSet {
         return ScanRows.insertionIndex(forTop: figure.rect.minY, textLines: lines,
                                    ocrLines: (page.ocrLines ?? []).map { ($0.text, $0.box) }, rows: rows)
     }
-
-    // MARK: Migrations
-
-    /// Detected areas used to be only suggested, outside the text, until kept. Now they're in
-    /// the text like any other area: those left from before get their tags. Returns how many.
-    @discardableResult
-    func addDetectedFiguresToText() -> Int {
-        var count = 0
-        for index in pages.indices {
-            for figure in pages[index].figureList where figure.source == .vision {
-                insertTag(for: figure.id, at: index)
-                count += 1
-            }
-            if pages[index].figureList.contains(where: { $0.source == .vision }) { dropRecognizedTextInsideAreas(at: index) }
-        }
-        return count
-    }
 }
