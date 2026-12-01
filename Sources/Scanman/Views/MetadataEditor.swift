@@ -34,15 +34,16 @@ struct MetadataEditor: View {
                 TextField("Author", text: $draft.author, prompt: Text("First Name Last Name"))
                 LabeledContent("Date") { DateDetailField(date: $draft.date) }
                 LabeledContent("Language") { languageField(default: defaults.language) }
-                // All of the text shows, focused or not (growing, then scrolling).
-                LabeledContent("Description") {
-                    GrowingTextField(text: $draft.description,
-                                     placeholder: String(localized: "A short description of the document"), maxLines: 6)
-                }
-                LabeledContent("Keywords") {
-                    GrowingTextField(text: $draft.keywords, placeholder: String(localized: "subject, place, year"),
-                                     maxLines: 3, singleParagraph: true)
-                }
+                // Line limits high enough that all of the text shows when the field isn't being
+                // edited (a vertical field cuts off what's past its limit until it's focused).
+                TextField("Description", text: $draft.description, prompt: Text("A short description of the document"),
+                          axis: .vertical)
+                    .lineLimit(1...10)
+                TextField("Keywords", text: Binding(
+                    get: { draft.keywords },
+                    // One value: a line break becomes a space.
+                    set: { draft.keywords = Self.oneLine($0) }), prompt: Text("subject, place, year"), axis: .vertical)
+                    .lineLimit(1...4)
                 TextField("Source", text: $draft.source, prompt: Text("E.g. an archive or a collection"))
             }
             .formStyle(.columns)
@@ -116,6 +117,12 @@ struct MetadataEditor: View {
                 }, onDismiss: { self.suggestion = nil })
             }
         }
+    }
+
+    /// `text` with its line breaks as spaces.
+    static func oneLine(_ text: String) -> String {
+        text.replacingOccurrences(of: "\r\n", with: " ").replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
     }
 
     /// The suggest button works whenever the set has document text and nothing is being

@@ -222,3 +222,10 @@ final class SuggestButtonTests: XCTestCase {
     }
 
 }
+
+final class KeywordsFieldTests: XCTestCase {
+    func testKeywordsStayOneLine() {
+        XCTAssertEqual(MetadataEditor.oneLine("koulu,\nkylä,\r\nvuosi\rjuhla"), "koulu, kylä, vuosi juhla")
+        XCTAssertEqual(MetadataEditor.oneLine("koulu, kylä"), "koulu, kylä")
+    }
+}
