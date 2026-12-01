@@ -285,18 +285,7 @@ struct DocumentTextView: View {
         save()
         let before = set.document
         set.combine()
-        Self.registerUndo(undoManager, set: set, restoring: before)
-    }
-
-    private static func registerUndo(_ undoManager: UndoManager?, set: DocumentSet, restoring document: CombinedDocument?,
-                                     actionName: String = String(localized: "Combine Again")) {
-        guard let undoManager else { return }
-        undoManager.registerUndo(withTarget: set) { set in
-            let current = set.document
-            set.restoreDocument(document)
-            registerUndo(undoManager, set: set, restoring: current, actionName: actionName)
-        }
-        undoManager.setActionName(actionName)
+        set.registerDocumentUndo(undoManager, restoring: before, actionName: String(localized: "Combine Again"))
     }
 
     /// Find & Replace and spell checking, for tidying up before export.
@@ -331,7 +320,7 @@ struct DocumentTextView: View {
                    help: String(localized: "Add the new pages' texts to the document text, each after the page before it, with its page marker. Undo (⌘Z) takes them out again.")) {
                 save()
                 if let before = set.addNewPagesToDocument() {
-                    Self.registerUndo(undoManager, set: set, restoring: before, actionName: String(localized: "Add to Document"))
+                    set.registerDocumentUndo(undoManager, restoring: before, actionName: String(localized: "Add to Document"))
                 }
             }
         }
@@ -342,7 +331,7 @@ struct DocumentTextView: View {
                    help: String(localized: "Remove the removed pages' parts, with their page markers, from the document text. Undo (⌘Z) brings them back.")) {
                 save()
                 if let before = set.removeRemovedPagesFromDocument() {
-                    Self.registerUndo(undoManager, set: set, restoring: before, actionName: String(localized: "Remove from Document"))
+                    set.registerDocumentUndo(undoManager, restoring: before, actionName: String(localized: "Remove from Document"))
                 }
             }
         }
@@ -352,7 +341,7 @@ struct DocumentTextView: View {
                    help: String(localized: "Put the pages' sections of the document text in the pages' new order, with their page markers numbered anew. Undo (⌘Z) puts them back.")) {
                 save()
                 if let before = set.reorderDocumentToPageOrder() {
-                    Self.registerUndo(undoManager, set: set, restoring: before, actionName: String(localized: "Reorder Document"))
+                    set.registerDocumentUndo(undoManager, restoring: before, actionName: String(localized: "Reorder Document"))
                 }
             }
         }

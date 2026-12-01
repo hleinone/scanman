@@ -441,15 +441,7 @@ struct SetView: View {
 
     /// Undo for a page's section of the document text replaced (it arrives later than the click).
     private func registerDocumentUndo(_ before: CombinedDocument) {
-        guard let undoManager else { return }
-        let current = set.document
-        undoManager.registerUndo(withTarget: set) { [weak undoManager] set in
-            set.restoreDocument(before)
-            if let undoManager, let current {
-                undoManager.registerUndo(withTarget: set) { $0.restoreDocument(current) }
-            }
-        }
-        undoManager.setActionName(String(localized: "Update Page Text"))
+        set.registerDocumentUndo(undoManager, restoring: before, actionName: String(localized: "Update Page Text"))
     }
 
     // MARK: Actions

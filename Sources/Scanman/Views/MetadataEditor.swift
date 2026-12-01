@@ -19,6 +19,8 @@ struct MetadataEditor: View {
     @State private var otherLanguage: Bool
     /// Asking Claude for a description and keywords.
     @State private var suggesting: Task<Void, Never>?
+    /// Which ask `suggesting` is: a cancelled one finishing late leaves a newer one alone.
+    @State private var suggestingRun = UUID()
     @State private var suggestionError: String?
     /// A suggestion that would replace what was written: shown to accept or dismiss.
     @State private var suggestion: DetailsSuggester.Suggestion?
@@ -150,8 +152,10 @@ struct MetadataEditor: View {
             return
         }
         let text = set.document?.text ?? ""
+        let run = UUID()
+        suggestingRun = run
         suggesting = Task {
-            defer { suggesting = nil }
+            defer { if suggestingRun == run { suggesting = nil } }
             do {
                 let result = try await DetailsSuggester.suggest(documentText: text, language: language,
                                                                 setLanguage: set.textLanguage, apiKey: key)

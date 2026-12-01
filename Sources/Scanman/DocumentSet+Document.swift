@@ -26,6 +26,19 @@ extension DocumentSet {
         saveReportingErrors()
     }
 
+    /// Registers undo of a change that replaced the whole document (Combine Again, the pages
+    /// banners, a page's section replaced): Undo puts `document` back, and registers Redo of
+    /// the document it replaced, and so on, as often as the user goes back and forth.
+    func registerDocumentUndo(_ undoManager: UndoManager?, restoring document: CombinedDocument?, actionName: String) {
+        guard let undoManager else { return }
+        undoManager.registerUndo(withTarget: self) { set in
+            let current = set.document
+            set.restoreDocument(document)
+            set.registerDocumentUndo(undoManager, restoring: current, actionName: actionName)
+        }
+        undoManager.setActionName(actionName)
+    }
+
     /// Saves a freshly combined document text, replacing any earlier one.
     func setCombinedDocument(_ text: String) {
         document = CombinedDocument(text: text, pageIDs: pages.map(\.id))

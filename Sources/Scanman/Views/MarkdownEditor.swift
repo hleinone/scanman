@@ -131,15 +131,14 @@ struct MarkdownEditor: NSViewRepresentable {
                     .trimmingCharacters(in: .whitespacesAndNewlines))
             }
             var reading = view.reading(atLine: view.readingLine, in: string, atTop: view.isScrolledToTop, figure: figure)
-            if blocks == nil || blocksLength != string.length { blocks = ScrollSync.blocks(in: string) }
-            blocksLength = string.length
+            if blocks == nil { blocks = ScrollSync.blocks(in: string) }
             reading = reading.following(view.pageMap(atLine: view.readingLine, blocks: blocks ?? [], source: string, figure: figure))
             onScroll(ScrollSync.point(at: view.topVisibleCharacter, in: string), reading, force || scroll.isUserScrolling)
         }
 
-        /// The text's blocks (`ScrollSync.blocks`), found anew when the text changes.
+        /// The text's blocks (`ScrollSync.blocks`), found anew when the text changes (typed,
+        /// `textDidChange`, or set from outside, `textReplaced`).
         private var blocks: [ScrollSync.Span]?
-        private var blocksLength = 0
 
         init(_ parent: MarkdownEditor) { self.parent = parent }
 

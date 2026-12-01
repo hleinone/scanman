@@ -112,6 +112,28 @@ final class DocumentTextTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
     }
 
+    /// Undo of a whole-document change goes back and forth as often as asked.
+    func testDocumentUndoAndRedoRepeat() throws {
+        let set = try makeSet([(UUID(), "eka")])
+        set.combine()
+        let original = set.document
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        undo.beginUndoGrouping()
+        set.saveDocumentText("muutettu")
+        set.registerDocumentUndo(undo, restoring: original, actionName: "Muutos")
+        undo.endUndoGrouping()
+        let changed = set.document
+        for _ in 0..<2 {
+            undo.undo()
+            XCTAssertEqual(set.document, original)
+            XCTAssertTrue(undo.canRedo)
+            undo.redo()
+            XCTAssertEqual(set.document, changed)
+            XCTAssertTrue(undo.canUndo)
+        }
+    }
+
     func testPagesWithGaps() throws {
         let set = try makeSet([(UUID(), "ei aukkoja"), (UUID(), "[?] ja [?]"), (UUID(), "yksi [?]")])
         XCTAssertEqual(set.pagesWithGaps.map(\.number), [2, 3])
