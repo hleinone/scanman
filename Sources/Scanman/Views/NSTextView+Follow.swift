@@ -32,7 +32,7 @@ extension NSTextView {
         let document = clip.documentRect
         let minY = document.minY - clip.contentInsets.top
         let maxY = document.maxY + clip.contentInsets.bottom - clip.bounds.height
-        return (clip.bounds.minY - minY, max(maxY - minY, 0), clip.bounds.height)
+        return (Double(clip.bounds.minY - minY), Double(max(maxY - minY, 0)), Double(clip.bounds.height))
     }
 
     /// Scrolled to the very top: its first line fully shows (the margin above it may not).
