@@ -99,3 +99,14 @@ final class DetailsSuggesterTests: XCTestCase {
         XCTAssertEqual(kept.accepting(shown!).keywords, "koulu, kylä")
     }
 }
+
+@MainActor
+final class SuggestButtonTests: XCTestCase {
+    /// Enabled with document text and nothing running (a missing key is told on click).
+    func testWhenTheSuggestButtonWorks() {
+        XCTAssertTrue(MetadataEditor.canSuggest(documentText: "Teksti.", running: false))
+        XCTAssertFalse(MetadataEditor.canSuggest(documentText: "Teksti.", running: true))
+        XCTAssertFalse(MetadataEditor.canSuggest(documentText: nil, running: false))
+        XCTAssertFalse(MetadataEditor.canSuggest(documentText: " \n", running: false))
+    }
+}

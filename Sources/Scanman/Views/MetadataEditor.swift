@@ -58,9 +58,17 @@ struct MetadataEditor: View {
                 Button {
                     suggest(language: draft.language.isEmpty ? defaultLanguage : draft.language)
                 } label: {
-                    Label("Suggest with AI", systemImage: "sparkles")
+                    Label {
+                        Text("Suggest with AI").foregroundStyle(.primary)
+                    } icon: {
+                        Image(systemName: "sparkles").foregroundStyle(Color.accentColor)
+                    }
                 }
-                .disabled(suggesting != nil || (set.document?.text ?? "").isEmpty)
+                // A plain bordered button: on the popover's translucent background the default
+                // style drew its title grey, as if it were turned off.
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
+                .disabled(!Self.canSuggest(documentText: set.document?.text, running: suggesting != nil))
                 .help("Suggest a description and keywords with AI")
                 if suggesting != nil {
                     ProgressView().controlSize(.small)
@@ -79,6 +87,12 @@ struct MetadataEditor: View {
                 }, onDismiss: { self.suggestion = nil })
             }
         }
+    }
+
+    /// The suggest button works whenever the set has document text and nothing is being
+    /// asked already; without an API key it says where to add one.
+    static func canSuggest(documentText: String?, running: Bool) -> Bool {
+        !running && !(documentText ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Asks Claude; fills the empty fields, and shows what would replace written ones.
