@@ -53,7 +53,7 @@ final class DocumentDateTests: XCTestCase {
         let today = DocumentDate.calendar.date(from: DateComponents(year: 2026, month: 6, day: 15, hour: 12))!
         let day = DocumentDate.day(year: 1987, month: 3, day: 14)
         XCTAssertEqual(day.with(precision: .month, today: today), .month(year: 1987, month: 3))
-        XCTAssertEqual(day.with(precision: .year, today: today), .year(2000))
+        XCTAssertEqual(day.with(precision: .year, today: today), .year(1987))
         XCTAssertEqual(day.with(precision: .none, today: today), DocumentDate.none)
         XCTAssertEqual(DocumentDate.year(1950).with(precision: .month, today: today), .month(year: 1950, month: 1))
         XCTAssertEqual(DocumentDate.year(1950).with(precision: .day, today: today), .day(year: 1950, month: 1, day: 1))

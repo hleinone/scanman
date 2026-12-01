@@ -14,7 +14,7 @@ final class DetailsSuggesterTests: XCTestCase {
                 ? "Kokouksessa muisteltiin, kuinka Eero Esimerkki perusti kerhon 3.4.1921 ja johti sitä pitkään."
                 : "Kappale \(i): kyläkoulun arjesta, oppilaista ja juhlista kerrotaan tässä keksityssä tekstissä melko pitkästi."
         }
-        return "Kylänmäki 5.12.1980\n\n# Kyläkoulun vuosikertomus\n\nKirjoittanut Maija Malli\n\n"
+        return "Kylänmäki 22.9.1980\n\n# Kyläkoulun vuosikertomus\n\nKirjoittanut Maija Malli\n\n"
             + body.joined(separator: "\n\n")
             + "\n\n![Kuva koulusta](figure:ab12cd)\n\(DocumentText.markerLine(page: 2))\n\nTerveisin\nMaija Malli"
     }
@@ -100,19 +100,19 @@ final class DetailsSuggesterTests: XCTestCase {
     }
 
     func testADatelineDateAtTheTopIsAccepted() async throws {
-        let (day, _) = try await suggest(answer(date: claim("5.12.1980", "Kylänmäki 5.12.1980", "dateline")))
-        XCTAssertEqual(day.suggestion.date, "1980-12-05")
+        let (day, _) = try await suggest(answer(date: claim("22.9.1980", "Kylänmäki 22.9.1980", "dateline")))
+        XCTAssertEqual(day.suggestion.date, "1980-09-22")
         XCTAssertTrue(day.autoFill.contains(.date))
-        XCTAssertEqual(DocumentMetadata().filling(with: day).0.documentDate, .day(year: 1980, month: 12, day: 5))
+        XCTAssertEqual(DocumentMetadata().filling(with: day).0.documentDate, .day(year: 1980, month: 9, day: 22))
         // Month or year precision, as the document states it.
-        let month = document().replacingOccurrences(of: "Kylänmäki 5.12.1980", with: "Kylänmäki 12/1980")
-        let (m, _) = try await suggest(answer(date: claim("12/1980", "Kylänmäki 12/1980", "dateline")), document: month)
-        XCTAssertEqual(m.suggestion.date, "1980-12")
-        let year = document().replacingOccurrences(of: "Kylänmäki 5.12.1980", with: "Kylänmäki 1980")
+        let month = document().replacingOccurrences(of: "Kylänmäki 22.9.1980", with: "Kylänmäki 9/1980")
+        let (m, _) = try await suggest(answer(date: claim("9/1980", "Kylänmäki 9/1980", "dateline")), document: month)
+        XCTAssertEqual(m.suggestion.date, "1980-09")
+        let year = document().replacingOccurrences(of: "Kylänmäki 22.9.1980", with: "Kylänmäki 1980")
         let (y, _) = try await suggest(answer(date: claim("1980", "Kylänmäki 1980", "dateline")), document: year)
         XCTAssertEqual(y.suggestion.date, "1980")
         // Not a date the app can read: dropped.
-        let (text, _) = try await suggest(answer(date: claim("Kylänmäki", "Kylänmäki 5.12.1980", "dateline")))
+        let (text, _) = try await suggest(answer(date: claim("Kylänmäki", "Kylänmäki 22.9.1980", "dateline")))
         XCTAssertNil(text.suggestion.date)
     }
 

@@ -25,10 +25,10 @@ final class MarkdownTests: XCTestCase {
         # Eilan kesä
         Eila Koskisen pitkä ja vaihe-
         rikas kalastajaura sai jatkoa
-        päättyi syksyllä.
+        keväällä.
         ![Valokuva Eilasta](figure:1)
         Hän pyöräili Lahteen
-        ja sieltä Turkuun.
+        ja sieltä Hollolaan.
         - ensimmäinen kohta
         - toinen kohta
         """
