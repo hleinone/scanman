@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 /// Tiedot: the document's details, for the exports' metadata. Saved when closed.
 struct MetadataEditor: View {
@@ -42,6 +43,10 @@ struct MetadataEditor: View {
         }
         .padding(16)
         .frame(width: 440)
+        // The popover opens without becoming the key window, and macOS then draws its buttons
+        // and menus as inactive, dimmed as if they were turned off (Ehdota looked disabled
+        // though it worked). Make it key when it opens.
+        .background(KeyWindowOnAppear())
         .onAppear {
             draft = set.metadata
             otherLanguage = !draft.language.isEmpty && !Self.languages.contains(draft.language)
@@ -54,32 +59,43 @@ struct MetadataEditor: View {
 
     // MARK: Suggesting with AI
 
-    /// The button, its progress and error, and a suggestion waiting to be accepted.
     /// Ehdota tekoälyllä, at the top right; while asking, its progress and Cancel instead.
+    /// When it can't be used, a caption says why.
     @ViewBuilder
     private func suggestButton(language defaultLanguage: String) -> some View {
-        if suggesting != nil {
-            HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
-                Button("Cancel") { suggesting?.cancel(); suggesting = nil }
-                    .buttonStyle(.link)
-            }
-        } else {
-            Button {
-                suggest(language: draft.language.isEmpty ? defaultLanguage : draft.language)
-            } label: {
-                Label {
-                    Text("Suggest").foregroundStyle(.primary)
-                } icon: {
-                    Image(systemName: "sparkles").foregroundStyle(Color.accentColor)
+        let reason = Self.suggestUnavailableReason(documentText: set.document?.text, running: suggesting != nil)
+        VStack(alignment: .trailing, spacing: 2) {
+            if suggesting != nil {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Button("Cancel") { suggesting?.cancel(); suggesting = nil }
+                        .buttonStyle(.link)
                 }
+            } else {
+                Button {
+                    suggest(language: draft.language.isEmpty ? defaultLanguage : draft.language)
+                } label: {
+                    Label("Suggest", systemImage: "sparkles")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.accentColor)
+                .controlSize(.regular)
+                .disabled(reason != nil)
+                .help(reason ?? String(localized: "Suggest a description, keywords, and the author, date and language where the document states them, with AI"))
             }
-            // A plain bordered button: on the popover's translucent background the default
-            // style drew its title grey, as if it were turned off.
-            .buttonStyle(.bordered)
-            .disabled(!Self.canSuggest(documentText: set.document?.text, running: false))
-            .help("Suggest a description, keywords, and the author, date and language where the document states them, with AI")
+            if let reason {
+                Text(reason).font(.caption).foregroundStyle(.secondary)
+            }
         }
+    }
+
+    /// Why Ehdota can't be used now, or nil when it can (a missing API key is told on click).
+    static func suggestUnavailableReason(documentText: String?, running: Bool) -> String? {
+        if running { return String(localized: "Getting a suggestion…") }
+        if (documentText ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return String(localized: "Combine the pages into a document first")
+        }
+        return nil
     }
 
     /// An error, and a suggestion for fields that already have a value, to accept or dismiss.
@@ -102,7 +118,7 @@ struct MetadataEditor: View {
     /// The suggest button works whenever the set has document text and nothing is being
     /// asked already; without an API key it says where to add one.
     static func canSuggest(documentText: String?, running: Bool) -> Bool {
-        !running && !(documentText ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        suggestUnavailableReason(documentText: documentText, running: running) == nil
     }
 
     /// Asks Claude; fills the empty fields, and shows what would replace written ones.
@@ -300,4 +316,21 @@ struct SuggestionBox: View {
         (Text(name) + Text(verbatim: ": ") + Text(verbatim: value)).font(.callout)
             .fixedSize(horizontal: false, vertical: true)
     }
+}
+
+/// Makes its window the key window once it's shown (for a popover, whose controls macOS
+/// otherwise draws as inactive until it's clicked).
+struct KeyWindowOnAppear: NSViewRepresentable {
+    final class View: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            DispatchQueue.main.async { [weak self] in
+                guard let window = self?.window, window.canBecomeKey, !window.isKeyWindow else { return }
+                window.makeKey()
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> NSView { View() }
+    func updateNSView(_ view: NSView, context: Context) {}
 }

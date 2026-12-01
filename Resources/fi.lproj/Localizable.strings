@@ -315,3 +315,5 @@
 "“%@” isn't a year." = "”%@” ei ole vuosi.";
 "Suggest" = "Ehdota";
 "Suggest a description, keywords, and the author, date and language where the document states them, with AI" = "Ehdota tekoälyllä kuvaus ja avainsanat sekä tekijä, päivämäärä ja kieli, jos asiakirja kertoo ne itse";
+"Getting a suggestion…" = "Ehdotusta haetaan…";
+"Combine the pages into a document first" = "Yhdistä sivut ensin asiakirjaksi";

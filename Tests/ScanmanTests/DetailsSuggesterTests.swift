@@ -1,4 +1,6 @@
 import XCTest
+import SwiftUI
+import AppKit
 @testable import Scanman
 
 /// Ehdota tekoälyllä, with a stand-in for the network: nothing is sent anywhere. All texts
@@ -211,5 +213,27 @@ final class SuggestButtonTests: XCTestCase {
         XCTAssertFalse(MetadataEditor.canSuggest(documentText: "Teksti.", running: true))
         XCTAssertFalse(MetadataEditor.canSuggest(documentText: nil, running: false))
         XCTAssertFalse(MetadataEditor.canSuggest(documentText: " \n", running: false))
+        // And why, when it can't.
+        XCTAssertNil(MetadataEditor.suggestUnavailableReason(documentText: "Teksti.", running: false))
+        XCTAssertEqual(MetadataEditor.suggestUnavailableReason(documentText: nil, running: false),
+                       String(localized: "Combine the pages into a document first"))
+        XCTAssertEqual(MetadataEditor.suggestUnavailableReason(documentText: "Teksti.", running: true),
+                       String(localized: "Getting a suggestion…"))
+    }
+
+    /// The popover's window is made key when it opens, so its controls aren't drawn dimmed.
+    func testThePopoverIsMadeTheKeyWindow() throws {
+        final class Window: NSWindow {
+            var madeKey = false
+            override func makeKey() { madeKey = true; super.makeKey() }
+        }
+        let host = NSHostingView(rootView: Text(verbatim: "x").background(KeyWindowOnAppear()))
+        let window = Window(contentRect: CGRect(x: -5000, y: -5000, width: 100, height: 100),
+                            styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = host
+        window.orderFront(nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertTrue(window.madeKey)
+        window.orderOut(nil)
     }
 }
