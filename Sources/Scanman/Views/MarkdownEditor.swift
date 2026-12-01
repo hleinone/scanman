@@ -78,14 +78,13 @@ struct MarkdownEditor: NSViewRepresentable {
     var onCursorFigure: (String?) -> Void = { _ in }
     /// The source page (1-based) the cursor is on, from the page marker lines (document text).
     var onCursorPage: (Int) -> Void = { _ in }
-    /// The text scrolled: the Markdown now at the top, its page and how far into it, and
-    /// whether the user scrolled (rather than the program). Only while `isActive`.
-    var onScroll: ((ScrollSync.SourcePoint, ScrollSync.Reading, Bool) -> Void)? = nil
+    /// The text scrolled: the Markdown now at the top, what the scan follows at the reading
+    /// line, and whether the user scrolled (rather than the program). Only while `isActive`.
+    var onScroll: ((TextPlaces.SourcePoint, ScrollSync.FollowPoint, Bool) -> Void)? = nil
     /// False while the editor is hidden (under the preview).
     var isActive = true
-    /// The user clicked text that isn't an image tag: the clicked line, its page and how far
-    /// into it, and where the line is in the view.
-    var onTextClicked: ((ScrollSync.Reading) -> Void)? = nil
+    /// The user clicked text that isn't an image tag: what the scan follows at the clicked line.
+    var onTextClicked: ((ScrollSync.FollowPoint) -> Void)? = nil
     /// False to show the text read-only (a page's text after combining).
     var isEditable = true
 
@@ -109,7 +108,7 @@ struct MarkdownEditor: NSViewRepresentable {
             loaded = true
             DispatchQueue.main.async { [weak self, weak view, weak scroll] in
                 guard let self, let view, let scroll = scroll as? SyncScrollView else { return }
-                view.setSelectedRange(ScrollSync.cursorAfterReplacingText(selection: selection,
+                view.setSelectedRange(MarkdownEditor.cursorAfterReplacingText(selection: selection,
                                                                           length: (view.string as NSString).length,
                                                                           opening: first))
                 if !first {
@@ -125,20 +124,24 @@ struct MarkdownEditor: NSViewRepresentable {
 
         func scrolled(_ scroll: SyncScrollView, force: Bool = false) {
             guard parent.isActive, let onScroll = parent.onScroll, let view = scroll.documentView as? NSTextView else { return }
+            let point = followPoint(atLine: view.readingLine, in: view, atTop: view.isScrolledToTop)
+            onScroll(TextPlaces.point(at: view.topVisibleCharacter, in: view.string as NSString), point,
+                     force || scroll.isUserScrolling)
+        }
+
+        /// What the scan follows at `line` of the visible text: the reading line, or a clicked one.
+        func followPoint(atLine line: Double, in view: NSTextView, atTop: Bool = false) -> ScrollSync.FollowPoint {
             let string = view.string as NSString
-            func figure(_ index: Int) -> String? {
+            if blocks == nil { blocks = ScrollSync.blocks(in: string) }
+            return view.followPoint(atLine: line, blocks: blocks ?? [], source: string, atTop: atTop) { index in
                 Markdown.figureID(inLine: string.substring(with: string.lineRange(for: NSRange(location: index, length: 0)))
                     .trimmingCharacters(in: .whitespacesAndNewlines))
             }
-            var reading = view.reading(atLine: view.readingLine, in: string, atTop: view.isScrolledToTop, figure: figure)
-            if blocks == nil { blocks = ScrollSync.blocks(in: string) }
-            reading = reading.following(view.pageMap(atLine: view.readingLine, blocks: blocks ?? [], source: string, figure: figure))
-            onScroll(ScrollSync.point(at: view.topVisibleCharacter, in: string), reading, force || scroll.isUserScrolling)
         }
 
         /// The text's blocks (`ScrollSync.blocks`), found anew when the text changes (typed,
         /// `textDidChange`, or set from outside, `textReplaced`).
-        private var blocks: [ScrollSync.Span]?
+        private var blocks: [TextPlaces.Span]?
 
         init(_ parent: MarkdownEditor) { self.parent = parent }
 
@@ -203,9 +206,10 @@ struct MarkdownEditor: NSViewRepresentable {
             return Markdown.isImageLine(string.substring(with: line).trimmingCharacters(in: .newlines)) ? 0 : value
         }
 
-        static func isClick(in view: NSView) -> Bool {
-            guard let event = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp, .leftMouseDragged].contains(event.type),
-                  event.window === view.window else { return false }
+        /// Whether the current event is a click in `view` (with `dragging`, a drag too).
+        static func isClick(in view: NSView, dragging: Bool = true) -> Bool {
+            let types: [NSEvent.EventType] = dragging ? [.leftMouseDown, .leftMouseUp, .leftMouseDragged] : [.leftMouseDown, .leftMouseUp]
+            guard let event = NSApp.currentEvent, types.contains(event.type), event.window === view.window else { return false }
             return view.visibleRect.contains(view.convert(event.locationInWindow, from: nil))
         }
 
@@ -229,14 +233,10 @@ struct MarkdownEditor: NSViewRepresentable {
                 lastCursorPage = page
                 parent.onCursorPage(page)
             }
-            // A click in the text (not a tag): the scan goes to the clicked line's place.
-            if figure == nil, parent.isActive, let onTextClicked = parent.onTextClicked,
-               let event = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp].contains(event.type),
-               event.window === view.window,
-               view.visibleRect.contains(view.convert(event.locationInWindow, from: nil)) {
-                let line = view.lineStart(ofCharacter: cursor)
-                onTextClicked(ScrollSync.Reading(position: ScrollSync.pagePosition(at: line, in: string),
-                                                 snippet: view.snippet(at: line), line: view.visibleFraction(ofCharacter: line)))
+            // A click in the text (not a tag): the scan goes to the clicked line's place, as
+            // scrolling it to the reading line would.
+            if figure == nil, parent.isActive, let onTextClicked = parent.onTextClicked, Self.isClick(in: view, dragging: false) {
+                onTextClicked(followPoint(atLine: view.visibleFraction(ofCharacter: cursor), in: view))
             }
         }
 
@@ -401,6 +401,13 @@ struct MarkdownEditor: NSViewRepresentable {
             guard let page = DocumentText.page(ofMarkerLine: line) else { return line }
             return String(DocumentText.markerPrefix) + String(localized: "— Page \(page) —")
         }.joined(separator: "\n")
+    }
+
+    /// The cursor after the editor's text was set from outside (which leaves it at the end):
+    /// at the start when opening, else where it was, within the new text.
+    static func cursorAfterReplacingText(selection: NSRange, length: Int, opening: Bool) -> NSRange {
+        guard !opening, selection.location != NSNotFound else { return NSRange(location: 0, length: 0) }
+        return NSRange(location: min(max(selection.location, 0), length), length: 0)
     }
 
     /// Editor form → stored form.
@@ -579,9 +586,9 @@ final class EditorTools: ObservableObject {
     }
 
     /// Scrolls so that the Markdown at `point` is at the top.
-    func scroll(to point: ScrollSync.SourcePoint, fraction: Double = 0) {
+    func scroll(to point: TextPlaces.SourcePoint, fraction: Double = 0) {
         guard let view else { return }
-        view.scroll(character: ScrollSync.offset(of: point, in: view.string as NSString), toFraction: fraction)
+        view.scroll(character: TextPlaces.offset(of: point, in: view.string as NSString), toFraction: fraction)
     }
 
     /// Selects `range` of the stored text `stored` (as lines and columns, which the editor's
@@ -589,8 +596,8 @@ final class EditorTools: ObservableObject {
     func selectSource(_ range: NSRange, in stored: String) {
         guard let view else { return }
         let s = stored as NSString, shown = view.string as NSString
-        let start = ScrollSync.offset(of: ScrollSync.point(at: range.location, in: s), in: shown)
-        let end = ScrollSync.offset(of: ScrollSync.point(at: NSMaxRange(range), in: s), in: shown)
+        let start = TextPlaces.offset(of: TextPlaces.point(at: range.location, in: s), in: shown)
+        let end = TextPlaces.offset(of: TextPlaces.point(at: NSMaxRange(range), in: s), in: shown)
         let selection = NSRange(location: start, length: max(end - start, 0))
         view.window?.makeFirstResponder(view)
         view.setSelectedRange(selection)

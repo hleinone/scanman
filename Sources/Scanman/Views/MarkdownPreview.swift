@@ -8,13 +8,13 @@ struct MarkdownPreview: NSViewRepresentable {
     /// Image areas' crops by figure id.
     var images: [String: CGImage] = [:]
     /// The Markdown to show at the top when the preview opens.
-    var startAt: ScrollSync.SourcePoint? = nil
-    /// The preview scrolled: the Markdown now at the top, its page and how far into it, and
-    /// whether the user scrolled.
-    var onScroll: ((ScrollSync.SourcePoint, ScrollSync.Reading, Bool) -> Void)? = nil
+    var startAt: TextPlaces.SourcePoint? = nil
+    /// The preview scrolled: the Markdown now at the top, what the scan follows at the
+    /// reading line, and whether the user scrolled.
+    var onScroll: ((TextPlaces.SourcePoint, ScrollSync.FollowPoint, Bool) -> Void)? = nil
     /// Go to a place: the Markdown at `point` to the reading line (a new `token` asks again).
     struct ScrollRequest: Equatable {
-        var point: ScrollSync.SourcePoint
+        var point: TextPlaces.SourcePoint
         var token: Int
     }
     var scrollRequest: ScrollRequest? = nil
@@ -23,9 +23,8 @@ struct MarkdownPreview: NSViewRepresentable {
     var selectedFigure: String? = nil
     /// An image was clicked (its figure id), or somewhere else in the text (nil).
     var onSelectFigure: ((String?) -> Void)? = nil
-    /// Text (not an image) was clicked: the Markdown there, its page and how far into it, and
-    /// where its line is in the view.
-    var onTextClicked: ((ScrollSync.Reading) -> Void)? = nil
+    /// Text (not an image) was clicked: what the scan follows at the clicked line.
+    var onTextClicked: ((ScrollSync.FollowPoint) -> Void)? = nil
 
     /// The preview's text view: tells where it was clicked.
     final class PreviewTextView: NSTextView {
@@ -76,7 +75,7 @@ struct MarkdownPreview: NSViewRepresentable {
         var rendered: RenderKey?
         var parent: MarkdownPreview
         /// The rendered blocks' places in the Markdown and in the preview.
-        var spans: [ScrollSync.Span] = []
+        var spans: [TextPlaces.Span] = []
         var source: NSString = ""
         var started = false
         var handledRequest: Int?
@@ -97,13 +96,22 @@ struct MarkdownPreview: NSViewRepresentable {
             return rect.isEmpty ? nil : rect
         }
 
-        /// What the scan follows for a click at `point`: the clicked line.
-        func reading(at point: CGPoint, in view: NSTextView) -> ScrollSync.Reading? {
+        /// What the scan follows at `line` of the visible text: the reading line, or a clicked one.
+        func followPoint(atLine line: Double, in view: NSTextView, atTop: Bool = false) -> ScrollSync.FollowPoint {
+            let spans = spans
+            let storage = view.textStorage
+            return view.followPoint(atLine: line, blocks: spans, source: source, atTop: atTop,
+                                    sourceOffset: { TextPlaces.sourceOffset(forPreview: $0, spans: spans) }) { index in
+                guard let storage, index < storage.length else { return nil }
+                return storage.attribute(RichExport.figureIDKey, at: index, effectiveRange: nil) as? String
+            }
+        }
+
+        /// What the scan follows for a click at `point`: the clicked line, as scrolling it to
+        /// the reading line would.
+        func followPoint(clickedAt point: CGPoint, in view: NSTextView) -> ScrollSync.FollowPoint? {
             guard view.string.utf16.count > 0, !spans.isEmpty else { return nil }
-            let line = view.lineStart(ofCharacter: view.characterIndexForInsertion(at: point))
-            let offset = ScrollSync.sourceOffset(forPreview: line, spans: spans)
-            return ScrollSync.Reading(position: ScrollSync.pagePosition(at: offset, in: source),
-                                      snippet: view.snippet(at: line), line: view.visibleFraction(ofCharacter: line))
+            return followPoint(atLine: view.visibleFraction(ofCharacter: view.characterIndexForInsertion(at: point)), in: view)
         }
 
         /// The figure whose image is at `point` in the text view.
@@ -124,7 +132,7 @@ struct MarkdownPreview: NSViewRepresentable {
             highlight.frame = rect.insetBy(dx: -4, dy: -4)
             guard reveal, changed, let scroll = view.enclosingScrollView else { return }
             let clip = scroll.contentView
-            if let y = ScrollSync.offsetRevealing(highlight.frame, visible: clip.bounds) {
+            if let y = MarkdownPreview.offsetRevealing(highlight.frame, visible: clip.bounds) {
                 var bounds = clip.bounds
                 bounds.origin.y = y
                 let apply = {
@@ -144,26 +152,15 @@ struct MarkdownPreview: NSViewRepresentable {
 
         func scrolled(_ scroll: SyncScrollView, force: Bool = false) {
             guard started, let onScroll = parent.onScroll, let view = scroll.documentView as? NSTextView else { return }
-            let top = ScrollSync.sourceOffset(forPreview: view.topVisibleCharacter, spans: spans)
-            let spans = spans
-            let storage = view.textStorage
-            var reading = view.reading(atLine: view.readingLine, in: source, atTop: view.isScrolledToTop,
-                                       sourceOffset: { ScrollSync.sourceOffset(forPreview: $0, spans: spans) },
-                                       figure: { index in
-                                           guard let storage, index < storage.length else { return nil }
-                                           return storage.attribute(RichExport.figureIDKey, at: index, effectiveRange: nil) as? String
-                                       })
-            reading = reading.following(view.pageMap(atLine: view.readingLine, blocks: spans, source: source) { index in
-                guard let storage, index < storage.length else { return nil }
-                return storage.attribute(RichExport.figureIDKey, at: index, effectiveRange: nil) as? String
-            })
-            onScroll(ScrollSync.point(at: top, in: source), reading, force || scroll.isUserScrolling)
+            let top = TextPlaces.sourceOffset(forPreview: view.topVisibleCharacter, spans: spans)
+            let point = followPoint(atLine: view.readingLine, in: view, atTop: view.isScrolledToTop)
+            onScroll(TextPlaces.point(at: top, in: source), point, force || scroll.isUserScrolling)
         }
 
         /// Scrolls so that the Markdown at `point` is at the top.
-        func scroll(_ view: NSTextView, to point: ScrollSync.SourcePoint) {
-            let offset = ScrollSync.offset(of: point, in: source)
-            view.scrollToTop(character: ScrollSync.previewOffset(forSource: offset, spans: spans))
+        func scroll(_ view: NSTextView, to point: TextPlaces.SourcePoint) {
+            let offset = TextPlaces.offset(of: point, in: source)
+            view.scrollToTop(character: TextPlaces.previewOffset(forSource: offset, spans: spans))
         }
     }
 
@@ -185,8 +182,8 @@ struct MarkdownPreview: NSViewRepresentable {
             guard let preview, let coordinator else { return }
             let figure = coordinator.figure(at: point, in: preview)
             coordinator.parent.onSelectFigure?(figure)
-            if figure == nil, let reading = coordinator.reading(at: point, in: preview) {
-                coordinator.parent.onTextClicked?(reading)
+            if figure == nil, let followed = coordinator.followPoint(clickedAt: point, in: preview) {
+                coordinator.parent.onTextClicked?(followed)
             }
         }
         if let view = scroll.documentView as? NSTextView {
@@ -212,8 +209,8 @@ struct MarkdownPreview: NSViewRepresentable {
         guard let view = scroll.documentView as? NSTextView else { return }
         if coordinator.started, let request = scrollRequest, request.token != coordinator.handledRequest {
             coordinator.handledRequest = request.token
-            let offset = ScrollSync.offset(of: request.point, in: coordinator.source)
-            view.scroll(character: ScrollSync.previewOffset(forSource: offset, spans: coordinator.spans),
+            let offset = TextPlaces.offset(of: request.point, in: coordinator.source)
+            view.scroll(character: TextPlaces.previewOffset(forSource: offset, spans: coordinator.spans),
                         toFraction: ScrollSync.readingLineBase)
         }
         let key = RenderKey(text: text, images: images)
@@ -227,8 +224,8 @@ struct MarkdownPreview: NSViewRepresentable {
         let blocks = DocumentText.sourcedBlocks(of: text, markPageBreaks: true)
         let rendered = RichExport.attributed(blocks.map(\.block), images: images, style: .screen,
                                              sourceRanges: blocks.map(\.source))
-        coordinator.spans = ScrollSync.spans(in: rendered)
-        coordinator.figures = ScrollSync.figureRanges(in: rendered)
+        coordinator.spans = TextPlaces.spans(in: rendered)
+        coordinator.figures = Self.figureRanges(in: rendered)
         coordinator.source = text as NSString
         view.textStorage?.setAttributedString(rendered)
         scroll.contentView.scroll(to: origin)
@@ -249,6 +246,26 @@ struct MarkdownPreview: NSViewRepresentable {
             }
         }
         open(10)
+    }
+}
+
+extension MarkdownPreview {
+    /// Where each figure's image is in the preview's text (its attachment character).
+    static func figureRanges(in preview: NSAttributedString) -> [String: NSRange] {
+        var ranges: [String: NSRange] = [:]
+        preview.enumerateAttribute(RichExport.figureIDKey, in: NSRange(location: 0, length: preview.length)) { value, range, _ in
+            if let id = value as? String, ranges[id] == nil { ranges[id] = range }
+        }
+        return ranges
+    }
+
+    /// The scroll offset that shows `rect` whole, moving as little as needed (nil when it
+    /// already shows whole); a rect taller than the view shows from its top.
+    static func offsetRevealing(_ rect: CGRect, visible: CGRect, margin: CGFloat = 12) -> CGFloat? {
+        let wanted = rect.insetBy(dx: 0, dy: -margin)
+        if visible.minY <= rect.minY && rect.maxY <= visible.maxY { return nil }
+        if wanted.height >= visible.height || wanted.minY < visible.minY { return wanted.minY }
+        return wanted.maxY - visible.height
     }
 }
 

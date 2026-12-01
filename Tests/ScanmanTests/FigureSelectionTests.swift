@@ -62,27 +62,27 @@ final class FigureSelectionTests: XCTestCase {
     func testPanRevealsWithoutZooming() {
         let visible = CGRect(x: 0, y: 100, width: 400, height: 300)
         // Already in view: nothing.
-        XCTAssertNil(ScrollSync.panRevealing(CGRect(x: 50, y: 150, width: 100, height: 100), visible: visible))
+        XCTAssertNil(ZoomableImageView.panRevealing(CGRect(x: 50, y: 150, width: 100, height: 100), visible: visible))
         // Below: just enough to show its bottom.
-        XCTAssertEqual(ScrollSync.panRevealing(CGRect(x: 50, y: 500, width: 100, height: 100), visible: visible, margin: 10),
+        XCTAssertEqual(ZoomableImageView.panRevealing(CGRect(x: 50, y: 500, width: 100, height: 100), visible: visible, margin: 10),
                        CGPoint(x: 0, y: 310))
         // Above: its top at the top.
-        XCTAssertEqual(ScrollSync.panRevealing(CGRect(x: 50, y: 20, width: 100, height: 100), visible: visible, margin: 10),
+        XCTAssertEqual(ZoomableImageView.panRevealing(CGRect(x: 50, y: 20, width: 100, height: 100), visible: visible, margin: 10),
                        CGPoint(x: 0, y: 10))
         // Taller than the view: from its top, the view's size unchanged.
-        XCTAssertEqual(ScrollSync.panRevealing(CGRect(x: 50, y: 600, width: 100, height: 500), visible: visible, margin: 10),
+        XCTAssertEqual(ZoomableImageView.panRevealing(CGRect(x: 50, y: 600, width: 100, height: 500), visible: visible, margin: 10),
                        CGPoint(x: 0, y: 590))
     }
 }
 
 @MainActor
-final class TextScrollSyncSelectionTests: XCTestCase {
-    private func reading(page: Int) -> ScrollSync.Reading {
-        .init(position: .init(page: page, fraction: 0.5), snippet: "", line: 1.0 / 3)
+final class DocumentViewSyncSelectionTests: XCTestCase {
+    private func reading(page: Int) -> ScrollSync.FollowPoint {
+        .init(position: .init(page: page, fraction: 0.5), line: 1.0 / 3)
     }
 
     func testTheScanFollowingToAnotherPageClearsTheSelection() async throws {
-        let sync = TextScrollSync()
+        let sync = DocumentViewSync()
         sync.select("ef56gh", page: 7)
         XCTAssertEqual(sync.shownPage, 7)
         // Scrolling within page 7 keeps it.
@@ -98,7 +98,7 @@ final class TextScrollSyncSelectionTests: XCTestCase {
     /// Clicking an image whose page the scan doesn't show: a follow still waiting from the
     /// scrolling before must not take the scan back and clear the selection.
     func testASelectionCancelsAFollowStillWaiting() async throws {
-        let sync = TextScrollSync()
+        let sync = DocumentViewSync()
         sync.textScrolled(to: reading(page: 5))   // waits to switch pages
         sync.select("ef56gh", page: 7)
         try await Task.sleep(for: .milliseconds(300))
@@ -109,13 +109,12 @@ final class TextScrollSyncSelectionTests: XCTestCase {
     /// Clicking text: the scan goes to its page at once, aligned there, and a selected image
     /// is let go.
     func testClickingTextGoesToItsPageAndClearsTheSelection() {
-        let sync = TextScrollSync()
+        let sync = DocumentViewSync()
         sync.select("ef56gh", page: 7)
-        sync.textClicked(.init(position: .init(page: 4, fraction: 0.3), snippet: "Klikattu rivi", line: 0.6))
+        sync.textClicked(.init(position: .init(page: 4, fraction: 0.3), line: 0.6))
         XCTAssertNil(sync.selection.figure)
         XCTAssertEqual(sync.shownPage, 4)
         XCTAssertEqual(sync.target?.page, 4)
-        XCTAssertEqual(sync.target?.snippet, "Klikattu rivi")
         XCTAssertEqual(sync.target?.line, 0.6)
     }
 
@@ -132,7 +131,7 @@ final class TextScrollSyncSelectionTests: XCTestCase {
     }
 
     func testSelectingAndClearingAndSwitchingModes() {
-        let sync = TextScrollSync()
+        let sync = DocumentViewSync()
         sync.select("ab12cd", page: 6)
         XCTAssertEqual(sync.page, 6)
         sync.select(nil, page: nil)

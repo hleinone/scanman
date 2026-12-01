@@ -41,7 +41,7 @@ struct DocumentTextView: View {
     @State private var cursorFigure: String?
     /// The page the scan shows and where, following the text; not observed here, so
     /// scrolling the text redraws only the scan.
-    @State private var sync = TextScrollSync()
+    @State private var sync = DocumentViewSync()
     /// The scan's zoom and place, kept as it goes from page to page.
     @State private var scanPlacement = ScanPlacementMemory()
     @State private var showMetadata = false
@@ -119,7 +119,7 @@ struct DocumentTextView: View {
                     .opacity(showPreview ? 0 : 1)
                     .allowsHitTesting(!showPreview)
                 if showPreview {
-                    ScrollSyncReader(sync: sync) { sync in
+                    DocumentViewSyncReader(sync: sync) { sync in
                         MarkdownPreview(text: draft, images: previewImages, startAt: sync.topSource,
                                         onScroll: textScrolled, scrollRequest: previewRequest, selectedFigure: sync.selection.figure,
                                         onSelectFigure: selectFigure,
@@ -161,9 +161,9 @@ struct DocumentTextView: View {
     // MARK: The scan of the page at the top of the text, or the cursor's
 
     /// The text scrolled: remember the place, and if the user scrolled, the scan follows.
-    private func textScrolled(_ top: ScrollSync.SourcePoint, _ reading: ScrollSync.Reading, byUser: Bool) {
+    private func textScrolled(_ top: TextPlaces.SourcePoint, _ point: ScrollSync.FollowPoint, byUser: Bool) {
         sync.topSource = top
-        if byUser { sync.textScrolled(to: reading) }
+        if byUser { sync.textScrolled(to: point) }
     }
 
     /// Request for the preview to go to a page (the editor is scrolled directly).
@@ -174,7 +174,7 @@ struct DocumentTextView: View {
     private func goToPage(_ request: PageRequest) {
         guard let number = set.markerNumber(of: request.page),
               let offset = DocumentText.markerOffset(page: number, in: draft) else { return }
-        let point = ScrollSync.point(at: offset, in: draft as NSString)
+        let point = TextPlaces.point(at: offset, in: draft as NSString)
         sync.select(nil, page: nil)
         sync.cursorMoved(toPage: number)
         sync.topSource = point
@@ -191,7 +191,7 @@ struct DocumentTextView: View {
         guard let range = DocumentText.boundaryRange(page: number, in: draft) else { return }
         if showPreview {
             guard let offset = DocumentText.markerOffset(page: number, in: draft) else { return }
-            previewRequest = .init(point: ScrollSync.point(at: offset, in: draft as NSString),
+            previewRequest = .init(point: TextPlaces.point(at: offset, in: draft as NSString),
                                    token: (previewRequest?.token ?? 0) + 1)
         } else {
             tools.selectSource(range, in: draft)
@@ -212,13 +212,13 @@ struct DocumentTextView: View {
     }
 
     private var scanPane: some View {
-        ScrollSyncReader(sync: sync) { sync in
+        DocumentViewSyncReader(sync: sync) { sync in
             scanPane(followed: sync.shownPage, target: sync.target, selected: sync.selection.figure)
         }
     }
 
     @ViewBuilder
-    private func scanPane(followed: Int, target: TextScrollSync.Target?, selected: String?) -> some View {
+    private func scanPane(followed: Int, target: DocumentViewSync.Target?, selected: String?) -> some View {
         ZStack(alignment: .topLeading) {
             Color(nsColor: .underPageBackgroundColor)
             // The text's page markers number the pages in their order when combined.
@@ -235,7 +235,7 @@ struct DocumentTextView: View {
                                onDrawingCancelled: { cursorFigure = nil },
                                follow: target.flatMap { target in
                                    target.page == set.markerNumber(of: pageID)
-                                       ? .init(y: ScrollSync.scanY(following: target.reading, figures: page.figureList,
+                                       ? .init(y: ScrollSync.scanY(following: target.point, figures: page.figureList,
                                                                         lines: page.ocrLines ?? []),
                                                at: target.line, forward: target.forward, token: target.token)
                                        : nil

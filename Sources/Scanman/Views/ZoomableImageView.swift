@@ -544,7 +544,7 @@ struct ZoomableImageView: NSViewRepresentable {
             }
             pendingReveal = nil
             let clip = scroll.contentView
-            guard let origin = ScrollSync.panRevealing(viewRect(rect), visible: clip.bounds, margin: 12 / magnification) else { return }
+            guard let origin = ZoomableImageView.panRevealing(viewRect(rect), visible: clip.bounds, margin: 12 / magnification) else { return }
             clip.setBoundsOrigin(clip.constrainBoundsRect(CGRect(origin: origin, size: clip.bounds.size)).origin)
             scroll.reflectScrolledClipView(clip)
         }
@@ -941,5 +941,22 @@ struct ZoomFitButtons: View {
         .buttonStyle(.borderless)
         .focusable(false)
         .help(help)
+    }
+}
+
+extension ZoomableImageView {
+    /// The clip origin that brings `target` into view by moving the page only (never zooming):
+    /// as little as needed, centring an axis the area fits in and showing its start on one it
+    /// doesn't. Nil when it already shows whole.
+    static func panRevealing(_ target: CGRect, visible: CGRect, margin: CGFloat = 12) -> CGPoint? {
+        if visible.contains(target) { return nil }
+        func axis(_ minT: CGFloat, _ maxT: CGFloat, _ minV: CGFloat, _ size: CGFloat) -> CGFloat {
+            if maxT - minT + 2 * margin > size { return minT - margin }
+            if minT - margin < minV { return minT - margin }
+            if maxT + margin > minV + size { return maxT + margin - size }
+            return minV
+        }
+        return CGPoint(x: axis(target.minX, target.maxX, visible.minX, visible.width),
+                       y: axis(target.minY, target.maxY, visible.minY, visible.height))
     }
 }

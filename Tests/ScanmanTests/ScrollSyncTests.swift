@@ -10,19 +10,19 @@ final class ScrollSyncTests: XCTestCase {
 
     func testPointAndOffsetRoundTrip() {
         let text = "Eka rivi\nToka\n\nNeljäs" as NSString
-        XCTAssertEqual(ScrollSync.point(at: 0, in: text), .init(line: 0, column: 0))
-        XCTAssertEqual(ScrollSync.point(at: 11, in: text), .init(line: 1, column: 2))
-        XCTAssertEqual(ScrollSync.point(at: 14, in: text), .init(line: 2, column: 0))
-        XCTAssertEqual(ScrollSync.point(at: text.length, in: text), .init(line: 3, column: 6))
+        XCTAssertEqual(TextPlaces.point(at: 0, in: text), .init(line: 0, column: 0))
+        XCTAssertEqual(TextPlaces.point(at: 11, in: text), .init(line: 1, column: 2))
+        XCTAssertEqual(TextPlaces.point(at: 14, in: text), .init(line: 2, column: 0))
+        XCTAssertEqual(TextPlaces.point(at: text.length, in: text), .init(line: 3, column: 6))
         for offset in 0...text.length {
-            XCTAssertEqual(ScrollSync.offset(of: ScrollSync.point(at: offset, in: text), in: text), offset)
+            XCTAssertEqual(TextPlaces.offset(of: TextPlaces.point(at: offset, in: text), in: text), offset)
         }
     }
 
     func testOffsetKeepsTheColumnWithinItsLine() {
         let text = "abc\nde\nfgh" as NSString
-        XCTAssertEqual(ScrollSync.offset(of: .init(line: 1, column: 10), in: text), 6)
-        XCTAssertEqual(ScrollSync.offset(of: .init(line: 9, column: 0), in: text), text.length)
+        XCTAssertEqual(TextPlaces.offset(of: .init(line: 1, column: 10), in: text), 6)
+        XCTAssertEqual(TextPlaces.offset(of: .init(line: 9, column: 0), in: text), text.length)
     }
 
     /// The editor shows marker lines with a longer label, so the same place has another
@@ -33,7 +33,7 @@ final class ScrollSyncTests: XCTestCase {
         XCTAssertNotEqual(stored.length, shown.length)
         let inStored = stored.range(of: "sivu.", options: .backwards).location
         let inShown = shown.range(of: "sivu.", options: .backwards).location
-        XCTAssertEqual(ScrollSync.point(at: inStored, in: stored), ScrollSync.point(at: inShown, in: shown))
+        XCTAssertEqual(TextPlaces.point(at: inStored, in: stored), TextPlaces.point(at: inShown, in: shown))
     }
 
     // MARK: Pages
@@ -77,12 +77,12 @@ final class ScrollSyncTests: XCTestCase {
 
     func testCursorAfterTheTextIsSetFromOutside() {
         // Opening: at the start, wherever setting the text left it.
-        XCTAssertEqual(ScrollSync.cursorAfterReplacingText(selection: NSRange(location: 900, length: 0), length: 900, opening: true),
+        XCTAssertEqual(MarkdownEditor.cursorAfterReplacingText(selection: NSRange(location: 900, length: 0), length: 900, opening: true),
                        NSRange(location: 0, length: 0))
         // Joined again: where it was, within the new text.
-        XCTAssertEqual(ScrollSync.cursorAfterReplacingText(selection: NSRange(location: 120, length: 5), length: 900, opening: false),
+        XCTAssertEqual(MarkdownEditor.cursorAfterReplacingText(selection: NSRange(location: 120, length: 5), length: 900, opening: false),
                        NSRange(location: 120, length: 0))
-        XCTAssertEqual(ScrollSync.cursorAfterReplacingText(selection: NSRange(location: 1200, length: 0), length: 900, opening: false),
+        XCTAssertEqual(MarkdownEditor.cursorAfterReplacingText(selection: NSRange(location: 1200, length: 0), length: 900, opening: false),
                        NSRange(location: 900, length: 0))
     }
 
@@ -184,37 +184,37 @@ final class ScrollSyncTests: XCTestCase {
         let blocks = DocumentText.sourcedBlocks(of: text, markPageBreaks: true)
         let preview = RichExport.attributed(blocks.map(\.block), images: [:], style: .screen,
                                             sourceRanges: blocks.map(\.source))
-        let spans = ScrollSync.spans(in: preview)
+        let spans = TextPlaces.spans(in: preview)
         XCTAssertEqual(spans.count, blocks.count)
         let shown = preview.string as NSString
 
         // A block's start goes to its start in the preview, and back.
         for heading in ["Toinen\n", "Eka kappale."] {
             let source = ns.range(of: heading.hasPrefix("Toinen") ? "## Toinen" : heading).location
-            let previewOffset = ScrollSync.previewOffset(forSource: source, spans: spans)
+            let previewOffset = TextPlaces.previewOffset(forSource: source, spans: spans)
             XCTAssertEqual(previewOffset, shown.range(of: heading).location, heading)
-            XCTAssertEqual(ScrollSync.sourceOffset(forPreview: previewOffset, spans: spans), source, heading)
+            XCTAssertEqual(TextPlaces.sourceOffset(forPreview: previewOffset, spans: spans), source, heading)
         }
         // A blank line between blocks goes to the start of the next block.
         let blank = ns.range(of: "\n\nToinen kappale").location + 1
-        XCTAssertEqual(ScrollSync.previewOffset(forSource: blank, spans: spans), shown.range(of: "Toinen kappale").location)
+        XCTAssertEqual(TextPlaces.previewOffset(forSource: blank, spans: spans), shown.range(of: "Toinen kappale").location)
         // Within a paragraph, as far in as in the Markdown.
         let inside = ns.range(of: "pidempi").location
-        let mapped = ScrollSync.previewOffset(forSource: inside, spans: spans)
+        let mapped = TextPlaces.previewOffset(forSource: inside, spans: spans)
         XCTAssertEqual(shown.substring(with: NSRange(location: mapped, length: 7)), "pidempi")
         // The page marker's block in the preview comes back to page 2.
         let markerInPreview = shown.range(of: "2 —").location
         XCTAssertNotEqual(markerInPreview, NSNotFound)
-        let back = ScrollSync.sourceOffset(forPreview: markerInPreview, spans: spans)
+        let back = TextPlaces.sourceOffset(forPreview: markerInPreview, spans: spans)
         XCTAssertEqual(ScrollSync.pagePosition(at: back, in: ns).page, 2)
     }
 
     func testNoSourceRangesWithoutAskingForThem() {
         let blocks = DocumentText.blocks(of: "# A\n\nB.", markPageBreaks: true)
         let text = RichExport.attributed(blocks, images: [:], style: .screen)
-        XCTAssertTrue(ScrollSync.spans(in: text).isEmpty)
-        XCTAssertEqual(ScrollSync.previewOffset(forSource: 3, spans: []), 0)
-        XCTAssertEqual(ScrollSync.sourceOffset(forPreview: 3, spans: []), 0)
+        XCTAssertTrue(TextPlaces.spans(in: text).isEmpty)
+        XCTAssertEqual(TextPlaces.previewOffset(forSource: 3, spans: []), 0)
+        XCTAssertEqual(TextPlaces.sourceOffset(forPreview: 3, spans: []), 0)
     }
 }
 
@@ -231,7 +231,7 @@ final class PreviewFigureTests: XCTestCase {
         let text = "Teksti.\n\n![Kuva](figure:ab12cd)\nKuvateksti.\n\n![Toinen](figure:cd34ef)"
         let blocks = DocumentText.blocks(of: text, markPageBreaks: true)
         let preview = RichExport.attributed(blocks, images: ["ab12cd": image(), "cd34ef": image()], style: .screen)
-        let ranges = ScrollSync.figureRanges(in: preview)
+        let ranges = MarkdownPreview.figureRanges(in: preview)
         XCTAssertEqual(Set(ranges.keys), ["ab12cd", "cd34ef"])
         for range in ranges.values {
             XCTAssertNotNil(preview.attribute(.attachment, at: range.location, effectiveRange: nil))
@@ -244,12 +244,12 @@ final class PreviewFigureTests: XCTestCase {
     func testRevealingAnImageScrollsNoMoreThanNeeded() {
         let visible = CGRect(x: 0, y: 1000, width: 500, height: 600)
         // Already whole on screen: no scrolling.
-        XCTAssertNil(ScrollSync.offsetRevealing(CGRect(x: 0, y: 1100, width: 300, height: 200), visible: visible))
+        XCTAssertNil(MarkdownPreview.offsetRevealing(CGRect(x: 0, y: 1100, width: 300, height: 200), visible: visible))
         // Cut off at the bottom: just enough to show its bottom (with a margin).
-        XCTAssertEqual(ScrollSync.offsetRevealing(CGRect(x: 0, y: 1500, width: 300, height: 200), visible: visible), 1112)
+        XCTAssertEqual(MarkdownPreview.offsetRevealing(CGRect(x: 0, y: 1500, width: 300, height: 200), visible: visible), 1112)
         // Cut off at the top, or below: its top comes to the top.
-        XCTAssertEqual(ScrollSync.offsetRevealing(CGRect(x: 0, y: 950, width: 300, height: 200), visible: visible), 938)
+        XCTAssertEqual(MarkdownPreview.offsetRevealing(CGRect(x: 0, y: 950, width: 300, height: 200), visible: visible), 938)
         // Taller than the view: from its top.
-        XCTAssertEqual(ScrollSync.offsetRevealing(CGRect(x: 0, y: 1300, width: 300, height: 900), visible: visible), 1288)
+        XCTAssertEqual(MarkdownPreview.offsetRevealing(CGRect(x: 0, y: 1300, width: 300, height: 900), visible: visible), 1288)
     }
 }

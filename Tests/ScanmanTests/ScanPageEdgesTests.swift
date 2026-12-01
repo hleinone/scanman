@@ -34,7 +34,7 @@ final class ScanPageEdgesTests: XCTestCase {
                 .init(y: 200, anchor: .init(snippet: "Sivun viimeinen rivi päättyy tähän", fraction: 0.95)),
                 .init(y: 300, anchor: .pageBottom),
             ], y: y)
-            return ScrollSync.scanY(following: .init(position: .init(page: 1, fraction: 0), snippet: "", line: 0, map: map),
+            return ScrollSync.scanY(following: .init(position: .init(page: 1, fraction: 0), line: 0, map: map),
                                     figures: [], lines: lines)
         }
         XCTAssertEqual(scanY(at: 0), 0)
@@ -57,7 +57,7 @@ final class ScanPageEdgesTests: XCTestCase {
         let blocks = ScrollSync.blocks(in: source)
         func scanY(atLine line: Double) -> Double? {
             view.pageMap(atLine: line, blocks: blocks, source: source, figure: { _ in nil }).map {
-                ScrollSync.scanY(following: .init(position: .init(page: 1, fraction: 0), snippet: "", line: line, map: $0),
+                ScrollSync.scanY(following: .init(position: .init(page: 1, fraction: 0), line: line, map: $0),
                                  figures: [], lines: lines)
             }
         }
@@ -72,5 +72,29 @@ final class ScanPageEdgesTests: XCTestCase {
         let clip = scroll.contentView
         clip.setBoundsOrigin(CGPoint(x: 0, y: view.frame.height - clip.bounds.height))
         XCTAssertEqual(try XCTUnwrap(scanY(atLine: 1)), 1, accuracy: 0.0001)
+    }
+
+    /// A click on a line places the scan as scrolling that line to the reading line does.
+    func testAClickFollowsLikeScrolling() throws {
+        let scroll = MarkdownEditor.textKit1ScrollView()
+        scroll.frame = CGRect(x: 0, y: 0, width: 300, height: 200)
+        let view = try XCTUnwrap(scroll.documentView as? NSTextView)
+        view.frame = CGRect(x: 0, y: 0, width: 300, height: 200)
+        view.string = text
+        view.layoutManager?.ensureLayout(for: view.textContainer!)
+        view.sizeToFit()
+        let source = view.string as NSString
+        let blocks = ScrollSync.blocks(in: source)
+        let clicked = source.range(of: DocumentText.markerLine(page: 2)).location + 4
+        view.scroll(character: clicked, toFraction: 0.8)
+        let line = view.visibleFraction(ofCharacter: clicked)
+        let click = view.followPoint(atLine: line, blocks: blocks, source: source, figure: { _ in nil })
+        // Scrolled so that the clicked line is at the reading line.
+        view.scroll(character: clicked, toFraction: ScrollSync.readingLineBase)
+        let scrolled = view.followPoint(atLine: ScrollSync.readingLineBase, blocks: blocks, source: source, figure: { _ in nil })
+        XCTAssertEqual(click.position, scrolled.position)
+        XCTAssertEqual(click.map, scrolled.map)
+        XCTAssertEqual(click.position.page, 2)
+        XCTAssertNotNil(click.map)
     }
 }

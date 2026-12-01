@@ -79,9 +79,9 @@ final class ScanPlacementTests: XCTestCase {
 
     @MainActor
     func testSteadyScrollingStillGoesToTheNextPage() async throws {
-        let sync = TextScrollSync()
-        func reading(_ page: Int, _ fraction: Double) -> ScrollSync.Reading {
-            .init(position: .init(page: page, fraction: fraction), snippet: "", line: 1.0 / 3)
+        let sync = DocumentViewSync()
+        func reading(_ page: Int, _ fraction: Double) -> ScrollSync.FollowPoint {
+            .init(position: .init(page: page, fraction: fraction), line: 1.0 / 3)
         }
         sync.textScrolled(to: reading(1, 0.9))
         XCTAssertEqual(sync.page, 1)
@@ -120,29 +120,6 @@ final class ScanFollowSmoothnessTests: XCTestCase {
         }
     }
 
-    func testThePlaceOnTheScanMovesOnSteadilyThroughTheLines() {
-        // The text view wraps the paragraph wider; read through it line by line, a few
-        // characters at a time, as scrolling moves the reading line down each line.
-        let viewLines = wrapped(paragraph, width: 70)
-        var offset = 0
-        var ys: [Double] = []
-        for line in viewLines {
-            let rest = String(paragraph.dropFirst(offset))
-            for step in 0..<10 {
-                let advance = Double(line.count + 1) * Double(step) / 10
-                let fraction = (Double(offset) + advance) / Double(paragraph.count)
-                ys.append(ScrollSync.scanY(snippet: rest, advance: advance, fraction: fraction, lines: scanLines))
-            }
-            offset += line.count + 1
-        }
-        let steps = zip(ys.dropFirst(), ys).map { $0 - $1 }
-        XCTAssertTrue(steps.allSatisfy { $0 >= -0.0001 }, "never back: \(steps)")
-        // No jumps: at most a little more than a line's share at a time (lines are 0.05 apart).
-        XCTAssertLessThan(steps.max() ?? 0, 0.03)
-        XCTAssertEqual(ys.first ?? 0, 0.2, accuracy: 0.0001)
-        XCTAssertGreaterThan(ys.last ?? 0, 0.2 + 0.05 * Double(scanLines.count - 2))
-    }
-
     func testTheScanDoesntMoveAgainstTheScrolling() {
         // Targets found while scrolling down: one a little behind stays put.
         var last: CGFloat?
@@ -177,18 +154,20 @@ final class ScanFollowSmoothnessTests: XCTestCase {
 
     @MainActor
     func testScrollingKeepsItsWayAndSkipsUpdatesWithNothingNew() {
-        let sync = TextScrollSync()
-        func reading(_ fraction: Double, advance: Double = 0) -> ScrollSync.Reading {
-            .init(position: .init(page: 1, fraction: fraction), snippet: "Rivi", line: 1.0 / 3, advance: advance)
+        let sync = DocumentViewSync()
+        /// At `fraction` of page 1, the reading line `y` points down its map.
+        func reading(_ fraction: Double, y: Double = 0) -> ScrollSync.FollowPoint {
+            .init(position: .init(page: 1, fraction: fraction), line: 1.0 / 3,
+                  map: .init(knots: [.init(y: 0, anchor: .pageTop), .init(y: 500, anchor: .pageBottom)], y: 100 + y))
         }
         sync.textScrolled(to: reading(0.2))
         sync.textScrolled(to: reading(0.3))
         XCTAssertEqual(sync.target?.forward, true)
-        // The same place in the stored text (a line not on the scan): still going down.
-        sync.textScrolled(to: reading(0.3, advance: 2))
+        // The same line of the stored text, the reading line further down it: still going down.
+        sync.textScrolled(to: reading(0.3, y: 2))
         XCTAssertEqual(sync.target?.forward, true)
         let token = sync.target?.token
-        sync.textScrolled(to: reading(0.3, advance: 2))
+        sync.textScrolled(to: reading(0.3, y: 2))
         XCTAssertEqual(sync.target?.token, token, "nothing new: no update")
         sync.textScrolled(to: reading(0.25))
         XCTAssertEqual(sync.target?.forward, false)
@@ -223,7 +202,7 @@ final class ScanFollowBlockTests: XCTestCase {
     }
 
     private func scanY(_ map: ScrollSync.PageMap) -> Double {
-        ScrollSync.scanY(following: .init(position: .init(page: 1, fraction: 0.5), snippet: "", line: 1.0 / 3, map: map),
+        ScrollSync.scanY(following: .init(position: .init(page: 1, fraction: 0.5), line: 1.0 / 3, map: map),
                          figures: [photo], lines: lines)
     }
 
@@ -253,12 +232,6 @@ final class ScanFollowBlockTests: XCTestCase {
         XCTAssertLessThanOrEqual(steps.max() ?? 0, 3.5 * 2 / 310 + 1e-9)
         XCTAssertEqual(ys.first ?? -1, 0)
         XCTAssertEqual(ys.last ?? -1, 1, accuracy: 1e-9)
-    }
-
-    func testAnImageTagWithoutAMapGoesThroughTheImagesArea() {
-        let tag = ScrollSync.Reading(position: .init(page: 1, fraction: 0.5), snippet: "![Kuva](figure:ab12cd)",
-                                     line: 1.0 / 3, figure: "ab12cd", figurePassed: 0.25)
-        XCTAssertEqual(ScrollSync.scanY(following: tag, figures: [photo], lines: lines), 0.3, accuracy: 0.0001)
     }
 }
 
@@ -305,26 +278,26 @@ final class PageMapPageTests: XCTestCase {
 
     func testTheReadingIsOnItsMapsPage() {
         // By its characters on page 9's marker line, by the blocks still page 8's end.
-        let reading = ScrollSync.Reading(position: .init(page: 9, fraction: 0), snippet: "", line: 1.0 / 3)
+        let reading = ScrollSync.FollowPoint(position: .init(page: 9, fraction: 0), line: 1.0 / 3)
         let followed = reading.following(map(page: 8, y: 189))
         XCTAssertEqual(followed.position, .init(page: 8, fraction: 1))
         XCTAssertEqual(reading.following(map(page: 9, y: 101)).position, reading.position)
     }
 
     func testReachingThePagesEdgeGoesOnAtOnce() {
-        XCTAssertTrue(TextScrollSync.reachedEdge(of: map(page: 8, y: 180), toward: 1))
-        XCTAssertFalse(TextScrollSync.reachedEdge(of: map(page: 8, y: 150), toward: 1))
-        XCTAssertTrue(TextScrollSync.reachedEdge(of: map(page: 8, y: 110), toward: -1))
-        XCTAssertFalse(TextScrollSync.reachedEdge(of: map(page: 8, y: 180), toward: -1))
-        XCTAssertFalse(TextScrollSync.reachedEdge(of: map(page: 8, y: 189), toward: 2), "not when skipping pages")
+        XCTAssertTrue(DocumentViewSync.reachedEdge(of: map(page: 8, y: 180), toward: 1))
+        XCTAssertFalse(DocumentViewSync.reachedEdge(of: map(page: 8, y: 150), toward: 1))
+        XCTAssertTrue(DocumentViewSync.reachedEdge(of: map(page: 8, y: 110), toward: -1))
+        XCTAssertFalse(DocumentViewSync.reachedEdge(of: map(page: 8, y: 180), toward: -1))
+        XCTAssertFalse(DocumentViewSync.reachedEdge(of: map(page: 8, y: 189), toward: 2), "not when skipping pages")
     }
 
     func testFollowingToThePagesEdgeShowsTheNextPageWithoutWaiting() {
-        let sync = TextScrollSync()
+        let sync = DocumentViewSync()
         sync.cursorMoved(toPage: 8)
-        let base = ScrollSync.Reading(position: .init(page: 8, fraction: 0.99), snippet: "", line: 1.0 / 3)
+        let base = ScrollSync.FollowPoint(position: .init(page: 8, fraction: 0.99), line: 1.0 / 3)
         sync.textScrolled(to: base.following(map(page: 8, y: 185)))
-        sync.textScrolled(to: ScrollSync.Reading(position: .init(page: 9, fraction: 0), snippet: "", line: 1.0 / 3)
+        sync.textScrolled(to: ScrollSync.FollowPoint(position: .init(page: 9, fraction: 0), line: 1.0 / 3)
             .following(map(page: 9, y: 101)))
         XCTAssertEqual(sync.page, 9)
     }
