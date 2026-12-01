@@ -156,6 +156,9 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         try? FileManager.default.removeItem(at: old)
         pages[index].fileName = fileName
         pages[index].imageVersion += 1
+        // A refresh of the document asked for the old image is dropped; for the new scan it's
+        // asked again (Replace in Document).
+        documentRefreshes[id] = nil
         missingImages.remove(id)
         pages[index].check = nil
         pages[index].ocrLines = nil
@@ -176,6 +179,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         try? FileManager.default.removeItem(at: old)
         pages[index].fileName = fileName
         pages[index].imageVersion += 1
+        documentRefreshes[id] = nil
         pages[index].check = nil
         pages[index].ocrLines = nil
         pages[index].aiText = nil
@@ -192,6 +196,7 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         guard let index = pages.firstIndex(where: { $0.id == id }) else { return }
         let page = pages.remove(at: index)
         missingImages.remove(id)
+        documentRefreshes[id] = nil
         // Move to the Trash rather than deleting, so a mistake can be undone in Finder.
         try? FileManager.default.trashItem(at: url(for: page), resultingItemURL: nil)
         saveReportingErrors()

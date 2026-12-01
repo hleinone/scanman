@@ -15,11 +15,21 @@ extension DocumentSet {
         }
     }
 
+    /// A page's analysis arrived. If its image changed while it was read (rotated, or
+    /// rescanned), the result is of the old image: the new one is read instead (`read` skipped
+    /// it while this one was running), and a refresh of the document waiting for the page gets
+    /// that text.
     @MainActor
-    private func finishReading(id: UUID, version: Int, result: Result<PageAnalyzer.Analysis, Error>) {
+    func finishReading(id: UUID, version: Int, result: Result<PageAnalyzer.Analysis, Error>) {
         reading.remove(id)
-        guard let index = pages.firstIndex(where: { $0.id == id }),
-              pages[index].imageVersion == version else { return }
+        guard let index = pages.firstIndex(where: { $0.id == id }) else {
+            documentRefreshes[id] = nil
+            return
+        }
+        guard pages[index].imageVersion == version else {
+            read(id)
+            return
+        }
         switch result {
         case .success(let analysis):
             pages[index].check = analysis.check
