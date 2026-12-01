@@ -307,11 +307,11 @@
 "Year" = "Year";
 "No Date" = "No Date";
 "“%@” isn't a date Scanman can read: it's kept as it is. Choose the precision to pick the date instead." = "“%@” isn't a date Scanman can read: it's kept as it is. Choose the precision to pick the date instead.";
-"Suggest with AI" = "Suggest with AI";
-"Suggest a description and keywords with AI" = "Suggest a description and keywords with AI";
 "Use" = "Use";
 "Dismiss" = "Dismiss";
 "Suggesting uses Anthropic's Claude API. Add your API key under Scanman > Settings > AI assist." = "Suggesting uses Anthropic's Claude API. Add your API key under Scanman > Settings > AI assist.";
 "Pick the date from a calendar" = "Pick the date from a calendar";
 "“%@” isn't a date: write it as day.month.year, for example 1.1.1950." = "“%@” isn't a date: write it as day.month.year, for example 1.1.1950.";
 "“%@” isn't a year." = "“%@” isn't a year.";
+"Suggest" = "Suggest";
+"Suggest a description, keywords, and the author, date and language where the document states them, with AI" = "Suggest a description, keywords, and the author, date and language where the document states them, with AI";

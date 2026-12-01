@@ -19,7 +19,12 @@ struct MetadataEditor: View {
     var body: some View {
         let defaults = DocumentMetadata().resolved(setName: set.name, textLanguage: set.textLanguage)
         VStack(alignment: .leading, spacing: 10) {
-            Text("Document Details").font(.headline)
+            HStack(alignment: .firstTextBaseline) {
+                Text("Document Details").font(.headline)
+                Spacer()
+                suggestButton(language: defaults.language)
+            }
+            suggestionStatus
             Text("Written into the exports' metadata (file properties), not into their text.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -31,7 +36,6 @@ struct MetadataEditor: View {
                 TextField("Description", text: $draft.description, prompt: Text("A short description of the document"), axis: .vertical)
                     .lineLimit(2...4)
                 TextField("Keywords", text: $draft.keywords, prompt: Text("subject, place, year"))
-                LabeledContent { suggestionRow(language: defaults.language) } label: { Text(verbatim: "") }
                 TextField("Source", text: $draft.source, prompt: Text("E.g. an archive or a collection"))
             }
             .formStyle(.columns)
@@ -51,31 +55,37 @@ struct MetadataEditor: View {
     // MARK: Suggesting with AI
 
     /// The button, its progress and error, and a suggestion waiting to be accepted.
+    /// Ehdota tekoälyllä, at the top right; while asking, its progress and Cancel instead.
     @ViewBuilder
-    private func suggestionRow(language defaultLanguage: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+    private func suggestButton(language defaultLanguage: String) -> some View {
+        if suggesting != nil {
             HStack(spacing: 6) {
-                Button {
-                    suggest(language: draft.language.isEmpty ? defaultLanguage : draft.language)
-                } label: {
-                    Label {
-                        Text("Suggest with AI").foregroundStyle(.primary)
-                    } icon: {
-                        Image(systemName: "sparkles").foregroundStyle(Color.accentColor)
-                    }
-                }
-                // A plain bordered button: on the popover's translucent background the default
-                // style drew its title grey, as if it were turned off.
-                .buttonStyle(.bordered)
-                .controlSize(.regular)
-                .disabled(!Self.canSuggest(documentText: set.document?.text, running: suggesting != nil))
-                .help("Suggest a description and keywords with AI")
-                if suggesting != nil {
-                    ProgressView().controlSize(.small)
-                    Button("Cancel") { suggesting?.cancel(); suggesting = nil }
-                        .buttonStyle(.link)
+                ProgressView().controlSize(.small)
+                Button("Cancel") { suggesting?.cancel(); suggesting = nil }
+                    .buttonStyle(.link)
+            }
+        } else {
+            Button {
+                suggest(language: draft.language.isEmpty ? defaultLanguage : draft.language)
+            } label: {
+                Label {
+                    Text("Suggest").foregroundStyle(.primary)
+                } icon: {
+                    Image(systemName: "sparkles").foregroundStyle(Color.accentColor)
                 }
             }
+            // A plain bordered button: on the popover's translucent background the default
+            // style drew its title grey, as if it were turned off.
+            .buttonStyle(.bordered)
+            .disabled(!Self.canSuggest(documentText: set.document?.text, running: false))
+            .help("Suggest a description, keywords, and the author, date and language where the document states them, with AI")
+        }
+    }
+
+    /// An error, and a suggestion for fields that already have a value, to accept or dismiss.
+    @ViewBuilder
+    private var suggestionStatus: some View {
+        VStack(alignment: .leading, spacing: 6) {
             if let suggestionError {
                 Text(suggestionError).font(.caption).foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
@@ -107,7 +117,8 @@ struct MetadataEditor: View {
         suggesting = Task {
             defer { suggesting = nil }
             do {
-                let result = try await DetailsSuggester.suggest(documentText: text, language: language, apiKey: key)
+                let result = try await DetailsSuggester.suggest(documentText: text, language: language,
+                                                                setLanguage: set.textLanguage, apiKey: key)
                 guard !Task.isCancelled else { return }
                 let (filled, leftover) = draft.filling(with: result)
                 draft = filled
@@ -255,7 +266,8 @@ struct DateDetailField: View {
     }
 }
 
-/// A suggested description and keywords that would replace what was written: Käytä or Hylkää.
+/// Suggested details that would replace what was written (or, for an author or date stated
+/// in the middle of the document, fill it): Käytä or Hylkää.
 struct SuggestionBox: View {
     let suggestion: DetailsSuggester.Suggestion
     let onUse: () -> Void
@@ -271,6 +283,9 @@ struct SuggestionBox: View {
                 Text(suggestion.keywords.joined(separator: ", ")).font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if let author = suggestion.author { field("Author", author) }
+            if let date = suggestion.date { field("Date", DocumentDate(stored: date).finnish) }
+            if let language = suggestion.language { field("Language", LanguageNames.name(for: language, capitalized: false)) }
             HStack {
                 Button("Use", action: onUse)
                 Button("Dismiss", action: onDismiss)
@@ -279,5 +294,10 @@ struct SuggestionBox: View {
         }
         .padding(8)
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    private func field(_ name: LocalizedStringKey, _ value: String) -> some View {
+        (Text(name) + Text(verbatim: ": ") + Text(verbatim: value)).font(.callout)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
