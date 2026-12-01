@@ -47,7 +47,7 @@ extension DocumentSet {
             refreshDocument(id, kind: .readAgain, with: pages[index].recognizedText)
         case .failure(let error):
             documentRefreshes[id] = nil
-            lastError = String(localized: "Couldn't read page \(index + 1): \(error.localizedDescription)")
+            lastError = String(localized: "Couldn't read page \(shownNumber(of: id) ?? index + 1): \(error.localizedDescription)")
         }
     }
 
@@ -166,7 +166,7 @@ extension DocumentSet {
             refreshDocument(id, kind: .ai, with: text)
         case .failure(let error):
             documentRefreshes[id] = nil
-            lastError = String(localized: "Couldn't improve page \(index + 1) with AI: \(error.localizedDescription)")
+            lastError = String(localized: "Couldn't improve page \(shownNumber(of: id) ?? index + 1) with AI: \(error.localizedDescription)")
         }
     }
 }

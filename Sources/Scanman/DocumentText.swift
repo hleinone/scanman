@@ -97,6 +97,8 @@ enum DocumentText {
         /// Each section's page and its lines (after its marker line; the first has none).
         var sections: [(id: UUID?, lines: [String])]
 
+        init(sections: [(id: UUID?, lines: [String])]) { self.sections = sections }
+
         init(_ text: String, pageIDs: [UUID]) {
             let lines = text.components(separatedBy: "\n")
             sections = DocumentText.sections(of: lines).map { section in
@@ -163,6 +165,51 @@ enum DocumentText {
         // The new first section's leading blank lines go.
         while result.hasPrefix("\n") { result.removeFirst() }
         return (result, ids)
+    }
+
+    /// The document text with its pages' sections in `order` (the pages' current order), and
+    /// the document's pages after, every marker numbered by them. A section whose marker is
+    /// of no known page, or of a page not in `order` (removed), goes with the section before
+    /// it, as its text does in `pageSections`; pages in `order` but not in the document (added
+    /// after combining) are left out. A blank line separates each section from the marker
+    /// after it. Unchanged when the order is already the document's.
+    static func reorderingPages(in text: String, pageIDs: [UUID], order: [UUID]) -> (text: String, pageIDs: [UUID]) {
+        let inDocument = Set(pageIDs)
+        let wanted = order.filter(inDocument.contains)
+        let moving = Set(wanted)
+        // Each moving page's sections, with the sections after it that aren't of a moving page.
+        let parsed = PageSections(text, pageIDs: pageIDs)
+        var groups: [UUID: [(id: UUID?, lines: [String])]] = [:]
+        var leading: [(id: UUID?, lines: [String])] = []
+        var current: UUID?
+        for section in parsed.sections {
+            if let id = section.id, moving.contains(id) { current = id }
+            if let current { groups[current, default: []].append(section) } else { leading.append(section) }
+        }
+        var ids: [UUID] = []
+        var result = PageSections(sections: leading)
+        for id in wanted {
+            ids.append(id)
+            for section in groups[id] ?? [] {
+                if let other = section.id, other != id, !ids.contains(other) { ids.append(other) }
+                result.sections.append(section)
+            }
+        }
+        // Removed pages with no section left: after the page before them.
+        for (index, id) in pageIDs.enumerated() where !ids.contains(id) {
+            let at = pageIDs[..<index].last(where: ids.contains).flatMap { ids.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
+            ids.insert(id, at: at)
+        }
+        guard ids != pageIDs else { return (text, pageIDs) }
+        // Blank lines around every marker.
+        for index in result.sections.indices.dropFirst() {
+            if result.sections[index - 1].lines.last.map({ !$0.isEmpty }) ?? false { result.sections[index - 1].lines.append("") }
+            if result.sections[index].lines.first.map({ !$0.isEmpty }) ?? true { result.sections[index].lines.insert("", at: 0) }
+        }
+        var lines = result.text(pageIDs: ids).components(separatedBy: "\n")
+        while lines.first?.isEmpty == true, lines.count > 1 { lines.removeFirst() }
+        while lines.last?.isEmpty == true, lines.count > 1 { lines.removeLast() }
+        return (lines.joined(separator: "\n") + (text.hasSuffix("\n") ? "\n" : ""), ids)
     }
 
     /// Where the marker line of page `number` starts (UTF-16 offset); 0 for page 1, nil when

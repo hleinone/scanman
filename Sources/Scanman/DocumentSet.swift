@@ -113,9 +113,17 @@ final class DocumentSet: ObservableObject, Identifiable, Hashable {
         return exists
     }
 
-    /// Page `id`'s number in the set (1-based), or nil.
-    func pageNumber(of id: UUID) -> Int? {
+    /// Page `id`'s place in the page list (1-based), or nil. After combining, pages moved in
+    /// the list keep their numbers in the document (`markerNumber(of:)`) until it's reordered.
+    func listNumber(of id: UUID) -> Int? {
         pages.firstIndex { $0.id == id }.map { $0 + 1 }
+    }
+
+    /// The number page `id` is called by in dialogs, messages and the scan's label: its
+    /// document marker's number once combined (`markerNumber(of:)`), its place in the list for
+    /// a page not in the document (and before combining, when the two are the same).
+    func shownNumber(of id: UUID) -> Int? {
+        markerNumber(of: id) ?? listNumber(of: id)
     }
 
     // MARK: Saving

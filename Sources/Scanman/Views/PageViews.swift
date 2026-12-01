@@ -143,7 +143,7 @@ struct PageDetailView: View {
     private enum TextMode: Hashable { case yours, compare }
 
     private var page: Page? { self.set.page(pageID) }
-    private var number: Int { self.set.pageNumber(of: pageID) ?? 1 }
+    private var number: Int { self.set.shownNumber(of: pageID) ?? 1 }
 
     var body: some View {
         if let page {

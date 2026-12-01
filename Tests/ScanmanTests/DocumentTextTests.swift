@@ -116,5 +116,13 @@ final class DocumentTextTests: XCTestCase {
         let set = try makeSet([(UUID(), "ei aukkoja"), (UUID(), "[?] ja [?]"), (UUID(), "yksi [?]")])
         XCTAssertEqual(set.pagesWithGaps.map(\.number), [2, 3])
         XCTAssertEqual(set.pagesWithGaps.map(\.gaps), [2, 1])
+        XCTAssertEqual(set.pagesWithGaps.map(\.page), [set.pages[1].id, set.pages[2].id])
+        // Combined, then moved: the document's order and its marker numbers.
+        set.combine()
+        let m = DocumentText.markerLine(page:)
+        set.saveDocumentText("ei aukkoja\n\n\(m(2))\n\n[?] ja [?]\n\n\(m(3))\n\nyksi [?]")
+        set.move(fromOffsets: [2], toOffset: 0)
+        XCTAssertEqual(set.pagesWithGaps.map(\.number), [2, 3])
+        XCTAssertEqual(set.pagesWithGaps.first?.page, set.pages[2].id)
     }
 }

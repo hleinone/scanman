@@ -93,7 +93,7 @@ final class CombinedSetTests: XCTestCase {
         XCTAssertEqual(set.documentSections[p2], "Uusi toka kahdella rivillä.")
         // Moved pages: the markers still name them by the order when joined.
         set.move(fromOffsets: [1], toOffset: 0)
-        XCTAssertEqual(set.documentPageNumber(of: p2), 2)
+        XCTAssertEqual(set.markerNumber(of: p2), 2)
         XCTAssertEqual(set.documentSections[p2], "Uusi toka kahdella rivillä.")
     }
 }
@@ -201,6 +201,43 @@ final class AddingAndRemovingPagesTests: XCTestCase {
     }
 }
 
+/// Pages moved after combining: the document's sections put in the new order.
+final class ReorderingPagesTests: XCTestCase {
+    private let a = UUID(), b = UUID(), c = UUID(), gone = UUID()
+    private func m(_ x: Int) -> String { DocumentText.markerLine(page: x) }
+
+    func testSectionsFollowTheNewOrderAndMarkersAreNumberedAnew() {
+        let text = "# Otsikko\n\nEka.\n\n\(m(2))\n\nToka.\n\n\(m(3))\n\nKolmas.\n"
+        let moved = DocumentText.reorderingPages(in: text, pageIDs: [a, b, c], order: [c, a, b])
+        XCTAssertEqual(moved.pageIDs, [c, a, b])
+        XCTAssertEqual(moved.text, "Kolmas.\n\n\(m(2))\n\n# Otsikko\n\nEka.\n\n\(m(3))\n\nToka.\n")
+        let sections = DocumentText.pageSections(of: moved.text, pageIDs: moved.pageIDs)
+        XCTAssertEqual(sections[a], "# Otsikko\n\nEka.")
+        XCTAssertEqual(sections[c], "Kolmas.")
+        // And back again.
+        let back = DocumentText.reorderingPages(in: moved.text, pageIDs: moved.pageIDs, order: [a, b, c])
+        XCTAssertEqual(back.text, text)
+        XCTAssertEqual(back.pageIDs, [a, b, c])
+    }
+
+    func testSameOrderChangesNothing() {
+        let text = "Eka.\n\(m(2))\nToka."
+        let same = DocumentText.reorderingPages(in: text, pageIDs: [a, b], order: [a, b])
+        XCTAssertEqual(same.text, text)
+    }
+
+    /// A page whose marker was deleted has its text in the section before: it moves with it.
+    /// A removed page's section stays after the page it followed; pages not in the document
+    /// (added after combining) are left out.
+    func testDeletedMarkersRemovedAndNewPages() {
+        let text = "Eka ja toka.\n\n\(m(3))\n\nPoistettu.\n\n\(m(4))\n\nNelonen."
+        let new = UUID()
+        let moved = DocumentText.reorderingPages(in: text, pageIDs: [a, b, gone, c], order: [c, new, b, a])
+        XCTAssertEqual(moved.pageIDs, [c, b, a, gone])
+        XCTAssertEqual(moved.text, "Nelonen.\n\n\(m(3))\n\nEka ja toka.\n\n\(m(4))\n\nPoistettu.")
+    }
+}
+
 /// Pages added or removed after combining, and the banners' actions.
 final class PagesAfterCombiningTests: XCTestCase {
     func testNewAndRemovedPagesAndTheirSections() throws {
@@ -235,6 +272,24 @@ final class PagesAfterCombiningTests: XCTestCase {
         XCTAssertEqual(set.documentSections[p1], "# Otsikko\n\nEka sivu.", "the edit stays")
         XCTAssertEqual(set.documentSections[p2], "Toka sivu.")
         _ = p3
+
+        // Moved in the list: the markers keep numbering the pages as in the document until
+        // it's reordered, and the exports go in the document's order.
+        XCTAssertFalse(set.pageOrderChanged)
+        set.move(fromOffsets: [2], toOffset: 0)
+        XCTAssertTrue(set.pageOrderChanged)
+        XCTAssertEqual(set.listNumber(of: p2), 1)
+        XCTAssertEqual(set.shownNumber(of: p2), 3)
+        XCTAssertEqual(set.pagesInDocumentOrder.map(\.id), [p1, new.id, p2])
+        let before = try XCTUnwrap(set.reorderDocumentToPageOrder())
+        XCTAssertFalse(set.pageOrderChanged)
+        XCTAssertEqual(set.documentPageIDs, [p2, p1, new.id])
+        XCTAssertEqual(set.shownNumber(of: p2), 1)
+        XCTAssertEqual(set.documentSections[p1], "# Otsikko\n\nEka sivu.")
+        XCTAssertTrue(set.document!.text.hasPrefix("Toka sivu."), set.document!.text)
+        set.restoreDocument(before)
+        XCTAssertTrue(set.pageOrderChanged)
+        XCTAssertNotNil(set.reorderDocumentToPageOrder())
 
         // A page removed: its section stays until removed from the document.
         set.remove(p1)

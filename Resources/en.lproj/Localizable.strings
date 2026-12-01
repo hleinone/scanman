@@ -280,6 +280,9 @@
 "The text of 1 removed page is still in the document" = "The text of 1 removed page is still in the document";
 "The text of %lld removed pages is still in the document" = "The text of %lld removed pages is still in the document";
 "Remove from Document" = "Remove from Document";
+"The page order has changed since combining" = "The page order has changed since combining";
+"Reorder Document" = "Reorder Document";
+"Put the pages' sections of the document text in the pages' new order, with their page markers numbered anew. Undo (⌘Z) puts them back." = "Put the pages' sections of the document text in the pages' new order, with their page markers numbered anew. Undo (⌘Z) puts them back.";
 "Details" = "Details";
 "The document's details (title, author, date…), written into the exports' metadata" = "The document's details (title, author, date…), written into the exports' metadata";
 "Document Details" = "Document Details";

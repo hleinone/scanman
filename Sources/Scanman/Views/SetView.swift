@@ -128,7 +128,7 @@ struct SetView: View {
                 Text("The new scan is read again from scratch, so the text you corrected and the AI text on this page will be lost.")
             }
             .confirmationDialog(
-                confirmDocumentRefresh.map { String(localized: "Update page \(set.pageNumber(of: $0.page) ?? 1) in the document text?") } ?? "",
+                confirmDocumentRefresh.map { String(localized: "Update page \(set.shownNumber(of: $0.page) ?? 1) in the document text?") } ?? "",
                 isPresented: Binding(get: { confirmDocumentRefresh != nil }, set: { if !$0 { confirmDocumentRefresh = nil } }),
                 presenting: confirmDocumentRefresh
             ) { request in
@@ -421,7 +421,7 @@ struct SetView: View {
     }
 
     private func refreshAction(_ request: DocumentRefreshRequest) -> String {
-        let number = set.pageNumber(of: request.page) ?? 1
+        let number = set.shownNumber(of: request.page) ?? 1
         switch request.kind {
         case .readAgain:
             return String(localized: "Page \(number) is read again, and its part of the document text (between its page markers) is replaced with the new text. Your other edits stay. Undo (⌘Z) brings the old text back.")
@@ -460,7 +460,7 @@ struct SetView: View {
     }
 
     private var rescanTitle: String {
-        let number = confirmRescan.flatMap(set.pageNumber(of:)) ?? 1
+        let number = confirmRescan.flatMap(set.shownNumber(of:)) ?? 1
         return String(localized: "Rescan page \(number)?")
     }
 
@@ -570,10 +570,11 @@ struct SetView: View {
     }
 
     private func exportWarning(_ kind: ExportFormat) -> String {
-        let problems = set.pages.enumerated().compactMap { index, page -> String? in
-            if kind == .scansPDF, set.isImageMissing(page.id) { return String(localized: "The image of page \(index + 1) is missing, so the PDF with scans leaves it out.") }
-            if set.reading.contains(page.id) { return String(localized: "Page \(index + 1) is still being read.") }
-            if page.check?.worst == .error { return String(localized: "Page \(index + 1) may be cut off.") }
+        let problems = set.pagesInDocumentOrder.compactMap { page -> String? in
+            let number = set.shownNumber(of: page.id) ?? 1
+            if kind == .scansPDF, set.isImageMissing(page.id) { return String(localized: "The image of page \(number) is missing, so the PDF with scans leaves it out.") }
+            if set.reading.contains(page.id) { return String(localized: "Page \(number) is still being read.") }
+            if page.check?.worst == .error { return String(localized: "Page \(number) may be cut off.") }
             return nil
         }
         return problems.joined(separator: "\n")
@@ -615,9 +616,9 @@ struct SetView: View {
         }
     }
 
-    /// The pages' image areas and scans, in page order, for resolving image tags.
+    /// The pages' image areas and scans, in the document's order, for resolving image tags.
     private var figureSources: [(figures: [Figure], imageURL: URL?)] {
-        self.set.pages.map { page in
+        self.set.pagesInDocumentOrder.map { page in
             (page.figureList, self.set.isImageMissing(page.id) ? nil : self.set.url(for: page))
         }
     }
@@ -657,9 +658,10 @@ struct SetView: View {
     /// The scans as a searchable PDF.
     private func exportScansPDF(to file: URL) {
         // After combining, each page's hidden text is its section of the document text (a page
-        // whose marker was deleted keeps its own text); before, the page's own text.
+        // whose marker was deleted keeps its own text); before, the page's own text. In the
+        // document's order, as the other exports.
         let sections = set.documentSections
-        let inputs = set.pages.filter { !set.isImageMissing($0.id) }.map {
+        let inputs = set.pagesInDocumentOrder.filter { !set.isImageMissing($0.id) }.map {
             PDFExporter.PageInput(imageURL: set.url(for: $0), lines: $0.ocrLines ?? [], text: sections[$0.id] ?? $0.editedText)
         }
         let metadata = set.exportMetadata

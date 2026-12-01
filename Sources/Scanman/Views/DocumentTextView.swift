@@ -165,7 +165,7 @@ struct DocumentTextView: View {
     /// Brings page `request.page`'s marker to the reading line in the Markdown or the preview,
     /// and the scan shows that page; until the text is scrolled.
     private func goToPage(_ request: PageRequest) {
-        guard let number = set.documentPageNumber(of: request.page),
+        guard let number = set.markerNumber(of: request.page),
               let offset = DocumentText.markerOffset(page: number, in: draft) else { return }
         let point = ScrollSync.point(at: offset, in: draft as NSString)
         sync.select(nil, page: nil)
@@ -200,7 +200,7 @@ struct DocumentTextView: View {
     /// Selects image `id` (nil clears) in both the scan and the preview (`FigureSelection`).
     private func selectFigure(_ id: String?) {
         let page = id.flatMap { id in set.pages.first { $0.figureList.contains { $0.id == id } } }
-        let number = page.flatMap { set.documentPageNumber(of: $0.id) }
+        let number = page.flatMap { set.markerNumber(of: $0.id) }
         sync.select(number == nil ? nil : id, page: number)
     }
 
@@ -217,7 +217,7 @@ struct DocumentTextView: View {
             // The text's page markers number the pages in their order when combined.
             if let page = set.documentPageIDs[safe: followed - 1].flatMap(set.page) ?? set.pages.first {
                 let pageID = page.id
-                let number = set.pageNumber(of: pageID) ?? 1
+                let number = set.shownNumber(of: pageID) ?? followed
                 if set.isImageMissing(pageID) {
                     ContentUnavailableView("Image missing", systemImage: "photo.badge.exclamationmark")
                 } else {
@@ -227,7 +227,7 @@ struct DocumentTextView: View {
                                onSelect: selectFigure,
                                onDrawingCancelled: { cursorFigure = nil },
                                follow: target.flatMap { target in
-                                   target.page == set.documentPageNumber(of: pageID)
+                                   target.page == set.markerNumber(of: pageID)
                                        ? .init(y: ScrollSync.scanY(following: target.reading, figures: page.figureList,
                                                                         lines: page.ocrLines ?? []),
                                                at: target.line, forward: target.forward, token: target.token)
@@ -319,8 +319,8 @@ struct DocumentTextView: View {
         .controlSize(.small)
     }
 
-    /// Pages added or removed after combining: their sections aren't in the document text yet
-    /// (or are still there), until the user says so.
+    /// Pages added, removed or moved after combining: their sections aren't in the document
+    /// text yet (or are still there, or in their old order), until the user says so.
     @ViewBuilder
     private var pagesBanners: some View {
         let new = set.pagesNotInDocument.count, removed = set.removedPagesInDocument.count
@@ -346,6 +346,16 @@ struct DocumentTextView: View {
                 }
             }
         }
+        if set.pageOrderChanged {
+            banner(String(localized: "The page order has changed since combining"),
+                   systemImage: "arrow.up.arrow.down", button: String(localized: "Reorder Document"),
+                   help: String(localized: "Put the pages' sections of the document text in the pages' new order, with their page markers numbered anew. Undo (⌘Z) puts them back.")) {
+                save()
+                if let before = set.reorderDocumentToPageOrder() {
+                    Self.registerUndo(undoManager, set: set, restoring: before, actionName: String(localized: "Reorder Document"))
+                }
+            }
+        }
     }
 
     private func banner(_ text: String, systemImage: String, button: String, help: String,
@@ -362,7 +372,7 @@ struct DocumentTextView: View {
     }
 
     /// Unfilled [?] gaps on the pages: easiest to fill there, with each one shown on the scan.
-    private func gapsNote(_ gaps: [(number: Int, gaps: Int)]) -> some View {
+    private func gapsNote(_ gaps: [(page: UUID, number: Int, gaps: Int)]) -> some View {
         HStack(spacing: 8) {
             Text(verbatim: String(localized: "Gaps to fill:") + " " + gaps.map { page in
                 page.gaps == 1 ? String(localized: "Page \(page.number): 1 gap")
@@ -372,8 +382,8 @@ struct DocumentTextView: View {
             .foregroundStyle(.secondary)
             .lineLimit(1)
             Spacer()
-            if let first = gaps.first, set.pages.indices.contains(first.number - 1) {
-                Button("Fill Gaps") { save(); onFillGaps(set.pages[first.number - 1].id) }
+            if let first = gaps.first {
+                Button("Fill Gaps") { save(); onFillGaps(first.page) }
                     .controlSize(.small)
                     .help("Fill the gaps on the page, with each one shown on the scan. The document text follows.")
             }

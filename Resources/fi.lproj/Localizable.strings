@@ -280,6 +280,9 @@
 "The text of 1 removed page is still in the document" = "1 poistetun sivun teksti on yhä asiakirjassa";
 "The text of %lld removed pages is still in the document" = "%lld poistetun sivun teksti on yhä asiakirjassa";
 "Remove from Document" = "Poista asiakirjasta";
+"The page order has changed since combining" = "Sivujen järjestys on muuttunut yhdistämisen jälkeen";
+"Reorder Document" = "Järjestä asiakirja";
+"Put the pages' sections of the document text in the pages' new order, with their page markers numbered anew. Undo (⌘Z) puts them back." = "Järjestä sivujen osuudet asiakirjan tekstissä sivujen uuteen järjestykseen ja numeroi sivumerkinnät uudelleen. Kumoa (⌘Z) palauttaa entisen järjestyksen.";
 "Details" = "Tiedot";
 "The document's details (title, author, date…), written into the exports' metadata" = "Asiakirjan tiedot (otsikko, tekijä, päivämäärä…), jotka kirjoitetaan vientien metatietoihin";
 "Document Details" = "Asiakirjan tiedot";

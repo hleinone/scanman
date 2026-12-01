@@ -89,21 +89,54 @@ extension DocumentSet {
         return before
     }
 
+    /// The pages in the document's order (its markers' numbering), then the pages not in it
+    /// (in the list's order): the order of every export.
+    var pagesInDocumentOrder: [Page] {
+        let byID = Dictionary(pages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let inDocument = documentPageIDs.compactMap { byID[$0] }
+        let ids = Set(inDocument.map(\.id))
+        return inDocument + pages.filter { !ids.contains($0.id) }
+    }
+
+    /// Pages moved in the list after combining: the document's sections are still in the
+    /// order they were, until the user reorders it.
+    var pageOrderChanged: Bool {
+        guard isCombined else { return false }
+        let present = Set(pages.map(\.id)), inDocument = Set(documentPageIDs)
+        return documentPageIDs.filter(present.contains) != pages.map(\.id).filter(inDocument.contains)
+    }
+
+    /// Järjestä asiakirja: the document's page sections put in the pages' current order, the
+    /// markers numbered anew. Returns the document before, for undo.
+    @discardableResult
+    func reorderDocumentToPageOrder() -> CombinedDocument? {
+        guard var doc = document, pageOrderChanged else { return nil }
+        let before = doc
+        let result = DocumentText.reorderingPages(in: doc.text, pageIDs: documentPageIDs, order: pages.map(\.id))
+        doc.text = result.text
+        doc.pageIDs = result.pageIDs
+        document = doc
+        saveReportingErrors()
+        return before
+    }
+
     /// Each page's section of the document text (`DocumentText.pageSections`); empty before combining.
     var documentSections: [UUID: String] {
         guard let document else { return [:] }
         return DocumentText.pageSections(of: document.text, pageIDs: documentPageIDs)
     }
 
-    /// The document marker number of page `id` (1-based), or nil.
-    func documentPageNumber(of id: UUID) -> Int? {
+    /// The number of page `id`'s marker in the document text (1-based; the page's place when
+    /// combined, or after the document was last reordered), or nil for a page not in it.
+    /// Before combining, the page's place in the list.
+    func markerNumber(of id: UUID) -> Int? {
         documentPageIDs.firstIndex(of: id).map { $0 + 1 }
     }
 
     /// After combining, page `id`'s section of the document text set to `text` as it is (gaps
     /// filled in it), the markers and the rest kept.
     func setDocumentSection(of id: UUID, to text: String) {
-        guard let doc = document, let number = documentPageNumber(of: id),
+        guard let doc = document, let number = markerNumber(of: id),
               let new = DocumentText.replacingPageSection(page: number, in: doc.text, with: text) else { return }
         saveDocumentText(new)
     }
@@ -111,7 +144,7 @@ extension DocumentSet {
     /// Whether a paragraph of the page before page `id` continues into it, so replacing the
     /// page's section may repeat or leave out words at the boundary (`paragraphContinuesFromPrevious`).
     func paragraphContinuesIntoPage(_ id: UUID, pageText: String? = nil) -> Bool {
-        guard let number = documentPageNumber(of: id), number > 1, let page = page(id),
+        guard let number = markerNumber(of: id), number > 1, let page = page(id),
               let previous = documentSections[documentPageIDs[number - 2]] else { return false }
         return DocumentText.paragraphContinuesFromPrevious(pageText: pageText ?? page.text, previousSection: previous)
     }
@@ -160,7 +193,7 @@ extension DocumentSet {
         let crossing = paragraphContinuesIntoPage(id, pageText: refresh.previousText)
         if let before = replaceDocumentSection(of: id, with: text) {
             onDocumentSectionReplaced?(before)
-            if crossing, let number = documentPageNumber(of: id) {
+            if crossing, let number = markerNumber(of: id) {
                 boundaryToCheck = BoundaryCheck(page: number, token: (boundaryToCheck?.token ?? 0) + 1)
             }
         }
@@ -172,7 +205,7 @@ extension DocumentSet {
     /// replaced (no document, or the page's marker was deleted).
     @discardableResult
     func replaceDocumentSection(of id: UUID, with pageText: String) -> CombinedDocument? {
-        guard var doc = document, let number = documentPageNumber(of: id) else { return nil }
+        guard var doc = document, let number = markerNumber(of: id) else { return nil }
         let joined = LineJoining.join(pageText, language: textLanguage)
         guard let text = DocumentText.replacingPageSection(page: number, in: doc.text, with: joined) else { return nil }
         let before = doc
@@ -190,13 +223,13 @@ extension DocumentSet {
         saveReportingErrors()
     }
 
-    /// Pages whose text still has [?] gaps: (page number, gap count). After combining, the
-    /// gaps in each page's section of the document text.
-    var pagesWithGaps: [(number: Int, gaps: Int)] {
+    /// Pages whose text still has [?] gaps: (page, its shown number, gap count), in the
+    /// document's order. After combining, the gaps in each page's section of the document text.
+    var pagesWithGaps: [(page: UUID, number: Int, gaps: Int)] {
         let slices = documentSections
-        return pages.enumerated().compactMap { index, page in
+        return pagesInDocumentOrder.compactMap { page in
             let gaps = Gaps.count(in: slices[page.id] ?? page.text)
-            return gaps > 0 ? (index + 1, gaps) : nil
+            return gaps > 0 ? (page.id, shownNumber(of: page.id) ?? 1, gaps) : nil
         }
     }
 }

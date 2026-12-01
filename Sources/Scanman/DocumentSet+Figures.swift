@@ -118,7 +118,7 @@ extension DocumentSet {
     /// After combining, a new image area drawn on page `pageID`'s scan: its tag goes into the
     /// page's section of the document text, where the area is on the page.
     private func addFigureToDocument(_ rect: CGRect, id: String?, page pageID: UUID) -> String? {
-        guard let page = page(pageID), let doc = document, let number = documentPageNumber(of: pageID) else { return nil }
+        guard let page = page(pageID), let doc = document, let number = markerNumber(of: pageID) else { return nil }
         let lines = doc.text.components(separatedBy: "\n")
         let section = DocumentText.sectionLines(page: number, in: lines)
         let local = Array(lines[section])
