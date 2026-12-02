@@ -185,7 +185,13 @@ struct MarkdownPreview: NSViewRepresentable {
         /// Scrolls so that the Markdown at `point` is at the top.
         func scroll(_ view: NSTextView, to point: TextPlaces.SourcePoint) {
             let offset = TextPlaces.offset(of: point, in: source)
-            view.scrollToTop(character: TextPlaces.previewOffset(forSource: offset, spans: spans))
+            let character = TextPlaces.previewOffset(forSource: offset, spans: spans)
+            // The (unseen) insertion point goes there too: the text view keeps its selection
+            // in view when it's resized, which would otherwise take it back to the start.
+            if view.selectedRange().length == 0 {
+                view.setSelectedRange(NSRange(location: min(max(character, 0), (view.string as NSString).length), length: 0))
+            }
+            view.scrollToTop(character: character)
         }
     }
 
@@ -201,8 +207,13 @@ struct MarkdownPreview: NSViewRepresentable {
         ) { [weak preview, weak coordinator = context.coordinator] _ in
             guard let preview, let coordinator else { return }
             coordinator.showHighlight(coordinator.highlighted, in: preview, reveal: false)
-            // Opening waits for the view's width.
-            coordinator.startIfLaidOut(preview)
+            // Opening waits for the view's width. Not within the resize itself: as it ends,
+            // the text view scrolls its selection back into view, undoing the scroll.
+            guard coordinator.waitingToStart else { return }
+            DispatchQueue.main.async { [weak preview, weak coordinator] in
+                guard let preview, let coordinator else { return }
+                coordinator.startIfLaidOut(preview)
+            }
         }
         preview.onEscape = { [weak coordinator = context.coordinator] in coordinator?.parent.onSelectFigure?(nil) }
         preview.onClick = { [weak preview, weak coordinator = context.coordinator] point in
