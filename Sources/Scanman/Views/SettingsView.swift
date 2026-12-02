@@ -18,7 +18,7 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section("General") {
-                Picker("App language", selection: Binding(
+                Picker("Application language", selection: Binding(
                     get: { appLanguage },
                     set: { AppLanguage.choose(AppLanguage(rawValue: $0) ?? .system) }
                 )) {

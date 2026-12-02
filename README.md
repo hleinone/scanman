@@ -216,8 +216,8 @@ language menu or with **Edit Set…** in the set's right-click menu. Scanman the
 all pages again; pages you've corrected by hand keep your text, and once the set is combined
 the document text isn't changed (**Read Again** on a page updates its section of it). Sets made before this setting existed are treated as Finnish.
 
-**App language.** The app itself is available in English and Finnish. Pick one under
-Settings > General > App language (or System Default to follow macOS). Scanman offers to restart
+**Application language.** The application itself is available in English and Finnish. Pick one under
+Settings > General > Application language (or System Default to follow macOS). Scanman offers to restart
 so the change takes effect.
 
 Translations are in `Resources/<language>.lproj/Localizable.strings`. The keys are the English
