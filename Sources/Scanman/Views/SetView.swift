@@ -290,7 +290,12 @@ struct SetView: View {
             .help("Send the pages that have no AI text yet to Claude")
         }
         } else {
-        // On the right, with its title showing: a toolbar shows a plain Label as its icon only.
+        // Items after the centered stage switch follow it; a flexible space pushes the button
+        // to the window's right edge.
+        if #available(macOS 26, *) {
+            ToolbarSpacer(.flexible)
+        }
+        // With its title showing: a toolbar shows a plain Label as its icon only.
         ToolbarItem {
             Button(action: requestExport) {
                 HStack(spacing: 5) {
