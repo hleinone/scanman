@@ -8,6 +8,10 @@
     <array>
         <string>en</string>
         <string>fi</string>
+        <string>sv</string>
+        <string>de</string>
+        <string>fr</string>
+        <string>es</string>
     </array>
     <key>CFBundleDisplayName</key>
     <string>Scanman</string>

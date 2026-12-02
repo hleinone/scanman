@@ -7,6 +7,10 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     case system = ""
     case english = "en"
     case finnish = "fi"
+    case swedish = "sv"
+    case german = "de"
+    case french = "fr"
+    case spanish = "es"
 
     static let storageKey = "appLanguage"
     private static let appleLanguagesKey = "AppleLanguages"
@@ -19,6 +23,10 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         case .system: return String(localized: "System Default")
         case .english: return "English"
         case .finnish: return "Suomi"
+        case .swedish: return "Svenska"
+        case .german: return "Deutsch"
+        case .french: return "Français"
+        case .spanish: return "Español"
         }
     }
 
@@ -41,7 +49,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     /// Code of the language the restart prompt should be written in.
     private var promptLocalization: String? {
         switch self {
-        case .english, .finnish: return rawValue
+        case .english, .finnish, .swedish, .german, .french, .spanish: return rawValue
         case .system:
             let available = Bundle.main.localizations.filter { $0 != "Base" }
             return Bundle.preferredLocalizations(from: available, forPreferences: Locale.preferredLanguages).first

@@ -1,4 +1,5 @@
 import XCTest
+@testable import Scanman
 
 /// Checks the translation tables in Resources/ against each other.
 final class LocalizationTests: XCTestCase {
@@ -20,11 +21,30 @@ final class LocalizationTests: XCTestCase {
             .filter { $0 != "%%" }
     }
 
+    /// Every language the interface is translated into, English first.
+    private let languages = ["en", "fi", "sv", "de", "fr", "es"]
+
     func testTablesHaveTheSameKeys() throws {
-        let en = try table("en"), fi = try table("fi")
+        let en = try table("en")
         XCTAssertFalse(en.isEmpty)
-        XCTAssertEqual(Set(en.keys).subtracting(fi.keys).sorted(), [], "missing from fi")
-        XCTAssertEqual(Set(fi.keys).subtracting(en.keys).sorted(), [], "missing from en")
+        for language in languages.dropFirst() {
+            let other = try table(language)
+            XCTAssertEqual(Set(en.keys).subtracting(other.keys).sorted(), [], "missing from \(language)")
+            XCTAssertEqual(Set(other.keys).subtracting(en.keys).sorted(), [], "missing from en, in \(language)")
+        }
+    }
+
+    /// The interface language picker offers every translation, and Info.plist lists them all.
+    func testEveryTranslationIsOffered() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let lprojs = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("Resources").path)
+            .filter { $0.hasSuffix(".lproj") }.map { String($0.dropLast(6)) }
+        XCTAssertEqual(Set(lprojs), Set(languages))
+        XCTAssertEqual(Set(AppLanguage.allCases.map(\.rawValue).filter { !$0.isEmpty }), Set(languages))
+        let data = try Data(contentsOf: root.appendingPathComponent("Resources/Info.plist"))
+        let plist = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        XCTAssertEqual(Set(try XCTUnwrap(plist["CFBundleLocalizations"] as? [String])), Set(languages))
     }
 
     /// Every key is a string literal somewhere in the app's code, so text left over from
@@ -61,8 +81,8 @@ final class LocalizationTests: XCTestCase {
     }
 
     func testFormatSpecifiersMatch() throws {
-        for (language, table) in [("en", try table("en")), ("fi", try table("fi"))] {
-            for (key, value) in table {
+        for language in languages {
+            for (key, value) in try table(language) {
                 XCTAssertEqual(specifiers(value).sorted(), specifiers(key).sorted(), "\(language): \(key)")
                 XCTAssertFalse(value.isEmpty, "\(language): empty translation for \(key)")
             }
