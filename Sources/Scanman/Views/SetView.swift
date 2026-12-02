@@ -291,7 +291,7 @@ struct SetView: View {
         }
         } else {
         // On the right, with its title showing: a toolbar shows a plain Label as its icon only.
-        ToolbarItem(placement: .primaryAction) {
+        ToolbarItem {
             Button(action: requestExport) {
                 HStack(spacing: 5) {
                     if exporting {
