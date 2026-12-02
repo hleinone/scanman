@@ -24,8 +24,6 @@ final class ExportFormatTests: XCTestCase {
             "/tmp/Out/Kesämökin kirjeet/index.html",
         ])
         XCTAssertEqual(export.imagesFolder?.path, "/tmp/Out/Kesämökin kirjeet/images")
-        XCTAssertEqual(export.contents, ["Kesämökin kirjeet (original).pdf", "Kesämökin kirjeet.pdf",
-                                         "Kesämökin kirjeet.md", "index.html", "images/"])
     }
 
     /// Markdown and the web page share one images folder; the PDFs alone need none.
@@ -33,7 +31,7 @@ final class ExportFormatTests: XCTestCase {
         let out = URL(fileURLWithPath: "/tmp/Out", isDirectory: true)
         XCTAssertNil(Export(formats: [.scansPDF, .textPDF], destination: out, title: "A").imagesFolder)
         XCTAssertEqual(Export(formats: [.markdown], destination: out, title: "A").imagesFolder?.path, "/tmp/Out/A/images")
-        XCTAssertEqual(Export(formats: [.website], destination: out, title: "A").contents, ["index.html", "images/"])
+        XCTAssertEqual(Export(formats: [.website], destination: out, title: "A").imagesFolder?.path, "/tmp/Out/A/images")
     }
 
     /// The title is made safe as a folder name, and an empty one still gets a name.

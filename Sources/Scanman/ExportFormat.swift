@@ -77,12 +77,6 @@ struct Export: Equatable {
         formats.contains(where: \.usesImages)
             ? folder.appendingPathComponent(RichExport.imagesFolderName, isDirectory: true) : nil
     }
-
-    /// What the folder will hold, as shown in the export dialog: the files, then the images
-    /// folder (with a trailing slash).
-    var contents: [String] {
-        orderedFormats.map { $0.fileName(name: name) } + (imagesFolder == nil ? [] : [RichExport.imagesFolderName + "/"])
-    }
 }
 
 /// The export dialog's last choices, remembered for every set.

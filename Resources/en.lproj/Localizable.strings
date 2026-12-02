@@ -319,5 +319,3 @@
 "%@ (original).pdf" = "%@ (original).pdf";
 "Location:" = "Location:";
 "Choose…" = "Choose…";
-"In the folder “%@”:" = "In the folder “%@”:";
-"The folder already exists. These files in it are replaced." = "The folder already exists. These files in it are replaced.";

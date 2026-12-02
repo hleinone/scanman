@@ -26,6 +26,21 @@ struct ExportSheet: View {
             Text("Export “\(title)”")
                 .font(.headline)
 
+            HStack(spacing: 8) {
+                Text("Location:")
+                Image(nsImage: NSWorkspace.shared.icon(forFile: export.destination.path))
+                    .resizable()
+                    .frame(width: 16, height: 16)
+                Text(FileManager.default.displayName(atPath: export.destination.path))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(export.destination.path)
+                Spacer()
+                Button("Choose…", action: chooseDestination)
+            }
+
+            Divider()
+
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(ExportFormat.allCases, id: \.self) { format in
                     Toggle(isOn: binding(format)) {
@@ -40,34 +55,6 @@ struct ExportSheet: View {
                     .toggleStyle(.checkbox)
                 }
             }
-
-            Divider()
-
-            HStack(spacing: 8) {
-                Text("Location:")
-                Image(nsImage: NSWorkspace.shared.icon(forFile: export.destination.path))
-                    .resizable()
-                    .frame(width: 16, height: 16)
-                Text(FileManager.default.displayName(atPath: export.destination.path))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(export.destination.path)
-                Spacer()
-                Button("Choose…", action: chooseDestination)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("In the folder “\(export.name)”:")
-                ForEach(export.contents, id: \.self) { item in
-                    Label(item, systemImage: item.hasSuffix("/") ? "folder" : "doc")
-                }
-                if FileManager.default.fileExists(atPath: export.folder.path) {
-                    Text("The folder already exists. These files in it are replaced.")
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .font(.caption)
-            .opacity(formats.isEmpty ? 0.4 : 1)
 
             let problems = warning(formats)
             if !problems.isEmpty {

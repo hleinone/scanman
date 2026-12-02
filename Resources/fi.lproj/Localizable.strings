@@ -319,5 +319,3 @@
 "%@ (original).pdf" = "%@ (alkuperäinen).pdf";
 "Location:" = "Sijainti:";
 "Choose…" = "Valitse…";
-"In the folder “%@”:" = "Kansiossa ”%@”:";
-"The folder already exists. These files in it are replaced." = "Kansio on jo olemassa. Nämä tiedostot korvataan siinä.";
