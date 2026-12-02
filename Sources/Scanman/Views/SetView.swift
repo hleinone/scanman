@@ -290,15 +290,20 @@ struct SetView: View {
             .help("Send the pages that have no AI text yet to Claude")
         }
         } else {
-        ToolbarItemGroup {
+        // On the right, with its title showing: a toolbar shows a plain Label as its icon only.
+        ToolbarItem(placement: .primaryAction) {
             Button(action: requestExport) {
-                if exporting {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Label("Export", systemImage: "square.and.arrow.up")
-                        .labelStyle(.titleAndIcon)
+                HStack(spacing: 5) {
+                    if exporting {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    Text("Export")
                 }
+                .padding(.horizontal, 4)
             }
+            .accessibilityLabel(Text("Export"))
             .disabled(!set.isCombined || set.pages.isEmpty || exporting)
             .help("Export the document as PDFs, Markdown or a web page, into a folder named after its title")
         }
