@@ -210,8 +210,8 @@ is marked **Image missing** until the file is back.
 ## Languages
 
 **Text language.** Each document set has its own language for text recognition and Improve
-with AI. You pick it when you create the set (preselected from Settings > Text recognition >
-Default language for new sets, Finnish to start with) and can change it in the toolbar's
+with AI. You pick it when you create the set (preselected with the language last chosen for a
+set, Finnish to start with) and can change it in the toolbar's
 language menu or with **Edit Set…** in the set's right-click menu. Scanman then offers to read
 all pages again; pages you've corrected by hand keep your text, and once the set is combined
 the document text isn't changed (**Read Again** on a page updates its section of it). Sets made before this setting existed are treated as Finnish.

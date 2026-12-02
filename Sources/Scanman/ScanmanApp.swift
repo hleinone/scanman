@@ -53,8 +53,9 @@ extension Notification.Name {
 }
 
 enum AppSettings {
-    /// Text language preselected for new document sets: a Vision language code, or ""
-    /// for automatic detection. (The key name is from when this was one global setting.)
+    /// Text language preselected for new document sets: the one last chosen for a set (a
+    /// Vision language code, or "" for automatic detection). (The key name is from when this
+    /// was one global setting.)
     static let defaultSetLanguageKey = "ocrLanguage"
     /// Finnish, both as that preselection and for sets saved without a language.
     static let defaultTextLanguage = "fi-FI"

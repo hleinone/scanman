@@ -38,6 +38,8 @@ struct SetView: View {
         var id: UUID { page }
     }
     @Environment(\.openSettings) private var openSettings
+    /// The language last chosen for a set, which a new set starts with.
+    @AppStorage(AppSettings.defaultSetLanguageKey) private var defaultLanguage = AppSettings.defaultTextLanguage
 
     /// Identifies this view to `SetSpellLanguage`.
     @State private var spellOwner = UUID()
@@ -335,6 +337,7 @@ struct SetView: View {
         guard language != set.textLanguage else { return }
         do {
             try set.setTextLanguage(language)
+            defaultLanguage = language
             if !set.pages.isEmpty { rereadSet = set }
         } catch {
             errorMessage = error.localizedDescription

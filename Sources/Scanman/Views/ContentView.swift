@@ -169,6 +169,7 @@ struct SetSheet: View {
     let mode: Mode
     let onSave: (_ name: String, _ language: String) throws -> Void
     @Environment(\.dismiss) private var dismiss
+    /// The language last chosen for a set, preselected for a new one.
     @AppStorage(AppSettings.defaultSetLanguageKey) private var defaultLanguage = AppSettings.defaultTextLanguage
     @State private var name = ""
     @State private var language = AppSettings.defaultTextLanguage
@@ -223,6 +224,7 @@ struct SetSheet: View {
         guard !trimmed.isEmpty else { return }
         do {
             try onSave(trimmed, language)
+            defaultLanguage = language
             dismiss()
         } catch {
             self.error = error.localizedDescription

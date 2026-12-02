@@ -56,7 +56,6 @@
 "Couldn't write the image %@." = "Couldn't write the image %@.";
 "Create" = "Create";
 "Create a new document set" = "Create a new document set";
-"Default language for new sets" = "Default language for new sets";
 "Detect automatically" = "Detect automatically";
 "Dismiss: I've checked this and it's fine" = "Dismiss: I've checked this and it's fine";
 "Document Sets" = "Document Sets";
@@ -64,7 +63,6 @@
 "Done" = "Done";
 "Drag pages to change their order." = "Drag pages to change their order.";
 "Drag to move the page. Scroll or pinch to zoom. Double-click to switch between the whole page and the gap." = "Drag to move the page. Scroll or pinch to zoom. Double-click to switch between the whole page and the gap.";
-"Each document set has its own text language, chosen when you create the set. To change it later, use the language menu next to the set's name, or Control-click the set and choose Edit Set…." = "Each document set has its own text language, chosen when you create the set. To change it later, use the language menu next to the set's name, or Control-click the set and choose Edit Set….";
 "Each set is a folder of its own: scan its pages, combine them into one document and export it." = "Each set is a folder of its own: scan its pages, combine them into one document and export it.";
 "Edit Document Set" = "Edit Document Set";
 "Edit Set…" = "Edit Set…";

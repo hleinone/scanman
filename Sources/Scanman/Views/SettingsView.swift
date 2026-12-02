@@ -3,7 +3,6 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var scanner: ScannerService
     @AppStorage(AppSettings.detectEmphasisKey) private var detectEmphasis = false
-    @AppStorage(AppSettings.defaultSetLanguageKey) private var defaultSetLanguage = AppSettings.defaultTextLanguage
     @AppStorage(AppLanguage.storageKey) private var appLanguage = AppLanguage.system.rawValue
 
     @State private var apiKeyDraft = ""
@@ -41,17 +40,10 @@ struct SettingsView: View {
             }
 
             Section {
-                TextLanguagePicker(title: "Default language for new sets", selection: $defaultSetLanguage)
                 Toggle("Mark bold, italic and underlined words (experimental)", isOn: $detectEmphasis)
                     .help("In text read from the scans, mark words that look bold, slanted or underlined. It also marks some ordinary words, so check the text.")
             } header: {
                 Text("Text recognition")
-            } footer: {
-                Text("Each document set has its own text language, chosen when you create the set. To change it later, use the language menu next to the set's name, or Control-click the set and choose Edit Set….")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             aiSection
