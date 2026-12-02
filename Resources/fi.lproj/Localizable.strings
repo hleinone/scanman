@@ -1,4 +1,3 @@
-"%@ (text).pdf" = "%@ (teksti).pdf";
 "%lld dismissed warnings – Show" = "%lld kuitattua varoitusta – Näytä";
 "%lld need attention" = "%lld vaatii huomiota";
 "%lld pages" = "%lld sivua";
@@ -70,9 +69,7 @@
 "Edit Document Set" = "Muokkaa asiakirjakokoelmaa";
 "Edit Set…" = "Muokkaa kokoelmaa…";
 "edited by you" = "muokattu käsin";
-"Export Anyway" = "Vie silti";
 "Export failed: %@" = "Vienti epäonnistui: %@";
-"Export PDF" = "Vie PDF";
 "Fill Gaps" = "Täytä aukot";
 "Fill Gaps (%lld)" = "Täytä aukot (%lld)";
 "Fill in the words marked [?], with the matching part of the scan shown" = "Täytä [?]-merkityt sanat; skannauksesta näytetään vastaava kohta";
@@ -243,16 +240,9 @@
 "Fill the gaps on the page, with each one shown on the scan. The document text follows." = "Täytä aukot sivulla, jossa kukin näkyy skannauksessa. Asiakirjan teksti seuraa perässä.";
 "Searchable PDF of the Scans" = "Haettava PDF skannatuista sivuista";
 "PDF from the Document Text" = "PDF asiakirjan tekstistä";
-"Markdown and Images (Folder)" = "Markdown ja kuvat (kansio)";
-"Website (Folder)" = "Verkkosivusto (kansio)";
 "The original scanned pages as a PDF, with their text as an invisible layer so that the PDF can be searched and its text copied." = "Alkuperäiset skannatut sivut PDF:nä. Niiden teksti on näkymättömänä kerroksena, joten PDF:stä voi hakea ja tekstiä kopioida.";
 "The document text typeset anew on A4 pages, with its headings, images and tables, without the scans." = "Asiakirjan teksti ladottuna uudelleen A4-sivuille otsikoineen, kuvineen ja taulukkoineen, ilman skannauksia.";
-"A folder with the document text as a Markdown file and its images in a subfolder. The folder can be moved as a whole." = "Kansio, jossa on asiakirjan teksti Markdown-tiedostona ja sen kuvat alikansiossa. Kansion voi siirtää kokonaisena.";
-"A folder with the document text as a web page (index.html) and its images in a subfolder. The folder can be moved as a whole and opened in any browser." = "Kansio, jossa on asiakirjan teksti verkkosivuna (index.html) ja sen kuvat alikansiossa. Kansion voi siirtää kokonaisena ja avata millä tahansa selaimella.";
-"%@ (Markdown)" = "%@ (Markdown)";
-"%@ (website)" = "%@ (verkkosivusto)";
 "Grey “— Page —” lines mark where each scanned page starts. Exports made from the text leave them out." = "Harmaat ”— Sivu —” -rivit merkitsevät, mistä kukin skannattu sivu alkaa. Tekstistä tehdyistä vienneistä ne jätetään pois.";
-"Export a PDF from the document text. The arrow next to the button offers a searchable PDF of the scans, Markdown with images, and a website." = "Vie PDF asiakirjan tekstistä. Napin vieressä olevasta nuolesta saat myös haettavan PDF:n skannatuista sivuista, Markdownin kuvineen ja verkkosivuston.";
 "The document text is made anew from the pages. Everything you have edited in the document text (headings, paragraphs, images, corrections) is replaced. Undo (⌘Z) brings it back." = "Asiakirjan teksti tehdään uudelleen sivuista. Kaikki asiakirjan tekstiin tekemäsi muutokset (otsikot, kappaleet, kuvat, korjaukset) korvataan. Kumoa (⌘Z) tuo ne takaisin.";
 "Open Page" = "Avaa sivu";
 "Scan this page again" = "Skannaa tämä sivu uudelleen";
@@ -320,3 +310,14 @@
 "Suggest" = "Ehdota";
 "Suggest a description, keywords, and the author, date and language where the document states them, with AI" = "Ehdota tekoälyllä kuvaus ja avainsanat sekä tekijä, päivämäärä ja kieli, jos asiakirja kertoo ne itse";
 "Combine the pages into a document first" = "Yhdistä sivut ensin asiakirjaksi";
+"Export" = "Vie";
+"Export the document as PDFs, Markdown or a web page, into a folder named after its title" = "Vie asiakirja PDF:inä, Markdownina tai verkkosivuna kansioon, joka nimetään sen otsikon mukaan";
+"Export “%@”" = "Vie ”%@”";
+"Web Page (index.html)" = "Verkkosivu (index.html)";
+"The document text as a Markdown file, with its images in the images folder next to it." = "Asiakirjan teksti Markdown-tiedostona. Sen kuvat ovat vieressä olevassa images-kansiossa.";
+"The document text as a web page that opens in any browser, with its images in the images folder next to it." = "Asiakirjan teksti verkkosivuna, joka aukeaa missä tahansa selaimessa. Sen kuvat ovat vieressä olevassa images-kansiossa.";
+"%@ (original).pdf" = "%@ (alkuperäinen).pdf";
+"Location:" = "Sijainti:";
+"Choose…" = "Valitse…";
+"In the folder “%@”:" = "Kansiossa ”%@”:";
+"The folder already exists. These files in it are replaced." = "Kansio on jo olemassa. Nämä tiedostot korvataan siinä.";

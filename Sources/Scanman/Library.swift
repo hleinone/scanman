@@ -86,7 +86,7 @@ final class Library: ObservableObject {
     }
 
     /// A folder-safe version of a set name.
-    static func folderName(for name: String) -> String {
+    nonisolated static func folderName(for name: String) -> String {
         name.replacingOccurrences(of: "/", with: "-")
             .replacingOccurrences(of: ":", with: "-")
             .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))

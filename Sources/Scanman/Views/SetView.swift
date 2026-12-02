@@ -10,8 +10,7 @@ struct SetView: View {
     @State private var selectedPage: UUID?
     @State private var importing = false
     @State private var exporting = false
-    @State private var confirmExport = false
-    @State private var pendingExport: ExportFormat = .scansPDF
+    @State private var showExport = false
     @State private var gapFillRequest: UUID?
     @State private var exportedURL: URL?
     /// The set, after its text language was changed here: asks to read its pages again.
@@ -167,11 +166,9 @@ struct SetView: View {
 
     private func exportDialogs<V: View>(_ view: V) -> some View {
         view
-            .confirmationDialog("Some pages need attention", isPresented: $confirmExport) {
-                Button("Export Anyway") { export(pendingExport) }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text(exportWarning(pendingExport))
+            .sheet(isPresented: $showExport) {
+                ExportSheet(title: set.exportMetadata.title, defaultDestination: set.folder,
+                            warning: exportWarning, onExport: export)
             }
     }
 
@@ -294,29 +291,17 @@ struct SetView: View {
         }
         } else {
         ToolbarItemGroup {
-            Menu {
-                exportMenuItems
-            } label: {
+            Button(action: requestExport) {
                 if exporting {
                     ProgressView().controlSize(.small)
                 } else {
-                    Label("Export PDF", systemImage: "doc.richtext")
+                    Label("Export", systemImage: "square.and.arrow.up")
+                        .labelStyle(.titleAndIcon)
                 }
-            } primaryAction: {
-                requestExport(.textPDF)
             }
             .disabled(!set.isCombined || set.pages.isEmpty || exporting)
-            .help("Export a PDF from the document text. The arrow next to the button offers a searchable PDF of the scans, Markdown with images, and a website.")
+            .help("Export the document as PDFs, Markdown or a web page, into a folder named after its title")
         }
-        }
-    }
-
-    /// The four exports (all of them need the set combined: the menu is in Viimeistely only).
-    @ViewBuilder
-    private var exportMenuItems: some View {
-        ForEach(ExportFormat.allCases, id: \.self) { format in
-            Button(format.title) { requestExport(format) }
-                .help(format.help)
         }
     }
 
@@ -561,10 +546,10 @@ struct SetView: View {
         }
     }
 
-    private func exportWarning(_ kind: ExportFormat) -> String {
+    private func exportWarning(_ formats: Set<ExportFormat>) -> String {
         let problems = set.pagesInDocumentOrder.compactMap { page -> String? in
             let number = set.shownNumber(of: page.id) ?? 1
-            if kind == .scansPDF, set.isImageMissing(page.id) { return String(localized: "The image of page \(number) is missing, so the PDF with scans leaves it out.") }
+            if formats.contains(.scansPDF), set.isImageMissing(page.id) { return String(localized: "The image of page \(number) is missing, so the PDF with scans leaves it out.") }
             if set.reading.contains(page.id) { return String(localized: "Page \(number) is still being read.") }
             if page.check?.worst == .error { return String(localized: "Page \(number) may be cut off.") }
             return nil
@@ -573,35 +558,67 @@ struct SetView: View {
     }
 
     /// Every export is made from the combined set: its document text (and for the PDF of the
-    /// scans, each page's section of it). Asks first when some pages need attention.
-    private func requestExport(_ kind: ExportFormat) {
+    /// scans, each page's section of it). The dialog shows what needs attention.
+    private func requestExport() {
         guard set.isCombined, !set.pages.isEmpty else { return }
-        pendingExport = kind
         set.checkImages()
-        if exportWarning(kind).isEmpty { export(kind) } else { confirmExport = true }
+        showExport = true
     }
 
     /// The document text, which the exports are made from.
     private var exportText: String { self.set.document?.text ?? "" }
 
-    private func export(_ kind: ExportFormat) {
-        let file = kind.output(in: set.folder, name: Library.folderName(for: set.name))
-        switch kind {
-        case .scansPDF: exportScansPDF(to: file)
-        case .textPDF: exportTextPDF(to: file)
-        case .markdownFolder, .websiteFolder: exportWithImages(kind, to: file)
+    /// Writes the chosen formats into the export's folder off the main thread, then shows the
+    /// folder in Finder (or the error). Everything is gathered from the set here, first.
+    private func export(_ export: Export) {
+        var steps: [() throws -> Void] = []
+        let text = exportText
+        let blocks = DocumentText.blocks(of: text, markPageBreaks: false)
+        let resolved = RichExport.resolve(blocks, pages: figureSources)
+        let metadata = set.exportMetadata
+        if let images = export.imagesFolder {
+            // Only this export's crops: earlier ones may be of areas since removed.
+            steps.append {
+                try? FileManager.default.removeItem(at: images)
+                if !resolved.isEmpty { try RichExport.writeCrops(resolved, to: images) }
+            }
         }
-    }
-
-    /// Runs an export's `work` off the main thread, then shows `file` in Finder (or the error).
-    private func runExport(revealing file: URL, _ work: @escaping () throws -> Void) {
+        for format in export.orderedFormats {
+            let file = export.file(format)
+            switch format {
+            case .scansPDF:
+                // After combining, each page's hidden text is its section of the document text
+                // (a page whose marker was deleted keeps its own text). In the document's order.
+                let sections = set.documentSections
+                let inputs = set.pagesInDocumentOrder.filter { !set.isImageMissing($0.id) }.map {
+                    PDFExporter.PageInput(imageURL: set.url(for: $0), lines: $0.ocrLines ?? [], text: sections[$0.id] ?? $0.editedText)
+                }
+                steps.append { try PDFExporter.export(pages: inputs, metadata: metadata, to: file) }
+            case .textPDF:
+                steps.append {
+                    try TextPDFExporter.export(blocks: blocks, images: RichExport.crops(resolved), metadata: metadata, to: file)
+                }
+            case .markdown:
+                steps.append {
+                    try RichExport.markdown(text, resolved: resolved, metadata: metadata).write(to: file, atomically: true, encoding: .utf8)
+                }
+            case .website:
+                steps.append {
+                    try RichExport.html(blocks, resolved: resolved, metadata: metadata).write(to: file, atomically: true, encoding: .utf8)
+                }
+            }
+        }
+        let folder = export.folder
         exporting = true
         Task.detached(priority: .userInitiated) {
-            let result = Result { try work() }
+            let result = Result {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                for step in steps { try step() }
+            }
             await MainActor.run {
                 exporting = false
                 switch result {
-                case .success: NSWorkspace.shared.activateFileViewerSelecting([file])
+                case .success: NSWorkspace.shared.activateFileViewerSelecting([folder])
                 case .failure(let error): errorMessage = String(localized: "Export failed: \(error.localizedDescription)")
                 }
             }
@@ -612,53 +629,6 @@ struct SetView: View {
     private var figureSources: [(figures: [Figure], imageURL: URL?)] {
         self.set.pagesInDocumentOrder.map { page in
             (page.figureList, self.set.isImageMissing(page.id) ? nil : self.set.url(for: page))
-        }
-    }
-
-    /// Markdown or a web site, in a folder of its own (`file`'s), with the image areas' crops
-    /// in an images folder in it, linked relatively: the folder can be moved as a whole. The
-    /// page markers are left out.
-    private func exportWithImages(_ kind: ExportFormat, to file: URL) {
-        let text = exportText
-        let blocks = DocumentText.blocks(of: text, markPageBreaks: false)
-        let resolved = RichExport.resolve(blocks, pages: figureSources)
-        let folder = file.deletingLastPathComponent()
-        let metadata = set.exportMetadata
-        runExport(revealing: file) {
-            let images = folder.appendingPathComponent(RichExport.imagesFolderName, isDirectory: true)
-            // Only this export's crops: earlier ones may be of areas since removed.
-            try? FileManager.default.removeItem(at: images)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            if !resolved.isEmpty { try RichExport.writeCrops(resolved, to: images) }
-            let output = kind == .markdownFolder
-                ? RichExport.markdown(text, resolved: resolved, metadata: metadata)
-                : RichExport.html(blocks, resolved: resolved, metadata: metadata)
-            try output.write(to: file, atomically: true, encoding: .utf8)
-        }
-    }
-
-    /// The document text typeset as a PDF, with its images.
-    private func exportTextPDF(to file: URL) {
-        let blocks = DocumentText.blocks(of: exportText, markPageBreaks: false)
-        let resolved = RichExport.resolve(blocks, pages: figureSources)
-        let metadata = set.exportMetadata
-        runExport(revealing: file) {
-            try TextPDFExporter.export(blocks: blocks, images: RichExport.crops(resolved), metadata: metadata, to: file)
-        }
-    }
-
-    /// The scans as a searchable PDF.
-    private func exportScansPDF(to file: URL) {
-        // After combining, each page's hidden text is its section of the document text (a page
-        // whose marker was deleted keeps its own text); before, the page's own text. In the
-        // document's order, as the other exports.
-        let sections = set.documentSections
-        let inputs = set.pagesInDocumentOrder.filter { !set.isImageMissing($0.id) }.map {
-            PDFExporter.PageInput(imageURL: set.url(for: $0), lines: $0.ocrLines ?? [], text: sections[$0.id] ?? $0.editedText)
-        }
-        let metadata = set.exportMetadata
-        runExport(revealing: file) {
-            try PDFExporter.export(pages: inputs, metadata: metadata, to: file)
         }
     }
 }

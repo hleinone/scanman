@@ -1,4 +1,3 @@
-"%@ (text).pdf" = "%@ (text).pdf";
 "%lld dismissed warnings – Show" = "%lld dismissed warnings – Show";
 "%lld need attention" = "%lld need attention";
 "%lld pages" = "%lld pages";
@@ -70,9 +69,7 @@
 "Edit Document Set" = "Edit Document Set";
 "Edit Set…" = "Edit Set…";
 "edited by you" = "edited by you";
-"Export Anyway" = "Export Anyway";
 "Export failed: %@" = "Export failed: %@";
-"Export PDF" = "Export PDF";
 "Fill Gaps" = "Fill Gaps";
 "Fill Gaps (%lld)" = "Fill Gaps (%lld)";
 "Fill in the words marked [?], with the matching part of the scan shown" = "Fill in the words marked [?], with the matching part of the scan shown";
@@ -243,16 +240,9 @@
 "Fill the gaps on the page, with each one shown on the scan. The document text follows." = "Fill the gaps on the page, with each one shown on the scan. The document text follows.";
 "Searchable PDF of the Scans" = "Searchable PDF of the Scans";
 "PDF from the Document Text" = "PDF from the Document Text";
-"Markdown and Images (Folder)" = "Markdown and Images (Folder)";
-"Website (Folder)" = "Website (Folder)";
 "The original scanned pages as a PDF, with their text as an invisible layer so that the PDF can be searched and its text copied." = "The original scanned pages as a PDF, with their text as an invisible layer so that the PDF can be searched and its text copied.";
 "The document text typeset anew on A4 pages, with its headings, images and tables, without the scans." = "The document text typeset anew on A4 pages, with its headings, images and tables, without the scans.";
-"A folder with the document text as a Markdown file and its images in a subfolder. The folder can be moved as a whole." = "A folder with the document text as a Markdown file and its images in a subfolder. The folder can be moved as a whole.";
-"A folder with the document text as a web page (index.html) and its images in a subfolder. The folder can be moved as a whole and opened in any browser." = "A folder with the document text as a web page (index.html) and its images in a subfolder. The folder can be moved as a whole and opened in any browser.";
-"%@ (Markdown)" = "%@ (Markdown)";
-"%@ (website)" = "%@ (website)";
 "Grey “— Page —” lines mark where each scanned page starts. Exports made from the text leave them out." = "Grey “— Page —” lines mark where each scanned page starts. Exports made from the text leave them out.";
-"Export a PDF from the document text. The arrow next to the button offers a searchable PDF of the scans, Markdown with images, and a website." = "Export a PDF from the document text. The arrow next to the button offers a searchable PDF of the scans, Markdown with images, and a website.";
 "The document text is made anew from the pages. Everything you have edited in the document text (headings, paragraphs, images, corrections) is replaced. Undo (⌘Z) brings it back." = "The document text is made anew from the pages. Everything you have edited in the document text (headings, paragraphs, images, corrections) is replaced. Undo (⌘Z) brings it back.";
 "Open Page" = "Open Page";
 "Scan this page again" = "Scan this page again";
@@ -320,3 +310,14 @@
 "Suggest" = "Suggest";
 "Suggest a description, keywords, and the author, date and language where the document states them, with AI" = "Suggest a description, keywords, and the author, date and language where the document states them, with AI";
 "Combine the pages into a document first" = "Combine the pages into a document first";
+"Export" = "Export";
+"Export the document as PDFs, Markdown or a web page, into a folder named after its title" = "Export the document as PDFs, Markdown or a web page, into a folder named after its title";
+"Export “%@”" = "Export “%@”";
+"Web Page (index.html)" = "Web Page (index.html)";
+"The document text as a Markdown file, with its images in the images folder next to it." = "The document text as a Markdown file, with its images in the images folder next to it.";
+"The document text as a web page that opens in any browser, with its images in the images folder next to it." = "The document text as a web page that opens in any browser, with its images in the images folder next to it.";
+"%@ (original).pdf" = "%@ (original).pdf";
+"Location:" = "Location:";
+"Choose…" = "Choose…";
+"In the folder “%@”:" = "In the folder “%@”:";
+"The folder already exists. These files in it are replaced." = "The folder already exists. These files in it are replaced.";

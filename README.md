@@ -39,8 +39,8 @@ and notarized by Apple. Update with `brew upgrade --cask scanman`.
   You compare its text with yours and choose which to keep.
 - **Document text**: the pages combined into one text, the paper's line breaks turned into
   paragraphs over the whole set (also across pages), for finishing touches before export.
-- **Export**: a searchable PDF of the scans, a PDF typeset from the document text, Markdown with
-  its images, or a website. All are saved inside the set's folder.
+- **Export**: any of a searchable PDF of the scans, a PDF typeset from the document text,
+  Markdown, and a web page, together in one folder named after the document's title.
 
 ## Build and run
 
@@ -171,18 +171,20 @@ with alignment. Other HTML is shown as text.
 
 ## Export
 
-The exports are in Finishing, under **Export PDF** in the toolbar (the button exports the PDF
-from the document text; the arrow next to it offers all four):
+The exports are in Finishing, under **Export** in the toolbar. Its dialog has a checkbox for
+each format and the place to save in (the set's own folder until another is chosen; the
+formats and place are remembered). Everything chosen goes into one folder named after the
+document's title (its details' title, or the set's name), and the files of the chosen formats
+in it are replaced on the next export:
 
-- **Searchable PDF of the Scans**: the scanned pages (in the document's order), with each page's section of the document text
-  as an invisible layer, so the PDF can be searched and its text copied. Saved as
-  "<set name>.pdf".
+- **Searchable PDF of the Scans**: the scanned pages (in the document's order), with each page's
+  section of the document text as an invisible layer, so the PDF can be searched and its text
+  copied. Saved as "<title> (original).pdf" ("(alkuperäinen)" in Finnish).
 - **PDF from the Document Text**: the document text typeset anew on A4, with its headings, lists,
-  tables, images and page numbers. Saved as "<set name> (text).pdf" ("(teksti)" in Finnish).
-- **Markdown and Images (Folder)** and **Website (Folder)**: the document text as
-  `<set name>.md` or `index.html` in a folder of its own, with the image areas cut from the
-  full-resolution scans in its `images` folder (`p3-fig1.jpg`: page 3, first image). The folder
-  can be moved as a whole.
+  tables, images and page numbers. Saved as "<title>.pdf".
+- **Markdown** and **Web Page (index.html)**: the document text as `<title>.md` or `index.html`.
+  Both link to the image areas cut from the full-resolution scans in one shared `images`
+  folder (`p3-fig1.jpg`: page 3, first image). The folder can be moved as a whole.
 
 The document's details (**Details** in Finishing) go into each export's metadata, never into
 its text.
