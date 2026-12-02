@@ -319,3 +319,5 @@
 "%@ (original).pdf" = "%@ (alkuperäinen).pdf";
 "Location:" = "Sijainti:";
 "Choose…" = "Valitse…";
+"About Scanman" = "Tietoja Scanmanista";
+"MIT License" = "MIT-lisenssi";

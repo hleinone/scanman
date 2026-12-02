@@ -29,6 +29,9 @@ struct ScanmanApp: App {
                 .frame(minWidth: 960, minHeight: 620)
         }
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About Scanman") { AboutPanel.show() }
+            }
             CommandGroup(replacing: .newItem) {
                 Button("New Document Set") {
                     NotificationCenter.default.post(name: .newDocumentSet, object: nil)
