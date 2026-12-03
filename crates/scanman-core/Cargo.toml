@@ -1,0 +1,15 @@
+[package]
+name = "scanman-core"
+description = "Scanman's model, sets and library on disk, and the pure text rules (no UI, no images)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

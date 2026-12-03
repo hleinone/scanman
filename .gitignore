@@ -5,3 +5,7 @@ build/
 DerivedData/
 .DS_Store
 design/icon-candidates/
+
+# Rust
+/target/
+/spikes/*/out
