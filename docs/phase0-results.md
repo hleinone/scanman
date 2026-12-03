@@ -1,15 +1,15 @@
 # Phase 0 results
 
 Status: 2026-12-03, on the `rust` branch. All six spikes done on macOS; scanning on Linux
-and Windows waits for those machines, and USB for the cable. Each spike's code is under `spikes/`.
+and Windows waits for those machines. Each spike's code is under `spikes/`.
 
 | # | Spike | Result | Commit |
 |---|---|---|---|
-| 1 | Scanning from Rust on macOS (ImageCaptureCore) | **Works** over the network; USB, SANE, WIA not yet tried | 1eaa7b1 |
+| 1 | Scanning from Rust on macOS (ImageCaptureCore) | **Works** over the network and USB (both via eSCL); SANE, WIA not yet tried | 1eaa7b1 |
 | 2 | Tesseract vs Apple Vision on Hannu's corrected pages | **Workable.** Word error ~3 % vs ~0.5 % (biased to Vision) | (scratch only) |
 | 3 | Searchable scan PDF (krilla, invisible text) | **Works**, also in PDFKit/Preview | 30a8447 |
 | 4 | PDF from Markdown (comrak → Typst) | **Works** | 30a8447 |
-| 5 | Tauri 2 + Svelte + CodeMirror + Voikko + scan view | **Works**; hand test of pan/zoom/quad/menu pending | 6342c3a, 3e75515 |
+| 5 | Tauri 2 + Svelte + CodeMirror + Voikko + scan view | **Works**, hand-tested | 6342c3a, 3e75515, c9851bf |
 | 6 | Universal macOS build (Tesseract, Voikko, Tauri) | **Works** with two workarounds | d56f713 |
 
 ## Spike 1: scanning on macOS
@@ -21,9 +21,13 @@ and Windows waits for those machines, and USB for the cable. Each spike's code i
   Wi-Fi works with the Mac: flatbed only, 75–600 dpi, 8-bit, bed 216 × 297 mm.
 - A 300 dpi grey scan of the full bed took 15 s: 2550 × 3508 px, 1.9 MB PNG.
 - No macOS permission prompt for listing or scanning.
-- Not yet tried: USB, and the "no scanner found" path (needs the scanner unreachable).
-- Since the TS3300 is reachable on the network, the planned eSCL backend can likely be
-  tested on real hardware after all (to confirm the TS3300 answers eSCL).
+- USB works too: macOS tunnels the TS3300's eSCL over IPP-over-USB to localhost (Bonjour
+  lists it local-only), so ImageCaptureCore reports `ICTransportTypeTCPIP` even on the cable.
+  A USB scan is told apart by the scanner resolving to localhost, not by the transport type.
+  300 dpi grey full bed over USB: 12.7 s, 2550 × 3508 px, 1.9 MB PNG.
+- This also shows the TS3300 answers eSCL, so the planned eSCL backend can be tested on
+  real hardware, over the network and (on macOS and Linux with ipp-usb) over USB.
+- Not yet tried: the "no scanner found" path (needs the scanner unreachable).
 
 ## Spike 2: Tesseract 5.5.5 vs Vision
 
@@ -67,7 +71,9 @@ and Windows waits for those machines, and USB for the cable. Each spike's code i
 - Save command, live EN/FI switch without restart, menu with About rebuilt per language.
 - Release build 11.8 MiB (arm64), 28 s. Frontend JS 580 KB (mostly CodeMirror).
 - Tauri 2.13 needs **Rust 1.92**: the workspace `rust-version` goes up from 1.88.
-- Not yet tried by hand: pan, zoom, Fit buttons, quad corners, menu bar.
+- Hand test: a dragged quad corner moved twice as fast as the cursor (each move handled on
+  the corner and again on the scan view); fixed in c9851bf. Pan, zoom, Fit buttons and
+  menu work (hand-tested by Hannu).
 
 ## Spike 6: universal macOS build
 
