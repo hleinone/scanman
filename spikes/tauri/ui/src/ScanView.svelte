@@ -58,21 +58,42 @@
     zoomAt((gestureStart * (e.scale ?? 1)) / view.scale, p.x, p.y);
   }
 
-  let drag: { kind: "pan" } | { kind: "corner"; i: number } | null = null;
+  // The page is drawn with translate(view.x, view.y) scale(view.scale) from the top-left corner,
+  // so a point in image pixels is at view + scale * point in the box; this is its exact inverse.
+  function toImage(p: { x: number; y: number }) {
+    return { x: (p.x - view.x) / view.scale, y: (p.y - view.y) / view.scale };
+  }
+
+  // Corners follow the pointer's absolute position (plus where on the handle it was grabbed),
+  // so they stay under the cursor whatever the zoom.
+  let drag:
+    | { kind: "pan"; last: { x: number; y: number } }
+    | { kind: "corner"; i: number; dx: number; dy: number }
+    | null = null;
 
   function down(e: PointerEvent, corner?: number) {
     e.stopPropagation();
-    (e.currentTarget as Element).setPointerCapture(e.pointerId);
-    drag = corner === undefined ? { kind: "pan" } : { kind: "corner", i: corner };
+    // Capture on the box, which has the move handler: the handle's events would otherwise
+    // reach it twice, once from the handle and once bubbled.
+    box.setPointerCapture(e.pointerId);
+    const p = local(e);
+    if (corner === undefined) {
+      drag = { kind: "pan", last: p };
+    } else {
+      const at = toImage(p);
+      drag = { kind: "corner", i: corner, dx: quad[corner].x - at.x, dy: quad[corner].y - at.y };
+    }
   }
 
   function move(e: PointerEvent) {
     if (!drag) return;
+    const p = local(e);
     if (drag.kind === "pan") {
-      view = { ...view, x: view.x + e.movementX, y: view.y + e.movementY };
+      view = { ...view, x: view.x + p.x - drag.last.x, y: view.y + p.y - drag.last.y };
+      drag.last = p;
     } else {
-      const c = quad[drag.i];
-      quad[drag.i] = { x: c.x + e.movementX / view.scale, y: c.y + e.movementY / view.scale };
+      const at = toImage(p);
+      quad[drag.i] = { x: at.x + drag.dx, y: at.y + drag.dy };
     }
   }
 
@@ -91,7 +112,7 @@
         <polygon points={quad.map((p) => `${p.x},${p.y}`).join(" ")} stroke-width={2 / view.scale} />
         {#each quad as p, i}
           <circle cx={p.x} cy={p.y} r={7 / view.scale} stroke-width={2 / view.scale}
-            onpointerdown={(e) => down(e, i)} onpointermove={move} onpointerup={up} role="presentation" />
+            onpointerdown={(e) => down(e, i)} role="presentation" />
         {/each}
       </svg>
     {/if}
