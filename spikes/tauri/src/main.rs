@@ -183,8 +183,22 @@ fn page_response(path: &str) -> Response<Vec<u8>> {
 }
 
 fn main() {
+    // A dictionary bundled in the app (Contents/Resources/voikko) wins over the system one.
+    // voikko-rs 1.1 can't pass a path: `voikko_rs::libvoikko::init` frees the path's CString
+    // before calling voikkoInit, so libvoikko reads freed memory. Its environment variable
+    // works instead; set it here, before Tauri or anything else has started a thread.
+    let bundled = std::env::current_exe()
+        .ok()
+        .and_then(|exe| Some(exe.parent()?.parent()?.join("Resources/voikko")))
+        .filter(|dir| dir.is_dir());
+    if let Some(dir) = bundled {
+        #[allow(unsafe_code)]
+        // SAFETY: still single-threaded, nothing reads the environment concurrently.
+        unsafe {
+            std::env::set_var("VOIKKO_DICTIONARY_PATH", dir);
+        }
+    }
     tauri::Builder::default()
-        .manage(start_speller())
         .manage(Strings { lang: Mutex::new("en".into()) })
         .register_uri_scheme_protocol("spike", |_ctx, request| {
             if request.uri().host() == Some("page") {
@@ -195,6 +209,7 @@ fn main() {
         })
         .setup(|app| {
             let handle = app.handle();
+            handle.manage(start_speller());
             handle.set_menu(build_menu(handle, "en")?)?;
             Ok(())
         })

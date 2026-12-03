@@ -15,5 +15,10 @@ voikko-rs = "1.1"
 fluent-bundle = "0.16"
 unic-langid = "0.9"
 
-[lints]
-workspace = true
+# The workspace forbids unsafe code; this spike needs one `unsafe` (see `main`), so it
+# denies it instead and allows that one place.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
