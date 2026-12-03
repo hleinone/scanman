@@ -1,0 +1,3 @@
+html, body, #app { margin: 0; height: 100%; }
+body { font: 13px -apple-system, system-ui, sans-serif; color: #222; background: #f4f4f4; overflow: hidden; }
+button { font: inherit; padding: 3px 10px; }

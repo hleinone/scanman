@@ -9,3 +9,4 @@ design/icon-candidates/
 # Rust
 /target/
 /spikes/*/out
+/spikes/tauri/gen/
