@@ -1,7 +1,6 @@
 [workspace]
 resolver = "3"
-# "spikes/*" joins once spikes/ exists: Cargo refuses a glob that matches no folder.
-members = ["crates/*"]
+members = ["crates/*", "spikes/*"]
 
 [workspace.package]
 version = "0.1.0"
