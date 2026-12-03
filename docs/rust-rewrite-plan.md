@@ -22,7 +22,7 @@ Wording rule carried over: UI strings say "application" / "sovellus", never "app
 | Text PDF (typeset) | **Typst** embedded as a library: Markdown → Typst markup → PDF, with metadata |
 | Markdown | `comrak` (CommonMark + GFM, same model as swift-markdown/cmark-gfm) |
 | Images | `image` + `imageproc` (rotate, crop, perspective warp, edge and ink analysis) |
-| Spelling / hyphens | Voikko for Finnish, `spellbook` (Hunspell dictionaries) for sv/de/fr/es/en |
+| Spelling / hyphens | A separate GPL helper program, `scanman-spell`, downloaded on demand: Voikko for Finnish, `spellbook` + Hunspell dictionaries for the others. Scanman itself stays MIT |
 | Language detection | `lingua` (accurate on short text, knows Finnish), limited to the OCR languages offered |
 | API key | `keyring` (macOS Keychain, Windows Credential Manager, Linux Secret Service) |
 | Settings | `tauri-plugin-store` (JSON in the platform config folder) |
@@ -116,7 +116,7 @@ pages offered with **Add to Document**; removed pages' sections stay until **Rem
 - Toolbar switch; first switch to Finishing combines after a confirmation.
 - `LineJoining`: lines → paragraphs over the whole set, de-hyphenation with real hyphens kept
   (uppercase after, abbreviation before, or the spell checker knows the hyphenated word).
-  Today the last rule uses `NSSpellChecker`; it becomes Voikko for Finnish
+  Today the last rule uses `NSSpellChecker`; it becomes the spelling helper (Voikko for Finnish)
   (it knows compounds like "linja-auto" far better than Hunspell) and Hunspell dictionaries
   for the other languages.
 - Page markers "— Page N —", read-only page texts after combining, **Edit in Document**.
@@ -246,7 +246,9 @@ scanman/
     scanman-scan/            trait Scanner + backends (cfg(target_os)): ica.rs, sane.rs, wia.rs,
                              escl.rs; a small CLI for hardware testing
     scanman-ai/              Claude client: transcribe, suggest details, test key
-    scanman-text/            spelling (Voikko + spellbook), language detection
+    scanman-text/            spelling client (talks to the helper), language detection
+    scanman-spell/           the spelling helper program (GPL-2.0-or-later, own licence file):
+                             Voikko + spellbook, JSON lines over stdin/stdout
     scanman-export/          comrak AST → HTML, Markdown + images, Typst PDF, scan PDF
     scanman-app/             UI-independent application state, actions, events, view models
     scanman-view/            view geometry (scroll sync, text places, scan placement, image
@@ -361,12 +363,25 @@ pub trait ScanSession: Send {
   author, keywords and date set via `#set document(...)`. Fonts bundled (for example
   Source Serif 4 + Source Sans 3) so output looks the same on every OS.
 
-### 4.5 Spelling
-- Finnish: **Voikko** (libvoikko + morphology data). LGPL, linked dynamically; bundled on
-  macOS/Windows, a package dependency on Linux. Used for editor squiggles, suggestions and
-  the hyphen rule in line joining.
-- sv/de/fr/es/en: `spellbook` (pure Rust Hunspell) with LibreOffice dictionaries, bundled.
-- The webview's own spell checker is turned off so all three OSes behave the same.
+### 4.5 Spelling (Hannu's decision: a separate, downloaded GPL helper)
+- **`scanman-spell`**: a small separate program, GPL-2.0-or-later, its own crate with its
+  own licence file, published as its own download in the GitHub releases (built per
+  platform, signed and notarized on macOS). Scanman starts it as a child process and talks
+  JSON lines over stdin/stdout: `check(words)`, `suggest(word)`, and `known_hyphenated(word)`
+  for line joining. Separate programs talking over pipes are separate works, so Scanman
+  stays MIT; nothing GPL is in Scanman's bundle.
+- Engines inside the helper: Voikko (libvoikko + the Finnish dictionary, linked statically)
+  for Finnish; `spellbook` with Hunspell dictionaries for sv/de/fr/es/en and others.
+- **Downloads:** the helper and each language's dictionary are fetched the first time
+  spelling in that language is turned on (Settings > Spelling, or a prompt in the editor),
+  like the OCR models: pinned versions, SHA-256 checked. Dictionary licences vary
+  (German GPL, Swedish LGPL, French MPL, Spanish GPL/LGPL/MPL, English permissive; to be
+  verified one by one) and are shown with each download.
+- **Without the helper:** no squiggles; line joining keeps only the rules that need no
+  dictionary (uppercase after the hyphen, abbreviation before it).
+- The webview's own spell checker is off, so all three OSes behave the same.
+- Own small libvoikko binding inside the helper (voikko-rs 1.1.0 has a dictionary-path bug,
+  see Phase 0); `unsafe` stays confined to that crate.
 
 ### 4.6 Frontend ↔ core
 - Tauri commands for actions (`scan_page`, `read_page`, `improve_with_ai`, `combine`,
@@ -407,7 +422,7 @@ Mac with the Rust version.
 **Phase 3: AI assist (M).** Key in keyring, Settings section, Test Key, Improve with AI
 (single and queue), compare, Use AI Text, Fill Gaps, details suggestion.
 
-**Phase 4: Finishing stage (L).** Combine + line joining with Voikko, page markers, editor
+**Phase 4: Finishing stage (L).** Spelling helper and its downloads; combine + line joining, page markers, editor
 with styling, find/replace, spelling, preview, scroll sync, image areas (detect, draw, edit,
 fit to photo corners), section replace with undo, Add/Remove from Document, Reorder Document.
 
@@ -418,7 +433,7 @@ parity test, application language switched live (no restart), About window, menu
 
 **Phase 7: Linux and Windows (L).** SANE, WIA and eSCL backends (eSCL with a fake-server
 test suite), platform paths, tessdata and
-dictionary locations, Voikko bundling on Windows, WebKitGTK fixes, installers.
+dictionary locations, the spelling helper built for each OS, WebKitGTK fixes, installers.
 
 **Phase 8: Release pipeline (M).** CI on all three OSes, signed/notarized macOS build,
 Homebrew cask switched to the Tauri `.app` (same bundle id `me.hleinone.Scanman`, so
@@ -450,7 +465,8 @@ the VM, the real Linux machine is the fallback.
 |---|---|---|---|
 | Bundle | `.app` in `.zip` for the cask, `.dmg` optional; universal (arm64 + x86_64), arm64 only as the fallback | NSIS `.exe` (and/or MSI), WebView2 bootstrapper | AppImage + `.deb` (Hannu's decision); `.rpm`/Flatpak/AUR only if asked |
 | Signing | Developer ID + hardened runtime + notarization (Tauri reads `APPLE_SIGNING_IDENTITY`, `APPLE_API_KEY`, `APPLE_API_ISSUER`); the existing secrets are reused | unsigned at first (Hannu's decision; SmartScreen warning), Azure Trusted Signing (about $10/month) later if wanted | none needed (optional GPG for repos) |
-| Native deps | Tesseract static, libvoikko bundled in `Frameworks/` | Tesseract static, libvoikko DLL bundled | libsane, libvoikko from the distro; Tesseract static or distro |
+| Native deps | Tesseract static | Tesseract static | libsane from the distro; Tesseract static |
+| Spelling helper | separate signed + notarized download (libvoikko static inside) | separate download | separate download |
 | Distribution | Homebrew cask in `hleinone/tap` (workflow can open the bump PR itself) | GitHub release; winget later | GitHub release |
 
 CI: `cargo test` + `cargo clippy` + Vitest on all three runners for every push; release on
@@ -474,8 +490,9 @@ CI: `cargo test` + `cargo clippy` + Vitest on all three runners for every push; 
 5. **WebKitGTK** on Linux: rendering and performance quirks, older WebKit on old distros.
    Mitigation: test on Ubuntu 22.04/24.04 and Fedora early; target recent distros only.
 6. **Native C/C++ dependencies** (Tesseract, Leptonica, libvoikko, libsane) complicate
-   builds and licences. Mitigation: static Tesseract via `tesseract-rs`, dynamic LGPL
-   libvoikko, documented third-party licences in About/README.
+   builds and licences. Mitigation: static Tesseract via `tesseract-rs` (Apache-2.0),
+   libvoikko only inside the separate GPL spelling helper (open question 12), documented third-party licences in
+   About/README.
 7. **Editor parity.** Today's NSTextView editor has many small behaviours (per-line
    restyling, page markers drawn differently, scroll sync). Mitigation: CodeMirror
    decorations and the ported view-geometry modules (`scanman-view`) with their tests.
@@ -514,6 +531,9 @@ CI: `cargo test` + `cargo clippy` + Vitest on all three runners for every push; 
     emphasis in body text comes from Improve with AI.
 11. ~~Vision-only extras~~ Decided: image areas come from the ink-block finder and Claude's
     figures only; no saliency detector.
+12. ~~Voikko's licence~~ Decided (revised 2026-12-03): Voikko and all spelling dictionaries
+    live in a separate GPL helper program downloaded on demand (4.5). Scanman stays MIT and
+    its bundle carries nothing GPL.
 
 ---
 
