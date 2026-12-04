@@ -1,0 +1,108 @@
+# A copy of lingua 1.8.0 (Apache-2.0, https://github.com/pemistahl/lingua-rs) that reads its
+# language models from a folder at run time instead of compiling them in, so Scanman can
+# download each language's detection data with its text recognition model. The only change
+# is in src/file.rs; see README-SCANMAN.md.
+[package]
+name = "lingua"
+version = "1.8.0+scanman"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+doctest = false
+
+[dependencies]
+counter = "0.7.0"
+dashmap = "6.1.0"
+fastrand = "2.3.0"
+fst = "0.4.7"
+itertools = "0.14.0"
+maplit = "1.0.2"
+rayon = "1.11.0"
+regex = "1.12.2"
+serde = { version = "1.0.228", features = ["derive"] }
+strum = "0.27.2"
+strum_macros = "0.27.2"
+
+[features]
+# Each language feature only makes its variant of `Language` exist; its models are files.
+default = []
+python = []
+accuracy-reports = []
+benchmark = []
+afrikaans = []
+albanian = []
+arabic = []
+armenian = []
+azerbaijani = []
+basque = []
+belarusian = []
+bengali = []
+bokmal = []
+bosnian = []
+bulgarian = []
+catalan = []
+chinese = []
+croatian = []
+czech = []
+danish = []
+dutch = []
+english = []
+esperanto = []
+estonian = []
+finnish = []
+french = []
+ganda = []
+georgian = []
+german = []
+greek = []
+gujarati = []
+hebrew = []
+hindi = []
+hungarian = []
+icelandic = []
+indonesian = []
+irish = []
+italian = []
+japanese = []
+kazakh = []
+korean = []
+latin = []
+latvian = []
+lithuanian = []
+macedonian = []
+malay = []
+maori = []
+marathi = []
+mongolian = []
+nynorsk = []
+persian = []
+polish = []
+portuguese = []
+punjabi = []
+romanian = []
+russian = []
+serbian = []
+shona = []
+slovak = []
+slovene = []
+somali = []
+sotho = []
+spanish = []
+swahili = []
+swedish = []
+tagalog = []
+tamil = []
+telugu = []
+thai = []
+tsonga = []
+tswana = []
+turkish = []
+ukrainian = []
+urdu = []
+vietnamese = []
+welsh = []
+xhosa = []
+yoruba = []
+zulu = []

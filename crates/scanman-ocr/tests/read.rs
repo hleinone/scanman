@@ -5,6 +5,8 @@
 //!     cargo run -p scanman-ocr --bin scanman-tessdata -- bundled target/tessdata/bundled
 //!     cargo run -p scanman-ocr --bin scanman-tessdata -- download target/tessdata/downloads fin eng swe
 //!
+//! (`download` fetches each language's Tesseract model and its lingua detection data.)
+//!
 //! Without them these tests say so and pass.
 
 use std::path::{Path, PathBuf};
@@ -13,10 +15,15 @@ use image::{GrayImage, Luma};
 use scanman_core::TextLanguage;
 use scanman_ocr::{ModelStore, Ocr, OcrError, Tesseract};
 
+/// lingua reads detection data from one folder for the whole process, so the tests that
+/// detect take turns.
+static DETECTING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn tessdata() -> Option<(PathBuf, PathBuf)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tessdata");
     let (downloads, bundled) = (root.join("downloads"), root.join("bundled"));
     let ok = ["fin", "eng", "swe"].iter().all(|c| downloads.join(format!("{c}.traineddata")).is_file())
+        && ["fi", "en", "sv"].iter().all(|f| downloads.join("lingua").join(f).join("ngrams.fst").is_file())
         && bundled.join("osd.traineddata").is_file()
         && bundled.join("Latin.traineddata").is_file();
     if !ok {
@@ -72,6 +79,7 @@ fn a_finnish_page_is_read_with_boxes_from_the_top_left() {
 #[test]
 fn the_language_is_detected_then_read() {
     let Some((downloads, bundled)) = tessdata() else { return };
+    let _turn = DETECTING.lock().unwrap_or_else(|e| e.into_inner());
     let ocr = Tesseract::new(ModelStore::new(downloads, Some(bundled)));
     for lang in ["fi", "en", "sv"] {
         let reading = ocr.read(&page(lang), Some(300.0), &TextLanguage::detect()).unwrap();
@@ -83,13 +91,27 @@ fn the_language_is_detected_then_read() {
 }
 
 #[test]
-fn a_detected_language_without_its_model_waits() {
+fn detection_chooses_among_the_downloaded_languages() {
     let Some((downloads, bundled)) = tessdata() else { return };
-    let only_english = tempfile::tempdir().unwrap();
-    std::fs::copy(downloads.join("eng.traineddata"), only_english.path().join("eng.traineddata")).unwrap();
-    let ocr = Tesseract::new(ModelStore::new(only_english.path().to_owned(), Some(bundled)));
-    let result = ocr.read(&page("fi"), Some(300.0), &TextLanguage::detect());
-    assert!(matches!(result, Err(OcrError::ModelMissing(l)) if l.code == "fin"), "{result:?}");
+    let _turn = DETECTING.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().unwrap();
+    let ocr = Tesseract::new(ModelStore::new(dir.path().to_owned(), Some(bundled)));
+    let nothing = ocr.read(&page("fi"), Some(300.0), &TextLanguage::detect());
+    assert_eq!(nothing, Err(OcrError::NoDetectionLanguages));
+    // Only English and Swedish: a Finnish page can't come out as Finnish.
+    for (code, folder) in [("eng", "en"), ("swe", "sv")] {
+        std::fs::copy(downloads.join(format!("{code}.traineddata")), dir.path().join(format!("{code}.traineddata")))
+            .unwrap();
+        let to = dir.path().join("lingua").join(folder);
+        std::fs::create_dir_all(&to).unwrap();
+        for f in scanman_ocr::models::DETECTION_FILES {
+            std::fs::copy(downloads.join("lingua").join(folder).join(f), to.join(f)).unwrap();
+        }
+    }
+    let reading = ocr.read(&page("sv"), Some(300.0), &TextLanguage::detect()).unwrap();
+    assert_eq!(reading.detected, Some(tag("sv")));
+    let reading = ocr.read(&page("fi"), Some(300.0), &TextLanguage::detect()).unwrap();
+    assert_ne!(reading.detected, Some(tag("fi")));
 }
 
 #[test]

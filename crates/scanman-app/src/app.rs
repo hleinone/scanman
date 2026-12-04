@@ -28,7 +28,12 @@ pub type Sink = Arc<dyn Fn(Event) + Send + Sync>;
 
 /// The language models on this machine: downloaded ones and how to get more.
 pub trait Models: Send + Sync {
+    /// The language can be read and detected.
     fn is_downloaded(&self, language: &OcrLanguage) -> bool;
+    /// What's left to download for it, in bytes.
+    fn download_size(&self, language: &OcrLanguage) -> u64 {
+        if self.is_downloaded(language) { 0 } else { language.download_size() }
+    }
     fn download(
         &self,
         language: &OcrLanguage,
@@ -40,6 +45,9 @@ pub trait Models: Send + Sync {
 impl Models for ModelStore {
     fn is_downloaded(&self, language: &OcrLanguage) -> bool {
         ModelStore::is_downloaded(self, language)
+    }
+    fn download_size(&self, language: &OcrLanguage) -> u64 {
+        ModelStore::download_size(self, language)
     }
     fn download(
         &self,
@@ -203,7 +211,7 @@ impl State {
                     model: language.code.to_owned(),
                     language: language.tag.to_owned(),
                     pages: 1,
-                    size: language.size,
+                    size: models.download_size(language),
                     downloading: self.downloading.get(language.code).copied(),
                 }),
             }
@@ -218,7 +226,7 @@ impl State {
                     model: language.code.to_owned(),
                     language: language.tag.to_owned(),
                     pages: 0,
-                    size: language.size,
+                    size: models.download_size(language),
                     downloading: Some(*progress),
                 });
             }
@@ -390,7 +398,7 @@ impl App {
             tag: l.tag.to_owned(),
             model: Some(l.code.to_owned()),
             downloaded: self.shared.models.is_downloaded(l),
-            size: l.size,
+            size: self.shared.models.download_size(l),
         }));
         choices
     }
@@ -1047,6 +1055,7 @@ impl ReadError {
                     OcrError::UnsupportedLanguage(_) | OcrError::ModelMissing(_) => ErrorCode::UnsupportedLanguage,
                     OcrError::UnsupportedScript(_) => ErrorCode::UnsupportedScript,
                     OcrError::NoDetectionModels => ErrorCode::NoDetectionModels,
+                    OcrError::NoDetectionLanguages => ErrorCode::NoDetectionLanguages,
                     OcrError::Engine(_) => ErrorCode::ReadFailed,
                 };
                 AppError::new(code, e)

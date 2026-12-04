@@ -1,7 +1,7 @@
 //! `Ocr` with Tesseract (built statically by `tesseract-rs`), `tessdata_best` models, LSTM
 //! engine, automatic page segmentation.
 
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
 use image::GrayImage;
 use scanman_core::TextLanguage;
@@ -10,7 +10,7 @@ use scanman_core::model::TextLine;
 use tesseract_rs::{TessPageIteratorLevel, TessPageSegMode, TesseractAPI};
 
 use crate::detect::{Detector, tesseract_languages};
-use crate::languages::{OcrLanguage, for_text_language};
+use crate::languages::{LANGUAGES, OcrLanguage, for_text_language};
 use crate::models::{LATIN, ModelStore, OSD};
 use crate::{Ocr, OcrError, Reading};
 
@@ -28,7 +28,8 @@ type Key = (String, String, i32);
 pub struct Tesseract {
     store: ModelStore,
     pool: Mutex<Vec<(Key, TesseractAPI)>>,
-    detector: OnceLock<Detector>,
+    /// Built for the languages with detection data, again when that changes.
+    detector: Mutex<Option<Arc<Detector>>>,
 }
 
 fn engine(e: impl std::fmt::Display) -> OcrError {
@@ -37,7 +38,7 @@ fn engine(e: impl std::fmt::Display) -> OcrError {
 
 impl Tesseract {
     pub fn new(store: ModelStore) -> Self {
-        Self { store, pool: Mutex::new(Vec::new()), detector: OnceLock::new() }
+        Self { store, pool: Mutex::new(Vec::new()), detector: Mutex::new(None) }
     }
 
     pub fn store(&self) -> &ModelStore {
@@ -137,6 +138,20 @@ impl Tesseract {
         .ok()
     }
 
+    /// A detector for the downloaded languages, or `None` when there are none.
+    fn detector(&self) -> Option<Arc<Detector>> {
+        let languages: Vec<&'static OcrLanguage> = LANGUAGES.iter().filter(|l| self.store.is_downloaded(l)).collect();
+        let mut cached = self.detector.lock().unwrap();
+        if let Some(d) = cached.as_ref()
+            && d.languages() == languages.as_slice()
+        {
+            return Some(d.clone());
+        }
+        lingua::set_models_directory(self.store.detection_dir());
+        *cached = Detector::new(languages).map(Arc::new);
+        cached.clone()
+    }
+
     /// Detects the language, then reads with it (`und`): Tesseract's script detection, a quick
     /// pass with the Latin-script model, `lingua` on its text, then the real pass.
     fn read_detecting(&self, image: &GrayImage, dpi: Option<f64>) -> Result<Reading, OcrError> {
@@ -154,13 +169,15 @@ impl Tesseract {
         }
         let rough = self.lines(&bundled, LATIN.name, image, dpi)?;
         let text = rough.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("\n");
-        let detector = self.detector.get_or_init(Detector::new);
-        let Some(chosen) = detector.choose(&text, |l| self.store.is_downloaded(l)) else {
+        let Some(detector) = self.detector() else {
+            return Err(OcrError::NoDetectionLanguages);
+        };
+        let Some(chosen) = detector.choose(&text) else {
             // Hardly any text: what the quick pass found will do.
             return Ok(Reading { lines: rough, detected: None });
         };
         let first = chosen[0];
-        if !self.store.is_downloaded(first) {
+        if !self.store.has_text_model(first) {
             return Err(OcrError::ModelMissing(first));
         }
         let lines = self.read_with(&chosen, image, dpi)?;
@@ -193,7 +210,7 @@ impl Ocr for Tesseract {
             return self.read_detecting(image, dpi);
         }
         let ocr = for_text_language(language).ok_or_else(|| OcrError::UnsupportedLanguage(language.clone()))?;
-        if !self.store.is_downloaded(ocr) {
+        if !self.store.has_text_model(ocr) {
             return Err(OcrError::ModelMissing(ocr));
         }
         Ok(Reading { lines: self.read_with(&[ocr], image, dpi)?, detected: None })

@@ -164,6 +164,8 @@ pub struct LanguageChoice {
     pub tag: String,
     /// Tesseract's model name, for downloading it; none for "detect".
     pub model: Option<String>,
+    /// Its model and detection data are there: it can be read, and "detect" chooses it.
     pub downloaded: bool,
+    /// What's left to download, in bytes.
     pub size: u64,
 }

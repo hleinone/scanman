@@ -72,7 +72,7 @@ export interface LanguageChoice { tag: string; model: string | null; downloaded:
 export type ErrorCode =
   | "library" | "noSet" | "noPage" | "setExists" | "save" | "scannerBusy" | "noScanner"
   | "scannerDisconnected" | "scanFailed" | "readFailed" | "unsupportedLanguage"
-  | "unsupportedScript" | "noDetectionModels" | "downloadFailed" | "imageFailed";
+  | "unsupportedScript" | "noDetectionModels" | "noDetectionLanguages" | "downloadFailed" | "imageFailed";
 
 export interface AppError { code: ErrorCode; page: number | null; detail: string }
 

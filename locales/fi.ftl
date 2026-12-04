@@ -31,6 +31,13 @@ language-detect = Tunnista automaattisesti
 language-download = Lataa ({ $size })
 language-not-downloaded = ei ladattu, { $size }
 language-change-detail = Jo luetut sivut säilyttävät tekstinsä. Lue sivu uudelleen, niin se luetaan uudella kielellä.
+language-detect-unavailable = Tunnista automaattisesti (lataa ensin kieli)
+language-detect-among = Valitsee kielistä: { $languages }
+language-detect-none = Kielen tunnistus tarvitsee ladatun kielen. Lataa kielet, joilla sivut on kirjoitettu.
+language-downloaded = Ladattu
+languages-button = Kielet…
+languages-title = Tekstin kielet
+languages-help = Jokainen kieli ladataan kerran, ja mukana tulee kaikki, mitä sen lukemiseen ja tunnistamiseen tarvitaan. Tunnista automaattisesti valitsee ladatuista kielistä.
 detected-language = Tunnistettu: { $language }
 
 ## Pages
@@ -131,6 +138,7 @@ reading-waiting = { $pages ->
     [one] 1 sivu odottaa kielimallia: { $language } ({ $size }).
    *[other] { $pages } sivua odottaa kielimallia: { $language } ({ $size }).
 }
+reading-download-language = Ladataan kieltä: { $language } ({ $size }).
 reading-download = Lataa
 reading-downloading = Ladataan… { $percent } %
 
@@ -162,6 +170,7 @@ error-read-failed = Sivua ei voitu lukea.
 error-unsupported-language = Tätä kieltä ei voi lukea.
 error-unsupported-script = Sivu on kirjoitettu kirjaimistolla, jota Scanman ei vielä osaa lukea.
 error-no-detection-models = Kielen tunnistukseen tarvittavat mallit puuttuvat. Valitse kokoelman tekstin kieli itse.
+error-no-detection-languages = Kielen tunnistus tarvitsee ladatun kielen. Lataa kieli kohdasta Kielet… tai valitse kokoelman tekstin kieli.
 error-download-failed = Kielimallia ei voitu ladata. Tarkista internetyhteys ja yritä uudelleen.
 error-image-failed = Sivun kuvaa ei voitu muuttaa.
 error-details = Tiedot: { $detail }

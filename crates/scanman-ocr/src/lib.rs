@@ -34,6 +34,9 @@ pub enum OcrError {
     ModelMissing(&'static OcrLanguage),
     #[error("the models for detecting the language are missing")]
     NoDetectionModels,
+    /// "Detect automatically" chooses among the downloaded languages, and there are none.
+    #[error("no language is downloaded to detect")]
+    NoDetectionLanguages,
     #[error("text in {0} script can't be read yet")]
     UnsupportedScript(String),
     #[error("Tesseract: {0}")]

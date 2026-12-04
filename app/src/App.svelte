@@ -8,11 +8,12 @@
     type AppError, type AppEvent, type LanguageChoice, type PageDetail, type PageRow,
     type ReadingView, type ScannerView, type SetId, type SetRow, type SetView,
   } from "./lib/api";
-  import { languageName, megabytes, t } from "./lib/i18n";
+  import { languageName, locale, megabytes, t } from "./lib/i18n";
   import { statusText } from "./lib/issues";
   import Dialog from "./lib/Dialog.svelte";
   import IssueList from "./lib/IssueList.svelte";
   import LanguagePicker from "./lib/LanguagePicker.svelte";
+  import Languages from "./lib/Languages.svelte";
   import Menu, { type MenuItem } from "./lib/Menu.svelte";
   import PageList from "./lib/PageList.svelte";
   import ScanButton from "./lib/ScanButton.svelte";
@@ -167,7 +168,10 @@
   const selectedRow = $derived(current?.pages.find((p) => p.id === selected) ?? null);
 
   async function newSet() {
-    dialog = { kind: "newSet", name: "", language: await api.lastLanguage() };
+    let language = await api.lastLanguage();
+    // Detecting needs a downloaded language; before there is one, offer the UI's language.
+    if (language === "und" && !detectable.length) language = languages.some((l) => l.tag === locale) ? locale : "en";
+    dialog = { kind: "newSet", name: "", language };
   }
 
   function setMenu(set: SetRow, x: number, y: number) {
@@ -256,6 +260,13 @@
     }
   }
 
+  /** The languages "Detect automatically" chooses among. */
+  const detectable = $derived(languages.filter((l) => l.tag !== "und" && l.downloaded).map((l) => languageName(l.tag)));
+  const detectHint = $derived(
+    detectable.length ? t("language-detect-among", { languages: detectable.join(", ") }) : t("language-detect-none"),
+  );
+  const download = (model: string) => run(() => api.downloadModel(model));
+
   const chosenLanguage = $derived(languages.find((l) => l.tag === current?.language));
   const downloading = $derived(reading?.waiting.some((w) => w.model === chosenLanguage?.model && w.downloading !== null) ?? false);
 </script>
@@ -265,7 +276,7 @@
 <div class="window">
   <Sidebar {sets} selected={current?.id ?? null} {reading}
     onselect={(id) => run(() => openSet(id))} onnew={newSet} onmenu={setMenu}
-    ondownload={(model) => run(() => api.downloadModel(model))} />
+    ondownload={download} />
 
   {#if current}
     <section class="pages">
@@ -291,10 +302,14 @@
           <LanguagePicker {languages} value={current.language} onchange={(tag) => run(() => api.setLanguage(current!.id, tag))} />
         </label>
         {#if chosenLanguage && !chosenLanguage.downloaded && chosenLanguage.model && !downloading}
-          <button onclick={() => run(() => api.downloadModel(chosenLanguage!.model!))}>
+          <button onclick={() => download(chosenLanguage!.model!)}>
             {t("language-download", { size: megabytes(chosenLanguage.size) })}
           </button>
         {/if}
+        {#if current.language === "und"}
+          <span class="hint-inline" class:warn={!detectable.length} title={detectHint}>{detectHint}</span>
+        {/if}
+        <Languages {languages} {reading} ondownload={download} />
         <div class="spacer"></div>
         <ScanButton {scanner} hasPages={current.pages.length > 0} onscan={scan} oncancel={() => run(api.cancelScan)}
           onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} />
@@ -387,7 +402,7 @@
       <input type="text" placeholder={t("set-untitled")} bind:value={dialog.name} /></label>
     <label class="field"><span>{t("text-language")}</span>
       <LanguagePicker {languages} value={dialog.language} onchange={(tag) => dialog?.kind === "newSet" && (dialog.language = tag)} /></label>
-    <p class="muted hint">{t("text-language-help")}</p>
+    <p class="muted hint">{dialog.language === "und" ? detectHint : t("text-language-help")}</p>
   </Dialog>
 {:else if dialog?.kind === "renameSet"}
   <Dialog title={t("set-rename-title")} confirm={t("rename")} canConfirm={dialog.name.trim().length > 0}
@@ -414,7 +429,9 @@
   main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .toolbar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); min-height: 34px; }
   .toolbar h2 { margin: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 60px; }
-  .language { display: flex; align-items: center; gap: 6px; }
+  .language { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .hint-inline { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 300px; }
+  .hint-inline.warn { color: var(--warning); }
   .spacer { flex: 1; }
   .error { display: flex; align-items: center; gap: 8px; margin: 8px 12px 0; padding: 6px 6px 6px 12px; border-radius: 7px; background: #fdeceb; color: #8c1d17; border: 1px solid #f3c3c0; }
   .error span { flex: 1; }

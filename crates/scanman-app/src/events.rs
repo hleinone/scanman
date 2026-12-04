@@ -50,6 +50,8 @@ pub enum ErrorCode {
     UnsupportedLanguage,
     UnsupportedScript,
     NoDetectionModels,
+    /// "Detect automatically" needs a downloaded language to choose from.
+    NoDetectionLanguages,
     DownloadFailed,
     ImageFailed,
 }

@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "spikes/*", "app/src-tauri"]
+# A copy of lingua that reads its models from files (vendor/lingua/README-SCANMAN.md).
+exclude = ["vendor/lingua"]
 
 [workspace.package]
 version = "0.1.0"

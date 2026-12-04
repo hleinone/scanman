@@ -34,8 +34,9 @@ Decisions made while building Phase 2, and what was left for later. The plan
   ruled lines or specks, and would otherwise trigger "text at the edge".
 - **Languages offered** (BCP 47 → Tesseract): en eng, fi fin, sv swe, de deu, fr fra,
   es spa, it ita, nl nld, da dan, no/nb/nn nor, et est, pt por, pl pol. Latin script only
-  for now, since the bundled detection model reads Latin script; `lingua` is built with
-  just these 13 languages.
+  for now, since the bundled detection model reads Latin script; `lingua` knows
+  just these 13 languages, and reads each one's data once it's downloaded (see "Detection
+  data per language" below).
 - **Models**: `tessdata_best` at tag **4.1.0** (its files are identical to the repository's
   head; checked by GitHub blob id), SHA-256 of each kept in `languages.rs` (taken from
   tesseract-rs's pinned table, verified by downloading fin, eng and swe). Downloaded into the
@@ -49,9 +50,9 @@ Decisions made while building Phase 2, and what was left for later. The plan
 - **Detection for `und`**: OSD (legacy engine) gives the script; a non-Latin script with
   confidence ≥ 2 stops with "script not supported". Then the quick Latin pass, `lingua` on
   its text (at least 20 letters, else the quick pass's lines are kept and no language is
-  set), then the real pass. A second language with ≥ 30 % of `lingua`'s confidence is read
-  along (`fin+swe`) only when its model is already downloaded; a missing first model makes
-  the page wait (`OcrError::ModelMissing`). The detected language is stored on the page
+  set), then the real pass. `lingua` chooses only among downloaded languages, so the models
+  for the result are always there. A second language with ≥ 30 % of `lingua`'s confidence is
+  read along (`fin+swe`). The detected language is stored on the page
   (`Page::detected_language`, new optional field, no format change). OSD's page
   orientation isn't used yet: there's no check for an upside-down page.
 - **Hard-to-read threshold recalibrated to 0.75** (was 0.5 for Vision). From generated
@@ -162,10 +163,49 @@ Decisions made while building Phase 2, and what was left for later. The plan
   `tauri build --target universal-apple-darwin`. From a warm cache it takes about 2 minutes.
   It has no Voikko, since spelling comes later as its own helper program.
 - Only system libraries are linked (`otool -L`), and the bundle holds both architectures.
-- **Size**: 180 MiB. Of that, the binary is 169 MiB and the detection models are 11 MiB.
-  Most of the binary is lingua's 13 language models (about 5 MB each, for each
-  architecture). Options for later:
-  - Load lingua's models from files that are downloaded with each language.
-  - Detect from fewer languages.
-  - Ship separate arm64 and x86_64 downloads.
-  Compression in a zip or DMG makes the download smaller than the bundle.
+- **Size**: 54 MiB now (21 MB zipped). The first build was 180 MiB; most of that was
+  lingua's 13 language models, about 5 MB each, compiled in once for each architecture. Hannu chose to download them with each
+  language instead (below).
+
+## Detection data per language (Hannu's choice)
+
+- `vendor/lingua` is lingua 1.8.0 (Apache-2.0) changed to read its models from a folder
+  instead of compiling them in. `lingua::set_models_directory` names the folder, which holds
+  one subfolder per language (`fi/ngrams.fst`, …). Only `src/file.rs`, `src/lib.rs` and
+  `Cargo.toml` differ from upstream; `vendor/lingua/README-SCANMAN.md` lists the changes. It
+  is outside the workspace, so the workspace lints don't apply to it.
+- **The download**: each language's data is the `models` folder of its
+  `lingua-<language>-language-model` 1.3.0 crate.
+  - The crate comes from static.crates.io, pinned, and is checked against the SHA-256 that
+    crates.io and `Cargo.lock` record (`languages::DETECTION`). Its three `.fst` files are
+    unpacked into `<downloads>/lingua/<ISO 639-1>/`, then put in place with a rename.
+  - Each download is 2.2–3.8 MB compressed and about 5 MB unpacked. The files match the ones
+    the crate compiled in byte for byte.
+- **One download per language**: downloading a language fetches whatever is missing of its
+  Tesseract model and its detection data. A language counts as downloaded only when both are
+  there. The sizes shown are what's left to download. A Tesseract model downloaded before this
+  change (only on the development machine) gets its detection data the next time the language
+  is downloaded.
+- **"Detect automatically"** chooses among the downloaded languages: the quick Latin pass,
+  then lingua restricted to those languages.
+  - With one language downloaded, every page is read in it.
+  - With none, reading stops with `NoDetectionLanguages`, which has its own message.
+  - A detector is cached per set of downloaded languages and rebuilt when the set changes.
+- **In the UI**:
+  - When a set is on "Detect automatically", the toolbar says which languages it chooses
+    among, or that it needs a downloaded language first.
+  - **Languages…** lists all languages, each with Download (size), its progress, or
+    Downloaded.
+  - "Detect automatically" can't be picked in the language menu until a language is
+    downloaded.
+  - A new set starts in the last language chosen. If that was "detect" and nothing is
+    downloaded, it starts in the UI's language instead (Finnish on a Finnish Mac, else
+    English), with its Download button.
+- **A fresh install**:
+  - Nothing is downloaded, and "Detect automatically" is greyed out.
+  - Making a set offers the UI's language, and the toolbar shows "Download (18 MB)". Scanning
+    works before the download, and the scanned pages wait in the reading list ("1 page waits
+    for the Finnish language model (18 MB)", with a Download button).
+  - Once the download finishes, the waiting pages are read, and "Detect automatically"
+    becomes available, choosing among the downloaded languages.
+

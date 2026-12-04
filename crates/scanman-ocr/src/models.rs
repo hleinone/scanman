@@ -1,5 +1,6 @@
-//! Where the Tesseract models are: language models downloaded on demand into the
-//! application's data folder, and the two detection models bundled with the application.
+//! Where the models are: each language's Tesseract model and its `lingua` detection data,
+//! downloaded together on demand into the application's data folder, and the two Tesseract
+//! detection models (script and orientation, Latin quick pass) bundled with the application.
 //!
 //! Every download comes from a pinned release and is checked against a SHA-256 kept here, so
 //! a changed or broken file is refused. Downloads resume after an interruption and are put in
@@ -12,7 +13,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use sha2::{Digest, Sha256};
 
-use crate::languages::OcrLanguage;
+use crate::languages::{DetectionData, OcrLanguage};
+
+/// lingua's model files in each language's folder.
+pub const DETECTION_FILES: [&str; 3] = ["ngrams.fst", "unique-ngrams.fst", "mostcommon-ngrams.fst"];
 
 /// Tesseract's orientation and script model (the same file in `tessdata_fast` and
 /// `tessdata_best`), bundled.
@@ -60,6 +64,8 @@ pub enum DownloadError {
     Cancelled,
     #[error("not a traineddata file")]
     NotTraineddata,
+    #[error("{0} doesn't hold lingua's model files")]
+    NotDetectionData(String),
 }
 
 fn io(path: &Path) -> impl FnOnce(std::io::Error) -> DownloadError + '_ {
@@ -88,41 +94,125 @@ impl ModelStore {
         self.bundled.as_deref()
     }
 
-    pub fn is_downloaded(&self, language: &OcrLanguage) -> bool {
+    /// The folder `lingua` reads detection data from: one subfolder per language.
+    pub fn detection_dir(&self) -> PathBuf {
+        self.downloads.join("lingua")
+    }
+
+    /// Whether `language` can be read: its Tesseract model is there.
+    pub fn has_text_model(&self, language: &OcrLanguage) -> bool {
         self.downloads.join(language.file_name()).is_file()
     }
 
-    /// Whether the models for detecting the language are there.
+    /// Whether `language` can be detected: its `lingua` data is there.
+    pub fn has_detection(&self, language: &OcrLanguage) -> bool {
+        let folder = self.detection_dir().join(language.detection().folder());
+        DETECTION_FILES.iter().all(|f| folder.join(f).is_file())
+    }
+
+    /// Both are there: the language can be read and detected.
+    pub fn is_downloaded(&self, language: &OcrLanguage) -> bool {
+        self.has_text_model(language) && self.has_detection(language)
+    }
+
+    /// What's left to download for `language`, in bytes.
+    pub fn download_size(&self, language: &OcrLanguage) -> u64 {
+        let text = if self.has_text_model(language) { 0 } else { language.size };
+        let detection = if self.has_detection(language) { 0 } else { language.detection().size };
+        text + detection
+    }
+
+    /// Whether the bundled models for "Detect automatically" are there (script detection and
+    /// the Latin quick pass). Choosing the language also needs a downloaded language.
     pub fn can_detect(&self) -> bool {
         self.bundled.as_ref().is_some_and(|b| b.join(OSD.file_name()).is_file() && b.join(LATIN.file_name()).is_file())
     }
 
-    /// Downloads `language`'s model, calling `progress(done, total)` as bytes arrive. Does
-    /// nothing if it's already there.
+    /// Downloads what's missing of `language`'s Tesseract model and detection data, calling
+    /// `progress(done, total)` as bytes arrive. Does nothing if both are there.
     pub fn download(
         &self,
         language: &OcrLanguage,
         progress: &mut dyn FnMut(u64, u64),
         cancel: &AtomicBool,
     ) -> Result<(), DownloadError> {
-        let target = self.downloads.join(language.file_name());
-        if target.is_file() {
-            return Ok(());
+        let total = self.download_size(language);
+        let mut before = 0;
+        if !self.has_text_model(language) {
+            let target = self.downloads.join(language.file_name());
+            fs::create_dir_all(&self.downloads).map_err(io(&self.downloads))?;
+            let part = self.downloads.join(format!(".{}.part", language.file_name()));
+            fetch(&language.url(), &part, language.size, &mut |done, _| progress(done, total), cancel)?;
+            verify(&part, &language.url(), language.sha256)?;
+            fs::rename(&part, &target).map_err(io(&target))?;
+            before = language.size;
         }
-        fs::create_dir_all(&self.downloads).map_err(io(&self.downloads))?;
-        let part = self.downloads.join(format!(".{}.part", language.file_name()));
-        fetch(&language.url(), &part, language.size, progress, cancel)?;
-        verify(&part, &language.url(), language.sha256)?;
-        fs::rename(&part, &target).map_err(io(&target))
+        if !self.has_detection(language) {
+            self.download_detection(language.detection(), &mut |done, _| progress(before + done, total), cancel)?;
+        }
+        Ok(())
     }
 
-    /// Removes a downloaded model.
+    fn download_detection(
+        &self,
+        data: &DetectionData,
+        progress: &mut dyn FnMut(u64, u64),
+        cancel: &AtomicBool,
+    ) -> Result<(), DownloadError> {
+        let dir = self.detection_dir();
+        fs::create_dir_all(&dir).map_err(io(&dir))?;
+        let part = dir.join(format!(".{}.crate.part", data.folder()));
+        fetch(&data.url(), &part, data.size, progress, cancel)?;
+        verify(&part, &data.url(), data.sha256)?;
+        let unpacked = dir.join(format!(".{}.unpacked", data.folder()));
+        _ = fs::remove_dir_all(&unpacked);
+        let result = unpack_detection(&part, &unpacked, &data.url());
+        _ = fs::remove_file(&part);
+        result?;
+        let target = dir.join(data.folder());
+        _ = fs::remove_dir_all(&target);
+        fs::rename(&unpacked, &target).map_err(io(&target))
+    }
+
+    /// Removes a downloaded language: its Tesseract model and its detection data.
     pub fn remove(&self, language: &OcrLanguage) -> Result<(), DownloadError> {
         let target = self.downloads.join(language.file_name());
         match fs::remove_file(&target) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io(&target)(e)),
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(io(&target)(e)),
+            _ => {}
+        }
+        let folder = self.detection_dir().join(language.detection().folder());
+        match fs::remove_dir_all(&folder) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io(&folder)(e)),
             _ => Ok(()),
         }
+    }
+}
+
+/// Takes lingua's model files out of a language model crate (a `.tar.gz` holding
+/// `<crate>-<version>/models/*.fst`) into `dir`.
+fn unpack_detection(archive: &Path, dir: &Path, url: &str) -> Result<(), DownloadError> {
+    let file = File::open(archive).map_err(io(archive))?;
+    let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(file));
+    fs::create_dir_all(dir).map_err(io(dir))?;
+    let broken = |_| DownloadError::NotDetectionData(url.to_owned());
+    for entry in tar.entries().map_err(broken)? {
+        let mut entry = entry.map_err(broken)?;
+        let path = entry.path().map_err(broken)?.into_owned();
+        let mut parts = path.components().skip(1);
+        let (Some(folder), Some(name), None) = (parts.next(), parts.next(), parts.next()) else { continue };
+        let name = name.as_os_str().to_string_lossy().into_owned();
+        if folder.as_os_str() == "models" && DETECTION_FILES.contains(&name.as_str()) {
+            let target = dir.join(&name);
+            let mut out = File::create(&target).map_err(io(&target))?;
+            std::io::copy(&mut entry, &mut out).map_err(io(&target))?;
+        }
+    }
+    if DETECTION_FILES.iter().all(|f| dir.join(f).is_file()) {
+        Ok(())
+    } else {
+        _ = fs::remove_dir_all(dir);
+        Err(DownloadError::NotDetectionData(url.to_owned()))
     }
 }
 
@@ -299,6 +389,44 @@ mod tests {
         assert_eq!(sha256_of(&path).unwrap(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     }
 
+    /// A made-up language model crate: lingua's three files plus others that are left out.
+    fn model_crate(path: &Path, with_all: bool) {
+        let file = File::create(path).unwrap();
+        let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(file, flate2::Compression::fast()));
+        let mut add = |name: &str, data: &[u8]| {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(data.len() as u64);
+            header.set_mode(0o644);
+            header.set_cksum();
+            tar.append_data(&mut header, format!("lingua-x-language-model-1.3.0/{name}"), data).unwrap();
+        };
+        add("Cargo.toml", b"[package]");
+        add("testdata/sentences.txt", b"Tama on lause.");
+        add("models/ngrams.fst", b"n");
+        add("models/unique-ngrams.fst", b"u");
+        if with_all {
+            add("models/mostcommon-ngrams.fst", b"m");
+        }
+        tar.into_inner().unwrap().finish().unwrap();
+    }
+
+    #[test]
+    fn detection_data_is_taken_out_of_the_crate() {
+        let dir = tempfile::tempdir().unwrap();
+        let archive = dir.path().join("x.crate");
+        model_crate(&archive, true);
+        let out = dir.path().join("fi");
+        unpack_detection(&archive, &out, "u").unwrap();
+        assert_eq!(fs::read(out.join("unique-ngrams.fst")).unwrap(), b"u");
+        let mut names: Vec<_> = fs::read_dir(&out).unwrap().map(|e| e.unwrap().file_name()).collect();
+        names.sort();
+        assert_eq!(names, ["mostcommon-ngrams.fst", "ngrams.fst", "unique-ngrams.fst"]);
+        model_crate(&archive, false);
+        let out = dir.path().join("sv");
+        assert!(matches!(unpack_detection(&archive, &out, "u"), Err(DownloadError::NotDetectionData(_))));
+        assert!(!out.exists(), "an incomplete folder isn't left behind");
+    }
+
     #[test]
     fn store_paths() {
         let dir = tempfile::tempdir().unwrap();
@@ -308,11 +436,19 @@ mod tests {
         assert!(!store.can_detect());
         fs::create_dir_all(store.downloads_dir()).unwrap();
         fs::write(store.downloads_dir().join("fin.traineddata"), b"x").unwrap();
+        assert!(store.has_text_model(fin));
+        assert!(!store.is_downloaded(fin), "no detection data yet");
+        assert_eq!(store.download_size(fin), fin.detection().size);
+        let lingua = store.detection_dir().join("fi");
+        fs::create_dir_all(&lingua).unwrap();
+        DETECTION_FILES.iter().for_each(|f| fs::write(lingua.join(f), b"x").unwrap());
         assert!(store.is_downloaded(fin));
+        assert_eq!(store.download_size(fin), 0);
         // Already there: nothing is fetched.
         store.download(fin, &mut |_, _| panic!("no download"), &AtomicBool::new(false)).unwrap();
         store.remove(fin).unwrap();
         store.remove(fin).unwrap();
-        assert!(!store.is_downloaded(fin));
+        assert!(!store.has_text_model(fin) && !store.has_detection(fin));
+        assert_eq!(store.download_size(fin), fin.download_size());
     }
 }

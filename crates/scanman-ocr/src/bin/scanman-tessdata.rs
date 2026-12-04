@@ -1,7 +1,7 @@
 //! Fetches Tesseract models for building and testing Scanman.
 //!
 //!     scanman-tessdata bundled DIR            osd + Latin (word list dropped), to bundle
-//!     scanman-tessdata download DIR fin eng   language models, as the application does
+//!     scanman-tessdata download DIR fin eng   languages (model and detection data), as the application does
 
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;

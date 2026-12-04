@@ -58,7 +58,9 @@
       {/if}
       {#each reading.waiting as w (w.model)}
         <div class="waiting">
-          <span>{t("reading-waiting", { pages: w.pages, language: modelName(w.model), size: megabytes(w.size) })}</span>
+          <span>{w.pages
+            ? t("reading-waiting", { pages: w.pages, language: modelName(w.model), size: megabytes(w.size) })
+            : t("reading-download-language", { language: modelName(w.model), size: megabytes(w.size) })}</span>
           {#if w.downloading === null}
             <button class="primary" onclick={() => ondownload(w.model)}>{t("reading-download")}</button>
           {:else}

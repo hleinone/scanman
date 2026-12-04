@@ -1,5 +1,6 @@
 //! The text languages Scanman reads: BCP 47 tags mapped to Tesseract's model names, the
-//! `tessdata_best` file of each (pinned and checked) and its `lingua` language for detection.
+//! `tessdata_best` file of each (pinned and checked) and its `lingua` language and detection
+//! data.
 
 use lingua::Language;
 use scanman_core::TextLanguage;
@@ -47,6 +48,120 @@ pub const LANGUAGES: &[OcrLanguage] = &[
     lang("pl", "pol", "e80cc4cefbdface06e9223f43f089556b9dcf104020fbc0a200f6863c57d4405", 11978867, Language::Polish),
 ];
 
+/// The version of lingua's language model crates the detection data comes from.
+pub const LINGUA_MODELS_VERSION: &str = "1.3.0";
+pub const CRATES_URL: &str = "https://static.crates.io/crates";
+
+/// A language's detection data for `lingua`: the `models` folder of its
+/// `lingua-<name>-language-model` crate on crates.io, downloaded with the language's
+/// Tesseract model. The SHA-256 is the crate file's, as crates.io and `Cargo.lock` record it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DetectionData {
+    pub lingua: Language,
+    /// The crate's language name (`finnish`).
+    pub name: &'static str,
+    pub sha256: &'static str,
+    /// The crate file's size in bytes.
+    pub size: u64,
+}
+
+impl DetectionData {
+    pub fn crate_name(&self) -> String {
+        format!("lingua-{}-language-model", self.name)
+    }
+
+    pub fn url(&self) -> String {
+        let name = self.crate_name();
+        format!("{CRATES_URL}/{name}/{name}-{LINGUA_MODELS_VERSION}.crate")
+    }
+
+    /// The folder name in the models directory lingua reads (`fi`).
+    pub fn folder(&self) -> String {
+        self.lingua.iso_code_639_1().to_string()
+    }
+}
+
+const DETECTION: &[DetectionData] = &[
+    DetectionData {
+        lingua: Language::Bokmal,
+        name: "bokmal",
+        sha256: "b443b1ec0498bcf43594f9bf65ae8f5660b5bf21eb769950a245ced8e376ac23",
+        size: 2954632,
+    },
+    DetectionData {
+        lingua: Language::Danish,
+        name: "danish",
+        sha256: "363953413132601a06fe0cae1fffb5d519d0cfb378049cc78b3893edd03a194f",
+        size: 3283961,
+    },
+    DetectionData {
+        lingua: Language::Dutch,
+        name: "dutch",
+        sha256: "fe0da523f4726c05ed557b5a309315c1c161a5ec9ca6036c6c1c799ce492b698",
+        size: 3238585,
+    },
+    DetectionData {
+        lingua: Language::English,
+        name: "english",
+        sha256: "97102de08b134a49f1cce05a1b6f5bf08ef21fe858074ae2b794e7892c43dd4b",
+        size: 2589587,
+    },
+    DetectionData {
+        lingua: Language::Estonian,
+        name: "estonian",
+        sha256: "7095f107a6e89147a9066db6a3f9e1b0a4706323d59a4bb58fa8218d74c1fde8",
+        size: 3343172,
+    },
+    DetectionData {
+        lingua: Language::Finnish,
+        name: "finnish",
+        sha256: "f5b3c44089812704148c89dbe77fb34122c2f6e8182bbf0f72ea69c92e948e9e",
+        size: 3239332,
+    },
+    DetectionData {
+        lingua: Language::French,
+        name: "french",
+        sha256: "45508227e42c9cc5eb202e17c4c40e38ea7b9be9421faeb3ab0fb7ac37d9c681",
+        size: 2558887,
+    },
+    DetectionData {
+        lingua: Language::German,
+        name: "german",
+        sha256: "f584da803e8c135ea22dd3ed321a6b3e2ff3465559606be0a597924ecd465cb2",
+        size: 3463282,
+    },
+    DetectionData {
+        lingua: Language::Italian,
+        name: "italian",
+        sha256: "83a87385ee42f6a0306df81066d4f77c225a337137fc15978a4b319c6bcf4bfe",
+        size: 2190758,
+    },
+    DetectionData {
+        lingua: Language::Polish,
+        name: "polish",
+        sha256: "72eb03e7940b3178c152138a16976e374ed0a3ddc80dc6f0b56984ab1189cb67",
+        size: 3761854,
+    },
+    DetectionData {
+        lingua: Language::Portuguese,
+        name: "portuguese",
+        sha256: "432eda7984456055033ffa168037be9afe0f5c9ecd891bf5f27435247d496b47",
+        size: 2297653,
+    },
+    DetectionData {
+        lingua: Language::Spanish,
+        name: "spanish",
+        sha256: "56395a8d96c892130a9efb433c5f042977fb75ae5fb6e0058c8814a947459137",
+        size: 2505036,
+    },
+    DetectionData {
+        lingua: Language::Swedish,
+        name: "swedish",
+        sha256: "77c965c5b11d6e1e619a98e393d16f73a0754cb05b5b067b537fd25e9b74bec0",
+        size: 3552321,
+    },
+];
+
 const fn lang(tag: &'static str, code: &'static str, sha256: &'static str, size: u64, lingua: Language) -> OcrLanguage {
     OcrLanguage { tag, code, sha256, size, lingua }
 }
@@ -62,6 +177,16 @@ impl OcrLanguage {
 
     pub fn url(&self) -> String {
         format!("{TESSDATA_BEST_URL}/{TESSDATA_BEST_TAG}/{}", self.file_name())
+    }
+
+    /// Its detection data for `lingua`.
+    pub fn detection(&self) -> &'static DetectionData {
+        DETECTION.iter().find(|d| d.lingua == self.lingua).expect("every language has detection data")
+    }
+
+    /// Both downloads together, in bytes.
+    pub fn download_size(&self) -> u64 {
+        self.size + self.detection().size
     }
 }
 
@@ -114,5 +239,18 @@ mod tests {
             assert_eq!(LANGUAGES.iter().filter(|o| o.code == l.code).count(), 1);
         }
         assert!(for_code("fin").unwrap().url().ends_with("/4.1.0/fin.traineddata"));
+        assert_eq!(DETECTION.len(), LANGUAGES.len());
+        for l in LANGUAGES {
+            let d = l.detection();
+            assert_eq!(d.sha256.len(), 64, "{}", d.name);
+            assert!(d.size > 1_000_000, "{}", d.name);
+        }
+        let fi = for_code("fin").unwrap().detection();
+        assert_eq!(
+            fi.url(),
+            "https://static.crates.io/crates/lingua-finnish-language-model/lingua-finnish-language-model-1.3.0.crate"
+        );
+        assert_eq!(fi.folder(), "fi");
+        assert_eq!(for_code("nor").unwrap().detection().folder(), "nb");
     }
 }

@@ -11,12 +11,15 @@ rust-version.workspace = true
 scanman-core = { path = "../scanman-core" }
 image = { version = "0.25", default-features = false }
 tesseract-rs = "0.6.1"
-lingua = { version = "1.8", default-features = false, features = [
+# Reads its models from downloaded files (vendor/lingua/README-SCANMAN.md).
+lingua = { path = "../../vendor/lingua", default-features = false, features = [
     "english", "finnish", "swedish", "german", "french", "spanish", "italian", "dutch",
     "danish", "bokmal", "estonian", "portuguese", "polish",
 ] }
 ureq = "3"
 sha2 = "0.10"
+flate2 = "1"
+tar = "0.4"
 thiserror.workspace = true
 
 [dev-dependencies]
