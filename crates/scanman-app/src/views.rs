@@ -162,6 +162,8 @@ pub struct ReadingView {
 pub struct LanguageChoice {
     /// BCP 47; `und` for "detect".
     pub tag: String,
+    /// Tesseract's model name, for downloading it; none for "detect".
+    pub model: Option<String>,
     pub downloaded: bool,
     pub size: u64,
 }

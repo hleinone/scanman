@@ -1,0 +1,303 @@
+//! Scanman's window: a thin Tauri adapter. Each command forwards to `scanman_app::App`, each
+//! of its events goes to the webview as `scanman`, and page images and thumbnails are served
+//! through the `scanman:` URI scheme. No application logic lives here.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use scanman_app::views::{LanguageChoice, PageDetail, ReadingView, ScannerView, SetId, SetRow, SetView};
+use scanman_app::{App, AppConfig, AppResult, Event};
+use scanman_core::bin::SystemTrash;
+use scanman_ocr::{ModelStore, Tesseract};
+use tauri::http::{Request, Response, StatusCode};
+use tauri::{Emitter, Manager, RunEvent, State};
+use uuid::Uuid;
+
+/// The library of this version until 1.0: kept apart from the Swift version's `Scanman`.
+const LIBRARY_FOLDER: &str = "Scanman 2";
+
+// MARK: Commands. Async, so they run off the main thread, which ImageCaptureCore needs free.
+
+#[tauri::command]
+async fn sets(app: State<'_, App>) -> AppResult<Vec<SetRow>> {
+    Ok(app.sets())
+}
+
+#[tauri::command]
+async fn library_root(app: State<'_, App>) -> AppResult<String> {
+    Ok(app.library_root().display().to_string())
+}
+
+#[tauri::command]
+async fn languages(app: State<'_, App>) -> AppResult<Vec<LanguageChoice>> {
+    Ok(app.languages())
+}
+
+#[tauri::command]
+async fn last_language(app: State<'_, App>) -> AppResult<String> {
+    Ok(app.last_language())
+}
+
+#[tauri::command]
+async fn create_set(app: State<'_, App>, name: String, language: String, untitled: String) -> AppResult<SetId> {
+    app.create_set(&name, &language, &untitled)
+}
+
+#[tauri::command]
+async fn rename_set(app: State<'_, App>, set: String, name: String) -> AppResult<SetId> {
+    app.rename_set(&set, &name)
+}
+
+#[tauri::command]
+async fn delete_set(app: State<'_, App>, set: String) -> AppResult<()> {
+    app.delete_set(&set)
+}
+
+#[tauri::command]
+async fn set_language(app: State<'_, App>, set: String, language: String) -> AppResult<()> {
+    app.set_language(&set, &language)
+}
+
+#[tauri::command]
+async fn open_set(app: State<'_, App>, set: String) -> AppResult<SetView> {
+    app.open_set(&set)
+}
+
+#[tauri::command]
+async fn set_view(app: State<'_, App>, set: String) -> AppResult<SetView> {
+    app.set_view(&set)
+}
+
+#[tauri::command]
+async fn page(app: State<'_, App>, set: String, page: Uuid) -> AppResult<PageDetail> {
+    app.page(&set, page)
+}
+
+#[tauri::command]
+async fn read_page(app: State<'_, App>, set: String, page: Uuid) -> AppResult<()> {
+    app.read_page(&set, page)
+}
+
+#[tauri::command]
+async fn edit_page_text(app: State<'_, App>, set: String, page: Uuid, text: String) -> AppResult<()> {
+    app.edit_page_text(&set, page, text)
+}
+
+#[tauri::command]
+async fn flush_drafts(app: State<'_, App>) -> AppResult<()> {
+    app.flush_drafts();
+    Ok(())
+}
+
+#[tauri::command]
+async fn set_issue_dismissed(
+    app: State<'_, App>,
+    set: String,
+    page: Uuid,
+    issue: usize,
+    dismissed: bool,
+) -> AppResult<()> {
+    app.set_issue_dismissed(&set, page, issue, dismissed)
+}
+
+#[tauri::command]
+async fn rotate_page(app: State<'_, App>, set: String, page: Uuid, clockwise: bool) -> AppResult<()> {
+    app.rotate_page(&set, page, clockwise)
+}
+
+#[tauri::command]
+async fn remove_page(app: State<'_, App>, set: String, page: Uuid) -> AppResult<()> {
+    app.remove_page(&set, page)
+}
+
+#[tauri::command]
+async fn move_pages(app: State<'_, App>, set: String, from: Vec<usize>, to: usize) -> AppResult<()> {
+    app.move_pages(&set, &from, to)
+}
+
+#[tauri::command]
+async fn reading(app: State<'_, App>) -> AppResult<ReadingView> {
+    Ok(app.reading())
+}
+
+#[tauri::command]
+async fn download_model(app: State<'_, App>, model: String) -> AppResult<()> {
+    app.download_model(&model)
+}
+
+#[tauri::command]
+async fn scanner(app: State<'_, App>) -> AppResult<ScannerView> {
+    Ok(app.scanner())
+}
+
+#[tauri::command]
+async fn set_scan_settings(app: State<'_, App>, dpi: u32, color: bool, scanner: Option<String>) -> AppResult<()> {
+    app.set_scan_settings(dpi, color, scanner);
+    Ok(())
+}
+
+#[tauri::command]
+async fn scan(app: State<'_, App>, set: String, replace: Option<Uuid>) -> AppResult<()> {
+    app.scan(&set, replace)
+}
+
+#[tauri::command]
+async fn cancel_scan(app: State<'_, App>) -> AppResult<()> {
+    app.cancel_scan();
+    Ok(())
+}
+
+// MARK: Images: scanman://localhost/page/<set>/<page>?v=… and /thumb/<set>/<page>?size=…&v=…
+
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && let Some(b) = s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok())
+        {
+            out.push(b);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn image_response(app: &App, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+    let not_found = || Response::builder().status(StatusCode::NOT_FOUND).body(Vec::new()).unwrap();
+    let parts: Vec<&str> = request.uri().path().trim_start_matches('/').split('/').collect();
+    let [kind, set, page] = parts[..] else { return not_found() };
+    let (set, Ok(page)) = (percent_decode(set), Uuid::parse_str(page)) else { return not_found() };
+    let query = request.uri().query().unwrap_or("");
+    let size = query.split('&').find_map(|kv| kv.strip_prefix("size=")).and_then(|v| v.parse().ok()).unwrap_or(240);
+    let (bytes, mime) = match kind {
+        "thumb" => match app.thumbnail(&set, page, size) {
+            Ok(jpeg) => (jpeg.as_ref().clone(), "image/jpeg"),
+            Err(_) => return not_found(),
+        },
+        "page" => {
+            let Ok(path) = app.page_image(&set, page) else { return not_found() };
+            let mime = match path.extension().and_then(|e| e.to_str()).map(str::to_lowercase).as_deref() {
+                Some("jpg" | "jpeg") => "image/jpeg",
+                Some("tif" | "tiff") => "image/tiff",
+                _ => "image/png",
+            };
+            match std::fs::read(&path) {
+                Ok(bytes) => (bytes, mime),
+                Err(_) => return not_found(),
+            }
+        }
+        _ => return not_found(),
+    };
+    Response::builder()
+        .header("Content-Type", mime)
+        // The address carries the image version, so a cached copy is never stale.
+        .header("Cache-Control", "max-age=31536000, immutable")
+        .header("Access-Control-Allow-Origin", "*")
+        .body(bytes)
+        .unwrap()
+}
+
+// MARK: Start
+
+/// The bundled detection models: in the application's resources, or when run from the
+/// source tree, where `scanman-tessdata bundled` puts them.
+fn bundled_tessdata(app: &tauri::AppHandle) -> Option<PathBuf> {
+    let bundled = app.path().resource_dir().ok().map(|r| r.join("tessdata"));
+    let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/tessdata/bundled");
+    bundled.into_iter().chain([source]).find(|d| d.join("osd.traineddata").is_file())
+}
+
+fn start(app: &tauri::AppHandle) -> Result<App, Box<dyn std::error::Error>> {
+    let data = app.path().app_data_dir()?;
+    let config = app.path().app_config_dir()?;
+    let library = std::env::var_os("SCANMAN_LIBRARY")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| app.path().document_dir().unwrap_or_else(|_| PathBuf::from(".")).join(LIBRARY_FOLDER));
+    let store = ModelStore::new(data.join("tessdata"), bundled_tessdata(app));
+    let handle = app.clone();
+    let sink = Arc::new(move |event: Event| {
+        _ = handle.emit("scanman", event);
+    });
+    let started = App::start(
+        AppConfig {
+            library,
+            settings: config.join("settings.json"),
+            bin: Arc::new(SystemTrash),
+            scanner: scanman_scan::system_backend(),
+            ocr: Arc::new(Tesseract::new(store.clone())),
+            models: Arc::new(store),
+            readers: 2,
+            look_for_scanners: Duration::from_secs(8),
+        },
+        sink,
+    )?;
+    Ok(started)
+}
+
+fn main() {
+    let app = tauri::Builder::default()
+        .register_asynchronous_uri_scheme_protocol("scanman", |ctx, request, responder| {
+            let app = ctx.app_handle().state::<App>().inner().clone();
+            std::thread::spawn(move || responder.respond(image_response(&app, &request)));
+        })
+        .setup(|app| {
+            let started = start(app.handle())?;
+            app.manage(started);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            sets,
+            library_root,
+            languages,
+            last_language,
+            create_set,
+            rename_set,
+            delete_set,
+            set_language,
+            open_set,
+            set_view,
+            page,
+            read_page,
+            edit_page_text,
+            flush_drafts,
+            set_issue_dismissed,
+            rotate_page,
+            remove_page,
+            move_pages,
+            reading,
+            download_model,
+            scanner,
+            set_scan_settings,
+            scan,
+            cancel_scan,
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building the Tauri application");
+    app.run(|handle, event| {
+        if let RunEvent::Exit = event
+            && let Some(app) = handle.try_state::<App>()
+        {
+            app.stop();
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn set_names_in_addresses_are_decoded() {
+        assert_eq!(percent_decode("Kirjeet%201950"), "Kirjeet 1950");
+        assert_eq!(percent_decode("P%C3%B6yt%C3%A4kirjat"), "Pöytäkirjat");
+        assert_eq!(percent_decode("100%"), "100%");
+    }
+}

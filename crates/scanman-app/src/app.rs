@@ -384,9 +384,11 @@ impl App {
 
     /// The languages a set can be read in: "detect" first, then the models offered.
     pub fn languages(&self) -> Vec<LanguageChoice> {
-        let mut choices = vec![LanguageChoice { tag: TextLanguage::detect().to_string(), downloaded: true, size: 0 }];
+        let mut choices =
+            vec![LanguageChoice { tag: TextLanguage::detect().to_string(), model: None, downloaded: true, size: 0 }];
         choices.extend(LANGUAGES.iter().map(|l| LanguageChoice {
             tag: l.tag.to_owned(),
+            model: Some(l.code.to_owned()),
             downloaded: self.shared.models.is_downloaded(l),
             size: l.size,
         }));

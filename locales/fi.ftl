@@ -1,0 +1,167 @@
+# Scanmanin käyttöliittymä suomeksi. Puuttuvat tekstit näytetään englanniksi.
+# Sano "sovellus", ei koskaan "appi".
+
+## Sets
+
+sets-title = Asiakirjakokoelmat
+set-new = Uusi kokoelma
+set-new-help = Luo uusi asiakirjakokoelma
+set-new-title = Uusi asiakirjakokoelma
+set-untitled = Nimetön kokoelma
+set-name = Nimi
+set-rename = Nimeä uudelleen…
+set-rename-title = Nimeä asiakirjakokoelma uudelleen
+set-delete = Poista kokoelma…
+set-delete-title = Siirretäänkö kokoelma { $name } roskakoriin?
+set-delete-detail = Sen kansio skannauksineen ja teksteineen siirtyy roskakoriin, josta sen voi vielä palauttaa.
+set-pages = { $count ->
+    [one] 1 sivu
+   *[other] { $count } sivua
+}
+no-sets = Ei asiakirjakokoelmia
+no-sets-help = Jokainen kokoelma on oma kansionsa yhden asiakirjan skannatuille sivuille.
+no-set-selected = Valitse asiakirjakokoelma
+no-set-selected-help = Valitse kokoelma vasemmalta tai luo uusi.
+
+## Languages
+
+text-language = Tekstin kieli
+text-language-help = Kieli, jolla sivut on kirjoitettu. Tekstintunnistus käyttää sitä.
+language-detect = Tunnista automaattisesti
+language-download = Lataa ({ $size })
+language-not-downloaded = ei ladattu, { $size }
+language-change-detail = Jo luetut sivut säilyttävät tekstinsä. Lue sivu uudelleen, niin se luetaan uudella kielellä.
+detected-language = Tunnistettu: { $language }
+
+## Pages
+
+page-number = Sivu { $number }
+no-pages = Ei vielä sivuja
+no-pages-help = Aseta sivu tekstipuoli alaspäin skannerin kulmaan ja klikkaa Skannaa sivu.
+drag-help = Muuta sivujen järjestystä vetämällä.
+no-page-selected = Ei valittua sivua
+no-page-selected-help = Valitse sivu, niin näet skannauksen, tarkistuksen tuloksen ja tekstin.
+status-not-read = Ei vielä luettu
+status-reading = Luetaan…
+status-waiting = Odottaa kielimallia: { $language }
+status-ok = Ongelmia ei löytynyt
+status-warning = Tarkista tämä sivu
+status-error = Sivu voi olla rajautunut
+status-image-missing = Kuvatiedosto puuttuu
+page-edited = Korjattu käsin
+
+page-read-again = Lue uudelleen
+page-rotate-left = Käännä vasemmalle
+page-rotate-right = Käännä oikealle
+page-rescan = Skannaa uudelleen
+page-remove = Poista sivu
+page-move-first = Siirrä ensimmäiseksi
+page-move-last = Siirrä viimeiseksi
+page-remove-title = Poistetaanko sivu { $number }?
+page-remove-detail = Sen kuva siirtyy roskakoriin, ja sen teksti poistetaan kokoelmasta.
+page-rescan-title = Skannataanko sivu { $number } uudelleen?
+page-rescan-detail = Uusi skannaus luetaan alusta, joten tälle sivulle korjaamasi teksti menetetään.
+
+## Scan view
+
+fit-page = Sovita sivu
+fit-width = Sovita leveys
+scan-view-help = Siirrä sivua vetämällä. Zoomaa vierittämällä tai nipistämällä.
+page-image-alt = Sivun { $number } skannaus
+image-missing-detail = Tämän sivun kuvatiedostoa ei ole kokoelman pages-kansiossa. Sivu ja sen teksti säilyvät. Palauta tiedosto tai skannaa sivu uudelleen.
+
+## Page check
+
+check-title = Tarkistus
+check-fine = Teksti tai muste ei ulotu skannauksen reunoihin.
+check-not-read = Sivu tarkistetaan, kun se on luettu.
+issue-dismiss = Kuittaa
+issue-dismiss-help = Kuittaa: tarkistin tämän, ja se on kunnossa
+issue-restore = Palauta
+issue-dismissed = Kuitattu
+issue-text-at-edge = { $edge ->
+    [top] Teksti ulottuu yläreunaan asti, joten osa sivusta on luultavasti rajautunut pois. Siirrä sivua ja skannaa uudelleen.
+    [bottom] Teksti ulottuu alareunaan asti, joten osa sivusta on luultavasti rajautunut pois. Siirrä sivua ja skannaa uudelleen.
+    [left] Teksti ulottuu vasempaan reunaan asti, joten osa sivusta on luultavasti rajautunut pois. Siirrä sivua ja skannaa uudelleen.
+   *[right] Teksti ulottuu oikeaan reunaan asti, joten osa sivusta on luultavasti rajautunut pois. Siirrä sivua ja skannaa uudelleen.
+}
+issue-ink-at-edge = { $edge ->
+    [top] Aivan yläreunassa on mustetta. Tarkista, ettei sieltä ole rajautunut mitään pois.
+    [bottom] Aivan alareunassa on mustetta. Tarkista, ettei sieltä ole rajautunut mitään pois.
+    [left] Aivan vasemmassa reunassa on mustetta. Tarkista, ettei sieltä ole rajautunut mitään pois.
+   *[right] Aivan oikeassa reunassa on mustetta. Tarkista, ettei sieltä ole rajautunut mitään pois.
+}
+issue-tilted = Sivu on noin { $degrees }° vinossa. Suorista se skannerin kulmamerkkiä vasten ja skannaa uudelleen.
+issue-blank = Sivu näyttää tyhjältä. Tarkista, että se on asetettu tekstipuoli alaspäin.
+issue-no-text = Sivulta ei löytynyt tekstiä.
+issue-hard-to-read = Tekstiä oli vaikea lukea, mikä on tavallista käsialalle. Tarkista ja korjaa teksti oikealla.
+
+## Text
+
+text-title = Teksti
+text-empty = Ei vielä tekstiä.
+text-saved-help = Korjauksesi tallentuvat kirjoittaessasi.
+
+## Scanning
+
+scan-page = Skannaa sivu
+scan-page-help = Skannaa sivu ja lisää se loppuun
+scan-first-page = Skannaa ensimmäinen sivu
+scan-cancel = Keskeytä skannaus
+scan-settings = Skannausasetukset
+scanner = Skanneri
+scanner-looking = Etsitään skannereita…
+scanner-none = Skannereita ei löytynyt
+scanner-none-help = Tarkista, että skanneri on päällä ja yhdistetty.
+scanner-ready = Skanneri valmis
+scanner-connecting = Yhdistetään skanneriin…
+scanner-scanning = Skannataan… { $percent } %
+resolution = Tarkkuus
+dpi-150 = 150 dpi (nopea)
+dpi-300 = 300 dpi (suositus)
+dpi-600 = 600 dpi (pieni tai haalea teksti)
+color-mode = Väri
+color-gray = Harmaasävy
+color-color = Väri
+
+## Reading
+
+reading-progress = Luetaan sivuja… { $done } / { $total }
+reading-waiting = { $pages ->
+    [one] 1 sivu odottaa kielimallia: { $language } ({ $size }).
+   *[other] { $pages } sivua odottaa kielimallia: { $language } ({ $size }).
+}
+reading-download = Lataa
+reading-downloading = Ladataan… { $percent } %
+
+## Buttons
+
+ok = OK
+cancel = Peruuta
+create = Luo
+rename = Nimeä uudelleen
+delete = Siirrä roskakoriin
+remove = Poista
+rescan = Skannaa uudelleen
+close = Sulje
+
+## Errors
+
+error-title = Jokin meni vikaan
+error-on-page = Sivu { $number }: { $message }
+error-library = Kirjaston kansiota ei voitu lukea tai kirjoittaa.
+error-no-set = Kokoelmaa ei enää ole.
+error-no-page = Sivua ei enää ole.
+error-set-exists = Tämänniminen kokoelma on jo olemassa.
+error-save = Kokoelmaa ei voitu tallentaa.
+error-scanner-busy = Skannaus on jo käynnissä.
+error-no-scanner = Skanneria ei löytynyt. Tarkista, että skanneri on päällä ja yhdistetty.
+error-scanner-disconnected = Skannerin yhteys katkesi.
+error-scan-failed = Skannaus epäonnistui.
+error-read-failed = Sivua ei voitu lukea.
+error-unsupported-language = Tätä kieltä ei voi lukea.
+error-unsupported-script = Sivu on kirjoitettu kirjaimistolla, jota Scanman ei vielä osaa lukea.
+error-no-detection-models = Kielen tunnistukseen tarvittavat mallit puuttuvat. Valitse kokoelman tekstin kieli itse.
+error-download-failed = Kielimallia ei voitu ladata. Tarkista internetyhteys ja yritä uudelleen.
+error-image-failed = Sivun kuvaa ei voitu muuttaa.
+error-details = Tiedot: { $detail }

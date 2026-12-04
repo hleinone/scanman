@@ -1,0 +1,29 @@
+{
+  "name": "scanman",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check": "svelte-check --tsconfig ./tsconfig.json && node scripts/check-locales.mjs",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6",
+    "@codemirror/language": "^6",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
+    "@fluent/bundle": "^0.19",
+    "@tauri-apps/api": "~2.13"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@tauri-apps/cli": "~2.13",
+    "@tsconfig/svelte": "^5.0.9",
+    "svelte": "^5.60.1",
+    "svelte-check": "^4",
+    "typescript": "^5.9",
+    "vite": "^8.4.1"
+  }
+}

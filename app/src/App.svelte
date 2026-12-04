@@ -1,0 +1,437 @@
+<script lang="ts">
+  // The window: sets on the left, the chosen set's pages next to them, and the chosen page's
+  // scan, check and text. All state lives in the application; this asks for its view models
+  // again whenever an event says something changed.
+  import { onMount } from "svelte";
+  import {
+    api, isAppError, onEvent, pageImageUrl,
+    type AppError, type AppEvent, type LanguageChoice, type PageDetail, type PageRow,
+    type ReadingView, type ScannerView, type SetId, type SetRow, type SetView,
+  } from "./lib/api";
+  import { languageName, megabytes, t } from "./lib/i18n";
+  import { statusText } from "./lib/issues";
+  import Dialog from "./lib/Dialog.svelte";
+  import IssueList from "./lib/IssueList.svelte";
+  import LanguagePicker from "./lib/LanguagePicker.svelte";
+  import Menu, { type MenuItem } from "./lib/Menu.svelte";
+  import PageList from "./lib/PageList.svelte";
+  import ScanButton from "./lib/ScanButton.svelte";
+  import ScanView from "./lib/ScanView.svelte";
+  import Sidebar from "./lib/Sidebar.svelte";
+  import StatusIcon from "./lib/StatusIcon.svelte";
+  import TextEditor from "./lib/TextEditor.svelte";
+
+  let sets = $state<SetRow[]>([]);
+  let languages = $state<LanguageChoice[]>([]);
+  let current = $state<SetView | null>(null);
+  let selected = $state<string | null>(null);
+  let extra = $state<string[]>([]);
+  let detail = $state<PageDetail | null>(null);
+  let scanner = $state<ScannerView | null>(null);
+  let reading = $state<ReadingView | null>(null);
+  let errors = $state<(AppError & { id: number })[]>([]);
+  let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+
+  type DialogState =
+    | { kind: "newSet"; name: string; language: string }
+    | { kind: "renameSet"; set: SetRow; name: string }
+    | { kind: "deleteSet"; set: SetRow }
+    | { kind: "removePage"; page: PageRow }
+    | { kind: "rescan"; page: PageRow };
+  let dialog = $state<DialogState | null>(null);
+
+  /** The page shown in each set, to come back to it. */
+  const shownPages = new Map<SetId, string>();
+
+  // MARK: Errors
+
+  let errorIds = 0;
+  function report(e: unknown) {
+    const error: AppError = isAppError(e) ? e : { code: "library", page: null, detail: String(e) };
+    console.error(error);
+    errors = [...errors.slice(-3), { ...error, id: ++errorIds }];
+  }
+
+  function errorText(e: AppError): string {
+    const message = t(`error-${e.code.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())}`);
+    return e.page ? t("error-on-page", { number: e.page, message }) : message;
+  }
+
+  async function run(action: () => Promise<unknown>) {
+    try { await action(); } catch (e) { report(e); }
+  }
+
+  // MARK: Loading view models
+
+  async function loadSets() {
+    sets = await api.sets();
+  }
+
+  async function loadLanguages() {
+    languages = await api.languages();
+  }
+
+  async function openSet(id: SetId | null) {
+    await api.flushDrafts();
+    if (id === null) { current = null; selected = null; extra = []; return; }
+    const view = await api.openSet(id);
+    current = view;
+    extra = [];
+    selected = shownPages.get(id) ?? view.pages[0]?.id ?? null;
+    if (!view.pages.some((p) => p.id === selected)) selected = view.pages[0]?.id ?? null;
+  }
+
+  async function reloadSet() {
+    if (!current) return;
+    const id = current.id;
+    const view = await api.setView(id);
+    if (current?.id !== id) return;
+    const old = current.pages.findIndex((p) => p.id === selected);
+    current = view;
+    extra = extra.filter((x) => view.pages.some((p) => p.id === x));
+    if (!view.pages.some((p) => p.id === selected)) {
+      // The shown page went: show the one that took its place.
+      selected = view.pages[Math.min(Math.max(old, 0), view.pages.length - 1)]?.id ?? null;
+    }
+  }
+
+  async function loadDetail() {
+    if (!current || !selected) { detail = null; return; }
+    const set = current.id, page = selected;
+    try {
+      const d = await api.page(set, page);
+      if (current?.id === set && selected === page) detail = d;
+    } catch (e) {
+      if (!(isAppError(e) && e.code === "noPage")) report(e);
+    }
+  }
+
+  $effect(() => {
+    // A new page shown: remember it and load it.
+    if (current && selected) shownPages.set(current.id, selected);
+    selected;
+    void loadDetail();
+  });
+
+  function handle(e: AppEvent) {
+    switch (e.type) {
+      case "library":
+        void run(loadSets);
+        break;
+      case "set":
+        void run(loadSets);
+        if (e.set === current?.id) void run(reloadSet);
+        break;
+      case "page":
+        if (e.set === current?.id && e.page === selected) void loadDetail();
+        break;
+      case "scanned":
+        if (e.set === current?.id) {
+          void run(async () => {
+            await reloadSet();
+            if (e.select) { selected = e.page; extra = []; }
+          });
+        }
+        if (e.page === selected) void loadDetail();
+        break;
+      case "scanner": {
+        const { type: _, ...view } = e;
+        scanner = view;
+        break;
+      }
+      case "reading": {
+        const { type: _, ...view } = e;
+        reading = view;
+        void run(loadLanguages);
+        break;
+      }
+      case "error": {
+        const { type: _, ...error } = e;
+        report(error);
+        break;
+      }
+    }
+  }
+
+  onMount(() => {
+    const unlisten = onEvent(handle);
+    void run(async () => {
+      [sets, languages, scanner, reading] = await Promise.all([api.sets(), api.languages(), api.scanner(), api.reading()]);
+      if (sets.length) await openSet(sets[0].id);
+    });
+    return () => { void unlisten.then((f) => f()); };
+  });
+
+  // MARK: Actions
+
+  const selectedRow = $derived(current?.pages.find((p) => p.id === selected) ?? null);
+
+  async function newSet() {
+    dialog = { kind: "newSet", name: "", language: await api.lastLanguage() };
+  }
+
+  function setMenu(set: SetRow, x: number, y: number) {
+    menu = {
+      x, y,
+      items: [
+        { label: t("set-rename"), action: () => (dialog = { kind: "renameSet", set, name: set.name }) },
+        { label: t("set-delete"), action: () => (dialog = { kind: "deleteSet", set }), danger: true, separator: true },
+      ],
+    };
+  }
+
+  function pageMenu(page: PageRow, x: number, y: number) {
+    if (!current) return;
+    const set = current.id, last = current.pages.length;
+    const many = extra.length > 0;
+    const indices = () => current!.pages.flatMap((p, i) => (p.id === selected || extra.includes(p.id) ? [i] : []));
+    menu = {
+      x, y,
+      items: [
+        { label: t("page-read-again"), action: () => run(() => api.readPage(set, page.id)), disabled: many || page.status.kind === "imageMissing" },
+        { label: t("page-rotate-left"), action: () => run(() => api.rotatePage(set, page.id, false)), disabled: many || page.status.kind === "imageMissing", separator: true },
+        { label: t("page-rotate-right"), action: () => run(() => api.rotatePage(set, page.id, true)), disabled: many || page.status.kind === "imageMissing" },
+        { label: t("page-rescan"), action: () => rescan(page), disabled: many || scanner?.status.kind !== "ready" },
+        { label: t("page-move-first"), action: () => run(() => api.movePages(set, indices(), 0)), separator: true },
+        { label: t("page-move-last"), action: () => run(() => api.movePages(set, indices(), last)) },
+        { label: t("page-remove"), action: () => (dialog = { kind: "removePage", page }), disabled: many, danger: true, separator: true },
+      ],
+    };
+  }
+
+  function scan() {
+    if (current && scanner?.status.kind === "ready") void run(() => api.scan(current!.id, null));
+  }
+
+  function rescan(page: PageRow) {
+    if (!current) return;
+    if (page.edited) dialog = { kind: "rescan", page };
+    else void run(() => api.scan(current!.id, page.id));
+  }
+
+  async function confirmDialog() {
+    const d = dialog;
+    if (!d) return;
+    dialog = null;
+    await run(async () => {
+      switch (d.kind) {
+        case "newSet": {
+          const id = await api.createSet(d.name.trim(), d.language, t("set-untitled"));
+          await loadSets();
+          await openSet(id);
+          break;
+        }
+        case "renameSet": {
+          const id = await api.renameSet(d.set.id, d.name.trim());
+          const page = shownPages.get(d.set.id);
+          if (page) shownPages.set(id, page);
+          await loadSets();
+          if (current?.id === d.set.id) await openSet(id);
+          break;
+        }
+        case "deleteSet": {
+          const was = sets.findIndex((s) => s.id === d.set.id);
+          await api.deleteSet(d.set.id);
+          await loadSets();
+          if (current?.id === d.set.id) await openSet(sets[Math.min(was, sets.length - 1)]?.id ?? null);
+          break;
+        }
+        case "removePage":
+          if (current) await api.removePage(current.id, d.page.id);
+          break;
+        case "rescan":
+          if (current) await api.scan(current.id, d.page.id);
+          break;
+      }
+    });
+  }
+
+  function key(e: KeyboardEvent) {
+    if (dialog || menu) return;
+    if (e.metaKey && e.shiftKey && e.key.toLowerCase() === "s") { e.preventDefault(); scan(); }
+    const inList = (e.target as HTMLElement | null)?.closest?.(".pages");
+    if (inList && (e.key === "Backspace" || e.key === "Delete") && selectedRow && !extra.length) {
+      e.preventDefault();
+      dialog = { kind: "removePage", page: selectedRow };
+    }
+  }
+
+  const chosenLanguage = $derived(languages.find((l) => l.tag === current?.language));
+  const downloading = $derived(reading?.waiting.some((w) => w.model === chosenLanguage?.model && w.downloading !== null) ?? false);
+</script>
+
+<svelte:window onkeydown={key} />
+
+<div class="window">
+  <Sidebar {sets} selected={current?.id ?? null} {reading}
+    onselect={(id) => run(() => openSet(id))} onnew={newSet} onmenu={setMenu}
+    ondownload={(model) => run(() => api.downloadModel(model))} />
+
+  {#if current}
+    <section class="pages">
+      <div class="pages-header">
+        <span class="muted" title={t("drag-help")}>{t("set-pages", { count: current.pages.length })}</span>
+      </div>
+      {#if current.pages.length}
+        <PageList set={current.id} pages={current.pages} bind:selected bind:extra
+          onmove={(from, to) => run(() => api.movePages(current!.id, from, to))} onmenu={pageMenu} />
+      {:else}
+        <div class="placeholder small">
+          <p><strong>{t("no-pages")}</strong></p>
+          <p class="muted">{t("no-pages-help")}</p>
+        </div>
+      {/if}
+    </section>
+
+    <main>
+      <header class="toolbar">
+        <h2 title={current.name}>{current.name}</h2>
+        <label class="language" title={t("text-language-help")}>
+          <span class="muted">{t("text-language")}</span>
+          <LanguagePicker {languages} value={current.language} onchange={(tag) => run(() => api.setLanguage(current!.id, tag))} />
+        </label>
+        {#if chosenLanguage && !chosenLanguage.downloaded && chosenLanguage.model && !downloading}
+          <button onclick={() => run(() => api.downloadModel(chosenLanguage!.model!))}>
+            {t("language-download", { size: megabytes(chosenLanguage.size) })}
+          </button>
+        {/if}
+        <div class="spacer"></div>
+        <ScanButton {scanner} hasPages={current.pages.length > 0} onscan={scan} oncancel={() => run(api.cancelScan)}
+          onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} />
+      </header>
+
+      {#each errors as error (error.id)}
+        <div class="error" role="alert" title={t("error-details", { detail: error.detail })}>
+          <span>{errorText(error)}</span>
+          <button class="plain" aria-label={t("close")} onclick={() => (errors = errors.filter((x) => x.id !== error.id))}>✕</button>
+        </div>
+      {/each}
+
+      {#if detail && selectedRow}
+        <div class="page">
+          <section class="scan-pane">
+            <div class="page-bar">
+              <StatusIcon status={detail.status} />
+              <strong>{t("page-number", { number: detail.number })}</strong>
+              <span class="muted status">{statusText(detail.status)}</span>
+              <div class="spacer"></div>
+              <button class="plain icon" title={t("page-rotate-left")} aria-label={t("page-rotate-left")}
+                disabled={detail.status.kind === "imageMissing"} onclick={() => run(() => api.rotatePage(detail!.set, detail!.id, false))}>↺</button>
+              <button class="plain icon" title={t("page-rotate-right")} aria-label={t("page-rotate-right")}
+                disabled={detail.status.kind === "imageMissing"} onclick={() => run(() => api.rotatePage(detail!.set, detail!.id, true))}>↻</button>
+              <button disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
+                onclick={() => run(() => api.readPage(detail!.set, detail!.id))}>{t("page-read-again")}</button>
+              <button disabled={scanner?.status.kind !== "ready"} onclick={() => rescan(selectedRow!)}>{t("page-rescan")}</button>
+            </div>
+            <div class="scan-area">
+              {#if detail.status.kind === "imageMissing"}
+                <div class="placeholder"><p class="muted">{t("image-missing-detail")}</p></div>
+              {:else}
+                <ScanView src={pageImageUrl(detail.set, detail.id, detail.version)} alt={t("page-image-alt", { number: detail.number })}
+                  edges={detail.edges} />
+              {/if}
+            </div>
+            <IssueList page={detail} ondismiss={(i, d) => run(() => api.setIssueDismissed(detail!.set, detail!.id, i, d))} />
+          </section>
+          <section class="text-pane">
+            <div class="page-bar">
+              <strong>{t("text-title")}</strong>
+              {#if detail.detectedLanguage}
+                <span class="muted">{t("detected-language", { language: languageName(detail.detectedLanguage) })}</span>
+              {/if}
+              <div class="spacer"></div>
+              {#if detail.edited}<span class="badge" title={t("text-saved-help")}>✎ {t("page-edited")}</span>{/if}
+            </div>
+            <div class="text-area">
+              <TextEditor pageKey={`${detail.set}/${detail.id}`} text={detail.text} empty={t("text-empty")}
+                onchange={(text) => run(() => api.editPageText(detail!.set, detail!.id, text))} />
+            </div>
+          </section>
+        </div>
+      {:else if current.pages.length}
+        <div class="placeholder">
+          <p><strong>{t("no-page-selected")}</strong></p>
+          <p class="muted">{t("no-page-selected-help")}</p>
+        </div>
+      {:else}
+        <div class="placeholder">
+          <p><strong>{t("no-pages")}</strong></p>
+          <p class="muted">{t("no-pages-help")}</p>
+        </div>
+      {/if}
+    </main>
+  {:else}
+    <main>
+      {#each errors as error (error.id)}
+        <div class="error" role="alert" title={t("error-details", { detail: error.detail })}>
+          <span>{errorText(error)}</span>
+          <button class="plain" aria-label={t("close")} onclick={() => (errors = errors.filter((x) => x.id !== error.id))}>✕</button>
+        </div>
+      {/each}
+      <div class="placeholder">
+        <p><strong>{t("no-set-selected")}</strong></p>
+        <p class="muted">{t("no-set-selected-help")}</p>
+        <button class="primary" onclick={newSet}>{t("set-new")}</button>
+      </div>
+    </main>
+  {/if}
+</div>
+
+{#if menu}
+  <Menu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
+{/if}
+
+{#if dialog?.kind === "newSet"}
+  <Dialog title={t("set-new-title")} confirm={t("create")} onconfirm={confirmDialog} oncancel={() => (dialog = null)}>
+    <label class="field"><span>{t("set-name")}</span>
+      <input type="text" placeholder={t("set-untitled")} bind:value={dialog.name} /></label>
+    <label class="field"><span>{t("text-language")}</span>
+      <LanguagePicker {languages} value={dialog.language} onchange={(tag) => dialog?.kind === "newSet" && (dialog.language = tag)} /></label>
+    <p class="muted hint">{t("text-language-help")}</p>
+  </Dialog>
+{:else if dialog?.kind === "renameSet"}
+  <Dialog title={t("set-rename-title")} confirm={t("rename")} canConfirm={dialog.name.trim().length > 0}
+    onconfirm={confirmDialog} oncancel={() => (dialog = null)}>
+    <label class="field"><span>{t("set-name")}</span><input type="text" bind:value={dialog.name} /></label>
+  </Dialog>
+{:else if dialog?.kind === "deleteSet"}
+  <Dialog title={t("set-delete-title", { name: dialog.set.name })} detail={t("set-delete-detail")} confirm={t("delete")}
+    confirmKind="danger" onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
+{:else if dialog?.kind === "removePage"}
+  <Dialog title={t("page-remove-title", { number: dialog.page.number })} detail={t("page-remove-detail")} confirm={t("remove")}
+    confirmKind="danger" onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
+{:else if dialog?.kind === "rescan"}
+  <Dialog title={t("page-rescan-title", { number: dialog.page.number })} detail={t("page-rescan-detail")} confirm={t("rescan")}
+    onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
+{/if}
+
+<style>
+  .window { display: grid; grid-template-columns: 230px 180px 1fr; height: 100%; }
+  .window:has(> main:nth-child(2)) { grid-template-columns: 230px 1fr; }
+  .pages { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--panel); }
+  .pages-header { padding: 14px 14px 4px; font-size: 12px; }
+  .pages :global(.list) { flex: 1; min-height: 0; }
+  main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .toolbar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); min-height: 34px; }
+  .toolbar h2 { margin: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 60px; }
+  .language { display: flex; align-items: center; gap: 6px; }
+  .spacer { flex: 1; }
+  .error { display: flex; align-items: center; gap: 8px; margin: 8px 12px 0; padding: 6px 6px 6px 12px; border-radius: 7px; background: #fdeceb; color: #8c1d17; border: 1px solid #f3c3c0; }
+  .error span { flex: 1; }
+  .page { flex: 1; display: grid; grid-template-columns: 1.1fr 1fr; min-height: 0; }
+  .scan-pane, .text-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .scan-pane { border-right: 1px solid var(--line); }
+  .page-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); min-height: 28px; }
+  .page-bar .status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .icon { font-size: 16px; padding: 1px 6px; }
+  .scan-area { flex: 1; position: relative; min-height: 120px; }
+  .scan-pane :global(.issues) { border-top: 1px solid var(--line); flex: none; }
+  .text-area { flex: 1; position: relative; min-height: 0; }
+  .badge { font-size: 12px; color: var(--accent); }
+  .placeholder { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 30px; line-height: 1.4; }
+  .placeholder p { margin: 0 0 6px; max-width: 380px; }
+  .placeholder.small { padding: 20px 12px; }
+  .field { display: grid; gap: 4px; }
+  .field span { font-weight: 600; }
+  .hint { margin: 0; font-size: 12px; line-height: 1.35; }
+</style>

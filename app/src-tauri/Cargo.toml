@@ -1,0 +1,28 @@
+[package]
+name = "scanman-tauri"
+description = "Scanman's window: a thin Tauri adapter over scanman-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "scanman"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+tauri = { version = "2.13", features = [] }
+serde.workspace = true
+uuid.workspace = true
+scanman-app = { path = "../../crates/scanman-app" }
+scanman-core = { path = "../../crates/scanman-core" }
+scanman-ocr = { path = "../../crates/scanman-ocr" }
+scanman-scan = { path = "../../crates/scanman-scan" }
+
+[lints]
+workspace = true

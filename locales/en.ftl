@@ -1,0 +1,167 @@
+# Scanman's user interface in English, the fallback for every other language.
+# Say "application", never "app".
+
+## Sets
+
+sets-title = Document Sets
+set-new = New Set
+set-new-help = Create a new document set
+set-new-title = New Document Set
+set-untitled = Untitled Set
+set-name = Name
+set-rename = Rename…
+set-rename-title = Rename Document Set
+set-delete = Delete Set…
+set-delete-title = Move the set { $name } to the Trash?
+set-delete-detail = Its folder, with the scans and their texts, goes to the Trash, where you can still get it back.
+set-pages = { $count ->
+    [one] 1 page
+   *[other] { $count } pages
+}
+no-sets = No document sets
+no-sets-help = Each set is a folder of its own for the scanned pages of one document.
+no-set-selected = Select a document set
+no-set-selected-help = Pick a set on the left, or create a new one.
+
+## Languages
+
+text-language = Text language
+text-language-help = The language the pages are written in. Text recognition uses it.
+language-detect = Detect automatically
+language-download = Download ({ $size })
+language-not-downloaded = not downloaded, { $size }
+language-change-detail = Pages already read keep their text. Read a page again to read it in the new language.
+detected-language = Detected: { $language }
+
+## Pages
+
+page-number = Page { $number }
+no-pages = No pages yet
+no-pages-help = Place a page face down in the scanner's corner and click Scan Page.
+drag-help = Drag pages to change their order.
+no-page-selected = No page selected
+no-page-selected-help = Select a page to see the scan, the check result and the text.
+status-not-read = Not read yet
+status-reading = Reading…
+status-waiting = Waiting for the { $language } language model
+status-ok = No problems found
+status-warning = Check this page
+status-error = The page may be cut off
+status-image-missing = The image file is missing
+page-edited = Corrected by hand
+
+page-read-again = Read Again
+page-rotate-left = Rotate Left
+page-rotate-right = Rotate Right
+page-rescan = Rescan
+page-remove = Remove Page
+page-move-first = Move to First
+page-move-last = Move to Last
+page-remove-title = Remove page { $number }?
+page-remove-detail = Its image goes to the Trash, and its text is removed from the set.
+page-rescan-title = Rescan page { $number }?
+page-rescan-detail = The new scan is read again from scratch, so the text you corrected on this page will be lost.
+
+## Scan view
+
+fit-page = Fit Page
+fit-width = Fit Width
+scan-view-help = Drag to move the page. Scroll or pinch to zoom.
+page-image-alt = Scan of page { $number }
+image-missing-detail = The image file of this page isn't in the set's pages folder. The page and its text are kept. Put the file back, or rescan the page.
+
+## Page check
+
+check-title = Check
+check-fine = No text or ink touches the edges of the scan.
+check-not-read = The page is checked when it has been read.
+issue-dismiss = Dismiss
+issue-dismiss-help = Dismiss: I've checked this and it's fine
+issue-restore = Restore
+issue-dismissed = Dismissed
+issue-text-at-edge = { $edge ->
+    [top] Text runs into the top edge, so part of the page is probably cut off. Move the page and rescan.
+    [bottom] Text runs into the bottom edge, so part of the page is probably cut off. Move the page and rescan.
+    [left] Text runs into the left edge, so part of the page is probably cut off. Move the page and rescan.
+   *[right] Text runs into the right edge, so part of the page is probably cut off. Move the page and rescan.
+}
+issue-ink-at-edge = { $edge ->
+    [top] There is ink right at the top edge. Check that nothing is cut off there.
+    [bottom] There is ink right at the bottom edge. Check that nothing is cut off there.
+    [left] There is ink right at the left edge. Check that nothing is cut off there.
+   *[right] There is ink right at the right edge. Check that nothing is cut off there.
+}
+issue-tilted = The page is tilted by about { $degrees }°. Straighten it against the scanner's corner mark and rescan.
+issue-blank = The page looks blank. Check it was placed face down.
+issue-no-text = No text was found on this page.
+issue-hard-to-read = The text was hard to read, which is common for handwriting. Check and correct the text on the right.
+
+## Text
+
+text-title = Text
+text-empty = No text yet.
+text-saved-help = Your corrections are saved as you type.
+
+## Scanning
+
+scan-page = Scan Page
+scan-page-help = Scan a page and add it to the end
+scan-first-page = Scan First Page
+scan-cancel = Cancel Scan
+scan-settings = Scan settings
+scanner = Scanner
+scanner-looking = Looking for scanners…
+scanner-none = No scanners found
+scanner-none-help = Check that the scanner is on and connected.
+scanner-ready = Scanner ready
+scanner-connecting = Connecting to scanner…
+scanner-scanning = Scanning… { $percent }%
+resolution = Resolution
+dpi-150 = 150 dpi (fast)
+dpi-300 = 300 dpi (recommended)
+dpi-600 = 600 dpi (small or faint writing)
+color-mode = Colour
+color-gray = Grayscale
+color-color = Colour
+
+## Reading
+
+reading-progress = Reading pages… { $done } / { $total }
+reading-waiting = { $pages ->
+    [one] 1 page waits for the { $language } language model ({ $size }).
+   *[other] { $pages } pages wait for the { $language } language model ({ $size }).
+}
+reading-download = Download
+reading-downloading = Downloading… { $percent }%
+
+## Buttons
+
+ok = OK
+cancel = Cancel
+create = Create
+rename = Rename
+delete = Move to Trash
+remove = Remove
+rescan = Rescan
+close = Close
+
+## Errors
+
+error-title = Something went wrong
+error-on-page = Page { $number }: { $message }
+error-library = The library folder couldn't be read or written.
+error-no-set = The set isn't there any more.
+error-no-page = The page isn't there any more.
+error-set-exists = A set with this name already exists.
+error-save = The set couldn't be saved.
+error-scanner-busy = A scan is already in progress.
+error-no-scanner = No scanner found. Check that the scanner is on and connected.
+error-scanner-disconnected = The scanner was disconnected.
+error-scan-failed = The scan failed.
+error-read-failed = The page couldn't be read.
+error-unsupported-language = This language can't be read.
+error-unsupported-script = The page is in a script Scanman can't read yet.
+error-no-detection-models = The models for detecting the language are missing. Choose the text language for the set instead.
+error-download-failed = The language model couldn't be downloaded. Check the internet connection and try again.
+error-image-failed = The page image couldn't be changed.
+error-details = Details: { $detail }

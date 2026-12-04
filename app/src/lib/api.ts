@@ -1,0 +1,135 @@
+// The Rust side as the UI sees it: the view models of `scanman-app` (crates/scanman-app/src/
+// views.rs and events.rs, camelCase), its commands, and its events.
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+
+export type SetId = string;
+export type Severity = "ok" | "warning" | "error";
+export type Edge = "top" | "bottom" | "left" | "right";
+export type IssueKind = "textAtEdge" | "inkAtEdge" | "tilted" | "blank" | "noText" | "hardToRead";
+
+export interface SetRow { id: SetId; name: string; language: string; pages: number }
+
+export type PageStatus =
+  | { kind: "notRead" }
+  | { kind: "reading" }
+  | { kind: "waiting"; model: string }
+  | { kind: "ok" }
+  | { kind: "warning" }
+  | { kind: "error" }
+  | { kind: "imageMissing" };
+
+export interface PageRow {
+  id: string;
+  number: number;
+  version: number;
+  status: PageStatus;
+  edited: boolean;
+  detectedLanguage: string | null;
+}
+
+export interface SetView { id: SetId; name: string; language: string; pages: PageRow[] }
+
+export interface IssueView {
+  index: number;
+  kind: IssueKind;
+  severity: Severity;
+  edge: Edge | null;
+  degrees: number | null;
+  dismissed: boolean;
+}
+
+export type EdgeMarks = Record<Edge, Severity | null>;
+
+export interface PageDetail {
+  set: SetId;
+  id: string;
+  number: number;
+  version: number;
+  status: PageStatus;
+  issues: IssueView[];
+  edges: EdgeMarks;
+  text: string;
+  edited: boolean;
+  hasAiText: boolean;
+  detectedLanguage: string | null;
+}
+
+export type ScannerStatus =
+  | { kind: "looking" }
+  | { kind: "noScanner" }
+  | { kind: "ready"; name: string }
+  | { kind: "connecting"; name: string }
+  | { kind: "scanning"; name: string; progress: number; set: SetId };
+
+export interface ScannerChoice { id: string; name: string; selected: boolean }
+export interface ScannerView { status: ScannerStatus; scanners: ScannerChoice[]; dpi: number; color: boolean }
+
+export interface WaitingView { model: string; language: string; pages: number; size: number; downloading: number | null }
+export interface ReadingView { active: number; done: number; waiting: WaitingView[] }
+export interface LanguageChoice { tag: string; model: string | null; downloaded: boolean; size: number }
+
+export type ErrorCode =
+  | "library" | "noSet" | "noPage" | "setExists" | "save" | "scannerBusy" | "noScanner"
+  | "scannerDisconnected" | "scanFailed" | "readFailed" | "unsupportedLanguage"
+  | "unsupportedScript" | "noDetectionModels" | "downloadFailed" | "imageFailed";
+
+export interface AppError { code: ErrorCode; page: number | null; detail: string }
+
+export type AppEvent =
+  | { type: "library" }
+  | { type: "set"; set: SetId }
+  | { type: "page"; set: SetId; page: string }
+  | { type: "scanned"; set: SetId; page: string; select: boolean }
+  | ({ type: "scanner" } & ScannerView)
+  | ({ type: "reading" } & ReadingView)
+  | ({ type: "error" } & AppError);
+
+export function isAppError(e: unknown): e is AppError {
+  return typeof e === "object" && e !== null && "code" in e && "detail" in e;
+}
+
+export const api = {
+  sets: () => invoke<SetRow[]>("sets"),
+  libraryRoot: () => invoke<string>("library_root"),
+  languages: () => invoke<LanguageChoice[]>("languages"),
+  lastLanguage: () => invoke<string>("last_language"),
+  createSet: (name: string, language: string, untitled: string) =>
+    invoke<SetId>("create_set", { name, language, untitled }),
+  renameSet: (set: SetId, name: string) => invoke<SetId>("rename_set", { set, name }),
+  deleteSet: (set: SetId) => invoke<void>("delete_set", { set }),
+  setLanguage: (set: SetId, language: string) => invoke<void>("set_language", { set, language }),
+  openSet: (set: SetId) => invoke<SetView>("open_set", { set }),
+  setView: (set: SetId) => invoke<SetView>("set_view", { set }),
+  page: (set: SetId, page: string) => invoke<PageDetail>("page", { set, page }),
+  readPage: (set: SetId, page: string) => invoke<void>("read_page", { set, page }),
+  editPageText: (set: SetId, page: string, text: string) => invoke<void>("edit_page_text", { set, page, text }),
+  flushDrafts: () => invoke<void>("flush_drafts"),
+  setIssueDismissed: (set: SetId, page: string, issue: number, dismissed: boolean) =>
+    invoke<void>("set_issue_dismissed", { set, page, issue, dismissed }),
+  rotatePage: (set: SetId, page: string, clockwise: boolean) => invoke<void>("rotate_page", { set, page, clockwise }),
+  removePage: (set: SetId, page: string) => invoke<void>("remove_page", { set, page }),
+  movePages: (set: SetId, from: number[], to: number) => invoke<void>("move_pages", { set, from, to }),
+  reading: () => invoke<ReadingView>("reading"),
+  downloadModel: (model: string) => invoke<void>("download_model", { model }),
+  scanner: () => invoke<ScannerView>("scanner"),
+  setScanSettings: (dpi: number, color: boolean, scanner: string | null) =>
+    invoke<void>("set_scan_settings", { dpi, color, scanner }),
+  scan: (set: SetId, replace: string | null) => invoke<void>("scan", { set, replace }),
+  cancelScan: () => invoke<void>("cancel_scan"),
+};
+
+export function onEvent(handler: (e: AppEvent) => void): Promise<UnlistenFn> {
+  return listen<AppEvent>("scanman", (e) => handler(e.payload));
+}
+
+// Images come through the `scanman:` scheme; WebKit on macOS reaches it as scanman://localhost.
+const base = "scanman://localhost";
+
+export function pageImageUrl(set: SetId, page: string, version: number): string {
+  return `${base}/page/${encodeURIComponent(set)}/${page}?v=${version}`;
+}
+
+export function thumbnailUrl(set: SetId, page: string, version: number, size: number): string {
+  return `${base}/thumb/${encodeURIComponent(set)}/${page}?size=${size}&v=${version}`;
+}

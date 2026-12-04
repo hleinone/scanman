@@ -1,0 +1,43 @@
+<script lang="ts" module>
+  export interface MenuItem { label: string; action: () => void; disabled?: boolean; danger?: boolean; separator?: boolean }
+</script>
+
+<script lang="ts">
+  // A context menu at a point; closes on a choice, a click elsewhere or Escape.
+
+  let { x, y, items, onclose }: { x: number; y: number; items: MenuItem[]; onclose: () => void } = $props();
+
+  let menu: HTMLDivElement;
+  let place = $state({ x: 0, y: 0 });
+
+  $effect(() => {
+    const r = menu.getBoundingClientRect();
+    place = { x: Math.min(x, innerWidth - r.width - 4), y: Math.min(y, innerHeight - r.height - 4) };
+    menu.focus();
+  });
+
+  function choose(item: MenuItem) {
+    if (item.disabled) return;
+    onclose();
+    item.action();
+  }
+</script>
+
+<div class="cover" role="presentation" onpointerdown={onclose} oncontextmenu={(e) => { e.preventDefault(); onclose(); }}></div>
+<div class="menu" role="menu" tabindex="-1" bind:this={menu} style="left: {place.x}px; top: {place.y}px"
+  onkeydown={(e) => e.key === "Escape" && onclose()}>
+  {#each items as item}
+    {#if item.separator}<hr />{/if}
+    <button role="menuitem" class:danger={item.danger} disabled={item.disabled} onclick={() => choose(item)}>{item.label}</button>
+  {/each}
+</div>
+
+<style>
+  .cover { position: fixed; inset: 0; z-index: 90; }
+  .menu { position: fixed; z-index: 91; min-width: 180px; background: rgba(250, 250, 252, 0.98); border: 1px solid var(--line); border-radius: 8px; padding: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); outline: none; }
+  button { display: block; width: 100%; text-align: left; border: none; border-radius: 4px; background: transparent; padding: 4px 10px; }
+  button:hover:not(:disabled) { background: var(--accent); color: white; }
+  button.danger { color: var(--error); background: transparent; }
+  button.danger:hover:not(:disabled) { background: var(--error); color: white; }
+  hr { border: none; border-top: 1px solid var(--line); margin: 4px 6px; }
+</style>

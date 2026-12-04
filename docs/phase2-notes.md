@@ -116,3 +116,41 @@ Decisions made while building Phase 2, and what was left for later. The plan
   set, as JSON in the application's configuration folder.
 - Tests (`tests/app.rs`) run the whole application with the fake scanner, a fake reader that
   can be held back, and fake models.
+
+## Step 5: the window (`app/`)
+
+- **Name and place**: product "Scanman 2", bundle id `me.hleinone.Scanman2`, library
+  `~/Documents/Scanman 2`, so it never touches the Swift version's `~/Documents/Scanman`
+  library or settings (plan risk 8). `SCANMAN_LIBRARY` points it elsewhere, and
+  `SCANMAN_FAKE_SCANNER=1` uses the fake scanner.
+- `src-tauri` is a thin adapter: one async command per `App` method, so none runs on
+  the main thread that ImageCaptureCore needs. It forwards every `Event` to the webview as
+  `scanman`, and serves page images and thumbnails through the `scanman:` URI scheme.
+  Addresses carry the image version, so cached copies are never stale. The detection models
+  come from the bundle's `tessdata` resources. In a source checkout they come from
+  `target/tessdata/bundled`; run `scanman-tessdata bundled target/tessdata/bundled` first.
+- The UI asks for the view models again whenever an event names what changed. It keeps no
+  state of its own beyond the selection.
+- **Layout**: sets | pages | scan with its check | text.
+  - Set menu: Rename and Delete; Delete moves the set to the Trash, after a question.
+  - Page menu: Read Again, Rotate Left and Right, Rescan, Move to First or Last, Remove Page.
+- **Page reordering** uses pointer events, not HTML drag and drop. Tauri keeps HTML drag and
+  drop for file drops on Windows. ⌘-click and ⇧-click select several pages to move together.
+- **Edge marks** are drawn in screen pixels just outside the scan, so they show at any zoom.
+- **Confirmations**: rescanning a page with hand-corrected text asks first, and so do removing
+  a page and deleting a set. Turning a page doesn't ask, because corrected text stays.
+- **Text editor** (CodeMirror): text that arrives from outside (a new reading) replaces the
+  document only while the editor isn't focused, so typing is never overwritten.
+- **Text language**: choosing a language that isn't downloaded shows a Download button with its
+  size. Pages that wait for a model are listed under the sets, each with a Download button.
+  `LanguageChoice` gained `model` (Tesseract's name) for that. Language names come from
+  `Intl.DisplayNames` in the UI's language.
+- **Colours** are fixed: blue for the main buttons and the selection, orange for warnings and red
+  for errors. They don't follow the system accent (Hannu's Mac uses Graphite).
+- **Translations**: `locales/en.ftl` and `fi.ftl` are read with `@fluent/bundle`. The UI's
+  language is the first of the system's preferred languages that has a translation, with English
+  behind it for anything missing. The wording is taken from the Swift version's
+  `Localizable.strings`. `npm run check` runs svelte-check and `scripts/check-locales.mjs`,
+  which checks that every translation has the same messages and variables as English.
+- The menu bar is Tauri's default macOS menu, in English, for now. It provides Edit (copy and
+  paste) for the editor. The plan rebuilds the menus from our own strings in Phase 6.

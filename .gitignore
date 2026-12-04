@@ -10,3 +10,6 @@ design/icon-candidates/
 /target/
 /spikes/*/out
 /spikes/tauri/gen/
+/app/src-tauri/gen/
+/app/dist/
+/app/node_modules/

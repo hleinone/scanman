@@ -4664,6 +4664,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "scanman-tauri"
+version = "0.1.0"
+dependencies = [
+ "scanman-app",
+ "scanman-core",
+ "scanman-ocr",
+ "scanman-scan",
+ "serde",
+ "tauri",
+ "tauri-build",
+ "uuid",
+]
+
+[[package]]
 name = "schannel"
 version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
