@@ -1,0 +1,167 @@
+//! What the UI shows, as plain serializable structs (camelCase in JSON). The UI asks for
+//! these after an event says what changed; it never sees the model itself.
+
+use serde::Serialize;
+use uuid::Uuid;
+
+use scanman_core::model::{Edge, IssueKind, Severity};
+
+/// A set is known by its folder's name inside the library.
+pub type SetId = String;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetRow {
+    pub id: SetId,
+    pub name: String,
+    /// BCP 47, `und` for "detect".
+    pub language: String,
+    pub pages: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum PageStatus {
+    NotRead,
+    /// Queued or being read.
+    Reading,
+    /// Waiting for a language model to be downloaded.
+    Waiting {
+        model: String,
+    },
+    Ok,
+    Warning,
+    Error,
+    ImageMissing,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageRow {
+    pub id: Uuid,
+    /// 1-based place in the list.
+    pub number: usize,
+    /// Changes when the image does: part of the image and thumbnail addresses.
+    pub version: u32,
+    pub status: PageStatus,
+    pub edited: bool,
+    pub detected_language: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetView {
+    pub id: SetId,
+    pub name: String,
+    pub language: String,
+    pub pages: Vec<PageRow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IssueView {
+    /// Index in the page check, for dismissing.
+    pub index: usize,
+    pub kind: IssueKind,
+    pub severity: Severity,
+    pub edge: Option<Edge>,
+    pub degrees: Option<i32>,
+    pub dismissed: bool,
+}
+
+/// Mark on each edge of the scan: the worst issue not dismissed there.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EdgeMarks {
+    pub top: Option<Severity>,
+    pub bottom: Option<Severity>,
+    pub left: Option<Severity>,
+    pub right: Option<Severity>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageDetail {
+    pub set: SetId,
+    pub id: Uuid,
+    pub number: usize,
+    pub version: u32,
+    pub status: PageStatus,
+    pub issues: Vec<IssueView>,
+    pub edges: EdgeMarks,
+    /// What the editor shows: unsaved typing, else the edited text, else the recognized one.
+    pub text: String,
+    /// Text corrected by hand (or taken from Claude): rescanning loses it.
+    pub edited: bool,
+    /// Claude's text is kept: turning the page or rescanning loses it.
+    pub has_ai_text: bool,
+    pub detected_language: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum ScannerStatus {
+    /// Just started: scanners take a few seconds to show up.
+    Looking,
+    NoScanner,
+    Ready {
+        name: String,
+    },
+    Connecting {
+        name: String,
+    },
+    Scanning {
+        name: String,
+        progress: f64,
+        set: SetId,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScannerView {
+    pub status: ScannerStatus,
+    pub scanners: Vec<ScannerChoice>,
+    pub dpi: u32,
+    pub color: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScannerChoice {
+    pub id: String,
+    pub name: String,
+    pub selected: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WaitingView {
+    /// Tesseract's model name.
+    pub model: String,
+    /// BCP 47 tag of its language.
+    pub language: String,
+    pub pages: usize,
+    pub size: u64,
+    /// 0…1 while downloading.
+    pub downloading: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadingView {
+    /// Pages queued or being read, in all sets.
+    pub active: usize,
+    /// Pages read since the queue was last empty, for a progress bar.
+    pub done: usize,
+    pub waiting: Vec<WaitingView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LanguageChoice {
+    /// BCP 47; `und` for "detect".
+    pub tag: String,
+    pub downloaded: bool,
+    pub size: u64,
+}

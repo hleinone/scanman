@@ -4589,6 +4589,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "scanman-app"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "scanman-core",
+ "scanman-image",
+ "scanman-ocr",
+ "scanman-scan",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
 name = "scanman-core"
 version = "0.1.0"
 dependencies = [

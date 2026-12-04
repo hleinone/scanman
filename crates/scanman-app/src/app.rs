@@ -1,0 +1,1068 @@
+use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use scanman_core::autosave::Autosave;
+use scanman_core::bin::Bin;
+use scanman_core::model::{Edge, Severity};
+use scanman_core::set::Transfer;
+use scanman_core::{DocumentSet, Library, Page, TextLanguage, page_check};
+use scanman_image::ThumbnailCache;
+use scanman_ocr::languages::{LANGUAGES, OcrLanguage, for_code};
+use scanman_ocr::{ModelStore, Ocr, OcrError, Reading};
+use scanman_scan::{
+    CancelToken, ColorMode, DeviceEvent, DeviceId, DeviceInfo, ScanError, ScanOptions, ScanSession, ScannedImage,
+    ScannerBackend,
+};
+use uuid::Uuid;
+
+use crate::events::{AppError, AppResult, ErrorCode, Event};
+use crate::settings::Settings;
+use crate::views::*;
+
+/// Where events go (the UI adapter forwards them).
+pub type Sink = Arc<dyn Fn(Event) + Send + Sync>;
+
+/// The language models on this machine: downloaded ones and how to get more.
+pub trait Models: Send + Sync {
+    fn is_downloaded(&self, language: &OcrLanguage) -> bool;
+    fn download(
+        &self,
+        language: &OcrLanguage,
+        progress: &mut dyn FnMut(u64, u64),
+        cancel: &AtomicBool,
+    ) -> Result<(), String>;
+}
+
+impl Models for ModelStore {
+    fn is_downloaded(&self, language: &OcrLanguage) -> bool {
+        ModelStore::is_downloaded(self, language)
+    }
+    fn download(
+        &self,
+        language: &OcrLanguage,
+        progress: &mut dyn FnMut(u64, u64),
+        cancel: &AtomicBool,
+    ) -> Result<(), String> {
+        ModelStore::download(self, language, progress, cancel).map_err(|e| e.to_string())
+    }
+}
+
+pub struct AppConfig {
+    pub library: PathBuf,
+    pub settings: PathBuf,
+    pub bin: Arc<dyn Bin>,
+    pub scanner: Arc<dyn ScannerBackend>,
+    pub ocr: Arc<dyn Ocr>,
+    pub models: Arc<dyn Models>,
+    /// Pages read at the same time.
+    pub readers: usize,
+    /// How long to wait for scanners to show up before saying there's none.
+    pub look_for_scanners: Duration,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+struct Job {
+    set: SetId,
+    page: Uuid,
+}
+
+struct Draft {
+    text: String,
+    autosave: Autosave,
+}
+
+struct State {
+    library: Library,
+    settings: Settings,
+    queue: VecDeque<Job>,
+    running: BTreeSet<Job>,
+    waiting: Vec<(&'static OcrLanguage, Job)>,
+    downloading: HashMap<&'static str, f64>,
+    /// Pages read since the queue was last empty.
+    done: usize,
+    drafts: HashMap<Job, Draft>,
+    devices: Vec<DeviceInfo>,
+    scanner: ScannerStatus,
+    looked_long_enough: bool,
+    scan_cancel: Option<CancelToken>,
+    stopping: bool,
+    /// Sets renamed while one of their pages was being read: old id → new id.
+    renamed: HashMap<SetId, SetId>,
+}
+
+enum ScanMsg {
+    Scan { set: SetId, replace: Option<Uuid>, cancel: CancelToken },
+    Device(DeviceEvent),
+    LookedLongEnough,
+    Stop,
+}
+
+struct Shared {
+    state: Mutex<State>,
+    work: Condvar,
+    sink: Sink,
+    settings_path: PathBuf,
+    scanner: Arc<dyn ScannerBackend>,
+    ocr: Arc<dyn Ocr>,
+    models: Arc<dyn Models>,
+    thumbnails: ThumbnailCache,
+    scan_tx: Mutex<Sender<ScanMsg>>,
+    epoch: Instant,
+}
+
+/// The application. Cheap to clone; all clones are the same application.
+#[derive(Clone)]
+pub struct App {
+    shared: Arc<Shared>,
+}
+
+fn not_found_set(id: &str) -> AppError {
+    AppError::new(ErrorCode::NoSet, id)
+}
+
+impl State {
+    fn set(&self, id: &str) -> AppResult<&DocumentSet> {
+        let folder = self.library.root().join(id);
+        self.library.sets().iter().find(|s| s.folder() == folder).ok_or_else(|| not_found_set(id))
+    }
+
+    fn set_mut(&mut self, id: &str) -> AppResult<&mut DocumentSet> {
+        let folder = self.library.root().join(id);
+        self.library.set_mut(&folder).ok_or_else(|| not_found_set(id))
+    }
+
+    fn page(&self, set: &str, page: Uuid) -> AppResult<(&DocumentSet, &Page)> {
+        let s = self.set(set)?;
+        let p = s.page(page).ok_or_else(|| AppError::new(ErrorCode::NoPage, page))?;
+        Ok((s, p))
+    }
+
+    fn is_reading(&self, job: &Job) -> bool {
+        self.queue.contains(job) || self.running.iter().any(|j| self.current(j.clone()) == *job)
+    }
+
+    /// The job with its set's id as it is now, after any renames.
+    fn current(&self, mut job: Job) -> Job {
+        while let Some(new) = self.renamed.get(&job.set) {
+            job.set = new.clone();
+        }
+        job
+    }
+
+    fn waiting_for(&self, job: &Job) -> Option<&'static OcrLanguage> {
+        self.waiting.iter().find(|(_, j)| j == job).map(|(l, _)| *l)
+    }
+
+    /// Queues page reading unless it's queued or being read already.
+    fn enqueue(&mut self, job: Job) -> bool {
+        self.waiting.retain(|(_, j)| *j != job);
+        if self.is_reading(&job) {
+            return false;
+        }
+        if self.queue.is_empty() && self.running.is_empty() {
+            self.done = 0;
+        }
+        self.queue.push_back(job);
+        true
+    }
+
+    fn forget(&mut self, job: &Job) {
+        self.queue.retain(|j| j != job);
+        self.waiting.retain(|(_, j)| j != job);
+        self.drafts.remove(job);
+    }
+
+    fn status(&self, set: &DocumentSet, id: &SetId, page: &Page) -> PageStatus {
+        let job = Job { set: id.clone(), page: page.id };
+        if set.is_image_missing(page.id) {
+            PageStatus::ImageMissing
+        } else if self.is_reading(&job) {
+            PageStatus::Reading
+        } else if let Some(language) = self.waiting_for(&job) {
+            PageStatus::Waiting { model: language.code.to_owned() }
+        } else {
+            match page.check.as_ref().map(|c| c.worst()) {
+                None => PageStatus::NotRead,
+                Some(Severity::Ok) => PageStatus::Ok,
+                Some(Severity::Warning) => PageStatus::Warning,
+                Some(Severity::Error) => PageStatus::Error,
+            }
+        }
+    }
+
+    fn reading_view(&self, models: &dyn Models) -> ReadingView {
+        let mut waiting: Vec<WaitingView> = Vec::new();
+        for (language, _) in &self.waiting {
+            match waiting.iter_mut().find(|w| w.model == language.code) {
+                Some(w) => w.pages += 1,
+                None => waiting.push(WaitingView {
+                    model: language.code.to_owned(),
+                    language: language.tag.to_owned(),
+                    pages: 1,
+                    size: language.size,
+                    downloading: self.downloading.get(language.code).copied(),
+                }),
+            }
+        }
+        // A download started from elsewhere (choosing a language) shows too.
+        for (code, progress) in &self.downloading {
+            if !waiting.iter().any(|w| w.model == *code)
+                && let Some(language) = for_code(code)
+                && !models.is_downloaded(language)
+            {
+                waiting.push(WaitingView {
+                    model: language.code.to_owned(),
+                    language: language.tag.to_owned(),
+                    pages: 0,
+                    size: language.size,
+                    downloading: Some(*progress),
+                });
+            }
+        }
+        ReadingView { active: self.queue.len() + self.running.len(), done: self.done, waiting }
+    }
+
+    fn scanner_view(&self) -> ScannerView {
+        let chosen = self.chosen_device().map(|d| d.id.0.clone());
+        ScannerView {
+            status: self.scanner.clone(),
+            scanners: self
+                .devices
+                .iter()
+                .map(|d| ScannerChoice {
+                    id: d.id.0.clone(),
+                    name: d.name.clone(),
+                    selected: Some(&d.id.0) == chosen.as_ref(),
+                })
+                .collect(),
+            dpi: self.settings.dpi,
+            color: self.settings.color,
+        }
+    }
+
+    /// The scanner chosen in the settings if it's there, else the first one found.
+    fn chosen_device(&self) -> Option<&DeviceInfo> {
+        self.devices.iter().find(|d| Some(&d.id.0) == self.settings.scanner.as_ref()).or_else(|| self.devices.first())
+    }
+
+    /// The scanner's status when it isn't busy.
+    fn idle_scanner(&self) -> ScannerStatus {
+        match self.chosen_device() {
+            Some(d) => ScannerStatus::Ready { name: d.name.clone() },
+            None if self.looked_long_enough => ScannerStatus::NoScanner,
+            None => ScannerStatus::Looking,
+        }
+    }
+
+    fn scanner_busy(&self) -> bool {
+        matches!(self.scanner, ScannerStatus::Connecting { .. } | ScannerStatus::Scanning { .. })
+    }
+}
+
+impl App {
+    /// Opens the library and starts the readers and the scanner thread.
+    pub fn start(config: AppConfig, sink: Sink) -> AppResult<Self> {
+        let library =
+            Library::open(&config.library, config.bin.clone()).map_err(|e| AppError::new(ErrorCode::Library, e))?;
+        let settings = Settings::load(&config.settings);
+        let (scan_tx, scan_rx) = channel();
+        let shared = Arc::new(Shared {
+            state: Mutex::new(State {
+                library,
+                settings,
+                queue: VecDeque::new(),
+                running: BTreeSet::new(),
+                waiting: Vec::new(),
+                downloading: HashMap::new(),
+                done: 0,
+                drafts: HashMap::new(),
+                devices: config.scanner.devices(),
+                scanner: ScannerStatus::Looking,
+                looked_long_enough: false,
+                scan_cancel: None,
+                stopping: false,
+                renamed: HashMap::new(),
+            }),
+            work: Condvar::new(),
+            sink,
+            settings_path: config.settings,
+            scanner: config.scanner,
+            ocr: config.ocr,
+            models: config.models,
+            thumbnails: ThumbnailCache::default(),
+            scan_tx: Mutex::new(scan_tx.clone()),
+            epoch: Instant::now(),
+        });
+        let app = App { shared };
+        {
+            let mut state = app.lock();
+            state.scanner = state.idle_scanner();
+        }
+        for _ in 0..config.readers.max(1) {
+            let app = app.clone();
+            std::thread::Builder::new().name("scanman-reader".into()).spawn(move || app.read_loop()).unwrap();
+        }
+        // Scanners coming and going, and the end of the first look, go to the scanner thread.
+        let (device_tx, device_rx) = channel();
+        app.shared.scanner.watch(device_tx);
+        let forward = scan_tx.clone();
+        std::thread::spawn(move || {
+            for event in device_rx {
+                if forward.send(ScanMsg::Device(event)).is_err() {
+                    break;
+                }
+            }
+        });
+        let look = config.look_for_scanners;
+        std::thread::spawn(move || {
+            std::thread::sleep(look);
+            _ = scan_tx.send(ScanMsg::LookedLongEnough);
+        });
+        let scanning = app.clone();
+        std::thread::Builder::new().name("scanman-scanner".into()).spawn(move || scanning.scan_loop(scan_rx)).unwrap();
+        // Autosave: typed text is saved shortly after typing stops.
+        let ticking = app.clone();
+        std::thread::spawn(move || {
+            while !ticking.lock().stopping {
+                ticking.tick();
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        });
+        Ok(app)
+    }
+
+    /// Saves typed text and stops the threads.
+    pub fn stop(&self) {
+        self.flush_drafts();
+        self.lock().stopping = true;
+        self.shared.work.notify_all();
+        _ = self.shared.scan_tx.lock().unwrap().send(ScanMsg::Stop);
+    }
+
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.shared.state.lock().unwrap()
+    }
+
+    fn emit(&self, event: Event) {
+        (self.shared.sink)(event);
+    }
+
+    fn emit_reading(&self, state: &State) {
+        self.emit(Event::Reading(state.reading_view(self.shared.models.as_ref())));
+    }
+
+    fn save_settings(&self, settings: &Settings) {
+        if let Err(e) = settings.save(&self.shared.settings_path) {
+            self.emit(Event::Error(AppError::new(ErrorCode::Save, e)));
+        }
+    }
+
+    // MARK: Library and sets
+
+    pub fn library_root(&self) -> PathBuf {
+        self.lock().library.root().to_owned()
+    }
+
+    pub fn sets(&self) -> Vec<SetRow> {
+        let state = self.lock();
+        state
+            .library
+            .sets()
+            .iter()
+            .map(|s| SetRow {
+                id: set_id(s),
+                name: s.name().to_owned(),
+                language: s.text_language().to_string(),
+                pages: s.pages().len(),
+            })
+            .collect()
+    }
+
+    /// The languages a set can be read in: "detect" first, then the models offered.
+    pub fn languages(&self) -> Vec<LanguageChoice> {
+        let mut choices = vec![LanguageChoice { tag: TextLanguage::detect().to_string(), downloaded: true, size: 0 }];
+        choices.extend(LANGUAGES.iter().map(|l| LanguageChoice {
+            tag: l.tag.to_owned(),
+            downloaded: self.shared.models.is_downloaded(l),
+            size: l.size,
+        }));
+        choices
+    }
+
+    pub fn last_language(&self) -> String {
+        self.lock().settings.last_language.to_string()
+    }
+
+    /// Makes a new set; an empty name becomes `untitled` (in the UI's language).
+    pub fn create_set(&self, name: &str, language: &str, untitled: &str) -> AppResult<SetId> {
+        let language = parse_language(language)?;
+        let mut state = self.lock();
+        let id = set_id(state.library.create_set(name, language.clone(), untitled)?);
+        state.settings.last_language = language;
+        self.save_settings(&state.settings);
+        drop(state);
+        self.emit(Event::Library);
+        Ok(id)
+    }
+
+    /// Renames a set and its folder; returns its new id.
+    pub fn rename_set(&self, id: &str, name: &str) -> AppResult<SetId> {
+        self.flush_drafts();
+        let mut state = self.lock();
+        let folder = state.set(id)?.folder().to_owned();
+        state.library.rename_set(&folder, name)?;
+        // The folder takes a folder-safe version of the name (`DocumentSet::rename`).
+        let clean = scanman_core::set::folder_name(name);
+        let new_id = if clean.is_empty() { id.to_owned() } else { clean };
+        // Queued work follows the set to its new folder.
+        if new_id != id {
+            let rename = |job: &mut Job| {
+                if job.set == id {
+                    job.set = new_id.clone();
+                }
+            };
+            state.queue.iter_mut().for_each(rename);
+            state.waiting.iter_mut().for_each(|(_, j)| rename(j));
+            let drafts: Vec<Job> = state.drafts.keys().filter(|j| j.set == id).cloned().collect();
+            for job in drafts {
+                let draft = state.drafts.remove(&job).unwrap();
+                state.drafts.insert(Job { set: new_id.clone(), page: job.page }, draft);
+            }
+            // A page being read finds its set by the new name when it's done.
+            if state.running.iter().any(|j| state.current(j.clone()).set == id) {
+                state.renamed.insert(id.to_owned(), new_id.clone());
+            }
+        }
+        drop(state);
+        self.emit(Event::Library);
+        self.emit(Event::Set { set: new_id.clone() });
+        Ok(new_id)
+    }
+
+    /// Moves a set's folder to the Trash.
+    pub fn delete_set(&self, id: &str) -> AppResult<()> {
+        let mut state = self.lock();
+        let folder = state.set(id)?.folder().to_owned();
+        state.library.discard_set(&folder)?;
+        let gone = |j: &Job| j.set == id;
+        state.queue.retain(|j| !gone(j));
+        state.waiting.retain(|(_, j)| !gone(j));
+        state.drafts.retain(|j, _| !gone(j));
+        self.emit_reading(&state);
+        drop(state);
+        self.emit(Event::Library);
+        Ok(())
+    }
+
+    /// Changes the language a set's pages are read in. Pages already read keep their text
+    /// until read again.
+    pub fn set_language(&self, id: &str, language: &str) -> AppResult<()> {
+        let language = parse_language(language)?;
+        let mut state = self.lock();
+        state.set_mut(id)?.set_text_language(language.clone())?;
+        state.settings.last_language = language;
+        self.save_settings(&state.settings);
+        drop(state);
+        self.emit(Event::Library);
+        self.emit(Event::Set { set: id.to_owned() });
+        Ok(())
+    }
+
+    /// The set as the page list shows it. Opening a set looks for its images again and
+    /// queues its pages that haven't been read.
+    pub fn open_set(&self, id: &str) -> AppResult<SetView> {
+        let mut state = self.lock();
+        state.set_mut(id)?.check_images();
+        let set = state.set(id)?;
+        let unread: Vec<Job> = set
+            .pages()
+            .iter()
+            .filter(|p| !p.has_been_read() && !set.is_image_missing(p.id))
+            .map(|p| Job { set: id.to_owned(), page: p.id })
+            .collect();
+        let mut queued = false;
+        for job in unread {
+            if state.waiting_for(&job).is_none() {
+                queued |= state.enqueue(job);
+            }
+        }
+        if queued {
+            self.shared.work.notify_all();
+            self.emit_reading(&state);
+        }
+        self.set_view_locked(&state, id)
+    }
+
+    pub fn set_view(&self, id: &str) -> AppResult<SetView> {
+        self.set_view_locked(&self.lock(), id)
+    }
+
+    fn set_view_locked(&self, state: &State, id: &str) -> AppResult<SetView> {
+        let set = state.set(id)?;
+        let id = id.to_owned();
+        Ok(SetView {
+            id: id.clone(),
+            name: set.name().to_owned(),
+            language: set.text_language().to_string(),
+            pages: set
+                .pages()
+                .iter()
+                .enumerate()
+                .map(|(i, p)| PageRow {
+                    id: p.id,
+                    number: i + 1,
+                    version: p.image_version,
+                    status: state.status(set, &id, p),
+                    edited: p.edited_text.is_some(),
+                    detected_language: p.detected_language.as_ref().map(|l| l.to_string()),
+                })
+                .collect(),
+        })
+    }
+
+    // MARK: Pages
+
+    pub fn page(&self, set: &str, page: Uuid) -> AppResult<PageDetail> {
+        let state = self.lock();
+        let (s, p) = state.page(set, page)?;
+        let job = Job { set: set.to_owned(), page };
+        let check = p.check.clone().unwrap_or_default();
+        let mut edges = EdgeMarks::default();
+        for issue in check.active_issues() {
+            let mark = match issue.edge {
+                Some(Edge::Top) => &mut edges.top,
+                Some(Edge::Bottom) => &mut edges.bottom,
+                Some(Edge::Left) => &mut edges.left,
+                Some(Edge::Right) => &mut edges.right,
+                None => continue,
+            };
+            *mark = (*mark).max(Some(issue.severity));
+        }
+        Ok(PageDetail {
+            set: set.to_owned(),
+            id: page,
+            number: s.list_number(page).unwrap_or(0),
+            version: p.image_version,
+            status: state.status(s, &set.to_owned(), p),
+            issues: check
+                .issues
+                .iter()
+                .enumerate()
+                .map(|(index, i)| IssueView {
+                    index,
+                    kind: i.kind,
+                    severity: i.severity,
+                    edge: i.edge,
+                    degrees: i.degrees,
+                    dismissed: i.dismissed,
+                })
+                .collect(),
+            edges,
+            text: state.drafts.get(&job).map(|d| d.text.clone()).unwrap_or_else(|| p.text()),
+            edited: p.edited_text.is_some() || state.drafts.get(&job).is_some_and(|d| d.text != p.recognized_text()),
+            has_ai_text: p.ai_text.is_some(),
+            detected_language: p.detected_language.as_ref().map(|l| l.to_string()),
+        })
+    }
+
+    /// The page's image file, for showing it.
+    pub fn page_image(&self, set: &str, page: Uuid) -> AppResult<PathBuf> {
+        let state = self.lock();
+        let (s, p) = state.page(set, page)?;
+        Ok(s.image_path(p))
+    }
+
+    /// A JPEG thumbnail at most `size` pixels on its longest side, cached.
+    pub fn thumbnail(&self, set: &str, page: Uuid, size: u32) -> AppResult<Arc<Vec<u8>>> {
+        let (path, version) = {
+            let state = self.lock();
+            let (s, p) = state.page(set, page)?;
+            (s.image_path(p), p.image_version)
+        };
+        self.shared.thumbnails.get(page, version, size, &path).map_err(|e| AppError::new(ErrorCode::ImageFailed, e))
+    }
+
+    /// Reads a page (again).
+    pub fn read_page(&self, set: &str, page: Uuid) -> AppResult<()> {
+        let mut state = self.lock();
+        state.page(set, page)?;
+        if state.enqueue(Job { set: set.to_owned(), page }) {
+            self.shared.work.notify_one();
+            self.emit_reading(&state);
+        }
+        drop(state);
+        self.emit(Event::Page { set: set.to_owned(), page });
+        self.emit(Event::Set { set: set.to_owned() });
+        Ok(())
+    }
+
+    /// Text typed in the editor. Saved shortly after typing stops (`tick`), or when the
+    /// page is left (`flush_drafts`).
+    pub fn edit_page_text(&self, set: &str, page: Uuid, text: String) -> AppResult<()> {
+        let now = self.shared.epoch.elapsed();
+        let mut state = self.lock();
+        state.page(set, page)?;
+        let draft = state
+            .drafts
+            .entry(Job { set: set.to_owned(), page })
+            .or_insert_with(|| Draft { text: String::new(), autosave: Autosave::default() });
+        draft.text = text;
+        draft.autosave.changed(now);
+        Ok(())
+    }
+
+    /// Saves typed text whose time has come; the autosave thread calls this.
+    pub fn tick(&self) {
+        self.save_drafts(Some(self.shared.epoch.elapsed()));
+    }
+
+    /// Saves all typed text now (leaving a page or set, quitting).
+    pub fn flush_drafts(&self) {
+        self.save_drafts(None);
+    }
+
+    fn save_drafts(&self, now: Option<Duration>) {
+        let mut state = self.lock();
+        let due: Vec<Job> = state
+            .drafts
+            .iter()
+            .filter(|(_, d)| now.is_none_or(|now| d.autosave.is_due(now)))
+            .map(|(j, _)| j.clone())
+            .collect();
+        let mut changed = Vec::new();
+        for job in due {
+            let Some(draft) = state.drafts.remove(&job) else { continue };
+            let Ok(set) = state.set_mut(&job.set) else { continue };
+            let Some(page) = set.page(job.page) else { continue };
+            let edited = page.edited_text_for_draft(&draft.text);
+            if edited == page.edited_text {
+                continue;
+            }
+            match set.set_edited_text(job.page, edited) {
+                Ok(()) => changed.push(job),
+                Err(e) => self.emit(Event::Error(AppError::from(e))),
+            }
+        }
+        drop(state);
+        for job in changed {
+            self.emit(Event::Page { set: job.set.clone(), page: job.page });
+            self.emit(Event::Set { set: job.set });
+        }
+    }
+
+    /// Dismisses or restores a page-check issue.
+    pub fn set_issue_dismissed(&self, set: &str, page: Uuid, issue: usize, dismissed: bool) -> AppResult<()> {
+        self.lock().set_mut(set)?.set_issue_dismissed(page, issue, dismissed)?;
+        self.emit(Event::Page { set: set.to_owned(), page });
+        self.emit(Event::Set { set: set.to_owned() });
+        Ok(())
+    }
+
+    /// Turns a page a quarter turn and reads it again; hand-edited text stays.
+    pub fn rotate_page(&self, set: &str, page: Uuid, clockwise: bool) -> AppResult<()> {
+        self.flush_drafts();
+        let (source, version, temporary) = {
+            let state = self.lock();
+            let (s, p) = state.page(set, page)?;
+            (s.image_path(p), p.image_version, s.pages_folder().join(format!(".turning-{}.png", Uuid::new_v4())))
+        };
+        // The slow part, outside the lock.
+        scanman_image::rotate_file(&source, &temporary, clockwise)
+            .map_err(|e| AppError::new(ErrorCode::ImageFailed, e))?;
+        let mut state = self.lock();
+        let result = (|| {
+            let s = state.set_mut(set)?;
+            if s.page(page).map(|p| p.image_version) != Some(version) {
+                return Err(AppError::new(ErrorCode::ImageFailed, "the page changed while it was turned"));
+            }
+            s.rotate(page, clockwise, |_, to| std::fs::rename(&temporary, to))?;
+            Ok(())
+        })();
+        if result.is_err() {
+            _ = std::fs::remove_file(&temporary);
+            return result;
+        }
+        state.enqueue(Job { set: set.to_owned(), page });
+        self.shared.work.notify_one();
+        self.emit_reading(&state);
+        drop(state);
+        self.emit(Event::Page { set: set.to_owned(), page });
+        self.emit(Event::Set { set: set.to_owned() });
+        Ok(())
+    }
+
+    /// Removes a page; its image goes to the Trash.
+    pub fn remove_page(&self, set: &str, page: Uuid) -> AppResult<()> {
+        let mut state = self.lock();
+        state.forget(&Job { set: set.to_owned(), page });
+        state.set_mut(set)?.remove_page(page)?;
+        self.emit_reading(&state);
+        drop(state);
+        self.emit(Event::Set { set: set.to_owned() });
+        Ok(())
+    }
+
+    /// Moves the pages at `from` (list indices) to before index `to`, as a drag does.
+    pub fn move_pages(&self, set: &str, from: &[usize], to: usize) -> AppResult<()> {
+        let from: BTreeSet<usize> = from.iter().copied().collect();
+        self.lock().set_mut(set)?.move_pages(&from, to)?;
+        self.emit(Event::Set { set: set.to_owned() });
+        Ok(())
+    }
+
+    // MARK: Reading
+
+    pub fn reading(&self) -> ReadingView {
+        self.lock().reading_view(self.shared.models.as_ref())
+    }
+
+    /// Downloads a language model; pages waiting for it are read when it's there.
+    pub fn download_model(&self, code: &str) -> AppResult<()> {
+        let language = for_code(code).ok_or_else(|| AppError::new(ErrorCode::UnsupportedLanguage, code))?;
+        {
+            let mut state = self.lock();
+            if state.downloading.contains_key(language.code) {
+                return Ok(());
+            }
+            state.downloading.insert(language.code, 0.0);
+            self.emit_reading(&state);
+        }
+        let app = self.clone();
+        std::thread::spawn(move || {
+            let mut last = 0.0;
+            let result = app.shared.models.download(
+                language,
+                &mut |done, total| {
+                    let progress = if total > 0 { done as f64 / total as f64 } else { 0.0 };
+                    if progress - last >= 0.01 || progress >= 1.0 {
+                        last = progress;
+                        let mut state = app.lock();
+                        state.downloading.insert(language.code, progress);
+                        app.emit_reading(&state);
+                    }
+                },
+                &AtomicBool::new(false),
+            );
+            let mut state = app.lock();
+            state.downloading.remove(language.code);
+            match result {
+                Ok(()) => {
+                    let ready: Vec<Job> =
+                        state.waiting.iter().filter(|(l, _)| l.code == language.code).map(|(_, j)| j.clone()).collect();
+                    for job in ready {
+                        state.enqueue(job);
+                    }
+                    app.shared.work.notify_all();
+                }
+                Err(e) => app.emit(Event::Error(AppError::new(ErrorCode::DownloadFailed, e))),
+            }
+            app.emit_reading(&state);
+            let sets: BTreeSet<SetId> = state.queue.iter().map(|j| j.set.clone()).collect();
+            drop(state);
+            for set in sets {
+                app.emit(Event::Set { set });
+            }
+        });
+        Ok(())
+    }
+
+    fn read_loop(&self) {
+        loop {
+            let (job, path, version, language) = {
+                let mut state = self.lock();
+                let job = loop {
+                    if state.stopping {
+                        return;
+                    }
+                    if let Some(job) = state.queue.pop_front() {
+                        break job;
+                    }
+                    state = self.shared.work.wait(state).unwrap();
+                };
+                let found = state
+                    .page(&job.set, job.page)
+                    .ok()
+                    .filter(|(s, _)| !s.is_image_missing(job.page))
+                    .map(|(s, p)| (s.image_path(p), p.image_version, s.text_language().clone()));
+                let Some((path, version, language)) = found else { continue };
+                state.running.insert(job.clone());
+                (job, path, version, language)
+            };
+            self.emit(Event::Set { set: job.set.clone() });
+            let outcome = read_and_check(self.shared.ocr.as_ref(), &path, &language);
+            self.finish_reading(job, version, outcome);
+        }
+    }
+
+    fn finish_reading(&self, job: Job, version: u32, outcome: Result<(Reading, page_check::Measurements), ReadError>) {
+        let mut state = self.lock();
+        state.running.remove(&job);
+        let job = state.current(job);
+        if state.running.is_empty() {
+            state.renamed.clear();
+        }
+        let number = state.set(&job.set).ok().and_then(|s| s.list_number(job.page));
+        match state.page(&job.set, job.page).map(|(_, p)| p.image_version) {
+            // Removed meanwhile: the result is of no use.
+            Err(_) => {}
+            // Turned or rescanned while being read: read the new image instead.
+            Ok(v) if v != version => {
+                state.enqueue(job.clone());
+                self.shared.work.notify_one();
+            }
+            Ok(_) => match outcome {
+                Ok((reading, measurements)) => {
+                    let check = page_check::evaluate(&measurements);
+                    let set = state.set_mut(&job.set).expect("found above");
+                    _ = set.update_page(job.page, |p| {
+                        p.check = Some(check);
+                        p.ocr_lines = Some(reading.lines);
+                        p.detected_language = reading.detected;
+                    });
+                    if let Err(e) = set.save() {
+                        self.emit(Event::Error(AppError::from(e)));
+                    }
+                    state.done += 1;
+                }
+                Err(ReadError::Ocr(OcrError::ModelMissing(language))) => {
+                    state.waiting.push((language, job.clone()));
+                }
+                Err(e) => self.emit(Event::Error(e.into_app_error().on_page(number))),
+            },
+        }
+        self.emit_reading(&state);
+        drop(state);
+        self.emit(Event::Page { set: job.set.clone(), page: job.page });
+        self.emit(Event::Set { set: job.set });
+    }
+
+    // MARK: Scanning
+
+    pub fn scanner(&self) -> ScannerView {
+        self.lock().scanner_view()
+    }
+
+    /// Changes the scan settings (resolution, colour) and the scanner used.
+    pub fn set_scan_settings(&self, dpi: u32, color: bool, scanner: Option<String>) {
+        let mut state = self.lock();
+        state.settings.dpi = dpi;
+        state.settings.color = color;
+        if scanner.is_some() {
+            state.settings.scanner = scanner;
+        }
+        if !state.scanner_busy() {
+            state.scanner = state.idle_scanner();
+        }
+        self.save_settings(&state.settings);
+        self.emit(Event::Scanner(state.scanner_view()));
+    }
+
+    /// Scans a new page to the end of `set`, or with `replace`, a new image for that page
+    /// (a rescan: what was read from the old one, and its edited text, go). Returns at once;
+    /// the scan's progress and result come as events.
+    pub fn scan(&self, set: &str, replace: Option<Uuid>) -> AppResult<()> {
+        let mut state = self.lock();
+        match replace {
+            Some(page) => _ = state.page(set, page)?,
+            None => _ = state.set(set)?,
+        }
+        if state.scanner_busy() {
+            return Err(AppError::new(ErrorCode::ScannerBusy, "a scan is in progress"));
+        }
+        let Some(device) = state.chosen_device() else {
+            return Err(AppError::new(ErrorCode::NoScanner, "no scanner found"));
+        };
+        state.scanner = ScannerStatus::Connecting { name: device.name.clone() };
+        let cancel = CancelToken::new();
+        state.scan_cancel = Some(cancel.clone());
+        self.emit(Event::Scanner(state.scanner_view()));
+        drop(state);
+        _ = self.shared.scan_tx.lock().unwrap().send(ScanMsg::Scan { set: set.to_owned(), replace, cancel });
+        Ok(())
+    }
+
+    pub fn cancel_scan(&self) {
+        if let Some(cancel) = &self.lock().scan_cancel {
+            cancel.cancel();
+        }
+    }
+
+    fn scan_loop(&self, rx: Receiver<ScanMsg>) {
+        let mut session: Option<Box<dyn ScanSession>> = None;
+        for message in rx {
+            match message {
+                ScanMsg::Stop => return,
+                ScanMsg::LookedLongEnough => {
+                    let mut state = self.lock();
+                    state.looked_long_enough = true;
+                    if !state.scanner_busy() {
+                        state.scanner = state.idle_scanner();
+                    }
+                    self.emit(Event::Scanner(state.scanner_view()));
+                }
+                ScanMsg::Device(event) => {
+                    let mut state = self.lock();
+                    match event {
+                        DeviceEvent::Added(device) => {
+                            if !state.devices.iter().any(|d| d.id == device.id) {
+                                state.devices.push(device);
+                            }
+                        }
+                        DeviceEvent::Removed(id) => {
+                            state.devices.retain(|d| d.id != id);
+                            if session.as_ref().is_some_and(|s| s.device().id == id) {
+                                session = None;
+                            }
+                        }
+                    }
+                    if !state.scanner_busy() {
+                        state.scanner = state.idle_scanner();
+                    }
+                    self.emit(Event::Scanner(state.scanner_view()));
+                }
+                ScanMsg::Scan { set, replace, cancel } => {
+                    let result = self.scan_once(&mut session, &set, &cancel);
+                    if result.as_ref().is_err_and(|e| *e != ScanError::Cancelled) {
+                        // Open a fresh session next time.
+                        session = None;
+                    }
+                    self.finish_scan(&set, replace, result);
+                }
+            }
+        }
+    }
+
+    fn scan_once(
+        &self,
+        session: &mut Option<Box<dyn ScanSession>>,
+        set: &SetId,
+        cancel: &CancelToken,
+    ) -> Result<ScannedImage, ScanError> {
+        let (device, options) = {
+            let state = self.lock();
+            let device = state.chosen_device().cloned().ok_or(ScanError::NoScanner)?;
+            let color = if state.settings.color { ColorMode::Color } else { ColorMode::Gray };
+            (device, ScanOptions { dpi: state.settings.dpi, color })
+        };
+        if session.as_ref().is_none_or(|s| s.device().id != device.id) {
+            *session = None;
+            *session = Some(self.shared.scanner.open(&DeviceId(device.id.0.clone()))?);
+        }
+        if cancel.is_cancelled() {
+            return Err(ScanError::Cancelled);
+        }
+        let mut shown = -1.0;
+        let mut progress = |p: f64| {
+            if p - shown >= 0.02 || p >= 1.0 {
+                shown = p;
+                let mut state = self.lock();
+                state.scanner = ScannerStatus::Scanning { name: device.name.clone(), progress: p, set: set.clone() };
+                self.emit(Event::Scanner(state.scanner_view()));
+            }
+        };
+        progress(0.0);
+        session.as_mut().expect("opened above").scan(&options, &mut progress, cancel)
+    }
+
+    fn finish_scan(&self, set: &SetId, replace: Option<Uuid>, result: Result<ScannedImage, ScanError>) {
+        let mut state = self.lock();
+        state.scan_cancel = None;
+        state.scanner = state.idle_scanner();
+        let added = match result {
+            Ok(scanned) => {
+                let stored = match state.set_mut(set) {
+                    Ok(s) => match replace {
+                        Some(page) => s.replace_image(page, &scanned.path, Transfer::Move).map(|()| (page, false)),
+                        None => s.add_page(&scanned.path, Transfer::Move).map(|page| (page, s.pages().len() == 1)),
+                    }
+                    .map_err(AppError::from),
+                    Err(e) => Err(e),
+                };
+                if stored.is_err() {
+                    _ = std::fs::remove_file(&scanned.path);
+                }
+                match stored {
+                    Ok((page, first)) => {
+                        let job = Job { set: set.clone(), page };
+                        if replace.is_some() {
+                            state.drafts.remove(&job);
+                        }
+                        state.enqueue(job);
+                        self.shared.work.notify_one();
+                        self.emit_reading(&state);
+                        Some((page, first))
+                    }
+                    Err(e) => {
+                        self.emit(Event::Error(e));
+                        None
+                    }
+                }
+            }
+            Err(ScanError::Cancelled) => None,
+            Err(e) => {
+                let code = match e {
+                    ScanError::NoScanner => ErrorCode::NoScanner,
+                    ScanError::Disconnected => ErrorCode::ScannerDisconnected,
+                    _ => ErrorCode::ScanFailed,
+                };
+                self.emit(Event::Error(AppError::new(code, e)));
+                None
+            }
+        };
+        self.emit(Event::Scanner(state.scanner_view()));
+        drop(state);
+        if let Some((page, first)) = added {
+            self.emit(Event::Set { set: set.clone() });
+            self.emit(Event::Page { set: set.clone(), page });
+            self.emit(Event::Scanned { set: set.clone(), page, select: first || replace.is_some() });
+        }
+    }
+}
+
+fn set_id(set: &DocumentSet) -> SetId {
+    set.folder().file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+fn parse_language(tag: &str) -> AppResult<TextLanguage> {
+    TextLanguage::parse(tag).map_err(|e| AppError::new(ErrorCode::UnsupportedLanguage, e))
+}
+
+enum ReadError {
+    Image(scanman_image::Error),
+    Ocr(OcrError),
+}
+
+impl ReadError {
+    fn into_app_error(self) -> AppError {
+        match self {
+            ReadError::Image(e) => AppError::new(ErrorCode::ImageFailed, e),
+            ReadError::Ocr(e) => {
+                let code = match &e {
+                    OcrError::UnsupportedLanguage(_) | OcrError::ModelMissing(_) => ErrorCode::UnsupportedLanguage,
+                    OcrError::UnsupportedScript(_) => ErrorCode::UnsupportedScript,
+                    OcrError::NoDetectionModels => ErrorCode::NoDetectionModels,
+                    OcrError::Engine(_) => ErrorCode::ReadFailed,
+                };
+                AppError::new(code, e)
+            }
+        }
+    }
+}
+
+/// Reads a page and measures it for the page check. Runs without the lock.
+fn read_and_check(
+    ocr: &dyn Ocr,
+    path: &Path,
+    language: &TextLanguage,
+) -> Result<(Reading, page_check::Measurements), ReadError> {
+    let image = scanman_image::load(path).map_err(ReadError::Image)?;
+    let dpi = scanman_image::dpi(path);
+    let reading = ocr.read(&image.to_luma8(), dpi, language).map_err(ReadError::Ocr)?;
+    let small = scanman_image::grayscale(&image, scanman_image::measure::MEASURE_SIDE);
+    let measurements = scanman_image::measurements(&small, &reading.lines);
+    Ok((reading, measurements))
+}

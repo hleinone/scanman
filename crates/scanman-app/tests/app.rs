@@ -1,0 +1,389 @@
+//! The application with the fake scanner, a fake reader and fake models: no window, no
+//! hardware, no Tesseract.
+
+use std::collections::HashSet;
+use std::sync::atomic::AtomicBool;
+use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
+
+use image::GrayImage;
+use scanman_app::views::{PageStatus, ScannerStatus};
+use scanman_app::{App, AppConfig, ErrorCode, Event, Models};
+use scanman_core::TextLanguage;
+use scanman_core::bin::FolderBin;
+use scanman_core::geometry::Rect;
+use scanman_core::model::{Severity, TextLine};
+use scanman_ocr::languages::{OcrLanguage, for_text_language};
+use scanman_ocr::{Ocr, OcrError, Reading};
+use scanman_scan::ScanError;
+use scanman_scan::fake::FakeBackend;
+use uuid::Uuid;
+
+/// Models "downloaded" unless listed as missing; a download takes them off the list.
+#[derive(Default)]
+struct FakeModels {
+    missing: Mutex<HashSet<&'static str>>,
+}
+
+impl Models for FakeModels {
+    fn is_downloaded(&self, language: &OcrLanguage) -> bool {
+        !self.missing.lock().unwrap().contains(language.code)
+    }
+    fn download(
+        &self,
+        language: &OcrLanguage,
+        progress: &mut dyn FnMut(u64, u64),
+        _: &AtomicBool,
+    ) -> Result<(), String> {
+        progress(language.size / 2, language.size);
+        progress(language.size, language.size);
+        self.missing.lock().unwrap().remove(language.code);
+        Ok(())
+    }
+}
+
+/// Reads every page as the same made-up lines; `gate` closed holds reading back.
+struct FakeOcr {
+    models: Arc<FakeModels>,
+    gate: Arc<(Mutex<bool>, Condvar)>,
+    /// Put the first line at the top edge of the page.
+    at_edge: Mutex<bool>,
+    reads: Mutex<usize>,
+}
+
+impl Ocr for FakeOcr {
+    fn read(&self, _image: &GrayImage, _dpi: Option<f64>, language: &TextLanguage) -> Result<Reading, OcrError> {
+        let (open, cv) = &*self.gate;
+        let mut open = open.lock().unwrap();
+        while !*open {
+            open = cv.wait(open).unwrap();
+        }
+        drop(open);
+        let ocr = for_text_language(language).ok_or_else(|| OcrError::UnsupportedLanguage(language.clone()))?;
+        if !self.models.is_downloaded(ocr) {
+            return Err(OcrError::ModelMissing(ocr));
+        }
+        *self.reads.lock().unwrap() += 1;
+        let top = if *self.at_edge.lock().unwrap() { 0.0 } else { 0.4 };
+        Ok(Reading {
+            lines: vec![
+                TextLine::new("Ensimmäinen rivi", Rect::new(0.1, top, 0.6, 0.02), 0.95),
+                TextLine::new("Toinen rivi", Rect::new(0.1, 0.45, 0.6, 0.02), 0.95),
+            ],
+            detected: None,
+        })
+    }
+}
+
+struct Harness {
+    app: App,
+    events: Mutex<Receiver<Event>>,
+    dir: tempfile::TempDir,
+    _scanner: FakeBackend,
+    ocr: Arc<FakeOcr>,
+    models: Arc<FakeModels>,
+}
+
+impl Harness {
+    fn new() -> Self {
+        Self::with_scanner(FakeBackend::instant())
+    }
+
+    fn with_scanner(scanner: FakeBackend) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let models = Arc::new(FakeModels::default());
+        let ocr = Arc::new(FakeOcr {
+            models: models.clone(),
+            gate: Arc::new((Mutex::new(true), Condvar::new())),
+            at_edge: Mutex::new(false),
+            reads: Mutex::new(0),
+        });
+        let (tx, rx) = channel();
+        let tx = Mutex::new(tx);
+        let app = App::start(
+            AppConfig {
+                library: dir.path().join("library"),
+                settings: dir.path().join("config/settings.json"),
+                bin: Arc::new(FolderBin(dir.path().join("bin"))),
+                scanner: Arc::new(scanner.clone()),
+                ocr: ocr.clone(),
+                models: models.clone(),
+                readers: 2,
+                look_for_scanners: Duration::from_millis(50),
+            },
+            Arc::new(move |event| _ = tx.lock().unwrap().send(event)),
+        )
+        .unwrap();
+        Self { app, events: Mutex::new(rx), dir, _scanner: scanner, ocr, models }
+    }
+
+    fn set(&self, name: &str) -> String {
+        self.app.create_set(name, "fi", "Nimetön").unwrap()
+    }
+
+    fn hold_reading(&self, hold: bool) {
+        let (open, cv) = &*self.ocr.gate;
+        *open.lock().unwrap() = !hold;
+        cv.notify_all();
+    }
+
+    fn statuses(&self, set: &str) -> Vec<PageStatus> {
+        self.app.set_view(set).unwrap().pages.into_iter().map(|p| p.status).collect()
+    }
+
+    fn pages(&self, set: &str) -> Vec<Uuid> {
+        self.app.set_view(set).unwrap().pages.into_iter().map(|p| p.id).collect()
+    }
+
+    /// Waits up to five seconds for `ok`.
+    fn wait(&self, what: &str, ok: impl Fn() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !ok() {
+            assert!(Instant::now() < deadline, "timed out waiting for {what}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn scan(&self, set: &str) -> Uuid {
+        let before = self.pages(set).len();
+        self.wait("the scanner to be free", || matches!(self.app.scanner().status, ScannerStatus::Ready { .. }));
+        self.app.scan(set, None).unwrap();
+        self.wait("the scanned page", || self.pages(set).len() == before + 1);
+        *self.pages(set).last().unwrap()
+    }
+
+    fn events(&self) -> Vec<Event> {
+        self.events.lock().unwrap().try_iter().collect()
+    }
+}
+
+#[test]
+fn a_scanned_page_is_added_read_and_checked() {
+    let h = Harness::new();
+    let set = h.set("Kirjeet");
+    let page = h.scan(&set);
+    h.wait("the page to be read", || h.statuses(&set) == [PageStatus::Ok]);
+    let detail = h.app.page(&set, page).unwrap();
+    assert_eq!(detail.text, "Ensimmäinen rivi\nToinen rivi");
+    assert!(!detail.edited);
+    assert!(detail.issues.is_empty());
+    let events = h.events();
+    assert!(events.contains(&Event::Scanned { set: set.clone(), page, select: true }), "the first page is selected");
+    let second = h.scan(&set);
+    h.wait("the second page", || h.statuses(&set) == [PageStatus::Ok, PageStatus::Ok]);
+    assert!(h.events().contains(&Event::Scanned { set: set.clone(), page: second, select: false }));
+    // The thumbnail is a JPEG, and the image file is in the set's pages folder.
+    let thumb = h.app.thumbnail(&set, page, 160).unwrap();
+    assert_eq!(&thumb[..2], &[0xff, 0xd8]);
+    assert!(h.app.page_image(&set, page).unwrap().starts_with(h.dir.path().join("library/Kirjeet/pages")));
+}
+
+#[test]
+fn scanning_goes_on_while_pages_are_read() {
+    let h = Harness::new();
+    let set = h.set("Pino");
+    h.hold_reading(true);
+    h.scan(&set);
+    h.scan(&set);
+    h.scan(&set);
+    assert_eq!(h.statuses(&set), [PageStatus::Reading, PageStatus::Reading, PageStatus::Reading]);
+    assert_eq!(h.app.reading().active, 3);
+    h.hold_reading(false);
+    h.wait("all pages read", || h.statuses(&set).iter().all(|s| *s == PageStatus::Ok));
+    assert_eq!(h.app.reading().active, 0);
+    assert_eq!(h.app.reading().done, 3);
+}
+
+#[test]
+fn a_page_waits_for_its_language_model() {
+    let h = Harness::new();
+    h.models.missing.lock().unwrap().insert("fin");
+    let set = h.set("Odottaa");
+    let page = h.scan(&set);
+    h.wait("the page to wait", || h.statuses(&set) == [PageStatus::Waiting { model: "fin".into() }]);
+    let reading = h.app.reading();
+    assert_eq!(reading.waiting.len(), 1);
+    assert_eq!((reading.waiting[0].language.as_str(), reading.waiting[0].pages), ("fi", 1));
+    assert!(!h.app.languages().iter().find(|l| l.tag == "fi").unwrap().downloaded);
+    // Scanning still works meanwhile.
+    h.scan(&set);
+    h.app.download_model("fin").unwrap();
+    h.wait("the pages to be read", || h.statuses(&set).iter().all(|s| *s == PageStatus::Ok));
+    assert!(h.app.reading().waiting.is_empty());
+    assert_eq!(h.app.page(&set, page).unwrap().status, PageStatus::Ok);
+}
+
+#[test]
+fn typed_text_is_saved_shortly_after_typing_stops() {
+    let h = Harness::new();
+    let set = h.set("Teksti");
+    let page = h.scan(&set);
+    h.wait("reading", || h.statuses(&set) == [PageStatus::Ok]);
+    h.app.edit_page_text(&set, page, "Korjattu rivi".into()).unwrap();
+    let detail = h.app.page(&set, page).unwrap();
+    assert_eq!((detail.text.as_str(), detail.edited), ("Korjattu rivi", true), "shown before it's saved");
+    let manifest = h.dir.path().join("library/Teksti/scanman.json");
+    h.wait("the autosave", || std::fs::read_to_string(&manifest).unwrap().contains("Korjattu rivi"));
+    // Typing the recognized text back clears the edit.
+    h.app.edit_page_text(&set, page, "Ensimmäinen rivi\nToinen rivi".into()).unwrap();
+    h.app.flush_drafts();
+    assert!(!std::fs::read_to_string(&manifest).unwrap().contains("Korjattu rivi"));
+    assert!(!h.app.page(&set, page).unwrap().edited);
+}
+
+#[test]
+fn turning_keeps_edited_text_and_reads_again() {
+    let h = Harness::new();
+    let set = h.set("Kääntö");
+    let page = h.scan(&set);
+    h.wait("reading", || h.statuses(&set) == [PageStatus::Ok]);
+    h.app.edit_page_text(&set, page, "Oma teksti".into()).unwrap();
+    let before = scanman_image::load(&h.app.page_image(&set, page).unwrap()).unwrap();
+    let reads = *h.ocr.reads.lock().unwrap();
+    h.app.rotate_page(&set, page, true).unwrap();
+    let after = scanman_image::load(&h.app.page_image(&set, page).unwrap()).unwrap();
+    assert_eq!((after.width(), after.height()), (before.height(), before.width()));
+    h.wait("reading again", || *h.ocr.reads.lock().unwrap() == reads + 1 && h.statuses(&set) == [PageStatus::Ok]);
+    let detail = h.app.page(&set, page).unwrap();
+    assert_eq!((detail.version, detail.text.as_str()), (1, "Oma teksti"));
+    assert_eq!(std::fs::read_dir(h.dir.path().join("bin")).unwrap().count(), 1, "the old image is in the bin");
+}
+
+#[test]
+fn a_rescan_replaces_the_image_and_its_text() {
+    let h = Harness::new();
+    let set = h.set("Uudelleen");
+    let page = h.scan(&set);
+    h.wait("reading", || h.statuses(&set) == [PageStatus::Ok]);
+    h.app.edit_page_text(&set, page, "Oma teksti".into()).unwrap();
+    h.app.flush_drafts();
+    assert!(h.app.page(&set, page).unwrap().edited);
+    h.app.scan(&set, Some(page)).unwrap();
+    h.wait("the new image", || h.app.page(&set, page).unwrap().version == 1);
+    h.wait("reading", || h.statuses(&set) == [PageStatus::Ok]);
+    let detail = h.app.page(&set, page).unwrap();
+    assert_eq!(detail.text, "Ensimmäinen rivi\nToinen rivi");
+    assert!(!detail.edited);
+    assert_eq!(h.pages(&set), [page]);
+}
+
+#[test]
+fn issues_mark_edges_and_can_be_dismissed() {
+    let h = Harness::new();
+    *h.ocr.at_edge.lock().unwrap() = true;
+    let set = h.set("Reuna");
+    let page = h.scan(&set);
+    h.wait("reading", || h.statuses(&set) == [PageStatus::Error]);
+    let detail = h.app.page(&set, page).unwrap();
+    assert_eq!(detail.edges.top, Some(Severity::Error));
+    assert_eq!(detail.issues.len(), 1);
+    h.app.set_issue_dismissed(&set, page, 0, true).unwrap();
+    let detail = h.app.page(&set, page).unwrap();
+    assert_eq!((detail.status, detail.edges.top), (PageStatus::Ok, None));
+    assert!(detail.issues[0].dismissed);
+    h.app.set_issue_dismissed(&set, page, 0, false).unwrap();
+    assert_eq!(h.app.page(&set, page).unwrap().status, PageStatus::Error);
+}
+
+#[test]
+fn pages_move_and_are_removed() {
+    let h = Harness::new();
+    let set = h.set("Järjestys");
+    let (a, b, c) = (h.scan(&set), h.scan(&set), h.scan(&set));
+    h.app.move_pages(&set, &[2], 0).unwrap();
+    assert_eq!(h.pages(&set), [c, a, b]);
+    h.app.remove_page(&set, a).unwrap();
+    assert_eq!(h.pages(&set), [c, b]);
+    assert_eq!(h.app.page(&set, a).unwrap_err().code, ErrorCode::NoPage);
+    assert_eq!(h.app.set_view(&set).unwrap().pages[1].number, 2);
+}
+
+#[test]
+fn a_page_removed_while_read_is_left_alone() {
+    let h = Harness::new();
+    let set = h.set("Poisto");
+    h.hold_reading(true);
+    let page = h.scan(&set);
+    h.wait("reading to start", || h.app.reading().active == 1);
+    h.app.remove_page(&set, page).unwrap();
+    h.hold_reading(false);
+    h.wait("the reader to finish", || h.app.reading().active == 0);
+    assert!(h.pages(&set).is_empty());
+}
+
+#[test]
+fn sets_are_made_renamed_and_deleted() {
+    let h = Harness::new();
+    let a = h.set("Kirjeet");
+    let b = h.set("Kirjeet");
+    assert_eq!((a.as_str(), b.as_str()), ("Kirjeet", "Kirjeet 2"));
+    let untitled = h.app.create_set("", "und", "Nimetön").unwrap();
+    assert_eq!(untitled, "Nimetön");
+    assert_eq!(h.app.last_language(), "und", "new sets start in the last language chosen");
+    let page = h.scan(&a);
+    let renamed = h.app.rename_set(&a, "Kirjeet: 1950").unwrap();
+    assert_eq!(renamed, "Kirjeet- 1950");
+    assert_eq!(h.app.set_view(&renamed).unwrap().name, "Kirjeet: 1950");
+    assert_eq!(h.pages(&renamed), [page]);
+    h.wait("reading after the rename", || h.statuses(&renamed) == [PageStatus::Ok]);
+    assert_eq!(h.app.rename_set(&b, "Kirjeet: 1950").unwrap_err().code, ErrorCode::SetExists);
+    h.app.delete_set(&renamed).unwrap();
+    let names: Vec<String> = h.app.sets().into_iter().map(|s| s.name).collect();
+    assert_eq!(names, ["Kirjeet 2", "Nimetön"]);
+    h.app.set_language(&b, "sv-SE").unwrap();
+    assert_eq!(h.app.set_view(&b).unwrap().language, "sv-SE");
+    assert_eq!(h.app.create_set("X", "not a tag", "").unwrap_err().code, ErrorCode::UnsupportedLanguage);
+}
+
+#[test]
+fn without_a_scanner_it_says_so_until_one_appears() {
+    let scanner = FakeBackend::without_devices();
+    let h = Harness::with_scanner(scanner.clone());
+    let set = h.set("Ei skanneria");
+    h.wait("no scanner", || h.app.scanner().status == ScannerStatus::NoScanner);
+    assert_eq!(h.app.scan(&set, None).unwrap_err().code, ErrorCode::NoScanner);
+    scanner.add_device(FakeBackend::device());
+    h.wait("the scanner", || matches!(h.app.scanner().status, ScannerStatus::Ready { .. }));
+    assert_eq!(h.app.scanner().scanners.len(), 1);
+    h.scan(&set);
+    scanner.remove_device(&FakeBackend::device().id);
+    h.wait("no scanner again", || h.app.scanner().status == ScannerStatus::NoScanner);
+}
+
+#[test]
+fn a_failed_or_cancelled_scan_adds_nothing() {
+    let mut scanner = FakeBackend::default();
+    scanner.duration = Duration::from_millis(600);
+    let h = Harness::with_scanner(scanner.clone());
+    let set = h.set("Virhe");
+    scanner.fail_next(ScanError::Failed("paperitukos".into()));
+    h.app.scan(&set, None).unwrap();
+    assert_eq!(h.app.scan(&set, None).unwrap_err().code, ErrorCode::ScannerBusy);
+    h.wait("the failure", || {
+        h.events().iter().any(|e| matches!(e, Event::Error(err) if err.code == ErrorCode::ScanFailed))
+    });
+    h.wait("the scanner to be free", || matches!(h.app.scanner().status, ScannerStatus::Ready { .. }));
+    h.app.scan(&set, None).unwrap();
+    h.wait("scanning", || matches!(h.app.scanner().status, ScannerStatus::Scanning { .. }));
+    h.app.cancel_scan();
+    h.wait("the scanner to be free", || matches!(h.app.scanner().status, ScannerStatus::Ready { .. }));
+    assert!(h.pages(&set).is_empty());
+    h.app.set_scan_settings(600, true, None);
+    let settings = std::fs::read_to_string(h.dir.path().join("config/settings.json")).unwrap();
+    assert!(settings.contains("600"));
+    assert_eq!((h.app.scanner().dpi, h.app.scanner().color), (600, true));
+}
+
+#[test]
+fn opening_a_set_reads_its_unread_pages() {
+    let h = Harness::new();
+    let set = h.set("Avaus");
+    h.models.missing.lock().unwrap().insert("fin");
+    h.scan(&set);
+    h.wait("waiting", || matches!(h.statuses(&set)[..], [PageStatus::Waiting { .. }]));
+    // Still waiting after opening the set again: not queued twice.
+    h.app.open_set(&set).unwrap();
+    assert_eq!(h.app.reading().waiting[0].pages, 1);
+    assert_eq!(h.app.reading().active, 0);
+}

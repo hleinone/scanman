@@ -1,0 +1,25 @@
+[package]
+name = "scanman-app"
+description = "Scanman's application state and actions, without any UI: sets, pages, the scan and reading queues, events and view models"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+scanman-core = { path = "../scanman-core" }
+scanman-image = { path = "../scanman-image" }
+scanman-ocr = { path = "../scanman-ocr" }
+scanman-scan = { path = "../scanman-scan" }
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+image = { version = "0.25", default-features = false }
+
+[lints]
+workspace = true

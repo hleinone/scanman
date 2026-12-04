@@ -84,3 +84,35 @@ Decisions made while building Phase 2, and what was left for later. The plan
   application can be tried, and tested here, without touching the real scanner.
 - CLI: `scanman-scan list [--open]` and `scanman-scan scan [--dpi N] [--gray|--colour] OUT`.
   `list` without `--open` only lists, without opening a session.
+
+## scanman-app
+
+- `App` (cheap to clone) holds the library, settings and queues behind one mutex; slow work
+  (reading, scanning, turning an image, downloading) runs outside it on its own threads:
+  two readers, one scanner thread, an autosave ticker, a thread per download.
+- **Events** are "this changed, ask again": `Library`, `Set`, `Page`, `Scanned` (with
+  `select` for a set's first page or a rescan), plus `Scanner` and `Reading` with their
+  views inline, and `Error` with a code the UI words in its language, the page number and
+  the technical detail. View models are in `views` (camelCase JSON).
+- A set's id is its folder name. Renaming re-points queued work and unsaved typing; a page
+  read while its set was renamed finds the set by its new name.
+- **Reading queue**: a scanned, turned or rescanned page is queued; opening a set queues its
+  unread pages. A result for an image that changed meanwhile is dropped and the page read
+  again; a removed page's result is dropped. A page whose language model is missing waits
+  ("waiting for fi") and is queued once the download finishes. Scanning never waits for
+  reading.
+- **Scanner**: "looking" for 8 seconds after start, then "no scanner" until one appears; the
+  chosen scanner (settings) or the first found. The session stays open between scans and is
+  reopened after a failure. One scan at a time; cancel; a set's first page is selected
+  when scanned.
+- **Text editing**: the editor sends every change (`edit_page_text`); it's saved by
+  `scanman-core`'s `Autosave` rule (0.8 s after typing stops, at most every 10 s), and at
+  once when the page is turned, the set renamed, or the application quits. Text equal to
+  the recognized text clears the edit.
+- **Turning** writes the turned image outside the lock, then swaps it in only if the page
+  didn't change meanwhile. Rescan and turn don't ask; the UI asks first, using the page's
+  `edited` and `hasAiText` flags.
+- Settings for now: resolution, colour, the scanner, and the last language chosen for a
+  set, as JSON in the application's configuration folder.
+- Tests (`tests/app.rs`) run the whole application with the fake scanner, a fake reader that
+  can be held back, and fake models.
