@@ -1,0 +1,117 @@
+//! Small JPEG thumbnails for the page list, cached in memory by page id and image version, so
+//! a turned or rescanned page gets a new one and an unchanged one isn't decoded again.
+
+use std::collections::VecDeque;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use image::DynamicImage;
+use image::codecs::jpeg::JpegEncoder;
+use uuid::Uuid;
+
+use crate::file::{Error, Result, load};
+
+type Key = (Uuid, u32, u32);
+
+/// Most recently used first; at most `capacity` entries.
+#[derive(Debug)]
+pub struct ThumbnailCache {
+    capacity: usize,
+    entries: Mutex<VecDeque<(Key, Arc<Vec<u8>>)>>,
+}
+
+impl Default for ThumbnailCache {
+    fn default() -> Self {
+        Self::new(400)
+    }
+}
+
+impl ThumbnailCache {
+    pub fn new(capacity: usize) -> Self {
+        Self { capacity: capacity.max(1), entries: Mutex::new(VecDeque::new()) }
+    }
+
+    /// The thumbnail of page `page` at image version `version`, at most `max_side` pixels on
+    /// its longest side, made from `path` when not cached. Decoding happens outside the lock,
+    /// so several thumbnails can be made at once.
+    pub fn get(&self, page: Uuid, version: u32, max_side: u32, path: &Path) -> Result<Arc<Vec<u8>>> {
+        let key = (page, version, max_side);
+        if let Some(hit) = self.lookup(key) {
+            return Ok(hit);
+        }
+        let jpeg = Arc::new(thumbnail_jpeg(&load(path)?, max_side, path)?);
+        let mut entries = self.entries.lock().unwrap();
+        // Older versions of the same page are of no use any more.
+        entries.retain(|((p, v, _), _)| *p != page || *v >= version);
+        entries.push_front((key, jpeg.clone()));
+        entries.truncate(self.capacity);
+        Ok(jpeg)
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.lock().unwrap().len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    fn lookup(&self, key: Key) -> Option<Arc<Vec<u8>>> {
+        let mut entries = self.entries.lock().unwrap();
+        let at = entries.iter().position(|(k, _)| *k == key)?;
+        let entry = entries.remove(at)?;
+        let value = entry.1.clone();
+        entries.push_front(entry);
+        Some(value)
+    }
+}
+
+/// The image scaled down (never up) to `max_side`, as a JPEG.
+pub fn thumbnail_jpeg(image: &DynamicImage, max_side: u32, path: &Path) -> Result<Vec<u8>> {
+    let small =
+        if image.width().max(image.height()) > max_side { image.thumbnail(max_side, max_side) } else { image.clone() };
+    let small = match small {
+        DynamicImage::ImageLuma8(_) => small,
+        other if other.color().has_color() => DynamicImage::ImageRgb8(other.to_rgb8()),
+        other => DynamicImage::ImageLuma8(other.to_luma8()),
+    };
+    let mut bytes = Vec::new();
+    JpegEncoder::new_with_quality(&mut bytes, 82)
+        .encode_image(&small)
+        .map_err(|e| Error::Encode { path: path.to_owned(), message: e.to_string() })?;
+    Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::file::write_png;
+    use image::{GrayImage, Luma};
+
+    #[test]
+    fn thumbnails_are_cached_by_page_and_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("p.png");
+        write_png(&DynamicImage::ImageLuma8(GrayImage::from_pixel(600, 800, Luma([240]))), &path, Some(300.0)).unwrap();
+        let cache = ThumbnailCache::new(2);
+        let page = Uuid::new_v4();
+        let first = cache.get(page, 0, 200, &path).unwrap();
+        let thumb = image::load_from_memory(&first).unwrap();
+        assert_eq!((thumb.width(), thumb.height()), (150, 200));
+
+        // Cached: served even with the file gone.
+        std::fs::remove_file(&path).unwrap();
+        assert!(Arc::ptr_eq(&first, &cache.get(page, 0, 200, &path).unwrap()));
+        // A new image version isn't.
+        assert!(cache.get(page, 1, 200, &path).is_err());
+
+        write_png(&DynamicImage::ImageLuma8(GrayImage::from_pixel(100, 50, Luma([0]))), &path, None).unwrap();
+        let small = cache.get(page, 1, 200, &path).unwrap();
+        let thumb = image::load_from_memory(&small).unwrap();
+        assert_eq!((thumb.width(), thumb.height()), (100, 50), "never scaled up");
+        assert_eq!(cache.len(), 1, "the old version was dropped");
+        cache.get(Uuid::new_v4(), 0, 200, &path).unwrap();
+        cache.get(Uuid::new_v4(), 0, 200, &path).unwrap();
+        assert_eq!(cache.len(), 2, "capacity");
+    }
+}
