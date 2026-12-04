@@ -142,10 +142,9 @@ Decisions made while building Phase 2, and what was left for later. The plan
   a page and deleting a set. Turning a page doesn't ask, because corrected text stays.
 - **Text editor** (CodeMirror): text that arrives from outside (a new reading) replaces the
   document only while the editor isn't focused, so typing is never overwritten.
-- **Text language**: choosing a language that isn't downloaded shows a Download button with its
-  size. Pages that wait for a model are listed under the sets, each with a Download button.
-  `LanguageChoice` gained `model` (Tesseract's name) for that. Language names come from
-  `Intl.DisplayNames` in the UI's language.
+- **Text language**: one menu; missing languages download when a page needs them (see "One
+  language control" below). Language names come from `Intl.DisplayNames` in the UI's language.
+  `LanguageChoice` has `model` (Tesseract's name) for downloads.
 - **Colours** are fixed: blue for the main buttons and the selection, orange for warnings and red
   for errors. They don't follow the system accent (Hannu's Mac uses Graphite).
 - **Translations**: `locales/en.ftl` and `fi.ftl` are read with `@fluent/bundle`. The UI's
@@ -189,23 +188,28 @@ Decisions made while building Phase 2, and what was left for later. The plan
 - **"Detect automatically"** chooses among the downloaded languages: the quick Latin pass,
   then lingua restricted to those languages.
   - With one language downloaded, every page is read in it.
-  - With none, reading stops with `NoDetectionLanguages`, which has its own message.
+  - With none, reading stops with `NoDetectionLanguages`. If a download is running, the page
+    waits for it instead.
   - A detector is cached per set of downloaded languages and rebuilt when the set changes.
-- **In the UI**:
-  - When a set is on "Detect automatically", the toolbar says which languages it chooses
-    among, or that it needs a downloaded language first.
-  - **Languages…** lists all languages, each with Download (size), its progress, or
-    Downloaded.
-  - "Detect automatically" can't be picked in the language menu until a language is
-    downloaded.
-  - A new set starts in the last language chosen. If that was "detect" and nothing is
-    downloaded, it starts in the UI's language instead (Finnish on a Finnish Mac, else
-    English), with its Download button.
-- **A fresh install**:
-  - Nothing is downloaded, and "Detect automatically" is greyed out.
-  - Making a set offers the UI's language, and the toolbar shows "Download (18 MB)". Scanning
-    works before the download, and the scanned pages wait in the reading list ("1 page waits
-    for the Finnish language model (18 MB)", with a Download button).
-  - Once the download finishes, the waiting pages are read, and "Detect automatically"
-    becomes available, choosing among the downloaded languages.
 
+## One language control, downloads on demand (Hannu's choice)
+
+- **The Text language menu is the only language control.** It lists the languages by name, with
+  no download state. Its last item is **"Languages for automatic detection…"**.
+- **Downloads happen when needed**: when a page needs a language that isn't downloaded, the
+  application downloads it by itself (`App::finish_reading` starts `download_model`). The waiting
+  pages are read when the download finishes. Scanning goes on meanwhile.
+  - The reading list on the left shows "Downloading Finnish… 40 %" and how many pages wait.
+  - A failed download (offline) shows "Downloading Finnish failed" with a **Retry** button, and
+    isn't started again by itself until retried. `WaitingView.failed` carries the reason.
+- **Languages for automatic detection** is a list of all languages with ticks.
+  - Ticked means downloaded: ticking downloads the language, and unticking removes it
+    (`App::remove_model`).
+  - A language a set uses is downloaded when its pages need it, so it shows up ticked too. If
+    unticked, it's downloaded again the next time a page needs it.
+- **A fresh install**:
+  - Nothing is downloaded. A new set starts in the UI's language (or English).
+  - The first scanned page downloads that language by itself, then it's read.
+  - Choosing "Detect automatically" before any language is there opens the detection list
+    first. Detection is chosen once a language is ticked; if none is ticked, the set keeps its
+    language.

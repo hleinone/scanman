@@ -65,7 +65,15 @@ export type ScannerStatus =
 export interface ScannerChoice { id: string; name: string; selected: boolean }
 export interface ScannerView { status: ScannerStatus; scanners: ScannerChoice[]; dpi: number; color: boolean }
 
-export interface WaitingView { model: string; language: string; pages: number; size: number; downloading: number | null }
+export interface WaitingView {
+  model: string;
+  language: string;
+  pages: number;
+  size: number;
+  downloading: number | null;
+  /** Why the last download failed; retried with `downloadModel`. */
+  failed: string | null;
+}
 export interface ReadingView { active: number; done: number; waiting: WaitingView[] }
 export interface LanguageChoice { tag: string; model: string | null; downloaded: boolean; size: number }
 
@@ -112,6 +120,7 @@ export const api = {
   movePages: (set: SetId, from: number[], to: number) => invoke<void>("move_pages", { set, from, to }),
   reading: () => invoke<ReadingView>("reading"),
   downloadModel: (model: string) => invoke<void>("download_model", { model }),
+  removeModel: (model: string) => invoke<void>("remove_model", { model }),
   scanner: () => invoke<ScannerView>("scanner"),
   setScanSettings: (dpi: number, color: boolean, scanner: string | null) =>
     invoke<void>("set_scan_settings", { dpi, color, scanner }),

@@ -145,6 +145,8 @@ pub struct WaitingView {
     pub size: u64,
     /// 0…1 while downloading.
     pub downloading: Option<f64>,
+    /// Why the last download failed; retried with `download_model`.
+    pub failed: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

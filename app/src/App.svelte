@@ -13,7 +13,7 @@
   import Dialog from "./lib/Dialog.svelte";
   import IssueList from "./lib/IssueList.svelte";
   import LanguagePicker from "./lib/LanguagePicker.svelte";
-  import Languages from "./lib/Languages.svelte";
+  import DetectionLanguages from "./lib/DetectionLanguages.svelte";
   import Menu, { type MenuItem } from "./lib/Menu.svelte";
   import PageList from "./lib/PageList.svelte";
   import ScanButton from "./lib/ScanButton.svelte";
@@ -169,7 +169,7 @@
 
   async function newSet() {
     let language = await api.lastLanguage();
-    // Detecting needs a downloaded language; before there is one, offer the UI's language.
+    // Detecting needs languages to choose from; before there are any, offer the UI's language.
     if (language === "und" && !detectable.length) language = languages.some((l) => l.tag === locale) ? locale : "en";
     dialog = { kind: "newSet", name: "", language };
   }
@@ -261,14 +261,36 @@
   }
 
   /** The languages "Detect automatically" chooses among. */
-  const detectable = $derived(languages.filter((l) => l.tag !== "und" && l.downloaded).map((l) => languageName(l.tag)));
+  const detectable = $derived(
+    languages
+      .filter((l) => l.tag !== "und" && (l.downloaded || reading?.waiting.some((w) => w.model === l.model && w.downloading !== null)))
+      .map((l) => languageName(l.tag)),
+  );
   const detectHint = $derived(
     detectable.length ? t("language-detect-among", { languages: detectable.join(", ") }) : t("language-detect-none"),
   );
   const download = (model: string) => run(() => api.downloadModel(model));
 
-  const chosenLanguage = $derived(languages.find((l) => l.tag === current?.language));
-  const downloading = $derived(reading?.waiting.some((w) => w.model === chosenLanguage?.model && w.downloading !== null) ?? false);
+  /** The list of languages for automatic detection, and what to do once it's closed. */
+  let detection = $state<{ then?: () => void } | null>(null);
+
+  /** Chooses a text language. "Detect automatically" without languages to choose from opens
+   *  their list first, and is chosen if some were ticked. */
+  function pickLanguage(tag: string, apply: (tag: string) => void): boolean {
+    if (tag === "und" && !detectable.length) {
+      detection = { then: () => detectable.length && apply("und") };
+      return false;
+    }
+    apply(tag);
+    return true;
+  }
+
+  function closeDetection() {
+    const then = detection?.then;
+    detection = null;
+    then?.();
+  }
+
 </script>
 
 <svelte:window onkeydown={key} />
@@ -299,17 +321,12 @@
         <h2 title={current.name}>{current.name}</h2>
         <label class="language" title={t("text-language-help")}>
           <span class="muted">{t("text-language")}</span>
-          <LanguagePicker {languages} value={current.language} onchange={(tag) => run(() => api.setLanguage(current!.id, tag))} />
+          <LanguagePicker {languages} value={current.language} ondetection={() => (detection = {})}
+            onchange={(tag) => pickLanguage(tag, (tag) => run(() => api.setLanguage(current!.id, tag)))} />
         </label>
-        {#if chosenLanguage && !chosenLanguage.downloaded && chosenLanguage.model && !downloading}
-          <button onclick={() => download(chosenLanguage!.model!)}>
-            {t("language-download", { size: megabytes(chosenLanguage.size) })}
-          </button>
-        {/if}
         {#if current.language === "und"}
           <span class="hint-inline" class:warn={!detectable.length} title={detectHint}>{detectHint}</span>
         {/if}
-        <Languages {languages} {reading} ondownload={download} />
         <div class="spacer"></div>
         <ScanButton {scanner} hasPages={current.pages.length > 0} onscan={scan} oncancel={() => run(api.cancelScan)}
           onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} />
@@ -396,12 +413,18 @@
   <Menu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
 {/if}
 
+{#if detection}
+  <DetectionLanguages {languages} {reading} ondownload={download} onremove={(model) => run(() => api.removeModel(model))}
+    onclose={closeDetection} />
+{/if}
+
 {#if dialog?.kind === "newSet"}
   <Dialog title={t("set-new-title")} confirm={t("create")} onconfirm={confirmDialog} oncancel={() => (dialog = null)}>
     <label class="field"><span>{t("set-name")}</span>
       <input type="text" placeholder={t("set-untitled")} bind:value={dialog.name} /></label>
     <label class="field"><span>{t("text-language")}</span>
-      <LanguagePicker {languages} value={dialog.language} onchange={(tag) => dialog?.kind === "newSet" && (dialog.language = tag)} /></label>
+      <LanguagePicker {languages} value={dialog.language} ondetection={() => (detection = {})}
+        onchange={(tag) => pickLanguage(tag, (tag) => dialog?.kind === "newSet" && (dialog.language = tag))} /></label>
     <p class="muted hint">{dialog.language === "und" ? detectHint : t("text-language-help")}</p>
   </Dialog>
 {:else if dialog?.kind === "renameSet"}

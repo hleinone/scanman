@@ -2,7 +2,7 @@
 //! hardware, no Tesseract.
 
 use std::collections::HashSet;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
@@ -20,10 +20,12 @@ use scanman_scan::ScanError;
 use scanman_scan::fake::FakeBackend;
 use uuid::Uuid;
 
-/// Models "downloaded" unless listed as missing; a download takes them off the list.
+/// Models "downloaded" unless listed as missing; a download takes them off the list, unless
+/// `offline`.
 #[derive(Default)]
 struct FakeModels {
     missing: Mutex<HashSet<&'static str>>,
+    offline: AtomicBool,
 }
 
 impl Models for FakeModels {
@@ -36,9 +38,16 @@ impl Models for FakeModels {
         progress: &mut dyn FnMut(u64, u64),
         _: &AtomicBool,
     ) -> Result<(), String> {
+        if self.offline.load(Ordering::SeqCst) {
+            return Err("offline".into());
+        }
         progress(language.size / 2, language.size);
         progress(language.size, language.size);
         self.missing.lock().unwrap().remove(language.code);
+        Ok(())
+    }
+    fn remove(&self, language: &OcrLanguage) -> Result<(), String> {
+        self.missing.lock().unwrap().insert(language.code);
         Ok(())
     }
 }
@@ -196,22 +205,52 @@ fn scanning_goes_on_while_pages_are_read() {
 }
 
 #[test]
-fn a_page_waits_for_its_language_model() {
+fn a_missing_language_is_downloaded_when_a_page_needs_it() {
     let h = Harness::new();
+    h.models.missing.lock().unwrap().insert("fin");
+    let set = h.set("Lataa");
+    assert!(!h.app.languages().iter().find(|l| l.tag == "fi").unwrap().downloaded);
+    let page = h.scan(&set);
+    h.wait("the download and the reading", || h.statuses(&set) == [PageStatus::Ok]);
+    assert!(h.app.languages().iter().find(|l| l.tag == "fi").unwrap().downloaded);
+    assert!(h.app.reading().waiting.is_empty());
+    assert_eq!(h.app.page(&set, page).unwrap().status, PageStatus::Ok);
+}
+
+#[test]
+fn a_failed_download_waits_for_retry() {
+    let h = Harness::new();
+    h.models.offline.store(true, Ordering::SeqCst);
     h.models.missing.lock().unwrap().insert("fin");
     let set = h.set("Odottaa");
     let page = h.scan(&set);
-    h.wait("the page to wait", || h.statuses(&set) == [PageStatus::Waiting { model: "fin".into() }]);
+    h.wait("the failure", || h.app.reading().waiting.first().is_some_and(|w| w.failed.is_some()));
+    assert_eq!(h.statuses(&set), [PageStatus::Waiting { model: "fin".into() }]);
     let reading = h.app.reading();
-    assert_eq!(reading.waiting.len(), 1);
     assert_eq!((reading.waiting[0].language.as_str(), reading.waiting[0].pages), ("fi", 1));
-    assert!(!h.app.languages().iter().find(|l| l.tag == "fi").unwrap().downloaded);
-    // Scanning still works meanwhile.
+    assert_eq!(reading.waiting[0].failed.as_deref(), Some("offline"));
+    // Scanning still works meanwhile, and doesn't try again by itself.
     h.scan(&set);
+    h.wait("two pages waiting", || h.app.reading().waiting[0].pages == 2);
+    assert!(h.app.reading().waiting[0].failed.is_some());
+    // Retry.
+    h.models.offline.store(false, Ordering::SeqCst);
     h.app.download_model("fin").unwrap();
     h.wait("the pages to be read", || h.statuses(&set).iter().all(|s| *s == PageStatus::Ok));
     assert!(h.app.reading().waiting.is_empty());
     assert_eq!(h.app.page(&set, page).unwrap().status, PageStatus::Ok);
+}
+
+#[test]
+fn languages_are_downloaded_and_removed() {
+    let h = Harness::new();
+    h.models.missing.lock().unwrap().insert("swe");
+    let downloaded = |tag: &str| h.app.languages().iter().find(|l| l.tag == tag).unwrap().downloaded;
+    h.app.download_model("swe").unwrap();
+    h.wait("the download", || downloaded("sv"));
+    h.app.remove_model("swe").unwrap();
+    assert!(!downloaded("sv"));
+    assert!(h.app.remove_model("xxx").is_err());
 }
 
 #[test]
@@ -379,6 +418,7 @@ fn a_failed_or_cancelled_scan_adds_nothing() {
 fn opening_a_set_reads_its_unread_pages() {
     let h = Harness::new();
     let set = h.set("Avaus");
+    h.models.offline.store(true, Ordering::SeqCst);
     h.models.missing.lock().unwrap().insert("fin");
     h.scan(&set);
     h.wait("waiting", || matches!(h.statuses(&set)[..], [PageStatus::Waiting { .. }]));

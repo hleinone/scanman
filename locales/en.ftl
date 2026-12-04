@@ -28,16 +28,17 @@ no-set-selected-help = Pick a set on the left, or create a new one.
 text-language = Text language
 text-language-help = The language the pages are written in. Text recognition uses it.
 language-detect = Detect automatically
-language-download = Download ({ $size })
-language-not-downloaded = not downloaded, { $size }
 language-change-detail = Pages already read keep their text. Read a page again to read it in the new language.
-language-detect-unavailable = Detect automatically (download a language first)
 language-detect-among = Chooses among: { $languages }
-language-detect-none = Detecting the language needs a downloaded language. Download the languages your pages are in.
-language-downloaded = Downloaded
-languages-button = Languages…
-languages-title = Text languages
-languages-help = Each language is downloaded once, with what's needed to read it and to recognize it. Detect automatically chooses among the downloaded languages.
+language-detect-none = Choose the languages for automatic detection first.
+detection-languages = Languages for automatic detection…
+detection-title = Languages for automatic detection
+detection-help = Detect automatically chooses among the languages ticked here. Ticking a language downloads it. Languages your sets are read in are downloaded when a page needs them, and are ticked here too.
+download-failed = Download failed
+retry = Retry
+done = Done
+reading-downloading-language = Downloading { $language }… { $percent } %
+reading-download-failed = Downloading { $language } failed. Check the internet connection.
 detected-language = Detected: { $language }
 
 ## Pages
@@ -135,11 +136,10 @@ color-color = Colour
 
 reading-progress = Reading pages… { $done } / { $total }
 reading-waiting = { $pages ->
-    [one] 1 page waits for the { $language } language model ({ $size }).
-   *[other] { $pages } pages wait for the { $language } language model ({ $size }).
+    [one] 1 page waits for it.
+   *[other] { $pages } pages wait for it.
 }
-reading-download-language = Downloading { $language } ({ $size }).
-reading-download = Download
+reading-download = Download { $language } ({ $size })
 reading-downloading = Downloading… { $percent }%
 
 ## Buttons
@@ -170,7 +170,7 @@ error-read-failed = The page couldn't be read.
 error-unsupported-language = This language can't be read.
 error-unsupported-script = The page is in a script Scanman can't read yet.
 error-no-detection-models = The models for detecting the language are missing. Choose the text language for the set instead.
-error-no-detection-languages = Detecting the language needs a downloaded language. Download one under Languages…, or choose the set's text language.
+error-no-detection-languages = Detecting the language needs languages to choose from. Pick them under Text language → Languages for automatic detection…, or choose the set's text language.
 error-download-failed = The language model couldn't be downloaded. Check the internet connection and try again.
 error-image-failed = The page image couldn't be changed.
 error-details = Details: { $detail }

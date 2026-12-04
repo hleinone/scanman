@@ -40,6 +40,8 @@ pub trait Models: Send + Sync {
         progress: &mut dyn FnMut(u64, u64),
         cancel: &AtomicBool,
     ) -> Result<(), String>;
+    /// Removes a downloaded language.
+    fn remove(&self, language: &OcrLanguage) -> Result<(), String>;
 }
 
 impl Models for ModelStore {
@@ -56,6 +58,9 @@ impl Models for ModelStore {
         cancel: &AtomicBool,
     ) -> Result<(), String> {
         ModelStore::download(self, language, progress, cancel).map_err(|e| e.to_string())
+    }
+    fn remove(&self, language: &OcrLanguage) -> Result<(), String> {
+        ModelStore::remove(self, language).map_err(|e| e.to_string())
     }
 }
 
@@ -90,6 +95,8 @@ struct State {
     running: BTreeSet<Job>,
     waiting: Vec<(&'static OcrLanguage, Job)>,
     downloading: HashMap<&'static str, f64>,
+    /// Downloads that failed, with the reason: not started again by themselves until retried.
+    failed: HashMap<&'static str, String>,
     /// Pages read since the queue was last empty.
     done: usize,
     drafts: HashMap<Job, Draft>,
@@ -213,6 +220,7 @@ impl State {
                     pages: 1,
                     size: models.download_size(language),
                     downloading: self.downloading.get(language.code).copied(),
+                    failed: self.failed.get(language.code).cloned(),
                 }),
             }
         }
@@ -228,6 +236,22 @@ impl State {
                     pages: 0,
                     size: models.download_size(language),
                     downloading: Some(*progress),
+                    failed: None,
+                });
+            }
+        }
+        // A failed download shows too, to retry it.
+        for (code, error) in &self.failed {
+            if !waiting.iter().any(|w| w.model == *code)
+                && let Some(language) = for_code(code)
+            {
+                waiting.push(WaitingView {
+                    model: language.code.to_owned(),
+                    language: language.tag.to_owned(),
+                    pages: 0,
+                    size: models.download_size(language),
+                    downloading: None,
+                    failed: Some(error.clone()),
                 });
             }
         }
@@ -286,6 +310,7 @@ impl App {
                 running: BTreeSet::new(),
                 waiting: Vec::new(),
                 downloading: HashMap::new(),
+                failed: HashMap::new(),
                 done: 0,
                 drafts: HashMap::new(),
                 devices: config.scanner.devices(),
@@ -739,6 +764,7 @@ impl App {
                 return Ok(());
             }
             state.downloading.insert(language.code, 0.0);
+            state.failed.remove(language.code);
             self.emit_reading(&state);
         }
         let app = self.clone();
@@ -768,7 +794,9 @@ impl App {
                     }
                     app.shared.work.notify_all();
                 }
-                Err(e) => app.emit(Event::Error(AppError::new(ErrorCode::DownloadFailed, e))),
+                Err(e) => {
+                    state.failed.insert(language.code, e);
+                }
             }
             app.emit_reading(&state);
             let sets: BTreeSet<SetId> = state.queue.iter().map(|j| j.set.clone()).collect();
@@ -777,6 +805,18 @@ impl App {
                 app.emit(Event::Set { set });
             }
         });
+        Ok(())
+    }
+
+    /// Removes a downloaded language. Pages that need it again download it again.
+    pub fn remove_model(&self, code: &str) -> AppResult<()> {
+        let language = for_code(code).ok_or_else(|| AppError::new(ErrorCode::UnsupportedLanguage, code))?;
+        let state = self.lock();
+        if state.downloading.contains_key(language.code) {
+            return Ok(());
+        }
+        self.shared.models.remove(language).map_err(|e| AppError::new(ErrorCode::Library, e))?;
+        self.emit_reading(&state);
         Ok(())
     }
 
@@ -816,6 +856,7 @@ impl App {
             state.renamed.clear();
         }
         let number = state.set(&job.set).ok().and_then(|s| s.list_number(job.page));
+        let mut fetch: Option<&'static OcrLanguage> = None;
         match state.page(&job.set, job.page).map(|(_, p)| p.image_version) {
             // Removed meanwhile: the result is of no use.
             Err(_) => {}
@@ -840,12 +881,25 @@ impl App {
                 }
                 Err(ReadError::Ocr(OcrError::ModelMissing(language))) => {
                     state.waiting.push((language, job.clone()));
+                    // Downloaded when first needed, unless that already failed (then Retry).
+                    if !state.downloading.contains_key(language.code) && !state.failed.contains_key(language.code) {
+                        fetch = Some(language);
+                    }
+                }
+                // Detecting with no language yet: the page waits for one being downloaded.
+                Err(ReadError::Ocr(OcrError::NoDetectionLanguages))
+                    if let Some(language) = state.downloading.keys().find_map(|c| for_code(c)) =>
+                {
+                    state.waiting.push((language, job.clone()));
                 }
                 Err(e) => self.emit(Event::Error(e.into_app_error().on_page(number))),
             },
         }
         self.emit_reading(&state);
         drop(state);
+        if let Some(language) = fetch {
+            _ = self.download_model(language.code);
+        }
         self.emit(Event::Page { set: job.set.clone(), page: job.page });
         self.emit(Event::Set { set: job.set });
     }

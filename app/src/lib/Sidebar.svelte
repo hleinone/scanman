@@ -58,15 +58,16 @@
       {/if}
       {#each reading.waiting as w (w.model)}
         <div class="waiting">
-          <span>{w.pages
-            ? t("reading-waiting", { pages: w.pages, language: modelName(w.model), size: megabytes(w.size) })
-            : t("reading-download-language", { language: modelName(w.model), size: megabytes(w.size) })}</span>
-          {#if w.downloading === null}
-            <button class="primary" onclick={() => ondownload(w.model)}>{t("reading-download")}</button>
-          {:else}
-            <span class="muted">{t("reading-downloading", { percent: Math.round(w.downloading * 100) })}</span>
+          {#if w.downloading !== null}
+            <span>{t("reading-downloading-language", { language: modelName(w.model), percent: Math.round(w.downloading * 100) })}</span>
             <div class="bar"><div style="width: {w.downloading * 100}%"></div></div>
+          {:else if w.failed}
+            <span class="failed" title={w.failed}>{t("reading-download-failed", { language: modelName(w.model) })}</span>
+            <button class="primary" onclick={() => ondownload(w.model)}>{t("retry")}</button>
+          {:else}
+            <button class="primary" onclick={() => ondownload(w.model)}>{t("reading-download", { language: modelName(w.model), size: megabytes(w.size) })}</button>
           {/if}
+          {#if w.pages}<span class="muted">{t("reading-waiting", { pages: w.pages })}</span>{/if}
         </div>
       {/each}
     </footer>
@@ -93,4 +94,5 @@
   footer { border-top: 1px solid var(--line); padding: 10px 14px 12px; display: grid; gap: 10px; }
   .progress, .waiting { display: grid; gap: 5px; line-height: 1.35; }
   .waiting button { justify-self: start; }
+  .failed { color: var(--error); }
 </style>

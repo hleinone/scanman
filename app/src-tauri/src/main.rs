@@ -129,6 +129,11 @@ async fn download_model(app: State<'_, App>, model: String) -> AppResult<()> {
 }
 
 #[tauri::command]
+async fn remove_model(app: State<'_, App>, model: String) -> AppResult<()> {
+    app.remove_model(&model)
+}
+
+#[tauri::command]
 async fn scanner(app: State<'_, App>) -> AppResult<ScannerView> {
     Ok(app.scanner())
 }
@@ -274,6 +279,7 @@ fn main() {
             move_pages,
             reading,
             download_model,
+            remove_model,
             scanner,
             set_scan_settings,
             scan,
