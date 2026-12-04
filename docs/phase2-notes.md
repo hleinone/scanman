@@ -154,3 +154,18 @@ Decisions made while building Phase 2, and what was left for later. The plan
   which checks that every translation has the same messages and variables as English.
 - The menu bar is Tauri's default macOS menu, in English, for now. It provides Edit (copy and
   paste) for the editor. The plan rebuilds the menus from our own strings in Phase 6.
+
+## Step 6: universal build
+
+- `app/scripts/universal.sh` fetches the two detection models if needed, runs the checks,
+  and builds `target/universal-apple-darwin/release/bundle/macos/Scanman 2.app` with
+  `tauri build --target universal-apple-darwin`. From a warm cache it takes about 2 minutes.
+  It has no Voikko, since spelling comes later as its own helper program.
+- Only system libraries are linked (`otool -L`), and the bundle holds both architectures.
+- **Size**: 180 MiB. Of that, the binary is 169 MiB and the detection models are 11 MiB.
+  Most of the binary is lingua's 13 language models (about 5 MB each, for each
+  architecture). Options for later:
+  - Load lingua's models from files that are downloaded with each language.
+  - Detect from fewer languages.
+  - Ship separate arm64 and x86_64 downloads.
+  Compression in a zip or DMG makes the download smaller than the bundle.
