@@ -1,0 +1,344 @@
+//! The set's model: pages, their recognized lines, page checks and image areas.
+//!
+//! All boxes are normalized with the origin at the top-left of the upright page image
+//! (`geometry`).
+
+use std::collections::{BTreeSet, HashSet};
+
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::geometry::{Quad, Rect};
+
+/// One recognized line of text.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextLine {
+    pub text: String,
+    /// Normalized, origin top-left.
+    pub bbox: Rect,
+    /// 0…1.
+    pub confidence: f64,
+    /// How thick the line's strokes are relative to its height: bold text is thicker. Used
+    /// to find headings. Missing until measured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stroke: Option<f64>,
+}
+
+impl TextLine {
+    pub fn new(text: impl Into<String>, bbox: Rect, confidence: f64) -> Self {
+        Self { text: text.into(), bbox, confidence, stroke: None }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Severity {
+    Ok,
+    Warning,
+    Error,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Edge {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+impl Edge {
+    pub const ALL: [Edge; 4] = [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right];
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum IssueKind {
+    TextAtEdge,
+    InkAtEdge,
+    Tilted,
+    Blank,
+    NoText,
+    HardToRead,
+}
+
+/// One finding of the page check. Its message is made from `kind` in the UI's language.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Issue {
+    pub severity: Severity,
+    pub kind: IssueKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edge: Option<Edge>,
+    /// For `Tilted`: the angle in whole degrees.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub degrees: Option<i32>,
+    /// The user looked at the page and dismissed this warning.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dismissed: bool,
+}
+
+impl Issue {
+    pub fn new(severity: Severity, kind: IssueKind) -> Self {
+        Self { severity, kind, edge: None, degrees: None, dismissed: false }
+    }
+
+    pub fn at(mut self, edge: Edge) -> Self {
+        self.edge = Some(edge);
+        self
+    }
+
+    pub fn degrees(mut self, degrees: i32) -> Self {
+        self.degrees = Some(degrees);
+        self
+    }
+}
+
+/// Result of checking that a page was captured fully and cleanly.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageCheck {
+    #[serde(default)]
+    pub issues: Vec<Issue>,
+    /// Paper outline found in the scan, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paper_outline: Option<Quad>,
+}
+
+impl PageCheck {
+    /// Issues not dismissed: these decide the page's status and edge marks.
+    pub fn active_issues(&self) -> impl Iterator<Item = &Issue> {
+        self.issues.iter().filter(|i| !i.dismissed)
+    }
+
+    pub fn dismissed_count(&self) -> usize {
+        self.issues.iter().filter(|i| i.dismissed).count()
+    }
+
+    pub fn worst(&self) -> Severity {
+        self.active_issues().map(|i| i.severity).max().unwrap_or(Severity::Ok)
+    }
+
+    pub fn flagged_edges(&self) -> BTreeSet<Edge> {
+        self.active_issues().filter_map(|i| i.edge).collect()
+    }
+
+    /// Dismisses or restores issue `index`; out of range is ignored.
+    pub fn set_dismissed(&mut self, dismissed: bool, index: usize) {
+        if let Some(issue) = self.issues.get_mut(index) {
+            issue.dismissed = dismissed;
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FigureSource {
+    /// Found by Claude along with the transcription.
+    Ai,
+    /// Found by on-device detection. Removing it is remembered (`Page::dismissed_figures`) so
+    /// reading the page again doesn't bring it back.
+    Detected,
+    /// Drawn or kept by the user.
+    User,
+}
+
+/// An image area on a page: a picture, photo, drawing, map or stamp to export as an image.
+/// The text refers to it with an image tag line, `![caption](figure:ID)`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Figure {
+    /// Short and unique within the set, so image tags stay readable.
+    pub id: String,
+    pub quad: Quad,
+    pub source: FigureSource,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
+}
+
+impl Figure {
+    /// Letters and digits that can't be mistaken for each other.
+    pub const ID_CHARACTERS: &[u8] = b"abcdefghijkmnpqrstuvwxyz23456789";
+
+    pub fn new(id: impl Into<String>, quad: Quad, source: FigureSource) -> Self {
+        Self { id: id.into(), quad, source, caption: None }
+    }
+
+    pub fn rect(&self) -> Rect {
+        self.quad.bounding_box()
+    }
+
+    /// A new six-character id not in `used`.
+    pub fn new_id(used: &HashSet<String>) -> String {
+        loop {
+            let random = Uuid::new_v4();
+            let id: String = random.as_bytes()[..6]
+                .iter()
+                .map(|b| Self::ID_CHARACTERS[*b as usize % Self::ID_CHARACTERS.len()] as char)
+                .collect();
+            if !used.contains(&id) {
+                return id;
+            }
+        }
+    }
+
+    /// The same area after the page is turned a quarter turn.
+    pub fn rotated(&self, clockwise: bool) -> Figure {
+        Figure { quad: self.quad.rotated(clockwise), ..self.clone() }
+    }
+}
+
+/// One scanned page of a set.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Page {
+    pub id: Uuid,
+    /// A plain file name inside the set's `pages/` folder.
+    pub file_name: String,
+    pub added_at: Timestamp,
+    /// Bumped whenever the image file changes, so cached thumbnails are refreshed.
+    #[serde(default)]
+    pub image_version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<PageCheck>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ocr_lines: Option<Vec<TextLine>>,
+    /// Text corrected by hand (or taken from Claude). When set, it replaces the OCR text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edited_text: Option<String>,
+    /// Claude's transcription, shown for comparison until the user picks Use AI Text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_text: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub figures: Vec<Figure>,
+    /// Detected areas the user removed: left out when the page is read again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dismissed_figures: Vec<Figure>,
+}
+
+impl Page {
+    pub fn new(file_name: impl Into<String>) -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            file_name: file_name.into(),
+            added_at: Timestamp::now(),
+            image_version: 0,
+            check: None,
+            ocr_lines: None,
+            edited_text: None,
+            ai_text: None,
+            figures: Vec::new(),
+            dismissed_figures: Vec::new(),
+        }
+    }
+
+    pub fn has_been_read(&self) -> bool {
+        self.check.is_some()
+    }
+
+    /// The page's text: the one edited by hand (or taken from Claude), else the recognized one.
+    pub fn text(&self) -> String {
+        self.edited_text.clone().unwrap_or_else(|| self.recognized_text())
+    }
+
+    /// What to store as `edited_text` for a draft from the editor: nothing when the draft is
+    /// just the recognized text, so later reading keeps updating it.
+    pub fn edited_text_for_draft(&self, draft: &str) -> Option<String> {
+        (draft != self.recognized_text()).then(|| draft.to_owned())
+    }
+
+    /// Checked: read, its check fine (or its warnings dismissed), its image there.
+    pub fn is_checked(&self, reading: bool, image_missing: bool) -> bool {
+        !reading && !image_missing && self.check.as_ref().is_some_and(|c| c.worst() == Severity::Ok)
+    }
+
+    /// Forgets everything read from the old image (after a rescan).
+    pub(crate) fn clear_reading(&mut self) {
+        self.check = None;
+        self.ocr_lines = None;
+        self.ai_text = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dismissed_issues_dont_count() {
+        let mut check = PageCheck {
+            issues: vec![
+                Issue::new(Severity::Error, IssueKind::TextAtEdge).at(Edge::Top),
+                Issue::new(Severity::Warning, IssueKind::InkAtEdge).at(Edge::Right),
+            ],
+            paper_outline: None,
+        };
+        assert_eq!(check.worst(), Severity::Error);
+        check.set_dismissed(true, 0);
+        assert_eq!(check.worst(), Severity::Warning);
+        assert_eq!(check.flagged_edges(), BTreeSet::from([Edge::Right]));
+        check.set_dismissed(true, 1);
+        assert_eq!(check.worst(), Severity::Ok);
+        assert!(check.flagged_edges().is_empty());
+        assert_eq!(check.dismissed_count(), 2);
+        check.set_dismissed(false, 0);
+        assert_eq!(check.worst(), Severity::Error);
+        check.set_dismissed(true, 9); // out of range: ignored
+    }
+
+    #[test]
+    fn issue_round_trips_with_its_dismissal() {
+        let mut issue = Issue::new(Severity::Warning, IssueKind::Tilted).degrees(3);
+        issue.dismissed = true;
+        let json = serde_json::to_string(&issue).unwrap();
+        assert_eq!(json, r#"{"severity":"warning","kind":"tilted","degrees":3,"dismissed":true}"#);
+        assert_eq!(serde_json::from_str::<Issue>(&json).unwrap(), issue);
+        let plain: Issue = serde_json::from_str(r#"{"severity":"error","kind":"textAtEdge","edge":"left"}"#).unwrap();
+        assert_eq!(plain, Issue::new(Severity::Error, IssueKind::TextAtEdge).at(Edge::Left));
+    }
+
+    #[test]
+    fn a_page_is_checked_when_read_fine_and_there() {
+        let mut page = Page::new("p.png");
+        assert!(!page.is_checked(false, false), "not read yet");
+        page.check = Some(PageCheck::default());
+        assert!(page.is_checked(false, false));
+        assert!(!page.is_checked(true, false));
+        assert!(!page.is_checked(false, true));
+        page.check.as_mut().unwrap().issues = vec![Issue::new(Severity::Warning, IssueKind::Tilted).degrees(3)];
+        assert!(!page.is_checked(false, false));
+        page.check.as_mut().unwrap().set_dismissed(true, 0);
+        assert!(page.is_checked(false, false), "its warnings dismissed");
+    }
+
+    #[test]
+    fn edited_text_replaces_the_recognized_text() {
+        let mut page = Page::new("p.png");
+        page.ocr_lines = Some(vec![TextLine::new("Luettu rivi", Rect::new(0.1, 0.1, 0.5, 0.02), 0.9)]);
+        assert_eq!(page.text(), "Luettu rivi");
+        assert_eq!(page.edited_text_for_draft("Luettu rivi"), None);
+        page.edited_text = page.edited_text_for_draft("Korjattu rivi");
+        assert_eq!(page.text(), "Korjattu rivi");
+    }
+
+    #[test]
+    fn figure_ids_are_short_and_unique() {
+        let used = HashSet::from(["abcdef".to_owned()]);
+        let id = Figure::new_id(&used);
+        assert_eq!(id.len(), 6);
+        assert!(id.bytes().all(|b| Figure::ID_CHARACTERS.contains(&b)));
+        assert_ne!(id, "abcdef");
+    }
+
+    #[test]
+    fn a_figure_turns_with_the_page() {
+        let figure = Figure::new("a", Quad::from_rect(Rect::new(0.1, 0.2, 0.3, 0.1)), FigureSource::User);
+        let turned = figure.rotated(true);
+        let r = turned.rect();
+        assert!((r.x - 0.7).abs() < 1e-9 && (r.y - 0.1).abs() < 1e-9, "{r:?}");
+        let back = turned.rotated(false).rect();
+        assert!((back.x - 0.1).abs() < 1e-9 && (back.y - 0.2).abs() < 1e-9, "{back:?}");
+    }
+}

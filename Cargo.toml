@@ -12,6 +12,13 @@ rust-version = "1.92"
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 uuid = { version = "1", features = ["v4", "serde"] }
+serde_json = "1"
+jiff = { version = "1", features = ["serde"] }
+oxilangtag = "0.1"
+thiserror = "2"
+trash = "5"
+dirs = "7"
+tempfile = "3"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

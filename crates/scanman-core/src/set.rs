@@ -1,0 +1,651 @@
+//! A document set on disk: one folder holding the page images in `pages/` and the manifest
+//! (`scanman.json`) with page order, check results and text. No UI state here.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use jiff::Timestamp;
+use uuid::Uuid;
+
+use crate::bin::Bin;
+use crate::document_text::CombinedDocument;
+use crate::error::{Error, IoContext, Result};
+use crate::language::TextLanguage;
+use crate::manifest::{MANIFEST_NAME, SetManifest};
+use crate::markdown;
+use crate::metadata::DocumentMetadata;
+use crate::model::{FigureSource, Page};
+
+pub const PAGES_FOLDER: &str = "pages";
+
+/// Whether a new image is moved in (a scan) or copied (an imported file).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Transfer {
+    Move,
+    Copy,
+}
+
+#[derive(Debug)]
+pub struct DocumentSet {
+    folder: PathBuf,
+    manifest: SetManifest,
+    /// Pages whose image file isn't in `pages/` (removed outside the application, or on a
+    /// drive that's out of reach). Their text is kept; `check_images` looks again.
+    missing_images: BTreeSet<Uuid>,
+    bin: Arc<dyn Bin>,
+}
+
+/// True for a file name with no folder parts, so it stays inside `pages/`.
+pub fn is_plain_file_name(name: &str) -> bool {
+    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', '\0']) && !name.contains(':')
+}
+
+impl DocumentSet {
+    /// Opens the set in `folder`, making the folder and an empty manifest (named after the
+    /// folder, in `language`) if there is none.
+    pub fn open(folder: &Path, language: TextLanguage, bin: Arc<dyn Bin>) -> Result<Self> {
+        let path = folder.join(MANIFEST_NAME);
+        let exists = path.exists();
+        let manifest = if exists {
+            SetManifest::from_json(&fs::read_to_string(&path).at(&path)?, &path)?
+        } else {
+            fs::create_dir_all(folder).at(folder)?;
+            let name = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            SetManifest::new(name, language)
+        };
+        let mut set = Self { folder: folder.to_owned(), manifest, missing_images: BTreeSet::new(), bin };
+        // Drop pages whose file name isn't a plain name in `pages/`: a manifest from elsewhere
+        // could point at any file, which removing or rescanning would then discard. Pages whose
+        // image is just missing are kept (with their text) and marked instead.
+        let before = set.manifest.pages.len();
+        set.manifest.pages.retain(|p| is_plain_file_name(&p.file_name));
+        set.check_images();
+        if set.manifest.pages.len() != before || !exists {
+            set.save()?;
+        }
+        Ok(set)
+    }
+
+    // MARK: Reading
+
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+    pub fn name(&self) -> &str {
+        &self.manifest.name
+    }
+    pub fn created_at(&self) -> Timestamp {
+        self.manifest.created_at
+    }
+    pub fn text_language(&self) -> &TextLanguage {
+        &self.manifest.text_language
+    }
+    pub fn pages(&self) -> &[Page] {
+        &self.manifest.pages
+    }
+    pub fn page(&self, id: Uuid) -> Option<&Page> {
+        self.manifest.pages.iter().find(|p| p.id == id)
+    }
+    pub fn document(&self) -> Option<&CombinedDocument> {
+        self.manifest.document.as_ref()
+    }
+    pub fn is_combined(&self) -> bool {
+        self.manifest.document.is_some()
+    }
+    pub fn metadata(&self) -> &DocumentMetadata {
+        &self.manifest.metadata
+    }
+    /// The details with the defaults filled in, as exports write them.
+    pub fn export_metadata(&self) -> DocumentMetadata {
+        self.manifest.metadata.resolved(self.name(), self.text_language())
+    }
+    pub fn manifest(&self) -> &SetManifest {
+        &self.manifest
+    }
+    pub fn pages_folder(&self) -> PathBuf {
+        self.folder.join(PAGES_FOLDER)
+    }
+    pub fn manifest_path(&self) -> PathBuf {
+        self.folder.join(MANIFEST_NAME)
+    }
+    pub fn image_path(&self, page: &Page) -> PathBuf {
+        self.pages_folder().join(&page.file_name)
+    }
+    pub fn missing_images(&self) -> &BTreeSet<Uuid> {
+        &self.missing_images
+    }
+    pub fn is_image_missing(&self, id: Uuid) -> bool {
+        self.missing_images.contains(&id)
+    }
+
+    /// Looks again for every page's image file, e.g. when the set is shown.
+    pub fn check_images(&mut self) {
+        self.missing_images =
+            self.manifest.pages.iter().filter(|p| !self.image_path(p).exists()).map(|p| p.id).collect();
+    }
+
+    /// Page `id`'s place in the page list, 1-based.
+    pub fn list_number(&self, id: Uuid) -> Option<usize> {
+        self.index(id).map(|i| i + 1)
+    }
+
+    /// The pages in the document's order: as combined (until reordered), else the page list.
+    pub fn document_page_ids(&self) -> Vec<Uuid> {
+        match &self.manifest.document {
+            Some(doc) => doc.page_ids.clone(),
+            None => self.manifest.pages.iter().map(|p| p.id).collect(),
+        }
+    }
+
+    /// The number of page `id`'s marker in the document text (1-based), or `None` for a page
+    /// not in it. Before combining, its place in the list.
+    pub fn marker_number(&self, id: Uuid) -> Option<usize> {
+        self.document_page_ids().iter().position(|&p| p == id).map(|i| i + 1)
+    }
+
+    /// The number the page is called by: its marker's once combined, else its place in the list.
+    pub fn shown_number(&self, id: Uuid) -> Option<usize> {
+        self.marker_number(id).or_else(|| self.list_number(id))
+    }
+
+    /// Every page is read, fine (or its warnings dismissed) and there: ready to combine.
+    pub fn all_pages_checked(&self, reading: &BTreeSet<Uuid>) -> bool {
+        !self.manifest.pages.is_empty()
+            && self.manifest.pages.iter().all(|p| p.is_checked(reading.contains(&p.id), self.is_image_missing(p.id)))
+    }
+
+    // MARK: Saving
+
+    /// Writes the manifest, replacing the old one in one step so a crash never leaves half a
+    /// file. Not when the set's folder is gone: the set may have just been discarded while
+    /// the UI still saves typed text, and its folder isn't made again.
+    pub fn save(&self) -> Result<()> {
+        if !self.folder.exists() {
+            return Ok(());
+        }
+        let pages = self.pages_folder();
+        fs::create_dir_all(&pages).at(&pages)?;
+        let path = self.manifest_path();
+        let temporary = self.folder.join(format!(".{MANIFEST_NAME}.{}.tmp", Uuid::new_v4().simple()));
+        fs::write(&temporary, self.manifest.to_json()).at(&temporary)?;
+        fs::rename(&temporary, &path).inspect_err(|_| _ = fs::remove_file(&temporary)).at(&path)
+    }
+
+    // MARK: Editing the set
+
+    /// Renames the set, and its folder to a folder-safe version of the name.
+    pub fn rename(&mut self, new_name: &str) -> Result<()> {
+        let clean = folder_name(new_name);
+        let current = self.folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        if !clean.is_empty() && clean != current {
+            let target = self.folder.with_file_name(&clean);
+            // Another set's folder; a change of case only is the same folder on macOS and Windows.
+            if target.exists() && clean.to_lowercase() != current.to_lowercase() {
+                return Err(Error::SetExists(clean));
+            }
+            fs::rename(&self.folder, &target).at(&self.folder)?;
+            self.folder = target;
+        }
+        self.manifest.name = new_name.to_owned();
+        self.save()
+    }
+
+    /// Changes the set's text language. Pages already read keep their text until read again.
+    pub fn set_text_language(&mut self, language: TextLanguage) -> Result<()> {
+        if language == self.manifest.text_language {
+            return Ok(());
+        }
+        self.manifest.text_language = language;
+        self.save()
+    }
+
+    pub fn set_metadata(&mut self, metadata: DocumentMetadata) -> Result<()> {
+        if metadata == self.manifest.metadata {
+            return Ok(());
+        }
+        self.manifest.metadata = metadata;
+        self.save()
+    }
+
+    /// Sets (or clears) the combined document.
+    pub fn set_document(&mut self, document: Option<CombinedDocument>) -> Result<()> {
+        if document == self.manifest.document {
+            return Ok(());
+        }
+        self.manifest.document = document;
+        self.save()
+    }
+
+    // MARK: Editing pages
+
+    /// Adds an image as the last page.
+    pub fn add_page(&mut self, source: &Path, transfer: Transfer) -> Result<Uuid> {
+        let file_name = self.store_image(source, transfer)?;
+        let page = Page::new(file_name);
+        let id = page.id;
+        self.manifest.pages.push(page);
+        self.save()?;
+        Ok(id)
+    }
+
+    /// Replaces a page's image (a rescan) and forgets everything read from the old one. The old
+    /// image goes to the bin.
+    pub fn replace_image(&mut self, id: Uuid, source: &Path, transfer: Transfer) -> Result<()> {
+        let index = self.index(id).ok_or(Error::NoPage(id))?;
+        let old = self.image_path(&self.manifest.pages[index]);
+        let file_name = self.store_image(source, transfer)?;
+        // The old scan goes to the bin; if that fails it stays where it was, unused.
+        if old.exists() {
+            _ = self.bin.discard(&old);
+        }
+        let page = &mut self.manifest.pages[index];
+        page.file_name = file_name;
+        page.image_version += 1;
+        page.clear_reading();
+        page.edited_text = None;
+        page.figures.clear();
+        self.missing_images.remove(&id);
+        self.save()
+    }
+
+    /// Turns a page a quarter turn. `rotate_image(from, to)` writes the turned image (image
+    /// code lives in `scanman-image`); the old file goes to the bin. Hand-edited text stays,
+    /// what was read from the scan goes, image areas turn with the page.
+    pub fn rotate(
+        &mut self,
+        id: Uuid,
+        clockwise: bool,
+        rotate_image: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+    ) -> Result<()> {
+        let index = self.index(id).ok_or(Error::NoPage(id))?;
+        let old = self.image_path(&self.manifest.pages[index]);
+        let file_name = format!("{}.png", Uuid::new_v4());
+        let new = self.pages_folder().join(&file_name);
+        rotate_image(&old, &new).at(&old)?;
+        _ = self.bin.discard(&old);
+        let page = &mut self.manifest.pages[index];
+        page.file_name = file_name;
+        page.image_version += 1;
+        page.clear_reading();
+        page.figures = page.figures.iter().map(|f| f.rotated(clockwise)).collect();
+        page.dismissed_figures.clear();
+        self.save()
+    }
+
+    /// Moves the pages at `from` (indices) to before index `to`, as a list's drag does.
+    pub fn move_pages(&mut self, from: &BTreeSet<usize>, to: usize) -> Result<()> {
+        let pages = &mut self.manifest.pages;
+        let to = to.min(pages.len());
+        let len = pages.len();
+        let moved: Vec<Page> = from.iter().rev().filter(|&&i| i < len).map(|&i| pages.remove(i)).collect();
+        let before = from.iter().filter(|&&i| i < to).count();
+        let at = to - before;
+        for page in moved {
+            pages.insert(at, page);
+        }
+        self.save()
+    }
+
+    /// Removes a page; its image goes to the bin.
+    pub fn remove_page(&mut self, id: Uuid) -> Result<()> {
+        let index = self.index(id).ok_or(Error::NoPage(id))?;
+        let page = self.manifest.pages.remove(index);
+        self.missing_images.remove(&id);
+        let image = self.image_path(&page);
+        let discarded = if image.exists() { self.bin.discard(&image) } else { Ok(()) };
+        self.save()?;
+        discarded
+    }
+
+    /// Sets a page's hand-edited text. A detected image area whose tag line was deleted is
+    /// dismissed, as if removed on the scan; its tag coming back (undo, paste) brings it back.
+    pub fn set_edited_text(&mut self, id: Uuid, text: Option<String>) -> Result<()> {
+        let index = self.index(id).ok_or(Error::NoPage(id))?;
+        let before = markdown::tag_ids(&self.manifest.pages[index].text());
+        self.manifest.pages[index].edited_text = text;
+        let after = markdown::tag_ids(&self.manifest.pages[index].text());
+        let removed: Vec<String> = self.manifest.pages[index]
+            .figures
+            .iter()
+            .filter(|f| f.source == FigureSource::Detected && before.contains(&f.id) && !after.contains(&f.id))
+            .map(|f| f.id.clone())
+            .collect();
+        for figure in removed {
+            self.dismiss_figure(index, &figure);
+        }
+        let page = &mut self.manifest.pages[index];
+        let restored: Vec<_> = page
+            .dismissed_figures
+            .iter()
+            .filter(|f| after.contains(&f.id) && !before.contains(&f.id))
+            .cloned()
+            .collect();
+        for figure in restored {
+            page.dismissed_figures.retain(|f| f.id != figure.id);
+            page.figures.push(figure);
+        }
+        self.save()
+    }
+
+    /// Removes image area `figure` from page `index`: a detected one is remembered as
+    /// dismissed, and its tag leaves the AI text and the document.
+    pub fn dismiss_figure(&mut self, index: usize, figure: &str) {
+        let page = &mut self.manifest.pages[index];
+        if let Some(found) = page.figures.iter().find(|f| f.id == figure && f.source == FigureSource::Detected).cloned()
+        {
+            page.dismissed_figures.retain(|f| f.id != figure);
+            page.dismissed_figures.push(found);
+        }
+        page.figures.retain(|f| f.id != figure);
+        if let Some(ai) = &page.ai_text
+            && markdown::has_tag(figure, ai)
+        {
+            page.ai_text = Some(markdown::removing_tags(figure, ai));
+        }
+        if let Some(doc) = &mut self.manifest.document
+            && markdown::has_tag(figure, &doc.text)
+        {
+            doc.text = markdown::removing_tags(figure, &doc.text);
+        }
+    }
+
+    /// Dismisses (or restores) one page-check warning the user has looked at.
+    pub fn set_issue_dismissed(&mut self, id: Uuid, issue: usize, dismissed: bool) -> Result<()> {
+        let index = self.index(id).ok_or(Error::NoPage(id))?;
+        if let Some(check) = &mut self.manifest.pages[index].check {
+            check.set_dismissed(dismissed, issue);
+        }
+        self.save()
+    }
+
+    /// Changes a page in memory (results of reading, AI text, …); call `save` after.
+    pub fn update_page(&mut self, id: Uuid, change: impl FnOnce(&mut Page)) -> Result<()> {
+        let index = self.index(id).ok_or(Error::NoPage(id))?;
+        change(&mut self.manifest.pages[index]);
+        Ok(())
+    }
+
+    // MARK: Helpers
+
+    fn index(&self, id: Uuid) -> Option<usize> {
+        self.manifest.pages.iter().position(|p| p.id == id)
+    }
+
+    fn store_image(&self, source: &Path, transfer: Transfer) -> Result<String> {
+        let pages = self.pages_folder();
+        fs::create_dir_all(&pages).at(&pages)?;
+        let ext = source
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .filter(|e| !e.is_empty() && is_plain_file_name(e))
+            .unwrap_or_else(|| "png".into());
+        let file_name = format!("{}.{ext}", Uuid::new_v4());
+        let target = pages.join(&file_name);
+        match transfer {
+            Transfer::Copy => fs::copy(source, &target).map(drop).at(source)?,
+            // Across drives a rename fails: copy, then remove the scan.
+            Transfer::Move => {
+                if fs::rename(source, &target).is_err() {
+                    fs::copy(source, &target).at(source)?;
+                    fs::remove_file(source).at(source)?;
+                }
+            }
+        }
+        Ok(file_name)
+    }
+}
+
+/// A folder-safe version of a set name: no path separators or characters Windows refuses,
+/// no leading or trailing dots and spaces.
+pub fn folder_name(name: &str) -> String {
+    let replaced: String =
+        name.chars()
+            .map(|c| {
+                if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() {
+                    '-'
+                } else {
+                    c
+                }
+            })
+            .collect();
+    replaced.trim_matches(|c: char| c.is_whitespace() || c == '.').to_owned()
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::bin::FolderBin;
+    use crate::geometry::{Quad, Rect};
+    use crate::model::{Figure, Issue, IssueKind, PageCheck, Severity};
+
+    pub(crate) struct Fixture {
+        pub dir: tempfile::TempDir,
+    }
+
+    impl Fixture {
+        pub fn new() -> Self {
+            Self { dir: tempfile::tempdir().unwrap() }
+        }
+        pub fn bin(&self) -> Arc<dyn Bin> {
+            Arc::new(FolderBin(self.dir.path().join("bin")))
+        }
+        pub fn binned(&self) -> Vec<String> {
+            let mut names: Vec<String> = fs::read_dir(self.dir.path().join("bin"))
+                .map(|d| d.map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect())
+                .unwrap_or_default();
+            names.sort();
+            names
+        }
+        /// A made-up "scan" file to add.
+        pub fn scan(&self, name: &str) -> PathBuf {
+            let path = self.dir.path().join(name);
+            fs::write(&path, name).unwrap();
+            path
+        }
+        pub fn open(&self, name: &str) -> DocumentSet {
+            DocumentSet::open(&self.dir.path().join(name), TextLanguage::default(), self.bin()).unwrap()
+        }
+    }
+
+    fn fi() -> TextLanguage {
+        TextLanguage::parse("fi-FI").unwrap()
+    }
+
+    #[test]
+    fn a_new_set_gets_a_manifest_named_after_its_folder() {
+        let f = Fixture::new();
+        let set = f.open("Kirjeet");
+        assert_eq!(set.name(), "Kirjeet");
+        assert_eq!(set.text_language().as_str(), "en");
+        assert!(set.manifest_path().exists());
+        assert!(set.pages_folder().is_dir());
+        // No temporary files left behind.
+        assert_eq!(fs::read_dir(set.folder()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn pages_are_added_moved_and_removed() {
+        let f = Fixture::new();
+        let mut set = f.open("T");
+        let a = set.add_page(&f.scan("a.png"), Transfer::Move).unwrap();
+        let b = set.add_page(&f.scan("b.PNG"), Transfer::Copy).unwrap();
+        let c = set.add_page(&f.scan("c"), Transfer::Copy).unwrap();
+        assert!(!f.dir.path().join("a.png").exists(), "a scan is moved in");
+        assert!(f.dir.path().join("b.PNG").exists(), "an import is copied");
+        assert!(set.page(b).unwrap().file_name.ends_with(".png"));
+        assert!(set.page(c).unwrap().file_name.ends_with(".png"));
+        assert_eq!(set.pages().iter().map(|p| p.id).collect::<Vec<_>>(), [a, b, c]);
+
+        set.move_pages(&BTreeSet::from([2]), 0).unwrap();
+        assert_eq!(set.pages().iter().map(|p| p.id).collect::<Vec<_>>(), [c, a, b]);
+        set.move_pages(&BTreeSet::from([0, 1]), 3).unwrap();
+        assert_eq!(set.pages().iter().map(|p| p.id).collect::<Vec<_>>(), [b, c, a]);
+        assert_eq!(set.list_number(a), Some(3));
+
+        let file = set.page(c).unwrap().file_name.clone();
+        set.remove_page(c).unwrap();
+        assert_eq!(f.binned(), [file], "the image went to the bin");
+        let reopened = f.open("T");
+        assert_eq!(reopened.pages().iter().map(|p| p.id).collect::<Vec<_>>(), [b, a]);
+        assert!(matches!(set.remove_page(c), Err(Error::NoPage(_))));
+    }
+
+    #[test]
+    fn a_rescan_forgets_what_was_read() {
+        let f = Fixture::new();
+        let mut set = f.open("T");
+        let id = set.add_page(&f.scan("a.png"), Transfer::Move).unwrap();
+        set.update_page(id, |p| {
+            p.check = Some(PageCheck::default());
+            p.edited_text = Some("Korjattu".into());
+            p.ai_text = Some("AI".into());
+        })
+        .unwrap();
+        let old = set.page(id).unwrap().file_name.clone();
+        set.replace_image(id, &f.scan("uusi.png"), Transfer::Move).unwrap();
+        let page = set.page(id).unwrap();
+        assert_ne!(page.file_name, old);
+        assert_eq!(page.image_version, 1);
+        assert!(page.check.is_none() && page.edited_text.is_none() && page.ai_text.is_none());
+        assert_eq!(f.binned(), [old]);
+    }
+
+    #[test]
+    fn rotating_turns_areas_and_keeps_edited_text() {
+        let f = Fixture::new();
+        let mut set = f.open("T");
+        let id = set.add_page(&f.scan("a.png"), Transfer::Move).unwrap();
+        set.update_page(id, |p| {
+            p.edited_text = Some("Käsin korjattu".into());
+            p.check = Some(PageCheck::default());
+            p.figures = vec![Figure::new("kuva01", Quad::from_rect(Rect::new(0.1, 0.2, 0.3, 0.1)), FigureSource::User)];
+        })
+        .unwrap();
+        set.rotate(id, true, |from, to| fs::copy(from, to).map(drop)).unwrap();
+        let page = set.page(id).unwrap();
+        assert_eq!(page.edited_text.as_deref(), Some("Käsin korjattu"));
+        assert!(page.check.is_none());
+        assert!((page.figures[0].rect().x - 0.7).abs() < 1e-9);
+        assert!(set.image_path(page).exists());
+        assert_eq!(f.binned().len(), 1);
+        // A failed turn changes nothing.
+        let before = set.page(id).unwrap().clone();
+        assert!(set.rotate(id, true, |_, _| Err(std::io::Error::other("no"))).is_err());
+        assert_eq!(set.page(id).unwrap(), &before);
+    }
+
+    #[test]
+    fn a_page_with_a_missing_image_is_kept_and_marked() {
+        let f = Fixture::new();
+        let folder = f.dir.path().join("T");
+        fs::create_dir_all(folder.join("pages")).unwrap();
+        fs::write(folder.join("pages/here.png"), "x").unwrap();
+        let (here, gone) = (Uuid::new_v4(), Uuid::new_v4());
+        let manifest = format!(
+            r#"{{"formatVersion":1,"name":"T","createdAt":"2026-11-01T10:00:00Z","textLanguage":"fi","pages":[
+              {{"id":"{here}","fileName":"here.png","addedAt":"2026-11-01T10:00:00Z"}},
+              {{"id":"{gone}","fileName":"gone.png","addedAt":"2026-11-01T10:00:00Z","editedText":"tärkeä teksti"}},
+              {{"id":"{}","fileName":"../muu.png","addedAt":"2026-11-01T10:00:00Z"}}
+            ]}}"#,
+            Uuid::new_v4()
+        );
+        fs::write(folder.join(MANIFEST_NAME), manifest).unwrap();
+        let mut set = f.open("T");
+        assert_eq!(
+            set.pages().iter().map(|p| p.id).collect::<Vec<_>>(),
+            [here, gone],
+            "an unsafe file name is dropped"
+        );
+        assert_eq!(set.missing_images(), &BTreeSet::from([gone]));
+        assert_eq!(set.page(gone).unwrap().edited_text.as_deref(), Some("tärkeä teksti"));
+        // The file comes back (e.g. the drive is reconnected).
+        fs::write(folder.join("pages/gone.png"), "x").unwrap();
+        set.check_images();
+        assert!(set.missing_images().is_empty());
+    }
+
+    #[test]
+    fn language_details_and_dismissals_are_saved() {
+        let f = Fixture::new();
+        let mut set = f.open("T");
+        set.set_text_language(fi()).unwrap();
+        set.set_metadata(DocumentMetadata { author: "Tekijä".into(), ..Default::default() }).unwrap();
+        let id = set.add_page(&f.scan("a.png"), Transfer::Move).unwrap();
+        set.update_page(id, |p| {
+            p.check = Some(PageCheck {
+                issues: vec![Issue::new(Severity::Warning, IssueKind::Tilted).degrees(3)],
+                paper_outline: None,
+            })
+        })
+        .unwrap();
+        set.set_issue_dismissed(id, 0, true).unwrap();
+        let again = f.open("T");
+        assert_eq!(again.text_language(), &fi());
+        assert_eq!(again.metadata().author, "Tekijä");
+        assert_eq!(again.export_metadata().title, "T");
+        assert!(again.all_pages_checked(&BTreeSet::new()));
+        assert!(!again.all_pages_checked(&BTreeSet::from([id])), "still being read");
+        set.set_text_language(TextLanguage::detect()).unwrap();
+        assert!(f.open("T").text_language().is_detect(), "detect is kept, not replaced by the default");
+    }
+
+    #[test]
+    fn rename_moves_the_folder() {
+        let f = Fixture::new();
+        let mut set = f.open("Vanha");
+        set.rename("Uusi: nimi").unwrap();
+        assert_eq!(set.name(), "Uusi: nimi");
+        assert_eq!(set.folder().file_name().unwrap(), "Uusi- nimi");
+        assert!(!f.dir.path().join("Vanha").exists());
+        assert_eq!(f.open("Uusi- nimi").name(), "Uusi: nimi");
+        f.open("Toinen");
+        assert!(matches!(set.rename("Toinen"), Err(Error::SetExists(_))));
+        set.rename("uusi- NIMI").unwrap();
+        assert_eq!(set.name(), "uusi- NIMI", "a change of case only is allowed");
+    }
+
+    #[test]
+    fn deleting_an_image_tag_dismisses_a_detected_area_and_undo_brings_it_back() {
+        let f = Fixture::new();
+        let mut set = f.open("T");
+        let id = set.add_page(&f.scan("a.png"), Transfer::Move).unwrap();
+        let area = Figure::new("kuva01", Quad::from_rect(Rect::new(0.2, 0.3, 0.5, 0.3)), FigureSource::Detected);
+        set.update_page(id, |p| {
+            p.figures = vec![area.clone()];
+            p.edited_text = Some("Alku\n![Kuva](figure:kuva01)\nLoppu".into());
+            p.ai_text = Some("![Kuva](figure:kuva01)\nAI".into());
+        })
+        .unwrap();
+        set.set_edited_text(id, Some("Alku\nLoppu".into())).unwrap();
+        let page = set.page(id).unwrap();
+        assert!(page.figures.is_empty());
+        assert_eq!(page.dismissed_figures, std::slice::from_ref(&area));
+        assert_eq!(page.ai_text.as_deref(), Some("AI"));
+        set.set_edited_text(id, Some("Alku\n![Kuva](figure:kuva01)\nLoppu".into())).unwrap();
+        let page = set.page(id).unwrap();
+        assert_eq!(page.figures, [area]);
+        assert!(page.dismissed_figures.is_empty());
+    }
+
+    #[test]
+    fn saving_after_the_folder_is_gone_does_nothing() {
+        let f = Fixture::new();
+        let set = f.open("T");
+        fs::remove_dir_all(set.folder()).unwrap();
+        set.save().unwrap();
+        assert!(!set.folder().exists());
+    }
+
+    #[test]
+    fn folder_names() {
+        assert_eq!(folder_name("Kirjeet 1950/51: osa 2"), "Kirjeet 1950-51- osa 2");
+        assert_eq!(folder_name("  .piilo. "), "piilo");
+        assert_eq!(folder_name("a*b?c\"d<e>f|g\\h"), "a-b-c-d-e-f-g-h");
+        assert!(is_plain_file_name("a.png"));
+        for bad in ["", ".", "..", "../a.png", "a/b.png", "a\\b.png", "C:a.png"] {
+            assert!(!is_plain_file_name(bad), "{bad:?}");
+        }
+    }
+}
