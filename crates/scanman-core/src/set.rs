@@ -12,6 +12,7 @@ use uuid::Uuid;
 use crate::bin::Bin;
 use crate::document_text::CombinedDocument;
 use crate::error::{Error, IoContext, Result};
+use crate::geometry::PageRect;
 use crate::language::TextLanguage;
 use crate::manifest::{MANIFEST_NAME, SetManifest};
 use crate::markdown;
@@ -246,17 +247,21 @@ impl DocumentSet {
         page.clear_reading();
         page.edited_text = None;
         page.figures.clear();
+        page.crop = None;
+        page.fitted = None;
         self.missing_images.remove(&id);
         self.save()
     }
 
     /// Turns a page a quarter turn. `rotate_image(from, to)` writes the turned image (image
     /// code lives in `scanman-image`); the old file goes to the bin. Hand-edited text stays,
-    /// what was read from the scan goes, image areas turn with the page.
+    /// what was read from the scan goes, image areas and the page's rectangle turn with the
+    /// page. `size` is the scan's in pixels before turning.
     pub fn rotate(
         &mut self,
         id: Uuid,
         clockwise: bool,
+        size: (u32, u32),
         rotate_image: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
     ) -> Result<()> {
         let index = self.index(id).ok_or(Error::NoPage(id))?;
@@ -271,6 +276,34 @@ impl DocumentSet {
         page.clear_reading();
         page.figures = page.figures.iter().map(|f| f.rotated(clockwise)).collect();
         page.dismissed_figures.clear();
+        let (w, h) = (f64::from(size.0), f64::from(size.1));
+        page.crop = page.crop.map(|r| r.rotated(clockwise, w, h));
+        if let Some(f) = &mut page.fitted {
+            f.rect = f.rect.rotated(clockwise, w, h);
+        }
+        self.save()
+    }
+
+    /// Sets the page's rectangle on its `size` (pixels) scan, kept inside it. Returns whether
+    /// it changed: then the page needs reading again.
+    pub fn set_crop(&mut self, id: Uuid, crop: PageRect, size: (u32, u32)) -> Result<bool> {
+        let index = self.index(id).ok_or(Error::NoPage(id))?;
+        let page = &mut self.manifest.pages[index];
+        let crop = crop.clamped(f64::from(size.0), f64::from(size.1));
+        if page.page_rect() == crop {
+            return Ok(false);
+        }
+        page.crop = Some(crop);
+        self.save()?;
+        Ok(true)
+    }
+
+    /// Forgets the hand-set and the fitted rectangle, so the next reading fits it again.
+    pub fn reset_crop(&mut self, id: Uuid) -> Result<()> {
+        let index = self.index(id).ok_or(Error::NoPage(id))?;
+        let page = &mut self.manifest.pages[index];
+        page.crop = None;
+        page.fitted = None;
         self.save()
     }
 
@@ -418,7 +451,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::bin::FolderBin;
     use crate::geometry::{Quad, Rect};
-    use crate::model::{Figure, Issue, IssueKind, PageCheck, Severity};
+    use crate::model::{Figure, FitMethod, FittedRect, Issue, IssueKind, PageCheck, Severity};
 
     pub(crate) struct Fixture {
         pub dir: tempfile::TempDir,
@@ -513,6 +546,28 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn the_page_rectangle_is_kept_inside_the_scan_and_saved() {
+        let f = Fixture::new();
+        let mut set = f.open("T");
+        let id = set.add_page(&f.scan("a.png"), Transfer::Move).unwrap();
+        let size = (1000, 1400);
+        let wanted = PageRect { x: 0.1, y: 0.5, width: 0.4, height: 0.5, angle: 0.0 };
+        assert!(set.set_crop(id, wanted, size).unwrap());
+        let kept = set.page(id).unwrap().crop.unwrap();
+        assert!((kept.x - 0.15).abs() < 1e-9 && (kept.width - 0.3).abs() < 1e-9, "{kept:?}");
+        assert!(!set.set_crop(id, kept, size).unwrap(), "unchanged");
+        assert_eq!(f.open("T").page(id).unwrap().crop, Some(kept));
+        set.update_page(id, |p| p.fitted = Some(FittedRect { rect: PageRect::FULL, method: FitMethod::Whole }))
+            .unwrap();
+        set.reset_crop(id).unwrap();
+        let page = set.page(id).unwrap();
+        assert!(page.crop.is_none() && page.fitted.is_none(), "fitted again when read");
+        set.set_crop(id, wanted, size).unwrap();
+        set.replace_image(id, &f.scan("uusi.png"), Transfer::Move).unwrap();
+        assert_eq!(set.page(id).unwrap().crop, None, "a rescan starts over");
+    }
+
+    #[test]
     fn rotating_turns_areas_and_keeps_edited_text() {
         let f = Fixture::new();
         let mut set = f.open("T");
@@ -521,10 +576,13 @@ pub(crate) mod tests {
             p.edited_text = Some("Käsin korjattu".into());
             p.check = Some(PageCheck::default());
             p.figures = vec![Figure::new("kuva01", Quad::from_rect(Rect::new(0.1, 0.2, 0.3, 0.1)), FigureSource::User)];
+            p.crop = Some(PageRect { x: 0.25, y: 0.4, width: 0.3, height: 0.4, angle: 1.5 });
         })
         .unwrap();
-        set.rotate(id, true, |from, to| fs::copy(from, to).map(drop)).unwrap();
+        set.rotate(id, true, (1000, 1000), |from, to| fs::copy(from, to).map(drop)).unwrap();
         let page = set.page(id).unwrap();
+        let crop = page.crop.unwrap();
+        assert!((crop.x - 0.6).abs() < 1e-9 && (crop.width - 0.4).abs() < 1e-9, "{crop:?}");
         assert_eq!(page.edited_text.as_deref(), Some("Käsin korjattu"));
         assert!(page.check.is_none());
         assert!((page.figures[0].rect().x - 0.7).abs() < 1e-9);
@@ -532,7 +590,7 @@ pub(crate) mod tests {
         assert_eq!(f.binned().len(), 1);
         // A failed turn changes nothing.
         let before = set.page(id).unwrap().clone();
-        assert!(set.rotate(id, true, |_, _| Err(std::io::Error::other("no"))).is_err());
+        assert!(set.rotate(id, true, (1000, 1000), |_, _| Err(std::io::Error::other("no"))).is_err());
         assert_eq!(set.page(id).unwrap(), &before);
     }
 

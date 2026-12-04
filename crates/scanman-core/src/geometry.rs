@@ -28,8 +28,44 @@ pub struct Rect {
 }
 
 impl Rect {
+    /// The whole image.
+    pub const FULL: Rect = Rect::new(0.0, 0.0, 1.0, 1.0);
+
     pub const fn new(x: f64, y: f64, width: f64, height: f64) -> Self {
         Self { x, y, width, height }
+    }
+
+    /// Moved and cut to lie inside the image (0…1), and at least `min` wide and high.
+    pub fn clamped(&self, min: f64) -> Rect {
+        let min = min.clamp(0.0, 1.0);
+        let finite = |v: f64, or: f64| if v.is_finite() { v } else { or };
+        let x0 = finite(self.min_x(), 0.0).clamp(0.0, 1.0 - min);
+        let y0 = finite(self.min_y(), 0.0).clamp(0.0, 1.0 - min);
+        let x1 = finite(self.max_x(), 1.0).clamp(x0 + min, 1.0);
+        let y1 = finite(self.max_y(), 1.0).clamp(y0 + min, 1.0);
+        Rect::new(x0, y0, x1 - x0, y1 - y0)
+    }
+
+    /// True when it covers the whole image (to a millionth).
+    pub fn is_full(&self) -> bool {
+        let e = 1e-6;
+        self.x.abs() < e && self.y.abs() < e && (self.width - 1.0).abs() < e && (self.height - 1.0).abs() < e
+    }
+
+    /// The same area after the image is turned a quarter turn.
+    pub fn rotated(&self, clockwise: bool) -> Rect {
+        Quad::from_rect(*self).rotated(clockwise).bounding_box()
+    }
+
+    /// Its pixels in a `width` × `height` image: left, top, width, height, at least one pixel.
+    pub fn to_pixels(&self, width: u32, height: u32) -> (u32, u32, u32, u32) {
+        let r = self.clamped(0.0);
+        let (w, h) = (f64::from(width), f64::from(height));
+        let x0 = ((r.min_x() * w).round() as u32).min(width.saturating_sub(1));
+        let y0 = ((r.min_y() * h).round() as u32).min(height.saturating_sub(1));
+        let x1 = ((r.max_x() * w).round() as u32).clamp(x0 + 1, width.max(x0 + 1));
+        let y1 = ((r.max_y() * h).round() as u32).clamp(y0 + 1, height.max(y0 + 1));
+        (x0, y0, x1 - x0, y1 - y0)
     }
 
     pub fn min_x(&self) -> f64 {
@@ -226,6 +262,142 @@ impl Quad {
     }
 }
 
+/// A page's rectangle on a scan, which may be turned a little: a page seldom lies straight on
+/// the glass. Reading, the page check, thumbnails and exports use the straightened inside of
+/// it; the scan itself is kept whole.
+///
+/// Normalized like everything else, but a turned rectangle's sides don't run along the scan's,
+/// so its size is in the scan's units: `width` is a share of the scan's width and `height` of
+/// its height, measured along the rectangle's own sides. Turning needs the scan's size in
+/// pixels, which the methods take.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct PageRect {
+    /// The centre.
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    /// Turned clockwise by this many degrees (negative: anticlockwise).
+    #[serde(default)]
+    pub angle: f64,
+}
+
+impl PageRect {
+    /// The whole scan.
+    pub const FULL: PageRect = PageRect { x: 0.5, y: 0.5, width: 1.0, height: 1.0, angle: 0.0 };
+    /// The smallest side, as a share of the scan's shorter side.
+    pub const MIN_SIDE: f64 = 0.05;
+
+    pub fn from_rect(r: Rect) -> Self {
+        Self { x: r.mid_x(), y: r.mid_y(), width: r.width, height: r.height, angle: 0.0 }
+    }
+
+    /// From pixels of a `w` × `h` scan: the centre, the size along its sides and the angle.
+    pub fn from_pixels(center: Point, size: (f64, f64), angle: f64, w: f64, h: f64) -> Self {
+        Self { x: center.x / w, y: center.y / h, width: size.0 / w, height: size.1 / h, angle }
+    }
+
+    /// True when it is the whole scan, unturned (to a millionth).
+    pub fn is_full(&self) -> bool {
+        let e = 1e-6;
+        (self.x - 0.5).abs() < e
+            && (self.y - 0.5).abs() < e
+            && (self.width - 1.0).abs() < e
+            && (self.height - 1.0).abs() < e
+            && self.angle.abs() < e
+    }
+
+    /// True when it isn't turned (to a hundredth of a degree): cut out as is.
+    pub fn is_straight(&self) -> bool {
+        self.angle.abs() < 0.01
+    }
+
+    /// The unturned rectangle, when it is one.
+    pub fn as_rect(&self) -> Option<Rect> {
+        self.is_straight()
+            .then(|| Rect::new(self.x - self.width / 2.0, self.y - self.height / 2.0, self.width, self.height))
+    }
+
+    /// Its size in pixels of a `w` × `h` scan.
+    pub fn size_px(&self, w: f64, h: f64) -> (f64, f64) {
+        (self.width * w, self.height * h)
+    }
+
+    /// The directions of its top side and of its left side downwards, in pixels.
+    pub fn axes(&self) -> (Point, Point) {
+        let (s, c) = self.angle.to_radians().sin_cos();
+        (Point::new(c, s), Point::new(-s, c))
+    }
+
+    /// Its corners in pixels of a `w` × `h` scan: top-left, top-right, bottom-right,
+    /// bottom-left of the page.
+    pub fn corners(&self, w: f64, h: f64) -> [Point; 4] {
+        let (u, v) = self.axes();
+        let (cx, cy) = (self.x * w, self.y * h);
+        let (hw, hh) = (self.width * w / 2.0, self.height * h / 2.0);
+        [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)]
+            .map(|(a, b)| Point::new(cx + u.x * a + v.x * b, cy + u.y * a + v.y * b))
+    }
+
+    /// Its corners, normalized.
+    pub fn quad(&self, w: f64, h: f64) -> Quad {
+        Quad::from_points(self.corners(w, h).map(|p| Point::new(p.x / w, p.y / h)))
+    }
+
+    /// Kept inside a `w` × `h` scan: the centre is moved in, then any side whose corners stick
+    /// out is pulled in, and it stays at least `MIN_SIDE` of the shorter side.
+    pub fn clamped(&self, w: f64, h: f64) -> PageRect {
+        let finite = |v: f64, or: f64| if v.is_finite() { v } else { or };
+        let min = Self::MIN_SIDE * w.min(h);
+        let angle = finite(self.angle, 0.0).clamp(-45.0, 45.0);
+        let (u, v) = PageRect { angle, ..*self }.axes();
+        let c = Point::new(finite(self.x, 0.5).clamp(0.0, 1.0) * w, finite(self.y, 0.5).clamp(0.0, 1.0) * h);
+        let (hw, hh) =
+            ((finite(self.width, 1.0) * w / 2.0).max(min / 2.0), (finite(self.height, 1.0) * h / 2.0).max(min / 2.0));
+        // Distances from the centre to the left, right, top and bottom sides.
+        let mut d = [hw, hw, hh, hh];
+        for _ in 0..8 {
+            let mut moved = false;
+            for (a_side, b_side) in [(0, 2), (1, 2), (1, 3), (0, 3)] {
+                let a = if a_side == 0 { -d[0] } else { d[1] };
+                let b = if b_side == 2 { -d[2] } else { d[3] };
+                let p = Point::new(c.x + u.x * a + v.x * b, c.y + u.y * a + v.y * b);
+                // Pull in the side whose direction moves the corner most along the axis it is out on.
+                let fix = |over: f64, along_u: f64, along_v: f64, d: &mut [f64; 4]| {
+                    if along_u.abs() >= along_v.abs() {
+                        let i = a_side;
+                        d[i] = (d[i] - over / along_u.abs().max(1e-9)).max(min / 2.0);
+                    } else {
+                        let i = b_side;
+                        d[i] = (d[i] - over / along_v.abs().max(1e-9)).max(min / 2.0);
+                    }
+                };
+                for (out, along_u, along_v) in [((-p.x).max(p.x - w), u.x, v.x), ((-p.y).max(p.y - h), u.y, v.y)] {
+                    if out > 1e-9 {
+                        fix(out, along_u, along_v, &mut d);
+                        moved = true;
+                    }
+                }
+            }
+            if !moved {
+                break;
+            }
+        }
+        let (a, b) = ((d[1] - d[0]) / 2.0, (d[3] - d[2]) / 2.0);
+        let center = Point::new(c.x + u.x * a + v.x * b, c.y + u.y * a + v.y * b);
+        PageRect::from_pixels(center, (d[0] + d[1], d[2] + d[3]), angle, w, h)
+    }
+
+    /// The same area after the `w` × `h` scan is turned a quarter turn. Its old left (or
+    /// right) side is its top now, so its sides swap; the small angle stays.
+    pub fn rotated(&self, clockwise: bool, w: f64, h: f64) -> PageRect {
+        let (pw, ph) = self.size_px(w, h);
+        let (x, y) = if clockwise { (1.0 - self.y, self.x) } else { (self.y, 1.0 - self.x) };
+        // The new scan is h × w; the side that was ph long now runs along the top.
+        PageRect { x, y, width: ph / h, height: pw / w, angle: self.angle }
+    }
+}
+
 /// Area of a polygon (shoelace formula).
 pub fn polygon_area(polygon: &[Point]) -> f64 {
     if polygon.len() < 3 {
@@ -242,6 +414,85 @@ pub fn polygon_area(polygon: &[Point]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rectangle_is_kept_inside_the_image() {
+        let r = Rect::new(-0.1, 0.2, 0.5, 0.5).clamped(0.05);
+        assert!(r.x == 0.0 && (r.width - 0.4).abs() < 1e-9 && (r.height - 0.5).abs() < 1e-9, "{r:?}");
+        let r = Rect::new(0.9, 0.97, 0.3, 0.001).clamped(0.05);
+        assert!((r.x - 0.9).abs() < 1e-9 && (r.max_x() - 1.0).abs() < 1e-9, "{r:?}");
+        assert!((r.y - 0.95).abs() < 1e-9 && (r.height - 0.05).abs() < 1e-9, "{r:?}");
+        assert!(Rect::new(f64::NAN, 0.0, 2.0, 2.0).clamped(0.05).is_full());
+        assert!(Rect::FULL.is_full() && !Rect::new(0.0, 0.0, 1.0, 0.9).is_full());
+    }
+
+    #[test]
+    fn a_rectangle_in_pixels_and_turned() {
+        assert_eq!(Rect::new(0.1, 0.25, 0.5, 0.5).to_pixels(200, 100), (20, 25, 100, 50));
+        assert_eq!(Rect::new(0.999, 0.999, 0.0, 0.0).to_pixels(10, 10), (9, 9, 1, 1));
+        let r = Rect::new(0.1, 0.2, 0.3, 0.4).rotated(true);
+        assert!((r.x - 0.4).abs() < 1e-9 && (r.y - 0.1).abs() < 1e-9, "{r:?}");
+        assert!((r.width - 0.4).abs() < 1e-9 && (r.height - 0.3).abs() < 1e-9, "{r:?}");
+        let back = r.rotated(false);
+        assert!((back.x - 0.1).abs() < 1e-9 && (back.y - 0.2).abs() < 1e-9, "{back:?}");
+    }
+
+    fn near(a: Point, b: Point) -> bool {
+        (a.x - b.x).abs() < 1e-6 && (a.y - b.y).abs() < 1e-6
+    }
+
+    #[test]
+    fn a_turned_page_rectangle_has_its_corners_where_expected() {
+        let r = PageRect { x: 0.5, y: 0.5, width: 0.5, height: 0.25, angle: 90.0 };
+        let c = r.corners(200.0, 400.0);
+        // 100 × 100 px, turned a quarter clockwise: its top-left is now at the top right.
+        assert!(near(c[0], Point::new(150.0, 150.0)), "{c:?}");
+        assert!(near(c[2], Point::new(50.0, 250.0)), "{c:?}");
+        assert!(PageRect::FULL.is_full() && PageRect::FULL.as_rect() == Some(Rect::FULL));
+        assert_eq!(
+            PageRect::from_rect(Rect::new(0.1, 0.2, 0.4, 0.6)).as_rect().map(|r| (r.x * 10.0).round()),
+            Some(1.0)
+        );
+    }
+
+    #[test]
+    fn a_page_rectangle_is_kept_inside_the_scan() {
+        let (w, h) = (1000.0, 1400.0);
+        let inside = |r: PageRect| {
+            r.corners(w, h).iter().all(|p| p.x > -1e-6 && p.y > -1e-6 && p.x < w + 1e-6 && p.y < h + 1e-6)
+        };
+        // The whole scan turned 3°: it sticks out at every corner and is pulled in.
+        let turned = PageRect { angle: 3.0, ..PageRect::FULL }.clamped(w, h);
+        assert!(inside(turned), "{turned:?}");
+        assert!(turned.width > 0.9 && turned.height > 0.9, "{turned:?}");
+        assert!((turned.angle - 3.0).abs() < 1e-9);
+        // Off the left edge: only the left side moves.
+        let off = PageRect { x: 0.1, y: 0.5, width: 0.4, height: 0.5, angle: 0.0 }.clamped(w, h);
+        assert!(inside(off));
+        assert!((off.x - 0.15).abs() < 1e-6 && (off.width - 0.3).abs() < 1e-6, "{off:?}");
+        // Too small, or nonsense.
+        let tiny = PageRect { width: 0.0, height: 0.001, ..PageRect::FULL }.clamped(w, h);
+        assert!((tiny.width * w - 50.0).abs() < 1e-6 && (tiny.height * h - 50.0).abs() < 1e-6, "{tiny:?}");
+        assert!(inside(PageRect { x: f64::NAN, angle: f64::INFINITY, ..PageRect::FULL }.clamped(w, h)));
+    }
+
+    #[test]
+    fn a_page_rectangle_turns_with_the_scan() {
+        let (w, h) = (1000.0, 1400.0);
+        let r = PageRect { x: 0.3, y: 0.4, width: 0.5, height: 0.25, angle: 2.0 };
+        for clockwise in [true, false] {
+            // The scan is now 1400 × 1000, and each point (x, y) went to (1400 − y, x)
+            // (clockwise) or (y, 1000 − x).
+            let turned = r.rotated(clockwise, w, h);
+            let after = turned.corners(h, w);
+            for p in r.corners(w, h) {
+                let q = if clockwise { Point::new(h - p.y, p.x) } else { Point::new(p.y, w - p.x) };
+                assert!(after.iter().any(|a| near(*a, q)), "{q:?} not in {after:?}");
+            }
+            let back = turned.rotated(!clockwise, h, w);
+            assert!((back.x - r.x).abs() < 1e-9 && (back.width - r.width).abs() < 1e-9, "{back:?}");
+        }
+    }
 
     #[test]
     fn rectangle_quad() {

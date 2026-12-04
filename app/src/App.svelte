@@ -369,7 +369,9 @@
                 <div class="placeholder"><p class="muted">{t("image-missing-detail")}</p></div>
               {:else}
                 <ScanView src={pageImageUrl(detail.set, detail.id, detail.version)} alt={t("page-image-alt", { number: detail.number })}
-                  edges={detail.edges} />
+                  edges={detail.edges} rect={detail.rect} fit={detail.fit}
+                  onrect={(rect) => run(() => api.setPageRect(detail!.set, detail!.id, rect))}
+                  onreset={() => run(() => api.resetPageRect(detail!.set, detail!.id))} />
               {/if}
             </div>
             <IssueList page={detail} ondismiss={(i, d) => run(() => api.setIssueDismissed(detail!.set, detail!.id, i, d))} />

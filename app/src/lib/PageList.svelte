@@ -120,7 +120,7 @@
         {#if page.status.kind === "imageMissing"}
           <div class="missing">✕</div>
         {:else}
-          <img src={thumbnailUrl(set, page.id, page.version, 240)} alt="" draggable="false" loading="lazy" />
+          <img src={thumbnailUrl(set, page.id, page.version, page.rect, 240)} alt="" draggable="false" loading="lazy" />
         {/if}
       </div>
       <div class="caption" title={statusText(page.status)}>

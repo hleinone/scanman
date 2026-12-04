@@ -19,10 +19,19 @@ export type PageStatus =
   | { kind: "error" }
   | { kind: "imageMissing" };
 
+/** A page's rectangle on its scan: the centre (x, y) as shares of the scan's width and
+ * height, the size along its own sides as shares of the scan's width and height, turned
+ * clockwise by `angle` degrees. */
+export interface PageRect { x: number; y: number; width: number; height: number; angle: number }
+
+/** Where the page's rectangle came from. */
+export type PageFit = "hand" | "paper" | "text" | "whole" | "notYet";
+
 export interface PageRow {
   id: string;
   number: number;
   version: number;
+  rect: PageRect;
   status: PageStatus;
   edited: boolean;
   detectedLanguage: string | null;
@@ -46,6 +55,8 @@ export interface PageDetail {
   id: string;
   number: number;
   version: number;
+  rect: PageRect;
+  fit: PageFit;
   status: PageStatus;
   issues: IssueView[];
   edges: EdgeMarks;
@@ -115,6 +126,8 @@ export const api = {
   flushDrafts: () => invoke<void>("flush_drafts"),
   setIssueDismissed: (set: SetId, page: string, issue: number, dismissed: boolean) =>
     invoke<void>("set_issue_dismissed", { set, page, issue, dismissed }),
+  setPageRect: (set: SetId, page: string, rect: PageRect) => invoke<void>("set_page_rect", { set, page, rect }),
+  resetPageRect: (set: SetId, page: string) => invoke<void>("reset_page_rect", { set, page }),
   rotatePage: (set: SetId, page: string, clockwise: boolean) => invoke<void>("rotate_page", { set, page, clockwise }),
   removePage: (set: SetId, page: string) => invoke<void>("remove_page", { set, page }),
   movePages: (set: SetId, from: number[], to: number) => invoke<void>("move_pages", { set, from, to }),
@@ -139,6 +152,8 @@ export function pageImageUrl(set: SetId, page: string, version: number): string 
   return `${base}/page/${encodeURIComponent(set)}/${page}?v=${version}`;
 }
 
-export function thumbnailUrl(set: SetId, page: string, version: number, size: number): string {
-  return `${base}/thumb/${encodeURIComponent(set)}/${page}?size=${size}&v=${version}`;
+export function thumbnailUrl(set: SetId, page: string, version: number, rect: PageRect, size: number): string {
+  // The rectangle is only there so a new one gets a new address.
+  const r = [rect.x, rect.y, rect.width, rect.height, rect.angle].map((v) => v.toFixed(5)).join(",");
+  return `${base}/thumb/${encodeURIComponent(set)}/${page}?size=${size}&v=${version}&r=${r}`;
 }

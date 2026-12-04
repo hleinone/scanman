@@ -9,7 +9,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::geometry::{Quad, Rect};
+use crate::geometry::{PageRect, Quad, Rect};
 use crate::language::TextLanguage;
 
 /// One recognized line of text.
@@ -221,6 +221,35 @@ pub struct Page {
     /// Detected areas the user removed: left out when the page is read again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dismissed_figures: Vec<Figure>,
+    /// The page's rectangle on the scan, set by hand. Reading, the page check, the thumbnail
+    /// and exports use only its straightened inside; the scan itself is kept whole. `None`:
+    /// the fitted one (`page_rect`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop: Option<PageRect>,
+    /// The rectangle found on the scan when it was first read, and how. `None` until then, or
+    /// after "Reset to detected", which fits it again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fitted: Option<FittedRect>,
+}
+
+/// How a page's rectangle was found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FitMethod {
+    /// To the paper's edge, which stood out from the scanner's lid.
+    Paper,
+    /// Around the text and ink, turned with the text lines: the paper didn't stand out (white
+    /// on white), so its edges are a guess.
+    Text,
+    /// Nothing found: the whole scan.
+    Whole,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FittedRect {
+    pub rect: PageRect,
+    pub method: FitMethod,
 }
 
 impl Page {
@@ -237,7 +266,16 @@ impl Page {
             ai_text: None,
             figures: Vec::new(),
             dismissed_figures: Vec::new(),
+            crop: None,
+            fitted: None,
         }
+    }
+
+    /// The part of the scan that is the page: the hand-set rectangle, else the fitted one,
+    /// else the whole scan. Text line boxes and the page check's edges are relative to its
+    /// straightened inside.
+    pub fn page_rect(&self) -> PageRect {
+        self.crop.or(self.fitted.map(|f| f.rect)).unwrap_or(PageRect::FULL)
     }
 
     pub fn has_been_read(&self) -> bool {
@@ -328,6 +366,18 @@ mod tests {
         assert_eq!(page.edited_text_for_draft("Luettu rivi"), None);
         page.edited_text = page.edited_text_for_draft("Korjattu rivi");
         assert_eq!(page.text(), "Korjattu rivi");
+    }
+
+    #[test]
+    fn the_page_rectangle_is_set_by_hand_else_fitted_else_whole() {
+        let mut page = Page::new("p.png");
+        assert!(page.page_rect().is_full());
+        let fitted = PageRect { x: 0.5, y: 0.5, width: 0.8, height: 0.9, angle: 2.0 };
+        page.fitted = Some(FittedRect { rect: fitted, method: FitMethod::Paper });
+        assert_eq!(page.page_rect(), fitted);
+        let hand = PageRect::from_rect(Rect::new(0.0, 0.0, 0.5, 0.5));
+        page.crop = Some(hand);
+        assert_eq!(page.page_rect(), hand);
     }
 
     #[test]

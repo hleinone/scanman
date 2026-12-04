@@ -43,6 +43,20 @@ pub fn load(path: &Path) -> Result<DynamicImage> {
     Ok(image)
 }
 
+/// The upright image's width and height in pixels, read from the file's header.
+pub fn dimensions(path: &Path) -> Result<(u32, u32)> {
+    let decode = |source| Error::Decode { path: path.to_owned(), source };
+    let reader = ImageReader::open(path).map_err(io(path))?.with_guessed_format().map_err(io(path))?;
+    let mut decoder = reader.into_decoder().map_err(decode)?;
+    let orientation = decoder.orientation().map_err(decode)?;
+    let (w, h) = image::ImageDecoder::dimensions(&decoder);
+    use image::metadata::Orientation::*;
+    Ok(match orientation {
+        Rotate90 | Rotate270 | Rotate90FlipH | Rotate270FlipH => (h, w),
+        _ => (w, h),
+    })
+}
+
 /// Dots per inch stored in the file (PNG `pHYs`, JPEG JFIF or EXIF, TIFF tags), if any.
 pub fn dpi(path: &Path) -> Option<f64> {
     let mut file = BufReader::new(File::open(path).ok()?);

@@ -93,8 +93,8 @@ impl SetManifest {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geometry::Rect;
-    use crate::model::{Edge, Issue, IssueKind, PageCheck, Severity, TextLine};
+    use crate::geometry::{PageRect, Rect};
+    use crate::model::{Edge, FitMethod, FittedRect, Issue, IssueKind, PageCheck, Severity, TextLine};
 
     fn path() -> &'static Path {
         Path::new("Kirjeet/scanman.json")
@@ -110,6 +110,8 @@ mod tests {
             paper_outline: None,
         });
         page.edited_text = Some("Hyvä ystävä,\nkiitos kirjeestä.".into());
+        page.crop = Some(PageRect { x: 0.5, y: 0.49, width: 0.9, height: 0.94, angle: -1.25 });
+        page.fitted = Some(FittedRect { rect: PageRect::FULL, method: FitMethod::Text });
         m.pages.push(page.clone());
         m.pages.push(Page::new("b.png"));
         m.document =

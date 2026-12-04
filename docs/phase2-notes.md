@@ -235,3 +235,62 @@ This replaces the earlier "one language control, downloads on demand" design.
   (English if Scanman has no translation for it). A new set starts in the last language used
   if its pack is still downloaded, else the first downloaded one. With none, the New Set dialog
   points to Manage languages.
+
+## The page area, pan limit and editor font (Hannu's feedback after a real scan)
+
+- **Pan limit**:
+  - A scan smaller than the view stays wholly inside it.
+  - A larger one can be pulled at most 40 px past its edges.
+  - The limit applies to dragging, scrolling and trackpad panning, zoom at the cursor, and
+    resizing the window.
+- **The page area** (`Page.crop`, `Page.fitted`; `PageRect` in `scanman-core::geometry`) is a
+  rectangle on the scan that may be turned. Its stored values:
+  - the centre (normalized, top-left origin)
+  - the size along its own sides, as shares of the scan's width and height
+  - `angle`, in degrees clockwise
+  Both fields are additive with serde defaults, so `formatVersion` stays 1: an older manifest
+  just has no area yet.
+  - **Non-destructive.** The scan is kept whole. Reading, the page check and the thumbnail use
+    the straightened inside (`scanman_image::straighten`, bilinear; unturned areas are cut out
+    exactly). Exports will too when they arrive.
+  - OCR line boxes and the check's edges are relative to the straightened area. A Text-at-edge
+    error can now also mean the area cuts through text, so its wording says "Widen the page
+    area, or move the page and rescan".
+  - **Changing the area re-reads the page by itself**; hand-edited text stays. A reading that
+    started before the change is thrown away and run again.
+  - **Turning the page a quarter turn turns the area with it.** A rescan starts it over.
+  - The area is kept inside the scan (`PageRect::clamped`) and is at least 5 % of the scan's
+    shorter side; the angle is limited to ±45°.
+- **Fitting** (`scanman_image::fit_page`) runs the first time a page is read, and again after
+  **Reset to Detected**. It works on a grey copy whose longest side is 1000 px, ignoring a rim
+  1.2 % wide along the scan's edges, where the lid's shadow often is.
+  1. **Paper edge**: cells that differ from the lid's grey by more than 14 levels.
+     - When they cover at least 10 % of the scan and fill at least 80 % of their outline, they
+       are the paper.
+     - The area is the smallest turned rectangle around them.
+  2. **Around the text**: used when white paper on a white lid doesn't stand out.
+     - The angle comes from the text lines (the page check's projection profile).
+     - The area is fitted around the ink with a 3 % margin. 0.1 % of the ink is trimmed at
+       each end, so dust doesn't stretch it.
+  3. **Whole scan**: when neither finds anything.
+  - The method used is stored with the area and shown in the view, so it can say "Fitted to the
+    paper edge", "Fitted to the text; check the edges" or "Set by hand".
+  - Tests use made-up scans: grey paper on a white lid and white paper on a white lid, each at
+    several angles, plus a blank scan and a straightening check.
+  - Pages read before this change get fitted the next time they're read (Read Again).
+- **In the view**:
+  - Outside the area is dimmed.
+  - The edge marks run along the area's sides.
+  - **Page Area** in the zoom bar shows handles: corners and side midpoints resize, dragging
+    inside moves, and the round handle above turns it.
+  - Turning finely: type the angle, or press Option-←/→ (0.1°, with Shift 1°). With Shift while
+    dragging the round handle, the angle snaps to half degrees.
+  - Each change is saved when the drag ends.
+  - When the area was fitted to the text, the Page Area button carries a ⚠︎.
+- **Dev profile**: `scanman-image` and `image` are built optimized in dev and tests too. The fit
+  took 2 s unoptimized, 70 ms optimized.
+- **Text editor**: it uses the system monospace font, and the pointer is a text cursor over the
+  text.
+- **"No scanners found"**: the Canon was neither on USB nor on the network, and Bonjour showed
+  no printer or scanner at all. It had been unplugged. The application picks a scanner up by
+  itself when it appears, so nothing changed here.

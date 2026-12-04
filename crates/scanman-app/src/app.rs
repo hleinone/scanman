@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 
 use scanman_core::autosave::Autosave;
 use scanman_core::bin::Bin;
-use scanman_core::model::{Edge, Severity};
+use scanman_core::geometry::PageRect;
+use scanman_core::model::{Edge, FitMethod, FittedRect, Severity};
 use scanman_core::set::Transfer;
 use scanman_core::{DocumentSet, Library, Page, TextLanguage, page_check};
 use scanman_image::ThumbnailCache;
@@ -551,6 +552,7 @@ impl App {
                     id: p.id,
                     number: i + 1,
                     version: p.image_version,
+                    rect: p.page_rect(),
                     status: state.status(set, &id, p),
                     edited: p.edited_text.is_some(),
                     detected_language: p.detected_language.as_ref().map(|l| l.to_string()),
@@ -582,6 +584,16 @@ impl App {
             id: page,
             number: s.list_number(page).unwrap_or(0),
             version: p.image_version,
+            rect: p.page_rect(),
+            fit: match (p.crop, p.fitted) {
+                (Some(_), _) => PageFit::Hand,
+                (None, Some(f)) => match f.method {
+                    FitMethod::Paper => PageFit::Paper,
+                    FitMethod::Text => PageFit::Text,
+                    FitMethod::Whole => PageFit::Whole,
+                },
+                (None, None) => PageFit::NotYet,
+            },
             status: state.status(s, &set.to_owned(), p),
             issues: check
                 .issues
@@ -613,12 +625,15 @@ impl App {
 
     /// A JPEG thumbnail at most `size` pixels on its longest side, cached.
     pub fn thumbnail(&self, set: &str, page: Uuid, size: u32) -> AppResult<Arc<Vec<u8>>> {
-        let (path, version) = {
+        let (path, version, rect) = {
             let state = self.lock();
             let (s, p) = state.page(set, page)?;
-            (s.image_path(p), p.image_version)
+            (s.image_path(p), p.image_version, p.page_rect())
         };
-        self.shared.thumbnails.get(page, version, size, &path).map_err(|e| AppError::new(ErrorCode::ImageFailed, e))
+        self.shared
+            .thumbnails
+            .get(page, version, rect, size, &path)
+            .map_err(|e| AppError::new(ErrorCode::ImageFailed, e))
     }
 
     /// Reads a page (again).
@@ -697,6 +712,37 @@ impl App {
         Ok(())
     }
 
+    /// Sets the page's rectangle on its scan (kept inside it) and reads the page again if it
+    /// changed. Hand-edited text stays.
+    pub fn set_page_rect(&self, set: &str, page: Uuid, rect: PageRect) -> AppResult<()> {
+        let source = self.page_image(set, page)?;
+        let size = scanman_image::dimensions(&source).map_err(|e| AppError::new(ErrorCode::ImageFailed, e))?;
+        let mut state = self.lock();
+        if state.set_mut(set)?.set_crop(page, rect, size)? {
+            self.read_again(state, set, page);
+        }
+        Ok(())
+    }
+
+    /// "Reset to detected": forgets the page's rectangle and reads the page again, which fits
+    /// it anew.
+    pub fn reset_page_rect(&self, set: &str, page: Uuid) -> AppResult<()> {
+        let mut state = self.lock();
+        state.set_mut(set)?.reset_crop(page)?;
+        self.read_again(state, set, page);
+        Ok(())
+    }
+
+    fn read_again(&self, mut state: MutexGuard<'_, State>, set: &str, page: Uuid) {
+        if state.enqueue(Job { set: set.to_owned(), page }) {
+            self.shared.work.notify_one();
+        }
+        self.emit_reading(&state);
+        drop(state);
+        self.emit(Event::Page { set: set.to_owned(), page });
+        self.emit(Event::Set { set: set.to_owned() });
+    }
+
     /// Turns a page a quarter turn and reads it again; hand-edited text stays.
     pub fn rotate_page(&self, set: &str, page: Uuid, clockwise: bool) -> AppResult<()> {
         self.flush_drafts();
@@ -706,6 +752,7 @@ impl App {
             (s.image_path(p), p.image_version, s.pages_folder().join(format!(".turning-{}.png", Uuid::new_v4())))
         };
         // The slow part, outside the lock.
+        let size = scanman_image::dimensions(&source).map_err(|e| AppError::new(ErrorCode::ImageFailed, e))?;
         scanman_image::rotate_file(&source, &temporary, clockwise)
             .map_err(|e| AppError::new(ErrorCode::ImageFailed, e))?;
         let mut state = self.lock();
@@ -714,7 +761,7 @@ impl App {
             if s.page(page).map(|p| p.image_version) != Some(version) {
                 return Err(AppError::new(ErrorCode::ImageFailed, "the page changed while it was turned"));
             }
-            s.rotate(page, clockwise, |_, to| std::fs::rename(&temporary, to))?;
+            s.rotate(page, clockwise, size, |_, to| std::fs::rename(&temporary, to))?;
             Ok(())
         })();
         if result.is_err() {
@@ -822,7 +869,7 @@ impl App {
 
     fn read_loop(&self) {
         loop {
-            let (job, path, version, language) = {
+            let (job, path, version, rect, language) = {
                 let mut state = self.lock();
                 let job = loop {
                     if state.stopping {
@@ -837,18 +884,18 @@ impl App {
                     .page(&job.set, job.page)
                     .ok()
                     .filter(|(s, _)| !s.is_image_missing(job.page))
-                    .map(|(s, p)| (s.image_path(p), p.image_version, s.text_language().clone()));
-                let Some((path, version, language)) = found else { continue };
+                    .map(|(s, p)| (s.image_path(p), p.image_version, Placed::of(p), s.text_language().clone()));
+                let Some((path, version, rect, language)) = found else { continue };
                 state.running.insert(job.clone());
-                (job, path, version, language)
+                (job, path, version, rect, language)
             };
             self.emit(Event::Set { set: job.set.clone() });
-            let outcome = read_and_check(self.shared.ocr.as_ref(), &path, &language);
-            self.finish_reading(job, version, outcome);
+            let outcome = read_and_check(self.shared.ocr.as_ref(), &path, rect, &language);
+            self.finish_reading(job, version, rect, outcome);
         }
     }
 
-    fn finish_reading(&self, job: Job, version: u32, outcome: Result<(Reading, page_check::Measurements), ReadError>) {
+    fn finish_reading(&self, job: Job, version: u32, placed: Placed, outcome: Result<ReadPage, ReadError>) {
         let mut state = self.lock();
         state.running.remove(&job);
         let job = state.current(job);
@@ -856,22 +903,25 @@ impl App {
             state.renamed.clear();
         }
         let number = state.set(&job.set).ok().and_then(|s| s.list_number(job.page));
-        match state.page(&job.set, job.page).map(|(_, p)| p.image_version) {
+        match state.page(&job.set, job.page).map(|(_, p)| (p.image_version, Placed::of(p))) {
             // Removed meanwhile: the result is of no use.
             Err(_) => {}
-            // Turned or rescanned while being read: read the new image instead.
-            Ok(v) if v != version => {
+            // Turned, rescanned or its rectangle changed while being read: read it again.
+            Ok((v, now)) if v != version || now != placed => {
                 state.enqueue(job.clone());
                 self.shared.work.notify_one();
             }
             Ok(_) => match outcome {
-                Ok((reading, measurements)) => {
+                Ok(ReadPage { reading, measurements, fitted }) => {
                     let check = page_check::evaluate(&measurements);
                     let set = state.set_mut(&job.set).expect("found above");
                     _ = set.update_page(job.page, |p| {
                         p.check = Some(check);
                         p.ocr_lines = Some(reading.lines);
                         p.detected_language = reading.detected;
+                        if fitted.is_some() {
+                            p.fitted = fitted;
+                        }
                     });
                     if let Err(e) = set.save() {
                         self.emit(Event::Error(AppError::from(e)));
@@ -1111,16 +1161,41 @@ impl ReadError {
     }
 }
 
-/// Reads a page and measures it for the page check. Runs without the lock.
-fn read_and_check(
-    ocr: &dyn Ocr,
-    path: &Path,
-    language: &TextLanguage,
-) -> Result<(Reading, page_check::Measurements), ReadError> {
+/// Where a page is on its scan when its reading starts: set by hand, fitted, or not yet
+/// fitted (then reading fits it first).
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Placed {
+    crop: Option<PageRect>,
+    fitted: Option<FittedRect>,
+}
+
+impl Placed {
+    fn of(page: &Page) -> Self {
+        Self { crop: page.crop, fitted: page.fitted }
+    }
+}
+
+struct ReadPage {
+    reading: Reading,
+    measurements: page_check::Measurements,
+    /// The rectangle fitted on the way, when the page had none.
+    fitted: Option<FittedRect>,
+}
+
+/// Fits the page's rectangle if it has none yet, then reads its straightened inside and
+/// measures it for the page check. Runs without the lock.
+fn read_and_check(ocr: &dyn Ocr, path: &Path, placed: Placed, language: &TextLanguage) -> Result<ReadPage, ReadError> {
     let image = scanman_image::load(path).map_err(ReadError::Image)?;
     let dpi = scanman_image::dpi(path);
-    let reading = ocr.read(&image.to_luma8(), dpi, language).map_err(ReadError::Ocr)?;
-    let small = scanman_image::grayscale(&image, scanman_image::measure::MEASURE_SIDE);
+    let fitted = match (placed.crop, placed.fitted) {
+        (None, None) => Some(scanman_image::fit_page(&image)),
+        _ => None,
+    };
+    let rect = placed.crop.or(placed.fitted.or(fitted).map(|f| f.rect)).unwrap_or(PageRect::FULL);
+    let page = scanman_image::straighten(&image, rect);
+    drop(image);
+    let reading = ocr.read(&page.to_luma8(), dpi, language).map_err(ReadError::Ocr)?;
+    let small = scanman_image::grayscale(&page, scanman_image::measure::MEASURE_SIDE);
     let measurements = scanman_image::measurements(&small, &reading.lines);
-    Ok((reading, measurements))
+    Ok(ReadPage { reading, measurements, fitted })
 }

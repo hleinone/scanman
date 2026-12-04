@@ -4,6 +4,7 @@
 use serde::Serialize;
 use uuid::Uuid;
 
+use scanman_core::geometry::PageRect;
 use scanman_core::model::{Edge, IssueKind, Severity};
 
 /// A set is known by its folder's name inside the library.
@@ -43,6 +44,9 @@ pub struct PageRow {
     pub number: usize,
     /// Changes when the image does: part of the image and thumbnail addresses.
     pub version: u32,
+    /// The page's rectangle on the scan: part of the thumbnail address, as the thumbnail
+    /// shows only it.
+    pub rect: PageRect,
     pub status: PageStatus,
     pub edited: bool,
     pub detected_language: Option<String>,
@@ -69,6 +73,22 @@ pub struct IssueView {
     pub dismissed: bool,
 }
 
+/// Where the page's rectangle came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PageFit {
+    /// Set by hand.
+    Hand,
+    /// Fitted to the paper's edge.
+    Paper,
+    /// Fitted around the text: the paper didn't stand out, so its edges need a look.
+    Text,
+    /// Nothing found on the scan: the whole of it.
+    Whole,
+    /// Not read yet.
+    NotYet,
+}
+
 /// Mark on each edge of the scan: the worst issue not dismissed there.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -86,6 +106,10 @@ pub struct PageDetail {
     pub id: Uuid,
     pub number: usize,
     pub version: u32,
+    /// The page's rectangle on the scan (`PageRect`'s units: shares of the scan's width and
+    /// height, turned clockwise by `angle` degrees). The edge marks go along its sides.
+    pub rect: PageRect,
+    pub fit: PageFit,
     pub status: PageStatus,
     pub issues: Vec<IssueView>,
     pub edges: EdgeMarks,

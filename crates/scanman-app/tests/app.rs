@@ -8,11 +8,11 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use image::GrayImage;
-use scanman_app::views::{PageStatus, ScannerStatus};
+use scanman_app::views::{PageFit, PageStatus, ScannerStatus};
 use scanman_app::{App, AppConfig, ErrorCode, Event, Models};
 use scanman_core::TextLanguage;
 use scanman_core::bin::FolderBin;
-use scanman_core::geometry::Rect;
+use scanman_core::geometry::{PageRect, Rect};
 use scanman_core::model::{Severity, TextLine};
 use scanman_ocr::languages::{OcrLanguage, for_text_language};
 use scanman_ocr::{Ocr, OcrError, Reading};
@@ -59,10 +59,12 @@ struct FakeOcr {
     /// Put the first line at the top edge of the page.
     at_edge: Mutex<bool>,
     reads: Mutex<usize>,
+    /// The size of each image read.
+    sizes: Mutex<Vec<(u32, u32)>>,
 }
 
 impl Ocr for FakeOcr {
-    fn read(&self, _image: &GrayImage, _dpi: Option<f64>, language: &TextLanguage) -> Result<Reading, OcrError> {
+    fn read(&self, image: &GrayImage, _dpi: Option<f64>, language: &TextLanguage) -> Result<Reading, OcrError> {
         let (open, cv) = &*self.gate;
         let mut open = open.lock().unwrap();
         while !*open {
@@ -73,6 +75,7 @@ impl Ocr for FakeOcr {
         if !self.models.is_downloaded(ocr) {
             return Err(OcrError::ModelMissing(ocr));
         }
+        self.sizes.lock().unwrap().push(image.dimensions());
         *self.reads.lock().unwrap() += 1;
         let top = if *self.at_edge.lock().unwrap() { 0.0 } else { 0.4 };
         Ok(Reading {
@@ -107,6 +110,7 @@ impl Harness {
             gate: Arc::new((Mutex::new(true), Condvar::new())),
             at_edge: Mutex::new(false),
             reads: Mutex::new(0),
+            sizes: Mutex::new(Vec::new()),
         });
         let (tx, rx) = channel();
         let tx = Mutex::new(tx);
@@ -293,6 +297,39 @@ fn turning_keeps_edited_text_and_reads_again() {
     let detail = h.app.page(&set, page).unwrap();
     assert_eq!((detail.version, detail.text.as_str()), (1, "Oma teksti"));
     assert_eq!(std::fs::read_dir(h.dir.path().join("bin")).unwrap().count(), 1, "the old image is in the bin");
+}
+
+#[test]
+fn the_page_rectangle_is_fitted_set_by_hand_and_reset() {
+    let h = Harness::new();
+    let set = h.set("Rajaus");
+    let page = h.scan(&set);
+    h.wait("reading", || h.statuses(&set) == [PageStatus::Ok]);
+    assert_ne!(h.app.page(&set, page).unwrap().fit, PageFit::NotYet, "fitted when first read");
+    let (w, h_px) = scanman_image::dimensions(&h.app.page_image(&set, page).unwrap()).unwrap();
+    h.app.edit_page_text(&set, page, "Oma teksti".into()).unwrap();
+    h.app.flush_drafts();
+    let reads = *h.ocr.reads.lock().unwrap();
+    let wanted = PageRect { x: 0.5, y: 0.5, width: 0.5, height: 0.5, angle: 2.0 };
+    h.app.set_page_rect(&set, page, wanted).unwrap();
+    // Cut through the made-up text, so the check may warn about its edges.
+    let read = || !matches!(h.statuses(&set)[0], PageStatus::Reading);
+    h.wait("reading again", || *h.ocr.reads.lock().unwrap() == reads + 1 && read());
+    let (rw, rh) = *h.ocr.sizes.lock().unwrap().last().unwrap();
+    assert_eq!(
+        (rw, rh),
+        ((w as f64 * 0.5).round() as u32, (h_px as f64 * 0.5).round() as u32),
+        "only the page is read"
+    );
+    let detail = h.app.page(&set, page).unwrap();
+    assert_eq!((detail.fit, detail.text.as_str()), (PageFit::Hand, "Oma teksti"));
+    assert!((detail.rect.width - 0.5).abs() < 1e-9 && (detail.rect.angle - 2.0).abs() < 1e-9, "{:?}", detail.rect);
+    assert!(!h.app.thumbnail(&set, page, 120).unwrap().is_empty());
+    // The same again changes nothing; reset fits it anew.
+    h.app.set_page_rect(&set, page, wanted).unwrap();
+    h.app.reset_page_rect(&set, page).unwrap();
+    h.wait("fitted again", || h.app.page(&set, page).unwrap().fit != PageFit::Hand && read());
+    assert_ne!(h.app.page(&set, page).unwrap().fit, PageFit::NotYet);
 }
 
 #[test]

@@ -4,8 +4,10 @@
 
 pub mod file;
 pub mod measure;
+pub mod page;
 pub mod thumbnail;
 
-pub use file::{Error, Result, dpi, load, rotate_file, write_png};
+pub use file::{Error, Result, dimensions, dpi, load, rotate_file, write_png};
 pub use measure::{grayscale, measurements, tilt_degrees};
+pub use page::{fit_page, straighten};
 pub use thumbnail::ThumbnailCache;

@@ -83,24 +83,35 @@ page-rescan-detail = Uusi skannaus luetaan alusta, joten tälle sivulle korjaama
 
 fit-page = Sovita sivu
 fit-width = Sovita leveys
-scan-view-help = Siirrä sivua vetämällä. Zoomaa vierittämällä tai nipistämällä.
+scan-view-help = Siirrä skannausta vetämällä. Zoomaa vierittämällä tai nipistämällä.
+page-area = Sivun alue
+page-area-paper = Sovitettu paperin reunaan.
+page-area-text = Sovitettu tekstin mukaan; tarkista reunat.
+page-area-hand = Asetettu käsin.
+page-area-whole = Mitään sovitettavaa ei löytynyt: koko skannaus.
+page-area-not-yet = Sovitetaan, kun sivu luetaan.
+page-area-angle = Kulma
+page-area-angle-help = Käännä aluetta: vedä sen yläpuolella olevaa pyöreää kahvaa, kirjoita asteet tai paina Optio-← ja Optio-→ (vaihtonäppäimen kanssa kokonaisin astein).
+page-area-rotate = Käännä aluetta vetämällä
+page-area-reset = Palauta tunnistettu
+page-area-done = Valmis
 page-image-alt = Sivun { $number } skannaus
 image-missing-detail = Tämän sivun kuvatiedostoa ei ole kokoelman pages-kansiossa. Sivu ja sen teksti säilyvät. Palauta tiedosto tai skannaa sivu uudelleen.
 
 ## Page check
 
 check-title = Tarkistus
-check-fine = Teksti tai muste ei ulotu skannauksen reunoihin.
+check-fine = Teksti tai muste ei ulotu sivun alueen reunoihin.
 check-not-read = Sivu tarkistetaan, kun se on luettu.
 issue-dismiss = Kuittaa
 issue-dismiss-help = Kuittaa: tarkistin tämän, ja se on kunnossa
 issue-restore = Palauta
 issue-dismissed = Kuitattu
 issue-text-at-edge = { $edge ->
-    [top] Teksti ulottuu yläreunaan asti, joten osa sivusta on luultavasti rajautunut pois. Siirrä sivua ja skannaa uudelleen.
-    [bottom] Teksti ulottuu alareunaan asti, joten osa sivusta on luultavasti rajautunut pois. Siirrä sivua ja skannaa uudelleen.
-    [left] Teksti ulottuu vasempaan reunaan asti, joten osa sivusta on luultavasti rajautunut pois. Siirrä sivua ja skannaa uudelleen.
-   *[right] Teksti ulottuu oikeaan reunaan asti, joten osa sivusta on luultavasti rajautunut pois. Siirrä sivua ja skannaa uudelleen.
+    [top] Teksti ulottuu yläreunaan asti, joten osa sivusta on luultavasti rajautunut pois. Laajenna sivun aluetta, tai siirrä sivua ja skannaa uudelleen.
+    [bottom] Teksti ulottuu alareunaan asti, joten osa sivusta on luultavasti rajautunut pois. Laajenna sivun aluetta, tai siirrä sivua ja skannaa uudelleen.
+    [left] Teksti ulottuu vasempaan reunaan asti, joten osa sivusta on luultavasti rajautunut pois. Laajenna sivun aluetta, tai siirrä sivua ja skannaa uudelleen.
+   *[right] Teksti ulottuu oikeaan reunaan asti, joten osa sivusta on luultavasti rajautunut pois. Laajenna sivun aluetta, tai siirrä sivua ja skannaa uudelleen.
 }
 issue-ink-at-edge = { $edge ->
     [top] Aivan yläreunassa on mustetta. Tarkista, ettei sieltä ole rajautunut mitään pois.
@@ -108,7 +119,7 @@ issue-ink-at-edge = { $edge ->
     [left] Aivan vasemmassa reunassa on mustetta. Tarkista, ettei sieltä ole rajautunut mitään pois.
    *[right] Aivan oikeassa reunassa on mustetta. Tarkista, ettei sieltä ole rajautunut mitään pois.
 }
-issue-tilted = Sivu on noin { $degrees }° vinossa. Suorista se skannerin kulmamerkkiä vasten ja skannaa uudelleen.
+issue-tilted = Teksti on noin { $degrees }° vinossa. Käännä sivun alue sen mukaiseksi, tai suorista sivu lasilla ja skannaa uudelleen.
 issue-blank = Sivu näyttää tyhjältä. Tarkista, että se on asetettu tekstipuoli alaspäin.
 issue-no-text = Sivulta ei löytynyt tekstiä.
 issue-hard-to-read = Tekstiä oli vaikea lukea, mikä on tavallista käsialalle. Tarkista ja korjaa teksti oikealla.

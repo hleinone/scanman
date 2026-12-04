@@ -1,43 +1,81 @@
 <script lang="ts">
-  // The scan, to pan and zoom, with a mark along each edge where the page check found text
-  // or ink running into it (the worst issue not dismissed there).
+  // The scan, to pan and zoom, with the page's rectangle on it: outside it is dimmed, and a
+  // mark runs along each of its sides where the page check found text or ink running into it
+  // (the worst issue not dismissed there). "Page Area" lets the rectangle be moved, resized
+  // and turned; reading and the check use only its straightened inside.
   import { onMount } from "svelte";
-  import type { EdgeMarks } from "./api";
+  import type { EdgeMarks, PageFit, PageRect } from "./api";
   import { t } from "./i18n";
 
-  let { src, alt, edges }: { src: string; alt: string; edges: EdgeMarks | null } = $props();
+  let {
+    src, alt, edges, rect, fit, onrect, onreset,
+  }: {
+    src: string;
+    alt: string;
+    edges: EdgeMarks | null;
+    rect: PageRect;
+    fit: PageFit;
+    onrect: (rect: PageRect) => void;
+    onreset: () => void;
+  } = $props();
 
   let box: HTMLDivElement;
   let natural = $state({ w: 0, h: 0 });
   let view = $state({ scale: 1, x: 0, y: 0 });
   /** Follows the box's size until the user pans or zooms. */
-  let fit = $state<"page" | "width" | null>("page");
+  let fitMode = $state<"page" | "width" | null>("page");
+  let editing = $state(false);
+
+  // MARK: Pan and zoom
 
   function loaded(e: Event) {
     const img = e.target as HTMLImageElement;
     natural = { w: img.naturalWidth, h: img.naturalHeight };
-    if (fit === "width") fitWidth(); else fitPage();
+    if (fitMode === "width") fitWidth(); else if (fitMode === "page") fitPage(); else view = kept(view);
   }
 
   function fitPage() {
     if (!natural.w) return;
     const s = Math.min(box.clientWidth / natural.w, box.clientHeight / natural.h) * 0.94;
     view = { scale: s, x: (box.clientWidth - natural.w * s) / 2, y: (box.clientHeight - natural.h * s) / 2 };
-    fit = "page";
+    fitMode = "page";
   }
 
   function fitWidth() {
     if (!natural.w) return;
     const s = (box.clientWidth * 0.98) / natural.w;
     view = { scale: s, x: box.clientWidth * 0.01, y: box.clientWidth * 0.01 };
-    fit = "width";
+    fitMode = "width";
+  }
+
+  /** How far a scan larger than the view may be pulled past its edge, in screen pixels. */
+  const PAN_MARGIN = 40;
+
+  /** The view kept so the scan can't leave it: a scan smaller than the view stays wholly
+   * inside; a larger one can't be pulled further than PAN_MARGIN past its edges. */
+  function kept(v: { scale: number; x: number; y: number }) {
+    if (!natural.w || !box) return v;
+    const axis = (at: number, size: number, room: number) => {
+      if (size <= room) return Math.min(Math.max(at, 0), room - size);
+      return Math.min(Math.max(at, room - size - PAN_MARGIN), PAN_MARGIN);
+    };
+    return {
+      scale: v.scale,
+      x: axis(v.x, natural.w * v.scale, box.clientWidth),
+      y: axis(v.y, natural.h * v.scale, box.clientHeight),
+    };
   }
 
   function zoomAt(factor: number, cx: number, cy: number) {
     const s = Math.min(20, Math.max(0.03, view.scale * factor));
     const f = s / view.scale;
-    view = { scale: s, x: cx - (cx - view.x) * f, y: cy - (cy - view.y) * f };
-    fit = null;
+    view = kept({ scale: s, x: cx - (cx - view.x) * f, y: cy - (cy - view.y) * f });
+    fitMode = null;
+  }
+
+  function panBy(dx: number, dy: number) {
+    view = kept({ ...view, x: view.x + dx, y: view.y + dy });
+    fitMode = null;
   }
 
   function local(e: { clientX: number; clientY: number }) {
@@ -48,13 +86,9 @@
   function wheel(e: WheelEvent) {
     e.preventDefault();
     const p = local(e);
-    if (e.ctrlKey || e.metaKey) {
-      // A trackpad pinch arrives as a wheel event with ctrlKey; its deltas are small.
-      zoomAt(Math.exp(-e.deltaY * 0.01), p.x, p.y);
-    } else {
-      view = { ...view, x: view.x - e.deltaX, y: view.y - e.deltaY };
-      fit = null;
-    }
+    // A trackpad pinch arrives as a wheel event with ctrlKey; its deltas are small.
+    if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.01), p.x, p.y);
+    else panBy(-e.deltaX, -e.deltaY);
   }
 
   // WebKit's own pinch events, in case they come instead of ctrl+wheel.
@@ -66,60 +100,300 @@
     zoomAt((gestureStart * (e.scale ?? 1)) / view.scale, p.x, p.y);
   }
 
-  let pan: { x: number; y: number } | null = null;
-  function down(e: PointerEvent) {
+  // MARK: The page's rectangle, in scan pixels
+
+  type Pt = { x: number; y: number };
+  /** Centre, size along its sides and angle, in pixels of the scan. */
+  type Box = { cx: number; cy: number; w: number; h: number; angle: number };
+
+  const toBox = (r: PageRect): Box =>
+    ({ cx: r.x * natural.w, cy: r.y * natural.h, w: r.width * natural.w, h: r.height * natural.h, angle: r.angle });
+  const toRect = (b: Box): PageRect =>
+    ({ x: b.cx / natural.w, y: b.cy / natural.h, width: b.w / natural.w, height: b.h / natural.h, angle: b.angle });
+
+  /** The directions of its top side and of its left side downwards. */
+  function axes(angle: number): [Pt, Pt] {
+    const a = (angle * Math.PI) / 180;
+    return [{ x: Math.cos(a), y: Math.sin(a) }, { x: -Math.sin(a), y: Math.cos(a) }];
+  }
+  const at = (c: Pt, u: Pt, v: Pt, a: number, b: number): Pt => ({ x: c.x + u.x * a + v.x * b, y: c.y + u.y * a + v.y * b });
+  const dot = (p: Pt, d: Pt) => p.x * d.x + p.y * d.y;
+  const minus = (p: Pt, q: Pt): Pt => ({ x: p.x - q.x, y: p.y - q.y });
+
+  /** Top-left, top-right, bottom-right, bottom-left. */
+  function corners(b: Box): Pt[] {
+    const [u, v] = axes(b.angle);
+    const c = { x: b.cx, y: b.cy };
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => at(c, u, v, (i * b.w) / 2, (j * b.h) / 2));
+  }
+
+  /** Kept inside the scan, at least 5 % of its shorter side (as `PageRect::clamped` does). */
+  function inside(b: Box): Box {
+    const { w: W, h: H } = natural;
+    const min = 0.05 * Math.min(W, H);
+    const angle = Math.min(45, Math.max(-45, b.angle));
+    const [u, v] = axes(angle);
+    const c = { x: Math.min(Math.max(b.cx, 0), W), y: Math.min(Math.max(b.cy, 0), H) };
+    // Distances from the centre to the left, right, top and bottom sides.
+    const d = [Math.max(b.w / 2, min / 2), Math.max(b.w / 2, min / 2), Math.max(b.h / 2, min / 2), Math.max(b.h / 2, min / 2)];
+    for (let round = 0; round < 8; round++) {
+      let moved = false;
+      for (const [aSide, bSide] of [[0, 2], [1, 2], [1, 3], [0, 3]]) {
+        const p = at(c, u, v, aSide === 0 ? -d[0] : d[1], bSide === 2 ? -d[2] : d[3]);
+        for (const [out, alongU, alongV] of [[Math.max(-p.x, p.x - W), u.x, v.x], [Math.max(-p.y, p.y - H), u.y, v.y]]) {
+          if (out <= 1e-9) continue;
+          const side = Math.abs(alongU) >= Math.abs(alongV) ? aSide : bSide;
+          const along = Math.max(Math.abs(side === aSide ? alongU : alongV), 1e-9);
+          d[side] = Math.max(d[side] - out / along, min / 2);
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+    const centre = at(c, u, v, (d[1] - d[0]) / 2, (d[3] - d[2]) / 2);
+    return { cx: centre.x, cy: centre.y, w: d[0] + d[1], h: d[2] + d[3], angle };
+  }
+
+  /** Changed here and not saved yet (or saved, until the new rectangle comes back). */
+  let pending = $state<Box | null>(null);
+  $effect(() => {
+    void rect;
+    pending = null;
+  });
+  $effect(() => {
+    void src;
+    editing = false;
+  });
+  const shown = $derived<Box | null>(natural.w ? (pending ?? toBox(rect)) : null);
+  const shownCorners = $derived(shown ? corners(shown) : []);
+
+  function commit(b: Box) {
+    pending = b;
+    const r = toRect(b);
+    const same = (["x", "y", "width", "height", "angle"] as const).every((k) => Math.abs(r[k] - rect[k]) < 1e-6);
+    if (!same) onrect(r);
+  }
+
+  // MARK: Dragging
+
+  /** The page is drawn with translate(view) scale(view.scale), so a point in scan pixels is
+   * at view + scale * point in the box; this is its exact inverse. */
+  function toImage(p: Pt): Pt {
+    return { x: (p.x - view.x) / view.scale, y: (p.y - view.y) / view.scale };
+  }
+
+  type Grip = "move" | "rotate" | { corner: number } | { side: number };
+  // Every move works from where the drag started, so the rectangle stays under the pointer
+  // and a turn that pulls it in at the scan's edge springs back when turned back.
+  let drag:
+    | { kind: "pan"; last: Pt }
+    | { kind: "rect"; grip: Grip; from: Pt; start: Box; moved: boolean }
+    | null = null;
+
+  function down(e: PointerEvent, grip?: Grip) {
     if (e.button !== 0) return;
+    e.stopPropagation();
+    // Capture on the box, which has the move handler: a handle's events would otherwise reach
+    // it twice, once from the handle and once bubbled.
     box.setPointerCapture(e.pointerId);
-    pan = local(e);
-  }
-  function move(e: PointerEvent) {
-    if (!pan) return;
     const p = local(e);
-    view = { ...view, x: view.x + p.x - pan.x, y: view.y + p.y - pan.y };
-    pan = p;
-    fit = null;
+    if (grip && shown) drag = { kind: "rect", grip, from: toImage(p), start: { ...shown }, moved: false };
+    else drag = { kind: "pan", last: p };
   }
-  function up() { pan = null; }
+
+  function move(e: PointerEvent) {
+    if (!drag) return;
+    const p = local(e);
+    if (drag.kind === "pan") {
+      panBy(p.x - drag.last.x, p.y - drag.last.y);
+      drag.last = p;
+      return;
+    }
+    drag.moved = true;
+    pending = inside(reshaped(drag.start, drag.grip, drag.from, toImage(p), e.shiftKey));
+  }
+
+  function up() {
+    if (drag?.kind === "rect" && drag.moved && pending) commit(pending);
+    drag = null;
+  }
+
+  /** `start` with grip `grip` dragged from `from` to `to` (scan pixels). */
+  function reshaped(start: Box, grip: Grip, from: Pt, to: Pt, fine: boolean): Box {
+    const [u, v] = axes(start.angle);
+    const c = { x: start.cx, y: start.cy };
+    const d = minus(to, from);
+    const min = 0.05 * Math.min(natural.w, natural.h);
+    if (grip === "move") return { ...start, cx: start.cx + d.x, cy: start.cy + d.y };
+    if (grip === "rotate") {
+      const a0 = Math.atan2(from.y - c.y, from.x - c.x), a1 = Math.atan2(to.y - c.y, to.x - c.x);
+      let angle = start.angle + ((a1 - a0) * 180) / Math.PI;
+      angle = ((angle + 540) % 360) - 180;
+      // Shift: whole half degrees.
+      if (fine) angle = Math.round(angle * 2) / 2;
+      return { ...start, angle: Math.min(45, Math.max(-45, angle)) };
+    }
+    if ("corner" in grip) {
+      // The opposite corner stays.
+      const sx = grip.corner === 1 || grip.corner === 2 ? 1 : -1;
+      const sy = grip.corner >= 2 ? 1 : -1;
+      const fixed = at(c, u, v, (-sx * start.w) / 2, (-sy * start.h) / 2);
+      const handle = at(c, u, v, (sx * start.w) / 2, (sy * start.h) / 2);
+      const p = { x: handle.x + d.x, y: handle.y + d.y };
+      const w = Math.max(min, sx * dot(minus(p, fixed), u));
+      const h = Math.max(min, sy * dot(minus(p, fixed), v));
+      const centre = at(fixed, u, v, (sx * w) / 2, (sy * h) / 2);
+      return { ...start, cx: centre.x, cy: centre.y, w, h };
+    }
+    // A side: the opposite one stays. 0 top, 1 right, 2 bottom, 3 left.
+    const along = grip.side === 1 || grip.side === 3 ? u : v;
+    const sign = grip.side === 1 || grip.side === 2 ? 1 : -1;
+    const half = (grip.side === 1 || grip.side === 3 ? start.w : start.h) / 2;
+    const size = Math.max(min, 2 * half + sign * dot(d, along));
+    const shift = (sign * (size - 2 * half)) / 2;
+    const centre = { x: c.x + along.x * shift, y: c.y + along.y * shift };
+    return grip.side === 1 || grip.side === 3
+      ? { ...start, cx: centre.x, cy: centre.y, w: size }
+      : { ...start, cx: centre.x, cy: centre.y, h: size };
+  }
+
+  // MARK: Turning by degrees
+
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  function turnTo(angle: number) {
+    if (!shown || !Number.isFinite(angle)) return;
+    pending = inside({ ...toBox(rect), angle: Math.min(45, Math.max(-45, angle)) });
+    clearTimeout(saveTimer);
+    const b = pending;
+    saveTimer = setTimeout(() => commit(b), 500);
+  }
+
+  function key(e: KeyboardEvent) {
+    if (!editing || !shown) return;
+    const target = e.target instanceof Element ? e.target : null;
+    if (target?.closest("input, textarea, [contenteditable='true'], .cm-editor")) return;
+    if (e.key === "Escape") { editing = false; return; }
+    // Option (Alt) + ←/→ turns by a tenth of a degree; with Shift, by a whole one.
+    if (!e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+    e.preventDefault();
+    const step = (e.shiftKey ? 1 : 0.1) * (e.key === "ArrowRight" ? 1 : -1);
+    turnTo(Math.round((shown.angle + step) * 100) / 100);
+  }
 
   onMount(() => {
     for (const type of ["gesturestart", "gesturechange"]) box.addEventListener(type, gesture as EventListener);
-    const resized = new ResizeObserver(() => { if (fit === "page") fitPage(); else if (fit === "width") fitWidth(); });
+    const resized = new ResizeObserver(() => {
+      if (fitMode === "page") fitPage(); else if (fitMode === "width") fitWidth(); else view = kept(view);
+    });
     resized.observe(box);
-    return () => resized.disconnect();
+    return () => { resized.disconnect(); clearTimeout(saveTimer); };
   });
 
-  // Marks are drawn in screen pixels just outside the page, so they show at any zoom.
+  // MARK: Drawing
+
+  // Marks and handles are sized in screen pixels, so they look the same at any zoom.
+  const px = (n: number) => n / view.scale;
   const thickness = 6;
   const marks = $derived(
     edges
-      ? (["top", "bottom", "left", "right"] as const).filter((e) => edges[e] && edges[e] !== "ok").map((e) => ({ edge: e, severity: edges[e]! }))
+      ? (["top", "right", "bottom", "left"] as const).flatMap((edge, side) =>
+          edges[edge] && edges[edge] !== "ok" ? [{ edge, side, severity: edges[edge]! }] : [])
       : [],
   );
-  function markStyle(edge: "top" | "bottom" | "left" | "right"): string {
-    const w = natural.w * view.scale, h = natural.h * view.scale, g = 3;
-    switch (edge) {
-      case "top": return `left:${view.x}px; top:${view.y - thickness - g}px; width:${w}px; height:${thickness}px`;
-      case "bottom": return `left:${view.x}px; top:${view.y + h + g}px; width:${w}px; height:${thickness}px`;
-      case "left": return `left:${view.x - thickness - g}px; top:${view.y}px; width:${thickness}px; height:${h}px`;
-      case "right": return `left:${view.x + w + g}px; top:${view.y}px; width:${thickness}px; height:${h}px`;
-    }
+  /** Side `side` (0 top, 1 right, 2 bottom, 3 left) moved `out` pixels outwards. */
+  function sideLine(side: number, out: number): [Pt, Pt] {
+    const c = shownCorners;
+    const [a, b] = [c[side], c[(side + 1) % 4]];
+    const mid = { x: (c[0].x + c[2].x) / 2, y: (c[0].y + c[2].y) / 2 };
+    const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const n = minus(m, mid);
+    const len = Math.hypot(n.x, n.y) || 1;
+    const o = { x: (n.x / len) * out, y: (n.y / len) * out };
+    return [{ x: a.x + o.x, y: a.y + o.y }, { x: b.x + o.x, y: b.y + o.y }];
   }
+  const sideMids = $derived(shownCorners.map((p, i) => {
+    const q = shownCorners[(i + 1) % 4];
+    return { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+  }));
+  const rotateHandle = $derived.by(() => {
+    if (!shown) return null;
+    const [, v] = axes(shown.angle);
+    const top = sideMids[0];
+    return top ? { from: top, at: { x: top.x - v.x * px(30), y: top.y - v.y * px(30) } } : null;
+  });
+  const sideCursor = (side: number) => (side % 2 === 0 ? "ns-resize" : "ew-resize");
+  const cornerCursor = (corner: number) => (corner % 2 === 0 ? "nwse-resize" : "nesw-resize");
+
+  const fitText = $derived(
+    fit === "paper" ? t("page-area-paper")
+      : fit === "text" ? t("page-area-text")
+      : fit === "hand" ? t("page-area-hand")
+      : fit === "whole" ? t("page-area-whole")
+      : t("page-area-not-yet"),
+  );
+  const angleText = $derived(shown ? (Math.round(shown.angle * 10) / 10).toString() : "0");
 </script>
 
-<div class="scan" bind:this={box} onwheel={wheel} onpointerdown={down} onpointermove={move} onpointerup={up}
-  ondblclick={() => (fit === "page" ? fitWidth() : fitPage())} role="presentation" title={t("scan-view-help")}>
+<svelte:window onkeydown={key} />
+
+<div class="scan" bind:this={box} onwheel={wheel} onpointerdown={(e) => down(e)} onpointermove={move} onpointerup={up}
+  ondblclick={() => (fitMode === "page" ? fitWidth() : fitPage())} role="presentation" title={t("scan-view-help")}>
   <div class="page" style="transform: translate({view.x}px, {view.y}px) scale({view.scale}); width: {natural.w}px; height: {natural.h}px">
     <img {src} {alt} onload={loaded} draggable="false" />
+    {#if shown}
+      <svg viewBox="0 0 {natural.w} {natural.h}" width={natural.w} height={natural.h} class:editing>
+        <path class="outside" fill-rule="evenodd"
+          d="M0 0H{natural.w}V{natural.h}H0Z M{shownCorners.map((p) => `${p.x} ${p.y}`).join(' L')}Z" />
+        {#each marks as m (m.edge)}
+          {@const [a, b] = sideLine(m.side, px(3 + thickness / 2))}
+          <line class="mark {m.severity}" x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke-width={px(thickness)} />
+        {/each}
+        {#if editing}
+          <polygon class="area" points={shownCorners.map((p) => `${p.x},${p.y}`).join(" ")} stroke-width={px(1.5)}
+            onpointerdown={(e) => down(e, "move")} role="presentation" />
+          {#if rotateHandle}
+            <line class="stem" x1={rotateHandle.from.x} y1={rotateHandle.from.y} x2={rotateHandle.at.x} y2={rotateHandle.at.y}
+              stroke-width={px(1.5)} />
+            <circle class="handle rotate" cx={rotateHandle.at.x} cy={rotateHandle.at.y} r={px(7)} stroke-width={px(1.5)}
+              onpointerdown={(e) => down(e, "rotate")} role="presentation"><title>{t("page-area-rotate")}</title></circle>
+          {/if}
+          {#each sideMids as p, side}
+            <rect class="handle" x={p.x - px(5)} y={p.y - px(5)} width={px(10)} height={px(10)} stroke-width={px(1.5)}
+              style="cursor: {sideCursor(side)}" onpointerdown={(e) => down(e, { side })} role="presentation" />
+          {/each}
+          {#each shownCorners as p, corner}
+            <circle class="handle" cx={p.x} cy={p.y} r={px(7)} stroke-width={px(1.5)}
+              style="cursor: {cornerCursor(corner)}" onpointerdown={(e) => down(e, { corner })} role="presentation" />
+          {/each}
+        {:else}
+          <polygon class="outline" points={shownCorners.map((p) => `${p.x},${p.y}`).join(" ")} stroke-width={px(1)} />
+        {/if}
+      </svg>
+    {/if}
   </div>
-  {#if natural.w}
-    {#each marks as m (m.edge)}
-      <div class="mark {m.severity}" style={markStyle(m.edge)}></div>
-    {/each}
+
+  {#if editing}
+    <div class="area-tools" role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
+      <span class="fit" class:check={fit === "text"}>{fitText}</span>
+      <label class="angle" title={t("page-area-angle-help")}>
+        {t("page-area-angle")}
+        <input type="number" step="0.1" min="-45" max="45" value={angleText}
+          onchange={(e) => turnTo(parseFloat((e.currentTarget as HTMLInputElement).value))} />°
+      </label>
+      <button class="plain" onclick={() => { pending = null; onreset(); }}>{t("page-area-reset")}</button>
+      <button class="primary" onclick={() => (editing = false)}>{t("page-area-done")}</button>
+    </div>
   {/if}
+
   <div class="tools" role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
-    <button class="plain" class:on={fit === "page"} onclick={fitPage}>{t("fit-page")}</button>
-    <button class="plain" class:on={fit === "width"} onclick={fitWidth}>{t("fit-width")}</button>
+    <button class="plain" class:on={fitMode === "page"} onclick={fitPage}>{t("fit-page")}</button>
+    <button class="plain" class:on={fitMode === "width"} onclick={fitWidth}>{t("fit-width")}</button>
     <span>{Math.round(view.scale * 100)} %</span>
+    <span class="divider"></span>
+    <button class="plain" class:on={editing} class:check={fit === "text" && !editing} title={fitText} disabled={!shown}
+      onclick={() => (editing = !editing)}>
+      {t("page-area")}{#if fit === "text" && !editing}&nbsp;⚠︎{/if}
+    </button>
   </div>
 </div>
 
@@ -127,11 +401,31 @@
   .scan { position: absolute; inset: 0; overflow: hidden; background: #77777c; cursor: grab; touch-action: none; }
   .scan:active { cursor: grabbing; }
   .page { position: absolute; left: 0; top: 0; transform-origin: 0 0; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.45); background: white; }
-  img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  .mark { position: absolute; border-radius: 3px; pointer-events: none; }
-  .mark.warning { background: var(--warning); }
-  .mark.error { background: var(--error); }
-  .tools { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 2px; align-items: center; background: rgba(255, 255, 255, 0.92); padding: 3px 8px 3px 3px; border-radius: 7px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); }
+  img, svg { position: absolute; left: 0; top: 0; display: block; }
+  img { width: 100%; height: 100%; }
+  svg { overflow: visible; pointer-events: none; }
+  svg.editing .area, svg.editing .handle { pointer-events: all; }
+  .outside { fill: rgba(40, 40, 46, 0.38); }
+  svg.editing .outside { fill: rgba(40, 40, 46, 0.5); }
+  .outline { fill: none; stroke: rgba(255, 255, 255, 0.7); stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+  .area { fill: rgba(31, 111, 214, 0.06); stroke: var(--accent); cursor: move; }
+  .stem { stroke: var(--accent); }
+  .handle { fill: white; stroke: var(--accent); }
+  .handle.rotate { cursor: grab; fill: var(--accent-soft); }
+  .mark { stroke-linecap: round; }
+  .mark.warning { stroke: var(--warning); }
+  .mark.error { stroke: var(--error); }
+  .tools, .area-tools { position: absolute; display: flex; gap: 2px; align-items: center; background: rgba(255, 255, 255, 0.94);
+    border-radius: 7px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); cursor: default; }
+  .tools { left: 10px; bottom: 10px; padding: 3px 3px 3px 3px; white-space: nowrap; }
+  .area-tools { left: 50%; top: 10px; transform: translateX(-50%); padding: 4px 4px 4px 10px; gap: 4px 8px; width: max-content;
+    max-width: calc(100% - 20px); flex-wrap: wrap; justify-content: center; }
   .tools span { margin-left: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tools .divider { width: 1px; height: 16px; background: var(--line); margin: 0 4px 0 8px; }
   .tools .on { color: var(--accent); font-weight: 600; }
+  .tools .check { color: var(--warning); }
+  .fit { color: var(--muted); }
+  .fit.check { color: var(--warning); }
+  .angle { display: flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--muted); }
+  .angle input { width: 52px; font: inherit; padding: 2px 4px; border: 1px solid var(--line); border-radius: 5px; text-align: right; }
 </style>

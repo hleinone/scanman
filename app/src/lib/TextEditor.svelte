@@ -30,8 +30,14 @@
         EditorView.theme({
           "&": { height: "100%", background: "white" },
           "&.cm-focused": { outline: "none" },
-          ".cm-scroller": { fontFamily: "ui-serif, Georgia, serif", fontSize: "15px", lineHeight: "1.55" },
-          ".cm-content": { padding: "14px 18px", userSelect: "text" },
+          // Monospace, so spacing and columns in the text show as they are.
+          ".cm-scroller": {
+            fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace',
+            fontSize: "13.5px",
+            lineHeight: "1.6",
+            cursor: "text",
+          },
+          ".cm-content": { padding: "14px 18px", userSelect: "text", cursor: "text" },
           ".cm-activeLine": { backgroundColor: "rgba(31, 111, 214, 0.06)" },
           ".cm-placeholder": { color: "#8e8e93" },
         }),

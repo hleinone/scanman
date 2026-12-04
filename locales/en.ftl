@@ -83,24 +83,35 @@ page-rescan-detail = The new scan is read again from scratch, so the text you co
 
 fit-page = Fit Page
 fit-width = Fit Width
-scan-view-help = Drag to move the page. Scroll or pinch to zoom.
+scan-view-help = Drag to move the scan. Scroll or pinch to zoom.
+page-area = Page Area
+page-area-paper = Fitted to the paper edge.
+page-area-text = Fitted to the text; check the edges.
+page-area-hand = Set by hand.
+page-area-whole = Nothing found to fit to: the whole scan.
+page-area-not-yet = Fitted when the page is read.
+page-area-angle = Angle
+page-area-angle-help = Turn the area: drag the round handle above it, type the degrees, or press Option-← and Option-→ (with Shift for whole degrees).
+page-area-rotate = Drag to turn the area
+page-area-reset = Reset to Detected
+page-area-done = Done
 page-image-alt = Scan of page { $number }
 image-missing-detail = The image file of this page isn't in the set's pages folder. The page and its text are kept. Put the file back, or rescan the page.
 
 ## Page check
 
 check-title = Check
-check-fine = No text or ink touches the edges of the scan.
+check-fine = No text or ink touches the edges of the page area.
 check-not-read = The page is checked when it has been read.
 issue-dismiss = Dismiss
 issue-dismiss-help = Dismiss: I've checked this and it's fine
 issue-restore = Restore
 issue-dismissed = Dismissed
 issue-text-at-edge = { $edge ->
-    [top] Text runs into the top edge, so part of the page is probably cut off. Move the page and rescan.
-    [bottom] Text runs into the bottom edge, so part of the page is probably cut off. Move the page and rescan.
-    [left] Text runs into the left edge, so part of the page is probably cut off. Move the page and rescan.
-   *[right] Text runs into the right edge, so part of the page is probably cut off. Move the page and rescan.
+    [top] Text runs into the top edge, so part of the page is probably cut off. Widen the page area, or move the page and rescan.
+    [bottom] Text runs into the bottom edge, so part of the page is probably cut off. Widen the page area, or move the page and rescan.
+    [left] Text runs into the left edge, so part of the page is probably cut off. Widen the page area, or move the page and rescan.
+   *[right] Text runs into the right edge, so part of the page is probably cut off. Widen the page area, or move the page and rescan.
 }
 issue-ink-at-edge = { $edge ->
     [top] There is ink right at the top edge. Check that nothing is cut off there.
@@ -108,7 +119,7 @@ issue-ink-at-edge = { $edge ->
     [left] There is ink right at the left edge. Check that nothing is cut off there.
    *[right] There is ink right at the right edge. Check that nothing is cut off there.
 }
-issue-tilted = The page is tilted by about { $degrees }°. Straighten it against the scanner's corner mark and rescan.
+issue-tilted = The text is tilted by about { $degrees }°. Turn the page area to match, or straighten the page on the glass and rescan.
 issue-blank = The page looks blank. Check it was placed face down.
 issue-no-text = No text was found on this page.
 issue-hard-to-read = The text was hard to read, which is common for handwriting. Check and correct the text on the right.

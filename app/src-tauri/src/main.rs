@@ -11,6 +11,7 @@ use std::time::Duration;
 use scanman_app::views::{LanguageChoice, PageDetail, ReadingView, ScannerView, SetId, SetRow, SetView};
 use scanman_app::{App, AppConfig, AppResult, Event};
 use scanman_core::bin::SystemTrash;
+use scanman_core::geometry::PageRect;
 use scanman_ocr::{ModelStore, Tesseract};
 use tauri::http::{Request, Response, StatusCode};
 use tauri::menu::{Menu, MenuItem, MenuItemKind};
@@ -102,6 +103,16 @@ async fn set_issue_dismissed(
     dismissed: bool,
 ) -> AppResult<()> {
     app.set_issue_dismissed(&set, page, issue, dismissed)
+}
+
+#[tauri::command]
+async fn set_page_rect(app: State<'_, App>, set: String, page: Uuid, rect: PageRect) -> AppResult<()> {
+    app.set_page_rect(&set, page, rect)
+}
+
+#[tauri::command]
+async fn reset_page_rect(app: State<'_, App>, set: String, page: Uuid) -> AppResult<()> {
+    app.reset_page_rect(&set, page)
 }
 
 #[tauri::command]
@@ -293,6 +304,8 @@ fn main() {
             flush_drafts,
             set_issue_dismissed,
             rotate_page,
+            set_page_rect,
+            reset_page_rect,
             remove_page,
             move_pages,
             reading,
