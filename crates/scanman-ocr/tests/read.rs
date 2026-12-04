@@ -1,0 +1,175 @@
+//! Reading the generated test pages (`fixtures/make_fixtures.py`) with real Tesseract models.
+//!
+//! The models aren't in the repository. Fetch them once with
+//!
+//!     cargo run -p scanman-ocr --bin scanman-tessdata -- bundled target/tessdata/bundled
+//!     cargo run -p scanman-ocr --bin scanman-tessdata -- download target/tessdata/downloads fin eng swe
+//!
+//! Without them these tests say so and pass.
+
+use std::path::{Path, PathBuf};
+
+use image::{GrayImage, Luma};
+use scanman_core::TextLanguage;
+use scanman_ocr::{ModelStore, Ocr, OcrError, Tesseract};
+
+fn tessdata() -> Option<(PathBuf, PathBuf)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tessdata");
+    let (downloads, bundled) = (root.join("downloads"), root.join("bundled"));
+    let ok = ["fin", "eng", "swe"].iter().all(|c| downloads.join(format!("{c}.traineddata")).is_file())
+        && bundled.join("osd.traineddata").is_file()
+        && bundled.join("Latin.traineddata").is_file();
+    if !ok {
+        eprintln!("no models in {}: skipped (see this file's comment)", root.display());
+    }
+    ok.then_some((downloads, bundled))
+}
+
+fn page(lang: &str) -> GrayImage {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/page-{lang}.png"));
+    scanman_image::load(&path).unwrap().to_luma8()
+}
+
+fn tag(s: &str) -> TextLanguage {
+    TextLanguage::parse(s).unwrap()
+}
+
+/// Character error rate of `found` against `truth`, ignoring line breaks.
+fn cer(found: &str, truth: &str) -> f64 {
+    let a: Vec<char> = found.split_whitespace().collect::<Vec<_>>().join(" ").chars().collect();
+    let b: Vec<char> = truth.split_whitespace().collect::<Vec<_>>().join(" ").chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for i in 1..=a.len() {
+        let mut prev = row[0];
+        row[0] = i;
+        for j in 1..=b.len() {
+            let cur = row[j];
+            row[j] = (prev + usize::from(a[i - 1] != b[j - 1])).min(row[j] + 1).min(row[j - 1] + 1);
+            prev = cur;
+        }
+    }
+    row[b.len()] as f64 / b.len().max(1) as f64
+}
+
+const FIRST_FI: &str = "Kokous pidettiin kylätalolla tiistaina kello kuusi illalla.";
+
+#[test]
+fn a_finnish_page_is_read_with_boxes_from_the_top_left() {
+    let Some((downloads, bundled)) = tessdata() else { return };
+    let ocr = Tesseract::new(ModelStore::new(downloads, Some(bundled)));
+    let reading = ocr.read(&page("fi"), Some(300.0), &tag("fi-FI")).unwrap();
+    assert_eq!(reading.lines.len(), 8, "{:#?}", reading.lines);
+    assert_eq!(reading.detected, None);
+    let first = &reading.lines[0];
+    assert!(cer(&first.text, FIRST_FI) < 0.03, "{:?}", first.text);
+    // Drawn at y = 220 px of 1500, x = 240 px of 2480.
+    assert!((first.bbox.y - 220.0 / 1500.0).abs() < 0.02, "{:?}", first.bbox);
+    assert!((first.bbox.x - 240.0 / 2480.0).abs() < 0.01, "{:?}", first.bbox);
+    assert!(reading.lines.windows(2).all(|w| w[0].bbox.y < w[1].bbox.y), "top to bottom");
+    assert!(reading.lines.iter().all(|l| l.confidence > 0.8 && l.confidence <= 1.0));
+}
+
+#[test]
+fn the_language_is_detected_then_read() {
+    let Some((downloads, bundled)) = tessdata() else { return };
+    let ocr = Tesseract::new(ModelStore::new(downloads, Some(bundled)));
+    for lang in ["fi", "en", "sv"] {
+        let reading = ocr.read(&page(lang), Some(300.0), &TextLanguage::detect()).unwrap();
+        assert_eq!(reading.detected, Some(tag(lang)), "{lang}");
+        assert_eq!(reading.lines.len(), 8, "{lang}");
+    }
+    let reading = ocr.read(&page("fi"), Some(300.0), &TextLanguage::detect()).unwrap();
+    assert!(cer(&reading.lines[0].text, FIRST_FI) < 0.03, "{:?}", reading.lines[0].text);
+}
+
+#[test]
+fn a_detected_language_without_its_model_waits() {
+    let Some((downloads, bundled)) = tessdata() else { return };
+    let only_english = tempfile::tempdir().unwrap();
+    std::fs::copy(downloads.join("eng.traineddata"), only_english.path().join("eng.traineddata")).unwrap();
+    let ocr = Tesseract::new(ModelStore::new(only_english.path().to_owned(), Some(bundled)));
+    let result = ocr.read(&page("fi"), Some(300.0), &TextLanguage::detect());
+    assert!(matches!(result, Err(OcrError::ModelMissing(l)) if l.code == "fin"), "{result:?}");
+}
+
+#[test]
+fn a_blank_page_and_a_dark_scanner_edge_give_no_lines() {
+    let Some((downloads, bundled)) = tessdata() else { return };
+    let ocr = Tesseract::new(ModelStore::new(downloads, Some(bundled)));
+    let mut blank = GrayImage::from_pixel(1240, 1754, Luma([250]));
+    assert!(ocr.read(&blank, Some(150.0), &tag("fi")).unwrap().lines.is_empty());
+    // The lid's shadow along one edge, and a ruled line.
+    for y in 0..1754 {
+        for x in 0..14 {
+            blank.put_pixel(x, y, Luma([40]));
+        }
+    }
+    for x in 200..1000 {
+        blank.put_pixel(x, 800, Luma([30]));
+        blank.put_pixel(x, 801, Luma([30]));
+    }
+    let lines = ocr.read(&blank, Some(150.0), &tag("fi")).unwrap().lines;
+    assert!(lines.is_empty(), "{lines:#?}");
+}
+
+/// Mean line confidence on worse and worse copies of the Finnish page, to place the page
+/// check's "hard to read" threshold (printed with `--nocapture`).
+#[test]
+fn confidence_falls_with_the_copy_quality() {
+    let Some((downloads, bundled)) = tessdata() else { return };
+    let ocr = Tesseract::new(ModelStore::new(downloads, Some(bundled)));
+    let clean = page("fi");
+    let faded = GrayImage::from_fn(clean.width(), clean.height(), |x, y| {
+        let p = clean.get_pixel(x, y)[0] as f64;
+        Luma([(150.0 + p * 0.3) as u8])
+    });
+    let noisy = |amount: u32| {
+        GrayImage::from_fn(clean.width(), clean.height(), |x, y| {
+            // Deterministic speckle.
+            let h = (x.wrapping_mul(73_856_093) ^ y.wrapping_mul(19_349_663)) % 1000;
+            let p = clean.get_pixel(x, y)[0];
+            Luma([if h < amount { 255 - p } else { p }])
+        })
+    };
+    let low_res = {
+        let small = image::imageops::resize(
+            &clean,
+            clean.width() / 4,
+            clean.height() / 4,
+            image::imageops::FilterType::Triangle,
+        );
+        image::imageops::resize(&small, clean.width(), clean.height(), image::imageops::FilterType::Nearest)
+    };
+    let threshold = |image: &GrayImage, level: u8| {
+        GrayImage::from_fn(image.width(), image.height(), |x, y| {
+            Luma([if image.get_pixel(x, y)[0] < level { 0 } else { 255 }])
+        })
+    };
+    let blurred = |sigma: f32| image::imageops::blur(&clean, sigma);
+    let cases: Vec<(&str, GrayImage)> = vec![
+        ("clean", clean.clone()),
+        ("blurred", blurred(2.0)),
+        ("faded", faded),
+        ("speckled 0.5 %", noisy(5)),
+        ("speckled 2 %", noisy(20)),
+        ("very blurred", blurred(4.0)),
+        ("75 dpi", low_res),
+        ("thin copy", threshold(&blurred(3.0), 70)),
+        ("thinner copy", threshold(&blurred(3.5), 45)),
+        ("broken copy", threshold(&noisy(30), 60)),
+        ("smudged copy", threshold(&blurred(4.0), 215)),
+        ("blotted copy", threshold(&blurred(6.0), 225)),
+        ("blurred 8", blurred(8.0)),
+        ("speckled 25 %", noisy(250)),
+    ];
+    let mut means = Vec::new();
+    for (name, image) in &cases {
+        let lines = ocr.read(image, Some(300.0), &tag("fi")).unwrap().lines;
+        let mean = lines.iter().map(|l| l.confidence).sum::<f64>() / lines.len().max(1) as f64;
+        let text = lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join(" ");
+        let truth = include_str!("fixtures/page-fi.txt");
+        println!("{name:>14}: {} lines, mean confidence {mean:.2}, CER {:.3}", lines.len(), cer(&text, truth));
+        means.push(mean);
+    }
+    assert!(means[0] > 0.85, "clean print reads with high confidence");
+}

@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::geometry::{Quad, Rect};
+use crate::language::TextLanguage;
 
 /// One recognized line of text.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -205,6 +206,10 @@ pub struct Page {
     pub check: Option<PageCheck>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ocr_lines: Option<Vec<TextLine>>,
+    /// The language the page was read in when the set's language is "detect" (`und`), shown
+    /// next to its text so a wrong guess is easy to see.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detected_language: Option<TextLanguage>,
     /// Text corrected by hand (or taken from Claude). When set, it replaces the OCR text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edited_text: Option<String>,
@@ -227,6 +232,7 @@ impl Page {
             image_version: 0,
             check: None,
             ocr_lines: None,
+            detected_language: None,
             edited_text: None,
             ai_text: None,
             figures: Vec::new(),
@@ -258,6 +264,7 @@ impl Page {
     pub(crate) fn clear_reading(&mut self) {
         self.check = None;
         self.ocr_lines = None;
+        self.detected_language = None;
         self.ai_text = None;
     }
 }

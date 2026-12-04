@@ -1,0 +1,27 @@
+[package]
+name = "scanman-ocr"
+description = "Scanman's text recognition: Tesseract, its language models and language detection"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+scanman-core = { path = "../scanman-core" }
+image = { version = "0.25", default-features = false }
+tesseract-rs = "0.6.1"
+lingua = { version = "1.8", default-features = false, features = [
+    "english", "finnish", "swedish", "german", "french", "spanish", "italian", "dutch",
+    "danish", "bokmal", "estonian", "portuguese", "polish",
+] }
+ureq = "3"
+sha2 = "0.10"
+thiserror.workspace = true
+
+[dev-dependencies]
+scanman-image = { path = "../scanman-image" }
+tempfile.workspace = true
+
+[lints]
+workspace = true

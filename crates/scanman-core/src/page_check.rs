@@ -27,9 +27,12 @@ pub const EDGE_MARGIN: f64 = 0.006;
 pub const EDGE_INK_THRESHOLD: f64 = 0.015;
 /// Grey level below which a pixel is dark.
 pub const DARK_LEVEL: u8 = 110;
-/// Mean confidence under which a page with text is hard to read. (Tesseract's 0–100 is
-/// scaled to 0…1; this threshold is to be recalibrated against Tesseract in Phase 2.)
-pub const HARD_TO_READ: f64 = 0.5;
+/// Mean line confidence (Tesseract's 0–100 scaled to 0…1) under which a page with text is
+/// hard to read. Vision's threshold was 0.5; Tesseract is surer of itself on the same copy:
+/// on generated test pages, 0.85 went with about 4 % of the characters wrong, 0.69 with 9 %,
+/// 0.60 with 16 % and 0.34 with most of them (`scanman-ocr/tests/read.rs`). Pages under 0.75
+/// are worth Improve with AI.
+pub const HARD_TO_READ: f64 = 0.75;
 
 /// Turns measurements into issues the user sees.
 pub fn evaluate(m: &Measurements) -> PageCheck {
@@ -165,8 +168,10 @@ mod tests {
         let tilted = evaluate(&Measurements { skew_degrees: Some(-4.4), ..text_page() });
         assert_eq!(tilted.issues, vec![Issue::new(Severity::Warning, IssueKind::Tilted).degrees(4)]);
         let lines = vec![Rect::new(0.1, 0.2, 0.5, 0.02); 3];
-        let poor = evaluate(&Measurements { text_boxes: lines, mean_confidence: Some(0.3), ..text_page() });
+        let poor = evaluate(&Measurements { text_boxes: lines.clone(), mean_confidence: Some(0.7), ..text_page() });
         assert_eq!(poor.issues[0].kind, IssueKind::HardToRead);
+        let fair = evaluate(&Measurements { text_boxes: lines, mean_confidence: Some(0.8), ..text_page() });
+        assert!(fair.issues.is_empty());
     }
 
     #[test]
