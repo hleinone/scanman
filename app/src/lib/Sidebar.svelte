@@ -65,7 +65,8 @@
             <span class="failed" title={w.failed}>{t("reading-download-failed", { language: modelName(w.model) })}</span>
             <button class="primary" onclick={() => ondownload(w.model)}>{t("retry")}</button>
           {:else}
-            <button class="primary" onclick={() => ondownload(w.model)}>{t("reading-download", { language: modelName(w.model), size: megabytes(w.size) })}</button>
+            <span>{t("reading-pack-missing", { language: modelName(w.model) })}</span>
+            <button class="primary" onclick={() => ondownload(w.model)}>{t("reading-download", { size: megabytes(w.size) })}</button>
           {/if}
           {#if w.pages}<span class="muted">{t("reading-waiting", { pages: w.pages })}</span>{/if}
         </div>

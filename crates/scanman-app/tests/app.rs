@@ -205,14 +205,18 @@ fn scanning_goes_on_while_pages_are_read() {
 }
 
 #[test]
-fn a_missing_language_is_downloaded_when_a_page_needs_it() {
+fn a_page_waits_for_its_language_pack() {
     let h = Harness::new();
     h.models.missing.lock().unwrap().insert("fin");
-    let set = h.set("Lataa");
-    assert!(!h.app.languages().iter().find(|l| l.tag == "fi").unwrap().downloaded);
+    let set = h.set("Odottaa");
     let page = h.scan(&set);
-    h.wait("the download and the reading", || h.statuses(&set) == [PageStatus::Ok]);
-    assert!(h.app.languages().iter().find(|l| l.tag == "fi").unwrap().downloaded);
+    h.wait("the page to wait", || h.statuses(&set) == [PageStatus::Waiting { model: "fin".into() }]);
+    let reading = h.app.reading();
+    assert_eq!((reading.waiting[0].language.as_str(), reading.waiting[0].pages), ("fi", 1));
+    assert_eq!(reading.waiting[0].downloading, None, "not downloaded unasked");
+    assert!(!h.app.languages().iter().find(|l| l.tag == "fi").unwrap().downloaded);
+    h.app.download_model("fin").unwrap();
+    h.wait("the page to be read", || h.statuses(&set) == [PageStatus::Ok]);
     assert!(h.app.reading().waiting.is_empty());
     assert_eq!(h.app.page(&set, page).unwrap().status, PageStatus::Ok);
 }
@@ -224,12 +228,14 @@ fn a_failed_download_waits_for_retry() {
     h.models.missing.lock().unwrap().insert("fin");
     let set = h.set("Odottaa");
     let page = h.scan(&set);
+    h.wait("the page to wait", || h.statuses(&set) == [PageStatus::Waiting { model: "fin".into() }]);
+    h.app.download_model("fin").unwrap();
     h.wait("the failure", || h.app.reading().waiting.first().is_some_and(|w| w.failed.is_some()));
     assert_eq!(h.statuses(&set), [PageStatus::Waiting { model: "fin".into() }]);
     let reading = h.app.reading();
     assert_eq!((reading.waiting[0].language.as_str(), reading.waiting[0].pages), ("fi", 1));
     assert_eq!(reading.waiting[0].failed.as_deref(), Some("offline"));
-    // Scanning still works meanwhile, and doesn't try again by itself.
+    // Scanning still works meanwhile, and the download isn't tried again unasked.
     h.scan(&set);
     h.wait("two pages waiting", || h.app.reading().waiting[0].pages == 2);
     assert!(h.app.reading().waiting[0].failed.is_some());

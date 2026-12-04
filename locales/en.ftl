@@ -30,15 +30,24 @@ text-language-help = The language the pages are written in. Text recognition use
 language-detect = Detect automatically
 language-change-detail = Pages already read keep their text. Read a page again to read it in the new language.
 language-detect-among = Chooses among: { $languages }
-language-detect-none = Choose the languages for automatic detection first.
-detection-languages = Languages for automatic detection…
-detection-title = Languages for automatic detection
-detection-help = Detect automatically chooses among the languages ticked here. Ticking a language downloads it. Languages your sets are read in are downloaded when a page needs them, and are ticked here too.
+language-detect-none = Detect automatically needs at least two downloaded languages.
 download-failed = Download failed
 retry = Retry
-done = Done
 reading-downloading-language = Downloading { $language }… { $percent } %
 reading-download-failed = Downloading { $language } failed. Check the internet connection.
+manage-languages = Manage languages…
+languages-title = Language packs
+languages-help = A language pack has what Scanman needs to read a language and to recognize it, and later to check its spelling. Only downloaded languages can be chosen for a set, and Detect automatically chooses among them.
+language-downloaded = Downloaded
+languages-download = { $count ->
+    [one] Download 1 language ({ $size })
+   *[other] Download { $count } languages ({ $size })
+}
+languages-download-none = Download
+language-missing = { $language } (not downloaded)
+language-pack-missing = The { $language } language pack isn't downloaded, so pages aren't read.
+language-none = Download a language pack first.
+reading-pack-missing = Pages wait for the { $language } language pack.
 detected-language = Detected: { $language }
 
 ## Pages
@@ -51,7 +60,7 @@ no-page-selected = No page selected
 no-page-selected-help = Select a page to see the scan, the check result and the text.
 status-not-read = Not read yet
 status-reading = Reading…
-status-waiting = Waiting for the { $language } language model
+status-waiting = Waiting for the { $language } language pack
 status-ok = No problems found
 status-warning = Check this page
 status-error = The page may be cut off
@@ -139,7 +148,7 @@ reading-waiting = { $pages ->
     [one] 1 page waits for it.
    *[other] { $pages } pages wait for it.
 }
-reading-download = Download { $language } ({ $size })
+reading-download = Download ({ $size })
 reading-downloading = Downloading… { $percent }%
 
 ## Buttons
@@ -170,7 +179,7 @@ error-read-failed = The page couldn't be read.
 error-unsupported-language = This language can't be read.
 error-unsupported-script = The page is in a script Scanman can't read yet.
 error-no-detection-models = The models for detecting the language are missing. Choose the text language for the set instead.
-error-no-detection-languages = Detecting the language needs languages to choose from. Pick them under Text language → Languages for automatic detection…, or choose the set's text language.
+error-no-detection-languages = Detect automatically needs downloaded languages. Download them under Text language → Manage languages…
 error-download-failed = The language model couldn't be downloaded. Check the internet connection and try again.
 error-image-failed = The page image couldn't be changed.
 error-details = Details: { $detail }

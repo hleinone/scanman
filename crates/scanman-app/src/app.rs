@@ -856,7 +856,6 @@ impl App {
             state.renamed.clear();
         }
         let number = state.set(&job.set).ok().and_then(|s| s.list_number(job.page));
-        let mut fetch: Option<&'static OcrLanguage> = None;
         match state.page(&job.set, job.page).map(|(_, p)| p.image_version) {
             // Removed meanwhile: the result is of no use.
             Err(_) => {}
@@ -880,11 +879,8 @@ impl App {
                     state.done += 1;
                 }
                 Err(ReadError::Ocr(OcrError::ModelMissing(language))) => {
+                    // Read once the language pack is downloaded (it's never fetched unasked).
                     state.waiting.push((language, job.clone()));
-                    // Downloaded when first needed, unless that already failed (then Retry).
-                    if !state.downloading.contains_key(language.code) && !state.failed.contains_key(language.code) {
-                        fetch = Some(language);
-                    }
                 }
                 // Detecting with no language yet: the page waits for one being downloaded.
                 Err(ReadError::Ocr(OcrError::NoDetectionLanguages))
@@ -897,9 +893,6 @@ impl App {
         }
         self.emit_reading(&state);
         drop(state);
-        if let Some(language) = fetch {
-            _ = self.download_model(language.code);
-        }
         self.emit(Event::Page { set: job.set.clone(), page: job.page });
         self.emit(Event::Set { set: job.set });
     }

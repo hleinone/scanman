@@ -192,24 +192,46 @@ Decisions made while building Phase 2, and what was left for later. The plan
     waits for it instead.
   - A detector is cached per set of downloaded languages and rebuilt when the set changes.
 
-## One language control, downloads on demand (Hannu's choice)
+## Language packs (Hannu's choice)
 
-- **The Text language menu is the only language control.** It lists the languages by name, with
-  no download state. Its last item is **"Languages for automatic detection…"**.
-- **Downloads happen when needed**: when a page needs a language that isn't downloaded, the
-  application downloads it by itself (`App::finish_reading` starts `download_model`). The waiting
-  pages are read when the download finishes. Scanning goes on meanwhile.
-  - The reading list on the left shows "Downloading Finnish… 40 %" and how many pages wait.
-  - A failed download (offline) shows "Downloading Finnish failed" with a **Retry** button, and
-    isn't started again by itself until retried. `WaitingView.failed` carries the reason.
-- **Languages for automatic detection** is a list of all languages with ticks.
-  - Ticked means downloaded: ticking downloads the language, and unticking removes it
-    (`App::remove_model`).
-  - A language a set uses is downloaded when its pages need it, so it shows up ticked too. If
-    unticked, it's downloaded again the next time a page needs it.
-- **A fresh install**:
-  - Nothing is downloaded. A new set starts in the UI's language (or English).
-  - The first scanned page downloads that language by itself, then it's read.
-  - Choosing "Detect automatically" before any language is there opens the detection list
-    first. Detection is chosen once a language is ticked; if none is ticked, the set keeps its
-    language.
+This replaces the earlier "one language control, downloads on demand" design.
+
+- **A language pack** is everything a language needs:
+  - its Tesseract model
+  - its lingua detection data
+  - a spelling part
+- Downloading a pack fetches the parts that are missing, each one pinned and checked by
+  SHA-256. Removing a pack deletes all of its parts (`ModelStore::remove`). A pack counts as
+  downloaded only when every part is there.
+- **Spelling is a placeholder for now.** `scanman-spell` doesn't exist yet.
+  - `ModelStore::spelling_dir()` (`<downloads>/spelling/<tag>/`) is where dictionaries will go.
+  - `has_spelling()` returns true and is marked as a TODO for the spell-helper phase
+    (plan 4.5).
+  - When that phase adds dictionaries, they come with the same download, and packs downloaded
+    before then get their spelling part the next time they're downloaded.
+- **Nothing is downloaded without being asked.**
+  - A page whose pack is missing waits. It's never fetched by itself; `finish_reading` only
+    puts it in the waiting list.
+  - The reading list on the left says "Pages wait for the Finnish language pack" and offers a
+    **Download (14 MB)** button.
+  - The toolbar says the same next to the language menu.
+  - A failed download shows **Retry**.
+- **The Text language menu** lists:
+  - "Detect automatically", which chooses among all downloaded packs. It's disabled with a
+    hint below two packs.
+  - the downloaded languages only. A set whose pack was removed keeps its language, shown
+    disabled as "Finnish (not downloaded)".
+  - after a separator, **Manage languages…**
+- **Manage languages** is a window listing every supported language.
+  - Each row shows its state: size, downloading with progress, downloaded with **Remove**, or
+    failed with **Retry**.
+  - Ticking languages and pressing **Download** fetches them all.
+  - It opens from the language menu and from the application menu (**Manage Languages…**, after
+    About). The application menu item is in English for now; menus get translated with the
+    Settings work in Phase 6.
+  - Removing a pack that a set uses is allowed. That set's new pages then wait until it's
+    downloaded again.
+- **A fresh install** opens Manage languages on first launch with the UI's language ticked
+  (English if Scanman has no translation for it). A new set starts in the last language used
+  if its pack is still downloaded, else the first downloaded one. With none, the New Set dialog
+  points to Manage languages.

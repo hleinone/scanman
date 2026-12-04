@@ -13,6 +13,7 @@ use scanman_app::{App, AppConfig, AppResult, Event};
 use scanman_core::bin::SystemTrash;
 use scanman_ocr::{ModelStore, Tesseract};
 use tauri::http::{Request, Response, StatusCode};
+use tauri::menu::{Menu, MenuItem, MenuItemKind};
 use tauri::{Emitter, Manager, RunEvent, State};
 use uuid::Uuid;
 
@@ -247,8 +248,25 @@ fn start(app: &tauri::AppHandle) -> Result<App, Box<dyn std::error::Error>> {
     Ok(started)
 }
 
+/// The standard macOS menu, with Manage Languages… in the application menu. (Menus in the
+/// UI's language come with Phase 6.)
+fn menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let menu = Menu::default(app)?;
+    if let Some(MenuItemKind::Submenu(application)) = menu.items()?.into_iter().next() {
+        let languages = MenuItem::with_id(app, "manage-languages", "Manage Languages…", true, None::<&str>)?;
+        application.insert(&languages, 2)?;
+    }
+    Ok(menu)
+}
+
 fn main() {
     let app = tauri::Builder::default()
+        .menu(menu)
+        .on_menu_event(|app, event| {
+            if event.id() == "manage-languages" {
+                _ = app.emit("scanman-menu", "manageLanguages");
+            }
+        })
         .register_asynchronous_uri_scheme_protocol("scanman", |ctx, request, responder| {
             let app = ctx.app_handle().state::<App>().inner().clone();
             std::thread::spawn(move || responder.respond(image_response(&app, &request)));

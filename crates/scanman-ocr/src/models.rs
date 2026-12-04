@@ -1,6 +1,10 @@
-//! Where the models are: each language's Tesseract model and its `lingua` detection data,
-//! downloaded together on demand into the application's data folder, and the two Tesseract
-//! detection models (script and orientation, Latin quick pass) bundled with the application.
+//! Where the models are: each language's pack, downloaded when the user asks into the
+//! application's data folder, and the two Tesseract detection models (script and
+//! orientation, Latin quick pass) bundled with the application.
+//!
+//! A language pack has three parts, downloaded and removed together: the Tesseract model,
+//! the `lingua` detection data, and (once the spelling helper exists) the spelling
+//! dictionary.
 //!
 //! Every download comes from a pinned release and is checked against a SHA-256 kept here, so
 //! a changed or broken file is refused. Downloads resume after an interruption and are put in
@@ -110,9 +114,23 @@ impl ModelStore {
         DETECTION_FILES.iter().all(|f| folder.join(f).is_file())
     }
 
-    /// Both are there: the language can be read and detected.
+    /// The folder of the spelling part of language packs.
+    pub fn spelling_dir(&self) -> PathBuf {
+        self.downloads.join("spelling")
+    }
+
+    /// Whether `language`'s spelling dictionary is there.
+    // TODO(spelling helper, plan 4.5): the spelling part is still empty. When scanman-spell
+    // exists, download the language's dictionary in `download` (pinned and checked like the
+    // other parts) into `spelling_dir()/<tag>/`, check it here, and count it in
+    // `download_size`. `remove` already deletes that folder.
+    pub fn has_spelling(&self, _language: &OcrLanguage) -> bool {
+        true
+    }
+
+    /// The whole pack is there: the language can be read and detected.
     pub fn is_downloaded(&self, language: &OcrLanguage) -> bool {
-        self.has_text_model(language) && self.has_detection(language)
+        self.has_text_model(language) && self.has_detection(language) && self.has_spelling(language)
     }
 
     /// What's left to download for `language`, in bytes.
@@ -128,7 +146,7 @@ impl ModelStore {
         self.bundled.as_ref().is_some_and(|b| b.join(OSD.file_name()).is_file() && b.join(LATIN.file_name()).is_file())
     }
 
-    /// Downloads what's missing of `language`'s Tesseract model and detection data, calling
+    /// Downloads what's missing of `language`'s pack, calling
     /// `progress(done, total)` as bytes arrive. Does nothing if both are there.
     pub fn download(
         &self,
@@ -174,18 +192,21 @@ impl ModelStore {
         fs::rename(&unpacked, &target).map_err(io(&target))
     }
 
-    /// Removes a downloaded language: its Tesseract model and its detection data.
+    /// Removes a language pack: all of its parts.
     pub fn remove(&self, language: &OcrLanguage) -> Result<(), DownloadError> {
         let target = self.downloads.join(language.file_name());
         match fs::remove_file(&target) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(io(&target)(e)),
             _ => {}
         }
-        let folder = self.detection_dir().join(language.detection().folder());
-        match fs::remove_dir_all(&folder) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io(&folder)(e)),
-            _ => Ok(()),
+        for folder in [self.detection_dir().join(language.detection().folder()), self.spelling_dir().join(language.tag)]
+        {
+            match fs::remove_dir_all(&folder) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(io(&folder)(e)),
+                _ => {}
+            }
         }
+        Ok(())
     }
 }
 

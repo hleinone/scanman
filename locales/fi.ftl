@@ -30,15 +30,24 @@ text-language-help = Kieli, jolla sivut on kirjoitettu. Tekstintunnistus käytt�
 language-detect = Tunnista automaattisesti
 language-change-detail = Jo luetut sivut säilyttävät tekstinsä. Lue sivu uudelleen, niin se luetaan uudella kielellä.
 language-detect-among = Valitsee kielistä: { $languages }
-language-detect-none = Valitse ensin automaattisen tunnistuksen kielet.
-detection-languages = Automaattisen tunnistuksen kielet…
-detection-title = Automaattisen tunnistuksen kielet
-detection-help = Tunnista automaattisesti valitsee tässä rastitetuista kielistä. Kielen rastittaminen lataa sen. Kokoelmiesi kielet ladataan, kun sivu tarvitsee niitä, ja ne näkyvät tässä rastitettuina.
+language-detect-none = Automaattinen tunnistus tarvitsee vähintään kaksi ladattua kieltä.
 download-failed = Lataus epäonnistui
 retry = Yritä uudelleen
-done = Valmis
 reading-downloading-language = Ladataan kieltä: { $language }… { $percent } %
 reading-download-failed = Kielen lataus epäonnistui: { $language }. Tarkista internetyhteys.
+manage-languages = Hallitse kieliä…
+languages-title = Kielipaketit
+languages-help = Kielipaketissa on kaikki, mitä Scanman tarvitsee kielen lukemiseen ja tunnistamiseen, ja myöhemmin myös oikolukuun. Kokoelmalle voi valita vain ladattuja kieliä, ja Tunnista automaattisesti valitsee niiden joukosta.
+language-downloaded = Ladattu
+languages-download = { $count ->
+    [one] Lataa 1 kieli ({ $size })
+   *[other] Lataa { $count } kieltä ({ $size })
+}
+languages-download-none = Lataa
+language-missing = { $language } (ei ladattu)
+language-pack-missing = Kielipakettia ei ole ladattu: { $language }. Sivuja ei lueta.
+language-none = Lataa ensin kielipaketti.
+reading-pack-missing = Sivut odottavat kielipakettia: { $language }.
 detected-language = Tunnistettu: { $language }
 
 ## Pages
@@ -51,7 +60,7 @@ no-page-selected = Ei valittua sivua
 no-page-selected-help = Valitse sivu, niin näet skannauksen, tarkistuksen tuloksen ja tekstin.
 status-not-read = Ei vielä luettu
 status-reading = Luetaan…
-status-waiting = Odottaa kielimallia: { $language }
+status-waiting = Odottaa kielipakettia: { $language }
 status-ok = Ongelmia ei löytynyt
 status-warning = Tarkista tämä sivu
 status-error = Sivu voi olla rajautunut
@@ -139,7 +148,7 @@ reading-waiting = { $pages ->
     [one] 1 sivu odottaa sitä.
    *[other] { $pages } sivua odottaa sitä.
 }
-reading-download = Lataa kieli: { $language } ({ $size })
+reading-download = Lataa ({ $size })
 reading-downloading = Ladataan… { $percent } %
 
 ## Buttons
@@ -170,7 +179,7 @@ error-read-failed = Sivua ei voitu lukea.
 error-unsupported-language = Tätä kieltä ei voi lukea.
 error-unsupported-script = Sivu on kirjoitettu kirjaimistolla, jota Scanman ei vielä osaa lukea.
 error-no-detection-models = Kielen tunnistukseen tarvittavat mallit puuttuvat. Valitse kokoelman tekstin kieli itse.
-error-no-detection-languages = Kielen tunnistus tarvitsee kieliä, joista valita. Valitse ne kohdasta Tekstin kieli → Automaattisen tunnistuksen kielet… tai valitse kokoelman tekstin kieli.
+error-no-detection-languages = Automaattinen tunnistus tarvitsee ladattuja kieliä. Lataa ne kohdasta Tekstin kieli → Hallitse kieliä…
 error-download-failed = Kielimallia ei voitu ladata. Tarkista internetyhteys ja yritä uudelleen.
 error-image-failed = Sivun kuvaa ei voitu muuttaa.
 error-details = Tiedot: { $detail }
