@@ -4632,6 +4632,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "scanman-scan"
+version = "0.1.0"
+dependencies = [
+ "dispatch2",
+ "image",
+ "objc2",
+ "objc2-core-foundation",
+ "objc2-foundation",
+ "objc2-image-capture-core",
+ "scanman-image",
+ "tempfile",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
 name = "schannel"
 version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"

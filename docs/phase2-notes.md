@@ -62,3 +62,25 @@ Decisions made while building Phase 2, and what was left for later. The plan
   Hannu's real pages on his Mac.
 - Tests with real models skip themselves when `target/tessdata` is empty (see
   `tests/read.rs` for the two commands that fill it).
+
+## scanman-scan
+
+- The plan's traits (4.1), with two small differences: `scan` returns the scanner's file
+  (`ScannedImage { path, dpi }`, a PNG in a temporary folder that the set then moves in)
+  rather than decoded pixels, so nothing is decoded and encoded again and the file keeps
+  its resolution; and it takes a `progress` callback. `ScanSession::device()` was added.
+- **ImageCaptureCore** (`ica`, the only module allowed `unsafe`; the crate denies it
+  otherwise): the device browser, the delegate and the scanner objects live on the main
+  thread in a thread-local table and are reached through `dispatch2::run_on_main`; the
+  delegate passes what happens to the waiting worker thread over channels. In the
+  application the main thread runs Tauri's event loop; the CLI turns the run loop itself
+  while its work runs on another thread. Whoever calls the backend must not hold anything
+  the main thread could be waiting for (so the Tauri commands that reach it are async).
+- Progress comes from polling `scanProgressPercentDone` every 0.4 s; cancel calls
+  `cancelScan` and the half-received file is removed.
+- A **fake scanner** (`fake`) "scans" the OCR tests' generated pages on an A4 sheet at the
+  chosen resolution and colour, with a configurable delay, removable device and injectable
+  failures. `SCANMAN_FAKE_SCANNER=1` makes the CLI and the application use it, so the
+  application can be tried, and tested here, without touching the real scanner.
+- CLI: `scanman-scan list [--open]` and `scanman-scan scan [--dpi N] [--gray|--colour] OUT`.
+  `list` without `--open` only lists, without opening a session.

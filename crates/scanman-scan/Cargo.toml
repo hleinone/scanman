@@ -1,0 +1,32 @@
+[package]
+name = "scanman-scan"
+description = "Scanman's scanners: the Scanner trait, ImageCaptureCore on macOS, a fake scanner for tests"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+scanman-image = { path = "../scanman-image" }
+thiserror.workspace = true
+uuid.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-core-foundation = "0.3"
+objc2-image-capture-core = "0.3"
+dispatch2 = "0.3"
+
+[dev-dependencies]
+tempfile.workspace = true
+
+# The workspace forbids unsafe code. Calling ImageCaptureCore needs it, so this crate only
+# denies it, and the one module that talks to it (`ica`) allows it.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
