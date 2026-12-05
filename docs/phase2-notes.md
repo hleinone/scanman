@@ -753,3 +753,14 @@ for the whole ⌥-drag, even off the handle.
 - **Still open**, waiting for Hannu: where the Finnish dictionary's compiled files come from,
   and which collection the Hunspell dictionaries come from; then the downloads and the static
   universal helper build for releases.
+
+## Find panel and letting go of an image area (feedback)
+
+- **Find & Replace** has a panel of its own (`searchPanel.ts`) in the application's sizes: 13 px
+  text, 26 px fields (240 px wide) and buttons, Find with ‹ › and All on the first line,
+  Replace and Replace All on the second (not in read-only text), Match case, Regular
+  expression and Whole words together on the third, and × at 16 px with a 24 px hit area.
+  Enter finds the next match (⇧Enter the one before), Enter in Replace replaces, Esc closes.
+- **Image areas**: a click on the scan outside the selected area lets go of it; a drag there
+  still pans, and a click on another area selects that one. A click inside an area's corner
+  region no longer counts as the area (only its inside does, when it isn't selected).

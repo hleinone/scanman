@@ -376,7 +376,7 @@
   // Every move works from where the drag started, so the rectangle stays under the pointer
   // and a turn that pulls it in at the scan's edge springs back when turned back.
   let drag:
-    | { kind: "pan"; last: Pt }
+    | { kind: "pan"; last: Pt; from: Pt; deselect: boolean }
     | { kind: "draw"; from: Pt }
     | { kind: "area"; id: string; part: Part; from: Pt; start: Quad; moved: boolean }
     | { kind: "rect"; grip: Grip; from: Pt; start: Box; moved: boolean; last: Pt; fine: boolean }
@@ -410,9 +410,9 @@
         drag = { kind: "area", id: hit.id, part, from: at, start, moved: false };
         return;
       }
-      if (selectedArea) onareaselect?.(null);
     }
-    drag = { kind: "pan", last: p };
+    // A click outside the selected area lets go of it; a drag pans.
+    drag = { kind: "pan", last: p, from: p, deselect: pageOnly && !!areas && !!selectedArea };
   }
 
   /** A point in the box, as a share of the page. */
@@ -550,6 +550,9 @@
     if (drag?.kind === "rect" && drag.moved && pending) commit(pending);
     if (drag?.kind === "draw") stopDrawing(drawn && isBigEnough(drawn) ? drawn : null);
     if (drag?.kind === "area" && drag.moved && moving) onareachange?.(moving.id, moving.quad);
+    if (drag?.kind === "pan" && drag.deselect && Math.hypot(drag.last.x - drag.from.x, drag.last.y - drag.from.y) < 4) {
+      onareaselect?.(null);
+    }
     drag = null;
   }
 

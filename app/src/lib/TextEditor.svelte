@@ -9,6 +9,7 @@
   import { defaultKeymap, history, historyKeymap, undo } from "@codemirror/commands";
   import { openSearchPanel, search, searchKeymap } from "@codemirror/search";
   import { pageMarkers } from "./markers";
+  import { searchPanel, searchPanelTheme } from "./searchPanel";
   import { figureIdInLine, markdownStyle } from "./markdownStyle";
   import { forgetSpelling, spellChecking, type Speller, type WordAt } from "./spelling";
   import Menu, { type MenuItem } from "./Menu.svelte";
@@ -159,7 +160,8 @@
         ...defaultKeymap,
         ...historyKeymap,
       ]),
-      search({ top: true }),
+      search({ top: true, createPanel: searchPanel }),
+      searchPanelTheme,
       EditorState.phrases.of(phrases()),
       markdownStyle(figures ? new Set(figures) : undefined, t("image-no-area-help")),
       EditorView.lineWrapping,
@@ -205,9 +207,6 @@
         ".cm-page-marker": { color: "#8e8e93", fontFamily: "-apple-system, system-ui, sans-serif", fontSize: "12px",
           letterSpacing: "0.02em", userSelect: "none" },
         ".cm-panels": { background: "#f6f6f8", color: "inherit" },
-        ".cm-panels-top": { borderBottom: "1px solid #d8d8dc" },
-        ".cm-search": { fontSize: "12px", padding: "4px 8px" },
-        ".cm-search input, .cm-search button": { fontSize: "12px" },
         ".cm-page-marker-line": { textAlign: "center", backgroundColor: "#f2f2f5" },
       }),
     ];

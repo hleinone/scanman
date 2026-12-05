@@ -79,3 +79,9 @@ test("a corner dragged with Shift keeps the area a rectangle", () => {
   // Off the page: no.
   assert.equal(snappedCorner(crooked, 2, { x: 1.2, y: 0.5 }, s), null);
 });
+
+test("without handles only the inside is the area", () => {
+  assert.deepEqual(partAt({ x: 0.4, y: 0.3 }, square, { w: 0, h: 0 }), { kind: "body" });
+  assert.equal(partAt({ x: 0.4, y: 0.7 }, square, { w: 0, h: 0 }), null, "a click elsewhere on the page");
+  assert.equal(partAt({ x: 0.2, y: 0.2 }, square, { w: 0, h: 0 })?.kind, "body", "on its corner");
+});

@@ -53,11 +53,13 @@ export function isUsable(q: Quad): boolean {
 /** The part of `q` at `pt`: a corner or an edge within `grab` (the handle's size in shares of
  * the page's width and height, for the zoom), or the inside; null outside it. */
 export function partAt(pt: Pt, q: Quad, grab: { w: number; h: number }): Part | null {
+  // No handles to grab: only the inside counts.
+  if (grab.w <= 0 || grab.h <= 0) return contains(q, pt) ? { kind: "body" } : null;
   const p = points(q);
   const corner = p.findIndex((a) => Math.abs(pt.x - a.x) <= grab.w && Math.abs(pt.y - a.y) <= grab.h);
   if (corner >= 0) return { kind: "corner", index: corner };
   // Distance to an edge in handle sizes, so it works for any page shape.
-  const sx = grab.w > 0 ? 1 / grab.w : 1, sy = grab.h > 0 ? 1 / grab.h : 1;
+  const sx = 1 / grab.w, sy = 1 / grab.h;
   const distance = (a: Pt, b: Pt) => {
     const [ax, ay, bx, by, px, py] = [a.x * sx, a.y * sy, b.x * sx, b.y * sy, pt.x * sx, pt.y * sy];
     const [dx, dy] = [bx - ax, by - ay];
