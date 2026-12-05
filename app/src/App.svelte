@@ -41,7 +41,8 @@
     | { kind: "deleteSet"; set: SetRow }
     | { kind: "removePage"; page: PageRow }
     | { kind: "rescan"; page: PageRow }
-    | { kind: "useAi"; page: PageDetail };
+    | { kind: "useAi"; page: PageDetail }
+    | { kind: "improveAll"; again: boolean };
   let dialog = $state<DialogState | null>(null);
   let settingsOpen = $state(false);
   /** Claude's text shown next to the page's. */
@@ -192,6 +193,11 @@
   // MARK: Actions
 
   const selectedRow = $derived(current?.pages.find((p) => p.id === selected) ?? null);
+  /** Pages Improve All would send: without AI text, and with it (only if asked). */
+  const aiCounts = $derived.by(() => {
+    const ready = (current?.pages ?? []).filter((p) => !p.improving && p.status.kind !== "imageMissing");
+    return { need: ready.filter((p) => !p.ai).length, done: ready.filter((p) => p.ai).length };
+  });
   const showAi = $derived(compare && detail !== null && detail.aiText !== null && detail.improving === null);
 
   async function newSet() {
@@ -275,6 +281,9 @@
           break;
         case "useAi":
           await api.useAiText(d.page.set, d.page.id);
+          break;
+        case "improveAll":
+          if (current) await api.improveAllWithAi(current.id, d.again);
           break;
       }
     });
@@ -367,6 +376,13 @@
           <span class="hint-inline" class:warn={downloaded.length < 2} title={detectHint}>{detectHint}</span>
         {/if}
         <div class="spacer"></div>
+        {#if current.aiLeft > 0}
+          <span class="ai-progress"><span class="ai-spark">✦</span> {t("ai-queue", { count: current.aiLeft })}</span>
+          <button title={t("ai-stop-help")} onclick={() => run(() => api.stopImprovingAll(current!.id))}>{t("ai-stop")}</button>
+        {:else}
+          <button class="ai" title={t("ai-improve-all-help")} disabled={!aiCounts.need && !aiCounts.done}
+            onclick={() => (dialog = { kind: "improveAll", again: false })}>✦ {t("ai-improve-all")}</button>
+        {/if}
         <ScanButton {scanner} hasPages={current.pages.length > 0} onscan={scan} oncancel={() => run(api.cancelScan)}
           onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} />
       </header>
@@ -415,9 +431,9 @@
               {/if}
               <div class="spacer"></div>
               {#if detail.edited}<span class="badge" title={t("text-saved-help")}>✎ {t("page-edited")}</span>{/if}
-              {#if detail.improving !== null}
+              {#if detail.improving !== null || detail.aiWaiting}
                 <span class="ai-progress"><span class="ai-spark">✦</span>
-                  {detail.improving ? t("ai-improving", { chars: detail.improving }) : t("ai-improving-start")}</span>
+                  {detail.aiWaiting ? t("ai-waiting") : detail.improving ? t("ai-improving", { chars: detail.improving }) : t("ai-improving-start")}</span>
                 <button onclick={() => run(() => api.cancelAi(detail!.set, detail!.id))}>{t("cancel")}</button>
               {:else}
                 {#if detail.aiText !== null}
@@ -522,6 +538,15 @@
 {:else if dialog?.kind === "removePage"}
   <Dialog title={t("page-remove-title", { number: dialog.page.number })} detail={t("page-remove-detail")} confirm={t("remove")}
     confirmKind="danger" onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
+{:else if dialog?.kind === "improveAll"}
+  {@const count = aiCounts.need + (dialog.again ? aiCounts.done : 0)}
+  <Dialog title={t("ai-improve-all-title", { count })} detail={t("ai-improve-all-detail")} confirm={t("ai-send")}
+    canConfirm={count > 0} onconfirm={confirmDialog} oncancel={() => (dialog = null)}>
+    {#if aiCounts.done > 0}
+      <label class="check"><input type="checkbox" bind:checked={dialog.again} />
+        {t("ai-improve-all-again", { count: aiCounts.done })}</label>
+    {/if}
+  </Dialog>
 {:else if dialog?.kind === "useAi"}
   <Dialog title={t("ai-use-title", { number: dialog.page.number })} detail={t("ai-use-detail")} confirm={t("ai-replace")}
     onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
@@ -573,5 +598,6 @@
   .placeholder.small { padding: 20px 12px; }
   .field { display: grid; gap: 4px; }
   .field span { font-weight: 600; }
+  .check { display: flex; gap: 6px; align-items: center; }
   .hint { margin: 0; font-size: 12px; line-height: 1.35; }
 </style>

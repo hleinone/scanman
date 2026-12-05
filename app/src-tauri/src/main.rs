@@ -226,6 +226,20 @@ async fn improve_with_ai(app: State<'_, App>, set: String, page: Uuid) -> AppRes
 }
 
 #[tauri::command]
+async fn improve_all_with_ai(app: State<'_, App>, set: String, again: bool) -> AppResult<usize> {
+    let app = app.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || app.improve_all_with_ai(&set, again))
+        .await
+        .unwrap_or_else(|e| Err(scanman_app::AppError::new(scanman_app::ErrorCode::AiConnection, e)))
+}
+
+#[tauri::command]
+async fn stop_improving_all(app: State<'_, App>, set: String) -> AppResult<()> {
+    app.stop_improving_all(&set);
+    Ok(())
+}
+
+#[tauri::command]
 async fn cancel_ai(app: State<'_, App>, set: String, page: Uuid) -> AppResult<()> {
     app.cancel_ai(&set, page);
     Ok(())
@@ -394,6 +408,8 @@ fn main() {
             use_legacy_ai_key,
             test_ai_key,
             improve_with_ai,
+            improve_all_with_ai,
+            stop_improving_all,
             cancel_ai,
             use_ai_text,
             open_link,

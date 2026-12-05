@@ -39,7 +39,14 @@ export interface PageRow {
   improving: boolean;
 }
 
-export interface SetView { id: SetId; name: string; language: string; pages: PageRow[] }
+export interface SetView {
+  id: SetId;
+  name: string;
+  language: string;
+  pages: PageRow[];
+  /** Pages Claude is reading or that wait in Improve All's queue. */
+  aiLeft: number;
+}
 
 export interface IssueView {
   index: number;
@@ -68,6 +75,8 @@ export interface PageDetail {
   aiText: string | null;
   /** While Claude reads the page: characters written so far. */
   improving: number | null;
+  /** Waiting in Improve All's queue. */
+  aiWaiting: boolean;
   detectedLanguage: string | null;
 }
 
@@ -156,6 +165,8 @@ export const api = {
   useLegacyAiKey: () => invoke<void>("use_legacy_ai_key"),
   testAiKey: (draft: string | null) => invoke<void>("test_ai_key", { draft }),
   improveWithAi: (set: SetId, page: string) => invoke<void>("improve_with_ai", { set, page }),
+  improveAllWithAi: (set: SetId, again: boolean) => invoke<number>("improve_all_with_ai", { set, again }),
+  stopImprovingAll: (set: SetId) => invoke<void>("stop_improving_all", { set }),
   cancelAi: (set: SetId, page: string) => invoke<void>("cancel_ai", { set, page }),
   useAiText: (set: SetId, page: string) => invoke<void>("use_ai_text", { set, page }),
   openLink: (link: "console" | "billing" | "keys") => invoke<void>("open_link", { link }),

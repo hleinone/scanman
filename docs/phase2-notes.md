@@ -485,3 +485,17 @@ for the whole ⌥-drag, even off the handle.
   with AI text (pulsing while Claude reads).
 - **Never automatic:** "Hard to read" warnings offer an Improve with AI button; nothing is sent
   without a press. Cancel stops the request and keeps nothing.
+
+## (c) Improve All with AI
+
+- **The toolbar button** sends the set's pages with no AI text yet, after a confirmation that
+  says how many images go and that each costs a little. With pages that already have AI text,
+  the sheet offers to read those again too; by default they're skipped.
+- **Two at a time** (`QUEUE_LIMIT`, as the Swift version's `aiQueueLimit`). The other pages
+  wait in a queue and show "Waiting for Claude…"; the toolbar shows how many are left with
+  a Stop button, which empties the set's queue and cancels the pages being read. Cancel on
+  one page takes just that page out. Pressing Improve with AI on a waiting page starts it.
+- **A key that doesn't work** (missing, rejected, not allowed) fails for every page, so the
+  rest of the queue isn't sent after the first such error. Other errors are told per page and
+  the queue goes on.
+- The queue follows a renamed set, and forgets deleted sets and removed pages.

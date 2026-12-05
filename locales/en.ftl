@@ -255,3 +255,22 @@ ai-use-title = Replace page { $number }'s text with the AI text?
 ai-use-detail = The page's text was corrected by hand, and those corrections will be replaced.
 ai-replace = Replace
 ai-suggest = Improve with AI
+ai-improve-all = Improve All with AI
+ai-improve-all-help = Send the pages that have no AI text yet to Claude
+ai-improve-all-title = { $count ->
+    [one] Send one page image to Claude to read?
+   *[other] Send { $count } page images to Claude to read?
+}
+ai-improve-all-detail = The images go to Anthropic's Claude API, and each page costs a small amount. Claude reads two pages at a time; the pages' own text stays as it is.
+ai-improve-all-again = { $count ->
+    [one] Also read again the page that already has AI text
+   *[other] Also read again the { $count } pages that already have AI text
+}
+ai-send = Send
+ai-queue = { $count ->
+    [one] Claude: one page left
+   *[other] Claude: { $count } pages left
+}
+ai-stop = Stop
+ai-stop-help = Stop sending pages to Claude. Pages already read keep their AI text.
+ai-waiting = Waiting for Claude…

@@ -255,3 +255,22 @@ ai-use-title = Korvataanko sivun { $number } teksti tekoälyn tekstillä?
 ai-use-detail = Sivun tekstiä on korjattu käsin, ja korjaukset korvautuvat.
 ai-replace = Korvaa
 ai-suggest = Paranna tekoälyllä
+ai-improve-all = Paranna kaikki tekoälyllä
+ai-improve-all-help = Lähetä Claudelle sivut, joilla ei vielä ole tekoälyn tekstiä
+ai-improve-all-title = { $count ->
+    [one] Lähetetäänkö yksi sivun kuva Clauden luettavaksi?
+   *[other] Lähetetäänkö { $count } sivun kuvaa Clauden luettavaksi?
+}
+ai-improve-all-detail = Kuvat lähetetään Anthropicin Claude-rajapintaan, ja jokainen sivu maksaa pienen summan. Claude lukee kaksi sivua kerrallaan; sivujen oma teksti pysyy ennallaan.
+ai-improve-all-again = { $count ->
+    [one] Lue uudelleen myös sivu, jolla on jo tekoälyn teksti
+   *[other] Lue uudelleen myös { $count } sivua, joilla on jo tekoälyn teksti
+}
+ai-send = Lähetä
+ai-queue = { $count ->
+    [one] Claude: yksi sivu jäljellä
+   *[other] Claude: { $count } sivua jäljellä
+}
+ai-stop = Pysäytä
+ai-stop-help = Lopeta sivujen lähettäminen Claudelle. Jo luetut sivut säilyttävät tekoälyn tekstinsä.
+ai-waiting = Odottaa Claudea…

@@ -52,7 +52,7 @@ pub struct PageRow {
     pub detected_language: Option<String>,
     /// Claude's text is there to compare with.
     pub ai: bool,
-    /// Claude is reading the page.
+    /// Claude is reading the page, or it waits in Improve All's queue.
     pub improving: bool,
 }
 
@@ -63,6 +63,8 @@ pub struct SetView {
     pub name: String,
     pub language: String,
     pub pages: Vec<PageRow>,
+    /// Pages Claude is reading or that wait in Improve All's queue.
+    pub ai_left: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -126,6 +128,8 @@ pub struct PageDetail {
     pub ai_text: Option<String>,
     /// While Claude is reading the page: the characters it has written so far.
     pub improving: Option<usize>,
+    /// Waiting in Improve All's queue.
+    pub ai_waiting: bool,
     pub detected_language: Option<String>,
 }
 
