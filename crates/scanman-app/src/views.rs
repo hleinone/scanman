@@ -77,6 +77,28 @@ pub struct SetView {
     pub all_checked: bool,
     /// Once combined: how the document text and the pages differ, and what can be undone.
     pub document: Option<DocumentState>,
+    /// The last image area change, while it can be undone.
+    pub area_undo: Option<AreaAction>,
+}
+
+/// An image area of a page.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AreaView {
+    pub id: String,
+    pub quad: scanman_core::geometry::Quad,
+    pub source: scanman_core::model::FigureSource,
+    pub caption: Option<String>,
+}
+
+/// A change to a page's image areas, undone in one step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AreaAction {
+    Add,
+    Change,
+    Fit,
+    Remove,
 }
 
 /// The combined document's state against the pages, for the banners in Finishing.
@@ -226,6 +248,8 @@ pub struct PageDetail {
     /// Waiting in Improve All's queue.
     pub ai_waiting: bool,
     pub detected_language: Option<String>,
+    /// Its image areas (on the page's straightened inside, shares of its width and height).
+    pub areas: Vec<AreaView>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

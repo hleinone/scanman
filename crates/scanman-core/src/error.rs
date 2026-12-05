@@ -20,6 +20,10 @@ pub enum Error {
     SetExists(String),
     #[error("no page {0} in the set")]
     NoPage(Uuid),
+    #[error("no image area {0} on the page")]
+    NoFigure(String),
+    #[error("an image area must be convex, on the page and not too small")]
+    InvalidArea,
     #[error("{}: couldn't move it to the trash: {message}", path.display())]
     Trash { path: PathBuf, message: String },
 }

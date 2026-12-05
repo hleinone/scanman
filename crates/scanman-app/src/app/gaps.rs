@@ -11,36 +11,43 @@ use crate::events::{AppError, AppResult, ErrorCode};
 use crate::views::GapLocation;
 
 /// Rows of writing are looked for on the page area scaled to this on its long side.
-const ROWS_SIDE: u32 = 1400;
+pub(super) const ROWS_SIDE: u32 = 1400;
 
 impl App {
-    /// Where the gap at `line`, `column` of `text` (the page's text as being filled) probably
-    /// is on the page area. The page's rows of writing are found the first time (slow: the
-    /// image is loaded), then kept until its image or area changes.
-    pub fn locate_gap(&self, set: &str, page: Uuid, text: &str, line: usize, column: usize) -> AppResult<GapLocation> {
-        let (path, version, rect, ocr, cached) = {
+    /// The page's rows of writing: found the first time (slow: the image is loaded), then
+    /// kept until its image or area changes.
+    pub(super) fn page_rows(&self, set: &str, page: Uuid) -> AppResult<Arc<Vec<Rect>>> {
+        let (path, version, rect, cached) = {
             let state = self.lock();
             let (s, p) = state.page(set, page)?;
-            let ocr: Vec<(String, Rect)> = p.ocr_lines.iter().flatten().map(|l| (l.text.clone(), l.bbox)).collect();
             let cached = state
                 .rows
                 .get(&page)
                 .filter(|(v, r, _)| *v == p.image_version && *r == p.page_rect())
                 .map(|(_, _, rows)| rows.clone());
-            (s.image_path(p), p.image_version, p.page_rect(), ocr, cached)
+            (s.image_path(p), p.image_version, p.page_rect(), cached)
         };
-        let rows = match cached {
-            Some(rows) => rows,
-            None => {
-                let image = scanman_image::load(&path).map_err(|e| AppError::new(ErrorCode::ImageFailed, e))?;
-                let gray = scanman_image::grayscale(&scanman_image::straighten(&image, rect), ROWS_SIDE);
-                let found =
-                    scanman_core::scan_rows::detect(gray.as_raw(), gray.width() as usize, gray.height() as usize);
-                let rows = Arc::new(found);
-                self.lock().rows.insert(page, (version, rect, rows.clone()));
-                rows
-            }
+        if let Some(rows) = cached {
+            return Ok(rows);
+        }
+        let image = scanman_image::load(&path).map_err(|e| AppError::new(ErrorCode::ImageFailed, e))?;
+        let gray = scanman_image::grayscale(&scanman_image::straighten(&image, rect), ROWS_SIDE);
+        let rows =
+            Arc::new(scanman_core::scan_rows::detect(gray.as_raw(), gray.width() as usize, gray.height() as usize));
+        self.lock().rows.insert(page, (version, rect, rows.clone()));
+        Ok(rows)
+    }
+
+    /// Where the gap at `line`, `column` of `text` (the page's text as being filled) probably
+    /// is on the page area. The page's rows of writing are found the first time (slow: the
+    /// image is loaded), then kept until its image or area changes.
+    pub fn locate_gap(&self, set: &str, page: Uuid, text: &str, line: usize, column: usize) -> AppResult<GapLocation> {
+        let ocr: Vec<(String, Rect)> = {
+            let state = self.lock();
+            let (_, p) = state.page(set, page)?;
+            p.ocr_lines.iter().flatten().map(|l| (l.text.clone(), l.bbox)).collect()
         };
+        let rows = self.page_rows(set, page)?;
         let lines: Vec<&str> = text.split('\n').collect();
         let gap =
             gaps::find(text).into_iter().find(|g| g.line_index == line && g.column == column).unwrap_or_else(|| Gap {

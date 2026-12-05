@@ -60,7 +60,7 @@ pub fn fit_page(image: &DynamicImage) -> FittedRect {
 
 /// The lid's grey: the median of a band just inside the rim, which the page seldom covers all
 /// of.
-fn lid_level(gray: &GrayImage, rim: u32) -> u8 {
+pub(crate) fn lid_level(gray: &GrayImage, rim: u32) -> u8 {
     let (w, h) = gray.dimensions();
     let band = rim * 2;
     let mut counts = [0u32; 256];
@@ -84,7 +84,7 @@ fn lid_level(gray: &GrayImage, rim: u32) -> u8 {
 
 /// The paper's outline when it stands out from the lid: cells that differ from the lid, their
 /// outline, and the smallest turned rectangle around it.
-fn fit_paper(gray: &GrayImage, lid: u8) -> Option<PageRect> {
+pub(crate) fn fit_paper(gray: &GrayImage, lid: u8) -> Option<PageRect> {
     let (w, h) = gray.dimensions();
     let cell = (w.min(h) / 150).max(2);
     let (cols, rows) = (w / cell, h / cell);

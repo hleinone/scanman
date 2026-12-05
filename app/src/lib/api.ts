@@ -76,6 +76,8 @@ export interface SetView {
   /** Every page is read and fine: ready for Finishing. */
   allChecked: boolean;
   document: DocumentState | null;
+  /** The last image area change, while it can be undone. */
+  areaUndo: AreaAction | null;
 }
 
 /** The combined document text; marker line N is page `pages[N - 1]`'s. */
@@ -130,7 +132,16 @@ export interface PageDetail {
   /** Waiting in Improve All's queue. */
   aiWaiting: boolean;
   detectedLanguage: string | null;
+  /** Its image areas, on the page (shares of its width and height, origin top-left). */
+  areas: Area[];
 }
+
+export interface Point { x: number; y: number }
+/** Four corners: top-left, top-right, bottom-right, bottom-left. */
+export interface Quad { topLeft: Point; topRight: Point; bottomRight: Point; bottomLeft: Point }
+export type AreaSource = "ai" | "detected" | "user";
+export interface Area { id: string; quad: Quad; source: AreaSource; caption: string | null }
+export type AreaAction = "add" | "change" | "fit" | "remove";
 
 export type ScannerStatus =
   | { kind: "looking" }
@@ -159,7 +170,7 @@ export type ErrorCode =
   | "scannerDisconnected" | "scanFailed" | "readFailed" | "unsupportedLanguage"
   | "unsupportedScript" | "noDetectionModels" | "noDetectionLanguages" | "downloadFailed" | "imageFailed"
   | "aiNoKey" | "aiInvalidKey" | "aiForbidden" | "aiRateLimited" | "aiOverloaded" | "aiApi" | "aiConnection"
-  | "aiPageChanged" | "aiRefused" | "aiTooLong" | "aiBadResponse" | "aiCancelled" | "aiKeyring" | "notCombined";
+  | "aiPageChanged" | "aiRefused" | "aiTooLong" | "aiBadResponse" | "aiCancelled" | "aiKeyring" | "notCombined" | "noArea";
 
 export interface Rect { x: number; y: number; width: number; height: number }
 /** Where a gap probably is on the page area: shares, origin top-left. */
@@ -238,6 +249,12 @@ export const api = {
   reorderDocument: (set: SetId) => invoke<void>("reorder_document", { set }),
   setDocumentSection: (set: SetId, page: string, text: string) => invoke<void>("set_document_section", { set, page, text }),
   fillPageGaps: (set: SetId, page: string, text: string) => invoke<void>("fill_page_gaps", { set, page, text }),
+  addFigure: (set: SetId, page: string, quad: Quad, tag: string | null, caption: string) =>
+    invoke<string>("add_figure", { set, page, quad, tag, caption }),
+  updateFigure: (set: SetId, page: string, id: string, quad: Quad) => invoke<void>("update_figure", { set, page, id, quad }),
+  removeFigure: (set: SetId, page: string, id: string) => invoke<void>("remove_figure", { set, page, id }),
+  fitFigure: (set: SetId, page: string, id: string) => invoke<boolean>("fit_figure", { set, page, id }),
+  undoArea: (set: SetId) => invoke<void>("undo_area", { set }),
   preview: (set: SetId, text: string) => invoke<string>("preview", { set, text }),
   scanPlaces: (set: SetId, text: string) => invoke<ScanPlace[]>("scan_places", { set, text }),
   undoDocument: (set: SetId) => invoke<void>("undo_document", { set }),

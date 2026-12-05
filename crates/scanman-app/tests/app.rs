@@ -826,3 +826,33 @@ fn the_scan_follows_the_document_text_by_its_words() {
     assert!((places[1].y - 0.4).abs() < 0.03, "{}", places[1].y);
     assert!((places[4].y - 0.45).abs() < 0.03, "{}", places[4].y);
 }
+
+#[test]
+fn image_areas_are_drawn_changed_removed_and_undone() {
+    use scanman_app::views::AreaAction;
+    use scanman_core::geometry::Quad;
+
+    let h = Harness::new();
+    let set = h.set("Alueet");
+    let page = h.scan(&set);
+    h.wait("the page to be read", || h.statuses(&set) == [PageStatus::Ok]);
+    h.app.edit_page_text(&set, page, "Ensimmäinen rivi\nToinen rivi (korjattu)".into()).unwrap();
+
+    // Between the two lines (0.4 and 0.45 from the top).
+    let id = h.app.add_figure(&set, page, Quad::from_rect(Rect::new(0.2, 0.42, 0.4, 0.02)), None, "Kuva").unwrap();
+    let text = h.app.page(&set, page).unwrap().text;
+    assert_eq!(text, format!("Ensimmäinen rivi\n![Kuva](figure:{id})\nToinen rivi (korjattu)"));
+    assert_eq!(h.app.set_view(&set).unwrap().area_undo, Some(AreaAction::Add));
+
+    let bad = h.app.update_figure(&set, page, &id, Quad::from_rect(Rect::new(0.2, 0.42, 0.001, 0.02)));
+    assert_eq!(bad.unwrap_err().code, scanman_app::ErrorCode::NoArea);
+    assert!(!h.app.fit_figure(&set, page, &id).unwrap(), "no photo on the page");
+
+    h.app.remove_figure(&set, page, &id).unwrap();
+    assert_eq!(h.app.page(&set, page).unwrap().text, "Ensimmäinen rivi\nToinen rivi (korjattu)");
+    h.app.undo_area(&set).unwrap();
+    assert_eq!(h.app.page(&set, page).unwrap().text, text, "the area and its tag back");
+    h.app.undo_area(&set).unwrap();
+    assert_eq!(h.app.page(&set, page).unwrap().text, "Ensimmäinen rivi\nToinen rivi (korjattu)");
+    assert_eq!(h.app.set_view(&set).unwrap().area_undo, None);
+}

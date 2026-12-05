@@ -86,6 +86,8 @@ pub enum ErrorCode {
     AiKeyring,
     /// The set's pages haven't been combined into a document yet.
     NotCombined,
+    /// No such image area, or one that isn't usable (not convex, off the page, too small).
+    NoArea,
 }
 
 /// An error for the UI: a code it words in its language, the page it concerns (its number)
@@ -137,6 +139,7 @@ impl From<scanman_core::Error> for AppError {
         let code = match &e {
             scanman_core::Error::SetExists(_) => ErrorCode::SetExists,
             scanman_core::Error::NoPage(_) => ErrorCode::NoPage,
+            scanman_core::Error::NoFigure(_) | scanman_core::Error::InvalidArea => ErrorCode::NoArea,
             _ => ErrorCode::Save,
         };
         Self::new(code, e)

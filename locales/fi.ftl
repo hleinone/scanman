@@ -384,3 +384,4 @@ into-document-ai-title = Parannetaanko sivu { $number } tekoälyllä?
 into-document-ai-detail = Sivu { $number } lähetetään Claudelle, ja sen osuus asiakirjan tekstissä (sivumerkintöjen välissä) korvataan Clauden tekstillä. Muut muutoksesi säilyvät. Kumoa (⌘Z) palauttaa entisen tekstin.
 into-document-rescan-title = Skannataanko sivu { $number } uudelleen?
 into-document-rescan-detail = Sivun { $number } uusi skannaus luetaan, ja sen osuus asiakirjan tekstissä (sivumerkintöjen välissä) korvataan uudella tekstillä. Muut muutoksesi säilyvät. Kumoa (⌘Z) palauttaa entisen tekstin.
+error-no-area = Kuva-aluetta ei ole, tai siitä tulisi liian pieni, se menisi sivun ulkopuolelle tai taittuisi itsensä päälle.

@@ -27,6 +27,7 @@ use crate::settings::Settings;
 use crate::views::*;
 
 mod ai;
+mod areas;
 mod details;
 mod document;
 mod gaps;
@@ -138,6 +139,8 @@ struct State {
     document_refreshes: HashMap<Job, document::Pending>,
     /// The last page boundary to check after a section was replaced, by set.
     boundary: HashMap<SetId, BoundaryCheck>,
+    /// Image area changes that can be undone, by set, the last one last.
+    area_undo: HashMap<SetId, Vec<areas::Undo>>,
 }
 
 enum ScanMsg {
@@ -354,6 +357,7 @@ impl App {
                 document_undo: HashMap::new(),
                 document_refreshes: HashMap::new(),
                 boundary: HashMap::new(),
+                area_undo: HashMap::new(),
                 devices: config.scanner.devices(),
                 scanner: ScannerStatus::Looking,
                 looked_long_enough: false,
@@ -557,6 +561,9 @@ impl App {
             if let Some(undo) = state.document_undo.remove(id) {
                 state.document_undo.insert(new_id.clone(), undo);
             }
+            if let Some(undo) = state.area_undo.remove(id) {
+                state.area_undo.insert(new_id.clone(), undo);
+            }
             if let Some(stage) = state.settings.stages.remove(id) {
                 state.settings.stages.insert(new_id.clone(), stage);
                 self.save_settings(&state.settings);
@@ -581,6 +588,7 @@ impl App {
         state.document_undo.remove(id);
         state.document_refreshes.retain(|j, _| !gone(j));
         state.boundary.remove(id);
+        state.area_undo.remove(id);
         if state.settings.stages.remove(id).is_some() {
             self.save_settings(&state.settings);
         }
@@ -686,6 +694,7 @@ impl App {
                 undo: state.document_undo.get(&id).and_then(|u| u.last()).map(|u| u.action),
                 boundary: state.boundary.get(&id).copied(),
             }),
+            area_undo: state.area_undo.get(&id).and_then(|u| u.last()).map(|u| u.action),
         })
     }
 
@@ -744,6 +753,11 @@ impl App {
             improving: state.improving.get(&job).map(|i| i.chars),
             ai_waiting: state.ai_queue.contains(&job),
             detected_language: p.detected_language.as_ref().map(|l| l.to_string()),
+            areas: p
+                .figures
+                .iter()
+                .map(|f| AreaView { id: f.id.clone(), quad: f.quad, source: f.source, caption: f.caption.clone() })
+                .collect(),
         })
     }
 
@@ -1069,7 +1083,7 @@ impl App {
                 self.shared.work.notify_one();
             }
             Ok(_) => match outcome {
-                Ok(ReadPage { reading, measurements, fitted }) => {
+                Ok(ReadPage { reading, measurements, fitted, figures, rows }) => {
                     let check = page_check::evaluate(&measurements);
                     let set = state.set_mut(&job.set).expect("found above");
                     _ = set.update_page(job.page, |p| {
@@ -1080,6 +1094,11 @@ impl App {
                             p.fitted = fitted;
                         }
                     });
+                    if !figures.is_empty()
+                        && let Err(e) = set.add_detected_figures(job.page, &figures, &rows)
+                    {
+                        self.emit(Event::Error(AppError::from(e)));
+                    }
                     if let Err(e) = set.save() {
                         self.emit(Event::Error(AppError::from(e)));
                     }
@@ -1359,6 +1378,10 @@ struct ReadPage {
     measurements: page_check::Measurements,
     /// The rectangle fitted on the way, when the page had none.
     fitted: Option<FittedRect>,
+    /// Blocks of ink that look like pictures: new image areas.
+    figures: Vec<Rect>,
+    /// The page's rows of writing, for placing their tags.
+    rows: Vec<Rect>,
 }
 
 /// Fits the page's rectangle if it has none yet, then reads its straightened inside and
@@ -1378,5 +1401,12 @@ fn read_and_check(ocr: &dyn Ocr, path: &Path, placed: Placed, language: &TextLan
     let small = scanman_image::grayscale(&page, scanman_image::measure::MEASURE_SIDE);
     let open = page_check::open_edges(&rect, f64::from(size.0), f64::from(size.1));
     let measurements = scanman_image::measurements(&small, &reading.lines, open);
-    Ok(ReadPage { reading, measurements, fitted })
+    let figures = scanman_image::detect_figures(&page, &reading.lines);
+    let rows = if figures.is_empty() {
+        Vec::new()
+    } else {
+        let gray = scanman_image::grayscale(&page, gaps::ROWS_SIDE);
+        scanman_core::scan_rows::detect(gray.as_raw(), gray.width() as usize, gray.height() as usize)
+    };
+    Ok(ReadPage { reading, measurements, fitted, figures, rows })
 }

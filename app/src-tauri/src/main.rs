@@ -14,7 +14,7 @@ use scanman_app::views::{
 };
 use scanman_app::{App, AppConfig, AppResult, Event};
 use scanman_core::bin::SystemTrash;
-use scanman_core::geometry::PageRect;
+use scanman_core::geometry::{PageRect, Quad};
 use scanman_core::stage::SetStage;
 use scanman_ocr::{ModelStore, Tesseract};
 use tauri::http::{Request, Response, StatusCode};
@@ -318,6 +318,38 @@ async fn set_document_section(app: State<'_, App>, set: String, page: Uuid, text
 }
 
 #[tauri::command]
+async fn add_figure(
+    app: State<'_, App>,
+    set: String,
+    page: Uuid,
+    quad: Quad,
+    tag: Option<String>,
+    caption: String,
+) -> AppResult<String> {
+    app.add_figure(&set, page, quad, tag, &caption)
+}
+
+#[tauri::command]
+async fn update_figure(app: State<'_, App>, set: String, page: Uuid, id: String, quad: Quad) -> AppResult<()> {
+    app.update_figure(&set, page, &id, quad)
+}
+
+#[tauri::command]
+async fn remove_figure(app: State<'_, App>, set: String, page: Uuid, id: String) -> AppResult<()> {
+    app.remove_figure(&set, page, &id)
+}
+
+#[tauri::command]
+async fn fit_figure(app: State<'_, App>, set: String, page: Uuid, id: String) -> AppResult<bool> {
+    app.fit_figure(&set, page, &id)
+}
+
+#[tauri::command]
+async fn undo_area(app: State<'_, App>, set: String) -> AppResult<()> {
+    app.undo_area(&set)
+}
+
+#[tauri::command]
 async fn fill_page_gaps(app: State<'_, App>, set: String, page: Uuid, text: String) -> AppResult<()> {
     app.fill_page_gaps(&set, page, &text)
 }
@@ -521,6 +553,11 @@ fn main() {
             undo_document,
             preview,
             scan_places,
+            add_figure,
+            update_figure,
+            remove_figure,
+            fit_figure,
+            undo_area,
             fill_page_gaps,
             open_link,
         ])

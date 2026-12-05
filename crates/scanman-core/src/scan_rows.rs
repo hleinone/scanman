@@ -161,6 +161,30 @@ pub fn written_lines<S: AsRef<str>>(text_lines: &[S]) -> Vec<usize> {
         .collect()
 }
 
+/// Where an image area whose top is at `top` goes among `text_lines`: before the first
+/// written line whose centre on the page is below it (by its recognized line where it has
+/// one, else by the layout of the writing from `rows`, or failing that the recognized lines).
+pub fn insertion_index<S: AsRef<str>>(
+    top: f64,
+    text_lines: &[S],
+    ocr_lines: &[(String, Rect)],
+    rows: &[Rect],
+) -> usize {
+    let written = written_lines(text_lines);
+    let texts: Vec<&str> = ocr_lines.iter().map(|(t, _)| t.as_str()).collect();
+    let boxes: Vec<Rect> = ocr_lines.iter().map(|(_, b)| *b).collect();
+    let layout = layout(text_lines, ocr_lines, if rows.is_empty() { &boxes } else { rows }, !rows.is_empty());
+    for (position, &index) in written.iter().enumerate() {
+        let center = gaps::best_match(text_lines[index].as_ref(), &texts)
+            .map(|m| ocr_lines[m].1.mid_y())
+            .or_else(|| layout.as_ref().map(|l| l.center_y(position)));
+        if center.is_some_and(|c| c > top) {
+            return index;
+        }
+    }
+    text_lines.len()
+}
+
 /// Where the written lines are on the page. The text's line breaks follow the paper, so
 /// written line `k` (counting only non-blank lines) sits about `k + 0.5` line pitches below
 /// the top of the writing. Lines matched to recognized text pin the mapping locally.
@@ -270,6 +294,19 @@ mod tests {
             }
         }
         pixels
+    }
+
+    #[test]
+    fn an_area_goes_before_the_first_line_below_its_top() {
+        let text = ["Ensimmäinen rivi", "Toinen rivi", "", "Kolmas rivi"];
+        let ocr = [
+            ("Ensimmäinen rivi".to_owned(), Rect::new(0.1, 0.1, 0.5, 0.02)),
+            ("Toinen rivi".to_owned(), Rect::new(0.1, 0.2, 0.5, 0.02)),
+            ("Kolmas rivi".to_owned(), Rect::new(0.1, 0.7, 0.5, 0.02)),
+        ];
+        assert_eq!(insertion_index(0.05, &text, &ocr, &[]), 0);
+        assert_eq!(insertion_index(0.3, &text, &ocr, &[]), 3);
+        assert_eq!(insertion_index(0.9, &text, &ocr, &[]), 4);
     }
 
     #[test]
