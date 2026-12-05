@@ -5,7 +5,9 @@
   // the area on it to resize and turn (a corner dragged with Option held turns it).
   import { onMount } from "svelte";
   import type { Area, EdgeMarks, PageFit, PageRect, Quad } from "./api";
-  import { dragged, isBigEnough, partAt, points, rectQuad, type Part } from "./areaEditing";
+  import {
+    boundingBox, dragged, isBigEnough, partAt, points, quadAngle, rectQuad, snappedCorner, turned, type Guide, type Part,
+  } from "./areaEditing";
   import { t } from "./i18n";
   import { turnKey, wheelAction, zoomKey } from "./wheel";
 
@@ -42,7 +44,14 @@
   /** The area being drawn, or an area as it's being dragged (until the change comes back). */
   let drawn = $state<Quad | null>(null);
   let moving = $state<{ id: string; quad: Quad } | null>(null);
-  let hover = $state("");
+  /** What the pointer is over when not dragging: an area and the part of it. */
+  let hoverHit = $state<{ id: string; part: Part } | null>(null);
+  /** Lines shown while a Shift or ⌥ drag snaps. */
+  let guides = $state<Guide[]>([]);
+  /** A selected area's corner being turned with ⌥: its index, for the turn cursor. */
+  let turningArea = $state<number | null>(null);
+  /** An area is being dragged: its toolbar steps aside. */
+  let areaDragging = $state(false);
   /** Fit to Photo Corners found nothing: said for a moment. */
   let fitMissed = $state(false);
   let fitTimer: ReturnType<typeof setTimeout> | undefined;
@@ -423,18 +432,44 @@
     return other ? { id: other.id, part: { kind: "body" } } : null;
   }
 
-  const partCursor = (part: Part) =>
+  const partCursor = (part: Part, angle: number) =>
     part.kind === "body" ? "move"
-      : part.kind === "corner" ? cornerCursor(part.index)
+      : part.kind === "corner" ? (turning ? turnCursor(part.index, angle) : cornerCursor(part.index))
       : sideCursor(part.index);
+
+  const size = $derived({ w: content.w || 1, h: content.h || 1 });
+  /** The selected area's angle (degrees), for turn cursors. */
+  const selectedAngle = $derived.by(() => {
+    const a = shownAreas.find((x) => x.id === selectedArea);
+    return a ? quadAngle(a.quad, size) : 0;
+  });
+  /** Where the selected area's toolbar goes: below it, or above when there's no room. */
+  const selectedPlace = $derived.by(() => {
+    const a = shownAreas.find((x) => x.id === selectedArea);
+    if (!a || !box || !natural.w) return null;
+    void view;
+    const b = boundingBox(a.quad);
+    const centreX = view.x + view.scale * (b.x + b.width / 2) * content.w;
+    const top = view.y + view.scale * b.y * content.h;
+    const bottom = view.y + view.scale * (b.y + b.height) * content.h;
+    const room = box.clientHeight - bottom > 44;
+    const x = Math.min(Math.max(centreX, 120), box.clientWidth - 120);
+    return { x, y: room ? bottom + 8 : Math.max(top - 8, 36), above: !room };
+  });
+  const hover = $derived(
+    !pageOnly || !areas ? ""
+      : drawing ? "crosshair"
+      : turningArea !== null ? turnCursor(turningArea, selectedAngle)
+      : hoverHit ? (hoverHit.id === selectedArea ? partCursor(hoverHit.part, selectedAngle) : "pointer")
+      : "",
+  );
 
   function move(e: PointerEvent) {
     turning = e.altKey;
     const p = local(e);
     if (!drag) {
       if (pageOnly && areas) {
-        const hit = drawing ? null : areaAt(onPage(p));
-        hover = drawing ? "crosshair" : hit ? (hit.id === selectedArea ? partCursor(hit.part) : "pointer") : "";
+        hoverHit = drawing ? null : areaAt(onPage(p));
       }
       return;
     }
@@ -444,8 +479,27 @@
     }
     if (drag.kind === "area") {
       const at = onPage(p);
-      const quad = dragged(drag.start, drag.part, at.x - drag.from.x, at.y - drag.from.y);
+      const part = drag.part;
+      let quad: Quad | null;
+      guides = [];
+      turningArea = part.kind === "corner" && e.altKey ? part.index : null;
+      if (part.kind === "corner" && e.altKey) {
+        // ⌥: turned around its middle; with Shift, in half degrees and upright within 1°.
+        const result = turned(drag.start, drag.from, at, size, e.shiftKey);
+        quad = result?.quad ?? null;
+        if (result?.guide) guides = [result.guide];
+      } else if (part.kind === "corner" && e.shiftKey) {
+        // Shift: a rectangle, upright or along its own sides.
+        const corner = points(drag.start)[part.index];
+        const result = snappedCorner(drag.start, part.index,
+          { x: corner.x + at.x - drag.from.x, y: corner.y + at.y - drag.from.y }, size);
+        quad = result?.quad ?? null;
+        if (result) guides = result.guide;
+      } else {
+        quad = dragged(drag.start, part, at.x - drag.from.x, at.y - drag.from.y);
+      }
       drag.moved = true;
+      areaDragging = true;
       if (quad) moving = { id: drag.id, quad };
       return;
     }
@@ -483,6 +537,9 @@
 
   function up() {
     rotating = null;
+    turningArea = null;
+    areaDragging = false;
+    guides = [];
     if (drag?.kind === "rect" && drag.moved && pending) commit(pending);
     if (drag?.kind === "draw") stopDrawing(drawn && isBigEnough(drawn) ? drawn : null);
     if (drag?.kind === "area" && drag.moved && moving) onareachange?.(moving.id, moving.quad);
@@ -664,12 +721,18 @@
           {#each shownAreas as a (a.id)}
             {@const corners = points(a.quad).map((q) => ({ x: q.x * content.w, y: q.y * content.h }))}
             <polygon class="figure" class:selected={a.id === selectedArea} class:detected={a.source === "detected"}
-              points={corners.map((q) => `${q.x},${q.y}`).join(" ")} stroke-width={px(a.id === selectedArea ? 2 : 1.5)} />
+              points={corners.map((q) => `${q.x},${q.y}`).join(" ")} stroke-width={px(a.id === selectedArea ? 2 : 1.5)}>
+              <title>{t("image-area-selected-hint", { key: turnKey })}</title>
+            </polygon>
             {#if a.id === selectedArea}
               {#each corners as q, i (i)}
                 <circle class="handle" cx={q.x} cy={q.y} r={px(6)} stroke-width={px(1.5)} />
               {/each}
             {/if}
+          {/each}
+          {#each guides as [a, b], i (i)}
+            <line class="guide" x1={a.x * content.w} y1={a.y * content.h} x2={b.x * content.w} y2={b.y * content.h}
+              stroke-width={px(1)} stroke-dasharray="{px(4)} {px(3)}" />
           {/each}
           {#if drawn}
             <polygon class="figure drawing" points={points(drawn).map((q) => `${q.x * content.w},${q.y * content.h}`).join(" ")}
@@ -697,11 +760,13 @@
       <span class="hint">{t("image-area-draw-hint")}</span>
       <button onclick={() => stopDrawing(null)}>{t("cancel")}</button>
     </div>
-  {:else if pageOnly && areas && selectedArea && shownAreas.some((a) => a.id === selectedArea)}
-    <div class="area-tools" role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
-      <span class="hint" class:missed={fitMissed}>{fitMissed ? t("image-area-fit-none") : t("image-area-selected-hint")}</span>
-      <button title={t("image-area-fit-help")} onclick={() => fitArea(selectedArea!)}>{t("image-area-fit")}</button>
-      <button title={t("image-area-remove-help")} onclick={() => onarearemove?.(selectedArea!)}>✕ {t("image-area-remove")}</button>
+  {:else if pageOnly && areas && selectedPlace && !areaDragging}
+    <div class="area-float" role="toolbar" tabindex="-1" style="left: {selectedPlace.x}px; top: {selectedPlace.y}px"
+      class:above={selectedPlace.above} title={t("image-area-selected-hint", { key: turnKey })}
+      onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
+      {#if fitMissed}<span class="hint missed">{t("image-area-fit-none")}</span>{/if}
+      <button class="plain" title={t("image-area-fit-help")} onclick={() => fitArea(selectedArea!)}>{t("image-area-fit")}</button>
+      <button class="plain" title={t("image-area-remove-help")} onclick={() => onarearemove?.(selectedArea!)}>✕ {t("image-area-remove")}</button>
     </div>
   {/if}
 
@@ -758,6 +823,12 @@
   .figure.detected { stroke-dasharray: none; fill: rgba(31, 111, 214, 0.05); }
   .figure.selected { fill: rgba(31, 111, 214, 0.14); }
   .figure.drawing { fill: rgba(31, 111, 214, 0.1); }
+  .guide { stroke: var(--accent); fill: none; pointer-events: none; }
+  .area-float { position: absolute; display: flex; gap: 2px; align-items: center; transform: translateX(-50%);
+    background: rgba(255, 255, 255, 0.96); border-radius: 7px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); padding: 2px;
+    white-space: nowrap; cursor: default; }
+  .area-float.above { transform: translate(-50%, -100%); }
+  .area-float .hint { padding: 0 6px; }
   svg.editing .area { pointer-events: none; }
   .handle { fill: white; stroke: var(--accent); }
   .mark { stroke-linecap: round; }

@@ -136,6 +136,7 @@
     }
   }
   let pageEditor = $state<TextEditor>();
+  let sectionEditor = $state<TextEditor>();
   let finishingScan = $state<ScanView>();
   /** The Details sheet is open (Finishing). */
   let showDetails = $state(false);
@@ -617,6 +618,15 @@
     });
   }
 
+  /** The ▾ of the AI button once the page has AI text: Improve with AI Again. */
+  function aiMenu(page: PageDetail, button: HTMLElement) {
+    const r = button.getBoundingClientRect();
+    menu = {
+      x: r.left, y: r.bottom + 2,
+      items: [{ label: t("ai-improve-again"), action: () => improve(page), disabled: page.status.kind === "imageMissing" }],
+    };
+  }
+
   function fillGaps(page: PageDetail) {
     filling = page.section !== null ? { page, text: page.section, section: true } : { page, text: page.text };
   }
@@ -670,6 +680,15 @@
   });
 
 </script>
+
+{#snippet findButton(editor: () => TextEditor | undefined)}
+  <button class="find" title={t("find-help")} aria-label={t("find-and-replace")} onclick={() => editor()?.find()}>
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="6.5" cy="6.5" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6" />
+      <path d="M10 10l4.4 4.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+    </svg>
+  </button>
+{/snippet}
 
 <svelte:window onkeydown={key} />
 
@@ -779,7 +798,7 @@
               <div class="spacer"></div>
               {#if !showPreview}
                 <button title={t("image-add-help")} onclick={() => addImage(documentEditor)}>{t("image-add")}</button>
-                <button title={t("find-and-replace-help")} onclick={() => documentEditor?.find()}>{t("find-and-replace")}</button>
+                <div class="group" role="group" aria-label={t("text-correcting")}>{@render findButton(() => documentEditor)}</div>
               {/if}
               <button title={t("details-help")} onclick={() => (showDetails = true)}>{t("details")}</button>
               <button class:on={showPreview} title={t("preview-help")} onclick={togglePreview}>{t("preview")}</button>
@@ -872,24 +891,29 @@
                 <strong>{t("text-title")}</strong>
                 <span class="muted status" title={t("section-help")}>{t("section-caption")}</span>
                 <div class="spacer"></div>
-                {#if gaps.count(detail.section) > 0}
-                  <button title={t("section-fill-gaps-help")} disabled={detail.status.kind === "imageMissing"}
-                    onclick={() => fillGaps(detail!)}>{t("gaps-fill", { count: gaps.count(detail.section) })}</button>
-                {/if}
+                <div class="group" role="group" aria-label={t("text-correcting")}>
+                  {@render findButton(() => sectionEditor)}
+                  {#if gaps.count(detail.section) > 0}
+                    <button title={t("section-fill-gaps-help")} disabled={detail.status.kind === "imageMissing"}
+                      onclick={() => fillGaps(detail!)}>{t("gaps-fill", { count: gaps.count(detail.section) })}</button>
+                  {/if}
+                </div>
                 {#if detail.improving !== null}
                   <span class="ai-progress"><span class="ai-spark">✦</span>
                     {detail.improving ? t("ai-improving", { chars: detail.improving }) : t("ai-improving-start")}</span>
                   <button onclick={() => run(() => api.cancelAi(detail!.set, detail!.id))}>{t("cancel")}</button>
                 {:else}
-                  <button title={t("section-read-again-help")} disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
-                    onclick={() => readAgain(selectedRow!)}>{t("page-read-again")}</button>
-                  <button class="ai" title={t("section-improve-help")} disabled={detail.status.kind === "imageMissing"}
-                    onclick={() => improve(detail!)}>✦ {t("ai-improve")}</button>
+                  <div class="group" role="group" aria-label={t("text-reading")}>
+                    <button title={t("section-read-again-help")} disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
+                      onclick={() => readAgain(selectedRow!)}>{t("page-read-again")}</button>
+                    <button class="ai" title={t("section-improve-help")} disabled={detail.status.kind === "imageMissing"}
+                      onclick={() => improve(detail!)}>✦ {t("ai-improve")}</button>
+                  </div>
                 {/if}
                 <button class="primary" title={t("edit-in-document-help")} onclick={() => editInDocument(detail!)}>{t("edit-in-document")}</button>
               </div>
               <div class="text-area">
-                <TextEditor pageKey={`section/${detail.set}/${detail.id}`} text={detail.section} empty={t("section-empty")} readonly />
+                <TextEditor bind:this={sectionEditor} pageKey={`section/${detail.set}/${detail.id}`} text={detail.section} empty={t("section-empty")} readonly />
               </div>
             {:else}
             <div class="page-bar">
@@ -898,27 +922,33 @@
                 <span class="muted">{t("detected-language", { language: languageName(detail.detectedLanguage) })}</span>
               {/if}
               <div class="spacer"></div>
-              {#if !showAi}
-                <button class="plain icon" title={t("find-and-replace-help")} aria-label={t("find-and-replace")}
-                  onclick={() => pageEditor?.find()}>⌕</button>
-              {/if}
-              {#if gaps.count(detail.text) > 0}
-                <button title={t("gaps-fill-help")} disabled={detail.status.kind === "imageMissing"}
-                  onclick={() => fillGaps(detail!)}>{t("gaps-fill", { count: gaps.count(detail.text) })}</button>
+              {#if !showAi || gaps.count(detail.text) > 0}
+                <div class="group" role="group" aria-label={t("text-correcting")}>
+                  {#if !showAi}{@render findButton(() => pageEditor)}{/if}
+                  {#if gaps.count(detail.text) > 0}
+                    <button title={t("gaps-fill-help")} disabled={detail.status.kind === "imageMissing"}
+                      onclick={() => fillGaps(detail!)}>{t("gaps-fill", { count: gaps.count(detail.text) })}</button>
+                  {/if}
+                </div>
               {/if}
               {#if detail.improving !== null || detail.aiWaiting}
                 <span class="ai-progress"><span class="ai-spark">✦</span>
                   {detail.aiWaiting ? t("ai-waiting") : detail.improving ? t("ai-improving", { chars: detail.improving }) : t("ai-improving-start")}</span>
                 <button onclick={() => run(() => api.cancelAi(detail!.set, detail!.id))}>{t("cancel")}</button>
               {:else}
-                {#if detail.aiText !== null}
-                  <button class="ai" class:on={showAi} title={t("ai-compare-help")} onclick={() => (compare = !showAi)}>
-                    {showAi ? t("ai-compare-hide") : t("ai-compare")}</button>
-                {/if}
-                <button title={t("page-read-again-help")} disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
-                  onclick={() => readAgain(selectedRow!)}>{t("page-read-again")}</button>
-                <button class="ai" title={t("ai-improve-help")} disabled={detail.status.kind === "imageMissing"}
-                  onclick={() => improve(detail!)}>✦ {t("ai-improve")}</button>
+                <div class="group" role="group" aria-label={t("text-reading")}>
+                  <button title={t("page-read-again-help")} disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
+                    onclick={() => readAgain(selectedRow!)}>{t("page-read-again")}</button>
+                  {#if detail.aiText !== null}
+                    <button class="ai" class:on={showAi} title={t("ai-compare-help")} onclick={() => (compare = !showAi)}>
+                      ✦ {showAi ? t("ai-compare-hide") : t("ai-compare")}</button>
+                    <button class="ai more" title={t("ai-more")} aria-label={t("ai-more")} aria-haspopup="menu"
+                      onclick={(e) => aiMenu(detail!, e.currentTarget)}>▾</button>
+                  {:else}
+                    <button class="ai" title={t("ai-improve-help")} disabled={detail.status.kind === "imageMissing"}
+                      onclick={() => improve(detail!)}>✦ {t("ai-improve")}</button>
+                  {/if}
+                </div>
               {/if}
             </div>
             {#if showAi}
@@ -1097,6 +1127,16 @@
   .ai-progress .ai-spark { display: inline-block; animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.3; } }
   button.ai.on { background: var(--ai-soft); }
+  /* Buttons that belong together, joined. */
+  .group { display: inline-flex; }
+  .group > :global(button) { border-radius: 0; margin-left: -1px; }
+  .group > :global(button:first-child) { border-radius: 6px 0 0 6px; margin-left: 0; }
+  .group > :global(button:last-child) { border-radius: 0 6px 6px 0; }
+  .group > :global(button:only-child) { border-radius: 6px; }
+  .group > :global(button.ai) { position: relative; }
+  .group > :global(button.more) { padding: 4px 6px; }
+  :global(button.find) { display: inline-flex; align-items: center; padding: 3px 8px; }
+  :global(button.find svg) { display: block; }
   .compare { flex: 1; display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
   .column { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .column + .column { border-left: 1px solid var(--line); }

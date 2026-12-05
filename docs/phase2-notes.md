@@ -691,3 +691,23 @@ for the whole ⌥-drag, even off the handle.
 - **✦ Suggest** asks Claude (the f988564 engine, with the document's text up to date first):
   empty fields are filled at once, and what would replace something already written is shown
   in a box above the fields with **Use** and **Dismiss**. While it runs, Cancel stops it.
+
+## Text bar and image area editing (feedback)
+
+- **Text bar**: the buttons are grouped by what they're for, the same way on a page, on a
+  combined page's section and (Find only) on the document.
+  - *Correcting*: Find (a 16 px search icon; ⌘F) and Fill Gaps (N) when there are gaps.
+  - *Reading*: Read Again, then the AI button. Once the page has AI text, the AI button is
+    "✦ Compare with AI" (or "Hide AI Text") with a ▾ that offers "Improve with AI Again";
+    before that it's "✦ Improve with AI". A section has no Compare (its text is the
+    document's), so there it stays Improve with AI.
+- **Image areas**: the instruction banner is gone. A selected area has a small toolbar of its
+  own below it (above it near the bottom): Fit Corners and Remove. The instructions are its
+  tooltip and the area's.
+  - ⌥ while dragging a corner turns the area around its middle, with the page area's turn
+    cursor for that corner.
+  - Shift while dragging a corner keeps the area a rectangle, its opposite corner where it is.
+    Its sides go upright with the page, or along the area's own sides there when they're
+    turned more than 2° (`NEAR_UPRIGHT`). Guide lines run along the moved corner's sides.
+  - ⇧⌥ turns in half degrees, and snaps upright within 1°, with a guide line through the
+    middle.
