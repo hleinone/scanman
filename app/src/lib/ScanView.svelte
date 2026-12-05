@@ -35,10 +35,24 @@
     if (fitMode === "width") fitWidth(); else if (fitMode === "page") fitPage(); else view = kept(view);
   }
 
+  /** The floating bars cover the view's top (the page-area bar, while editing) and bottom
+   * (the zoom bar): how far, in screen pixels. */
+  let areaBar = $state<HTMLDivElement>();
+  let zoomBar = $state<HTMLDivElement>();
+  function covered() {
+    const top = editing && areaBar ? areaBar.offsetTop + areaBar.offsetHeight : 0;
+    const bottom = zoomBar ? box.clientHeight - zoomBar.offsetTop : 0;
+    return { top, bottom };
+  }
+
+  /** Fits the whole scan between the bars. */
   function fitPage() {
     if (!natural.w) return;
-    const s = Math.min(box.clientWidth / natural.w, box.clientHeight / natural.h) * 0.94;
-    view = { scale: s, x: (box.clientWidth - natural.w * s) / 2, y: (box.clientHeight - natural.h * s) / 2 };
+    const { top, bottom } = covered();
+    const room = Math.max(box.clientHeight - top - bottom, box.clientHeight * 0.3);
+    const s = Math.min(box.clientWidth / natural.w, room / natural.h) * 0.94;
+    const y = top + (room - natural.h * s) / 2;
+    view = { scale: s, x: (box.clientWidth - natural.w * s) / 2, y };
     fitMode = "page";
   }
 
@@ -49,21 +63,28 @@
     fitMode = "width";
   }
 
-  /** How far a scan larger than the view may be pulled past its edge, in screen pixels. */
-  const PAN_MARGIN = 40;
+  /** Room for a handle beyond what a bar covers, in screen pixels. */
+  const HANDLE_ROOM = 48;
 
-  /** The view kept so the scan can't leave it: a scan smaller than the view stays wholly
-   * inside; a larger one can't be pulled further than PAN_MARGIN past its edges. */
+  /** The view kept so the scan can't be lost: a scan smaller than the view can go anywhere
+   * inside it; a larger one can be pulled past each edge far enough to bring its edge (and the
+   * page area's handles) clear of the bar on that side. While the page area is edited, it can
+   * go as far as half the view, so a handle never feels stuck. */
   function kept(v: { scale: number; x: number; y: number }) {
     if (!natural.w || !box) return v;
-    const axis = (at: number, size: number, room: number) => {
-      if (size <= room) return Math.min(Math.max(at, 0), room - size);
-      return Math.min(Math.max(at, room - size - PAN_MARGIN), PAN_MARGIN);
+    const { top, bottom } = covered();
+    const [W, H] = [box.clientWidth, box.clientHeight];
+    const loose = (m: number, room: number) => (editing ? Math.max(m, room / 2) : m);
+    const axis = (at: number, size: number, room: number, before: number, after: number) => {
+      // `before`: how far its leading edge may come in from the view's; `after`: the trailing.
+      const lo = Math.min(room - size - loose(after, room), 0);
+      const hi = Math.max(loose(before, room), room - size);
+      return Math.min(Math.max(at, lo), hi);
     };
     return {
       scale: v.scale,
-      x: axis(v.x, natural.w * v.scale, box.clientWidth),
-      y: axis(v.y, natural.h * v.scale, box.clientHeight),
+      x: axis(v.x, natural.w * v.scale, W, HANDLE_ROOM, HANDLE_ROOM),
+      y: axis(v.y, natural.h * v.scale, H, top + HANDLE_ROOM, bottom + HANDLE_ROOM),
     };
   }
 
@@ -168,6 +189,15 @@
     void src;
     editing = false;
   });
+
+  /** Starts or stops editing the page area; the scan is fitted between the bars, or kept in
+   * the tighter limit once editing stops. */
+  function setEditing(on: boolean) {
+    editing = on;
+    requestAnimationFrame(() => {
+      if (fitMode === "page") fitPage(); else view = kept(view);
+    });
+  }
   const shown = $derived<Box | null>(natural.w ? (pending ?? toBox(rect)) : null);
   const shownCorners = $derived(shown ? corners(shown) : []);
 
@@ -191,7 +221,7 @@
   // and a turn that pulls it in at the scan's edge springs back when turned back.
   let drag:
     | { kind: "pan"; last: Pt }
-    | { kind: "rect"; grip: Grip; from: Pt; start: Box; moved: boolean }
+    | { kind: "rect"; grip: Grip; from: Pt; start: Box; moved: boolean; last: Pt; fine: boolean }
     | null = null;
 
   function down(e: PointerEvent, grip?: Grip) {
@@ -201,8 +231,10 @@
     // it twice, once from the handle and once bubbled.
     box.setPointerCapture(e.pointerId);
     const p = local(e);
-    if (grip && shown) drag = { kind: "rect", grip, from: toImage(p), start: { ...shown }, moved: false };
-    else drag = { kind: "pan", last: p };
+    if (grip && shown) {
+      drag = { kind: "rect", grip, from: toImage(p), start: { ...shown }, moved: false, last: p, fine: e.shiftKey };
+      if (!scrolling) { scrolling = true; requestAnimationFrame(edgeScroll); }
+    } else drag = { kind: "pan", last: p };
   }
 
   function move(e: PointerEvent) {
@@ -214,7 +246,30 @@
       return;
     }
     drag.moved = true;
+    drag.last = p;
+    drag.fine = e.shiftKey;
     pending = inside(reshaped(drag.start, drag.grip, drag.from, toImage(p), e.shiftKey));
+  }
+
+  /** Near the view's edges (or a bar), a handle being dragged scrolls the scan along. */
+  const EDGE = 32;
+  let scrolling = false;
+  function edgeScroll() {
+    if (drag?.kind !== "rect") { scrolling = false; return; }
+    const { top, bottom } = covered();
+    const p = drag.last;
+    const speed = (dist: number) => (dist < EDGE ? (12 * (EDGE - Math.max(dist, 0))) / EDGE : 0);
+    const dx = speed(p.x) - speed(box.clientWidth - p.x);
+    const dy = speed(p.y - top) - speed(box.clientHeight - bottom - p.y);
+    if (dx || dy) {
+      const before = { ...view };
+      panBy(dx, dy);
+      if (view.x !== before.x || view.y !== before.y) {
+        drag.moved = true;
+        pending = inside(reshaped(drag.start, drag.grip, drag.from, toImage(p), drag.fine));
+      }
+    }
+    requestAnimationFrame(edgeScroll);
   }
 
   function up() {
@@ -276,7 +331,7 @@
     if (!editing || !shown) return;
     const target = e.target instanceof Element ? e.target : null;
     if (target?.closest("input, textarea, [contenteditable='true'], .cm-editor")) return;
-    if (e.key === "Escape") { editing = false; return; }
+    if (e.key === "Escape") { setEditing(false); return; }
     // Option (Alt) + ←/→ turns by a tenth of a degree; with Shift, by a whole one.
     if (!e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
     e.preventDefault();
@@ -377,7 +432,7 @@
   </div>
 
   {#if editing}
-    <div class="area-tools" role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
+    <div class="area-tools" bind:this={areaBar} role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
       <span class="fit" class:check={fit === "text"}>{fitText}</span>
       <label class="angle" title={t("page-area-angle-help")}>
         {t("page-area-angle")}
@@ -385,17 +440,17 @@
           onchange={(e) => turnTo(parseFloat((e.currentTarget as HTMLInputElement).value))} />°
       </label>
       <button class="plain" onclick={() => { pending = null; onreset(); }}>{t("page-area-reset")}</button>
-      <button class="primary" onclick={() => (editing = false)}>{t("page-area-done")}</button>
+      <button class="primary" onclick={() => setEditing(false)}>{t("page-area-done")}</button>
     </div>
   {/if}
 
-  <div class="tools" role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
+  <div class="tools" bind:this={zoomBar} role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
     <button class="plain" class:on={fitMode === "page"} onclick={fitPage}>{t("fit-page")}</button>
     <button class="plain" class:on={fitMode === "width"} onclick={fitWidth}>{t("fit-width")}</button>
     <span title={t("scan-view-help", { key: zoomKey })}>{Math.round(view.scale * 100)} %</span>
     <span class="divider"></span>
     <button class="plain" class:on={editing} class:check={fit === "text" && !editing} title={fitText} disabled={!shown}
-      onclick={() => (editing = !editing)}>
+      onclick={() => setEditing(!editing)}>
       {t("page-area")}{#if fit === "text" && !editing}&nbsp;⚠︎{/if}
     </button>
   </div>

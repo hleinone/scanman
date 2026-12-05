@@ -309,3 +309,17 @@ This replaces the earlier "one language control, downloads on demand" design.
 - The logic is in `app/src/lib/wheel.ts`, tested with `node --test tests/` (part of
   `npm run check`).
 - The hint, on the scan and on the zoom percentage, names the key for the platform.
+
+## Room to edit the page area (Hannu's feedback)
+
+- **The pan limit is looser now.**
+  - A scan smaller than the view can go anywhere inside it.
+  - A larger one can be pulled past each edge by the bar on that side (the page-area bar at the
+    top while editing, the zoom bar at the bottom) plus 48 px, so its edges and the page area's
+    handles can be brought clear of the bars.
+  - While Page Area is on, the scan can be pulled as far as half the view on every side.
+  - It still can't be lost.
+- **Fit Page fits the scan between the bars**, and does so again when Page Area is switched on
+  or off.
+- **Dragging a handle within 32 px of the view's edge** (or of a bar) scrolls the scan along, up
+  to 12 px a frame, so the handle can be taken past what was in view.
