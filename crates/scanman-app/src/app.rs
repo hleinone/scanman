@@ -54,11 +54,20 @@ pub trait Models: Send + Sync {
     ) -> Result<(), String>;
     /// Removes a downloaded language.
     fn remove(&self, language: &OcrLanguage) -> Result<(), String>;
+    /// The licence of the spelling dictionary its pack downloads, if it has one.
+    fn spelling_licence(&self, _language: &OcrLanguage) -> Option<&'static str> {
+        None
+    }
 }
 
 impl Models for ModelStore {
     fn is_downloaded(&self, language: &OcrLanguage) -> bool {
-        ModelStore::is_downloaded(self, language)
+        // Readable once the model and detection data are there; the spelling may still be
+        // missing (it then shows in the pack's size).
+        ModelStore::can_read(self, language)
+    }
+    fn spelling_licence(&self, language: &OcrLanguage) -> Option<&'static str> {
+        self.spelling_of(language).map(|d| d.licence)
     }
     fn download_size(&self, language: &OcrLanguage) -> u64 {
         ModelStore::download_size(self, language)
@@ -483,13 +492,19 @@ impl App {
 
     /// The languages a set can be read in: "detect" first, then the models offered.
     pub fn languages(&self) -> Vec<LanguageChoice> {
-        let mut choices =
-            vec![LanguageChoice { tag: TextLanguage::detect().to_string(), model: None, downloaded: true, size: 0 }];
+        let mut choices = vec![LanguageChoice {
+            tag: TextLanguage::detect().to_string(),
+            model: None,
+            downloaded: true,
+            size: 0,
+            spelling: None,
+        }];
         choices.extend(LANGUAGES.iter().map(|l| LanguageChoice {
             tag: l.tag.to_owned(),
             model: Some(l.code.to_owned()),
             downloaded: self.shared.models.is_downloaded(l),
             size: self.shared.models.download_size(l),
+            spelling: self.shared.models.spelling_licence(l).map(str::to_owned),
         }));
         choices
     }
@@ -1009,18 +1024,17 @@ impl App {
             );
             let mut state = app.lock();
             state.downloading.remove(language.code);
-            match result {
-                Ok(()) => {
-                    let ready: Vec<Job> =
-                        state.waiting.iter().filter(|(l, _)| l.code == language.code).map(|(_, j)| j.clone()).collect();
-                    for job in ready {
-                        state.enqueue(job);
-                    }
-                    app.shared.work.notify_all();
+            // Readable even if the spelling part failed: the waiting pages go ahead.
+            if result.is_ok() || app.shared.models.is_downloaded(language) {
+                let ready: Vec<Job> =
+                    state.waiting.iter().filter(|(l, _)| l.code == language.code).map(|(_, j)| j.clone()).collect();
+                for job in ready {
+                    state.enqueue(job);
                 }
-                Err(e) => {
-                    state.failed.insert(language.code, e);
-                }
+                app.shared.work.notify_all();
+            }
+            if let Err(e) = result {
+                state.failed.insert(language.code, e);
             }
             app.emit_reading(&state);
             let sets: BTreeSet<SetId> = state.queue.iter().map(|j| j.set.clone()).collect();

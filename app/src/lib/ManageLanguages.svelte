@@ -1,7 +1,8 @@
 <script lang="ts">
   // Language packs: every language Scanman reads, with what's downloaded. Several can be
   // ticked and downloaded at once; each downloaded one can be removed. A pack holds what's
-  // needed to read the language, to recognize it, and (later) to check its spelling.
+  // needed to read the language, to recognize it, and to check its spelling (whose licence is
+  // named under it). A pack that can be read but misses its spelling part offers that.
   import type { LanguageChoice, ReadingView } from "./api";
   import { languageName, locale, megabytes, t } from "./i18n";
 
@@ -51,11 +52,17 @@
           <label>
             <input type="checkbox" disabled={!available(l)} checked={l.downloaded || p?.downloading != null || ticked.includes(l.tag)}
               onchange={(e) => (ticked = e.currentTarget.checked ? [...ticked, l.tag] : ticked.filter((x) => x !== l.tag))} />
-            {languageName(l.tag)}
+            <span class="name">
+              {languageName(l.tag)}
+              {#if l.spelling}<span class="licence">{t("language-spelling", { licence: l.spelling })}</span>{/if}
+            </span>
           </label>
           {#if p?.downloading != null}
             <span class="muted">{t("reading-downloading", { percent: Math.round(p.downloading * 100) })}</span>
-          {:else if l.downloaded}
+          {:else if l.downloaded && l.size > 0 && !p?.failed}
+            <span class="muted">{t("language-spelling-missing")}</span>
+            <button onclick={() => ondownload([l.model!])}>{t("reading-download", { size: megabytes(l.size) })}</button>
+          {:else if l.downloaded && !p?.failed}
             <span class="done">✓ {t("language-downloaded")}</span>
             <button class="plain remove" onclick={() => onremove(l.model!)}>{t("remove")}</button>
           {:else if p?.failed}
@@ -67,6 +74,7 @@
         </li>
       {/each}
     </ul>
+    <p class="note">{t("languages-spelling-help")}</p>
     <div class="buttons">
       <button class="close" onclick={onclose}>{t("close")}</button>
       <button class="primary default" disabled={!chosen.length} onclick={download}>
@@ -84,6 +92,9 @@
   ul { list-style: none; margin: 0; padding: 0; overflow: auto; display: grid; gap: 2px; }
   li { display: flex; align-items: center; gap: 8px; min-height: 28px; }
   label { flex: 1; display: flex; align-items: center; gap: 8px; }
+  .name { display: flex; flex-direction: column; }
+  .licence { font-size: 11px; color: var(--muted); }
+  .note { margin: 10px 0 0; font-size: 12px; }
   input { accent-color: var(--accent); margin: 0; }
   .done { color: var(--ok); }
   .remove { color: var(--error); }

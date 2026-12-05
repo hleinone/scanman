@@ -10,6 +10,7 @@ use scanman_core::model::TextLine;
 pub mod detect;
 pub mod languages;
 pub mod models;
+pub mod spelling;
 pub mod tesseract;
 
 pub use languages::{LANGUAGES, OcrLanguage};

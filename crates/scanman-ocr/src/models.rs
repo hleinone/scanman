@@ -3,8 +3,8 @@
 //! orientation, Latin quick pass) bundled with the application.
 //!
 //! A language pack has three parts, downloaded and removed together: the Tesseract model,
-//! the `lingua` detection data, and (once the spelling helper exists) the spelling
-//! dictionary.
+//! the `lingua` detection data, and the spelling dictionary (with the spelling helper, the
+//! first time; see `spelling`). A language can be read once the first two are there.
 //!
 //! Every download comes from a pinned release and is checked against a SHA-256 kept here, so
 //! a changed or broken file is refused. Downloads resume after an interruption and are put in
@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use sha2::{Digest, Sha256};
 
 use crate::languages::{DetectionData, OcrLanguage};
+use crate::spelling::{self, Dictionary, HELPER, HELPER_PROGRAM, SpellFile};
 
 /// lingua's model files in each language's folder.
 pub const DETECTION_FILES: [&str; 3] = ["ngrams.fst", "unique-ngrams.fst", "mostcommon-ngrams.fst"];
@@ -70,6 +71,8 @@ pub enum DownloadError {
     NotTraineddata,
     #[error("{0} doesn't hold lingua's model files")]
     NotDetectionData(String),
+    #[error("{0} isn't the expected spelling files")]
+    NotSpelling(String),
 }
 
 fn io(path: &Path) -> impl FnOnce(std::io::Error) -> DownloadError + '_ {
@@ -119,25 +122,55 @@ impl ModelStore {
         self.downloads.join("spelling")
     }
 
-    /// Whether `language`'s spelling dictionary is there.
-    // TODO(spelling helper, plan 4.5): the spelling part is still empty. When scanman-spell
-    // exists, download the language's dictionary in `download` (pinned and checked like the
-    // other parts) into `spelling_dir()/<tag>/`, check it here, and count it in
-    // `download_size`. `remove` already deletes that folder.
-    pub fn has_spelling(&self, _language: &OcrLanguage) -> bool {
-        true
+    /// The spelling helper's place.
+    pub fn helper_path(&self) -> PathBuf {
+        self.spelling_dir().join(HELPER_PROGRAM)
     }
 
-    /// The whole pack is there: the language can be read and detected.
+    /// The spelling dictionary `language` downloads here: none if there's none for it, or no
+    /// helper for this system.
+    pub fn spelling_of(&self, language: &OcrLanguage) -> Option<&'static Dictionary> {
+        HELPER.and(spelling::dictionary(language.tag))
+    }
+
+    fn has_helper(&self) -> bool {
+        self.helper_path().is_file()
+    }
+
+    fn has_dictionary(&self, dictionary: &Dictionary) -> bool {
+        let folder = self.spelling_dir().join(dictionary.tag);
+        dictionary.present.iter().all(|p| folder.join(p).is_file())
+    }
+
+    /// Whether `language`'s spelling part is there (or it has none).
+    pub fn has_spelling(&self, language: &OcrLanguage) -> bool {
+        self.spelling_of(language).is_none_or(|d| self.has_helper() && self.has_dictionary(d))
+    }
+
+    /// The language can be read and detected: its model and detection data are there.
+    pub fn can_read(&self, language: &OcrLanguage) -> bool {
+        self.has_text_model(language) && self.has_detection(language)
+    }
+
+    /// The whole pack is there, spelling too.
     pub fn is_downloaded(&self, language: &OcrLanguage) -> bool {
-        self.has_text_model(language) && self.has_detection(language) && self.has_spelling(language)
+        self.can_read(language) && self.has_spelling(language)
     }
 
     /// What's left to download for `language`, in bytes.
     pub fn download_size(&self, language: &OcrLanguage) -> u64 {
         let text = if self.has_text_model(language) { 0 } else { language.size };
         let detection = if self.has_detection(language) { 0 } else { language.detection().size };
-        text + detection
+        text + detection + self.spelling_size(language)
+    }
+
+    fn spelling_size(&self, language: &OcrLanguage) -> u64 {
+        let Some(dictionary) = self.spelling_of(language) else { return 0 };
+        let helper = match HELPER {
+            Some(h) if !self.has_helper() => h.size,
+            _ => 0,
+        };
+        helper + if self.has_dictionary(dictionary) { 0 } else { dictionary.size() }
     }
 
     /// Whether the bundled models for "Detect automatically" are there (script detection and
@@ -167,6 +200,60 @@ impl ModelStore {
         }
         if !self.has_detection(language) {
             self.download_detection(language.detection(), &mut |done, _| progress(before + done, total), cancel)?;
+            before += language.detection().size;
+        }
+        if let Some(dictionary) = self.spelling_of(language) {
+            let mut progress = |done: u64| progress(before + done, total);
+            self.download_spelling(dictionary, &mut progress, cancel)?;
+        }
+        Ok(())
+    }
+
+    /// The helper (if it isn't there) and `dictionary` (if it isn't), each put in place in
+    /// one step.
+    fn download_spelling(
+        &self,
+        dictionary: &Dictionary,
+        progress: &mut dyn FnMut(u64),
+        cancel: &AtomicBool,
+    ) -> Result<(), DownloadError> {
+        let dir = self.spelling_dir();
+        fs::create_dir_all(&dir).map_err(io(&dir))?;
+        let mut before = 0;
+        if let Some(helper) = HELPER.filter(|_| !self.has_helper()) {
+            let unpacked = dir.join(".helper.unpacked");
+            _ = fs::remove_dir_all(&unpacked);
+            fetch_into(&unpacked, &[helper], &mut |done| progress(done), cancel)?;
+            let program = unpacked.join(HELPER_PROGRAM);
+            if !program.is_file() {
+                _ = fs::remove_dir_all(&unpacked);
+                return Err(DownloadError::NotSpelling(helper.url()));
+            }
+            set_executable(&program)?;
+            // Its licence and source notice first, the program last: once it's there, the
+            // helper counts as downloaded.
+            for entry in fs::read_dir(&unpacked).map_err(io(&unpacked))? {
+                let from = entry.map_err(io(&unpacked))?.path();
+                if from != program {
+                    let to = dir.join(from.file_name().expect("a file"));
+                    fs::rename(&from, &to).map_err(io(&to))?;
+                }
+            }
+            fs::rename(&program, self.helper_path()).map_err(io(&program))?;
+            _ = fs::remove_dir_all(&unpacked);
+            before = helper.size;
+        }
+        if !self.has_dictionary(dictionary) {
+            let unpacked = dir.join(format!(".{}.unpacked", dictionary.tag));
+            _ = fs::remove_dir_all(&unpacked);
+            fetch_into(&unpacked, dictionary.files, &mut |done| progress(before + done), cancel)?;
+            if !dictionary.present.iter().all(|p| unpacked.join(p).is_file()) {
+                _ = fs::remove_dir_all(&unpacked);
+                return Err(DownloadError::NotSpelling(dictionary.files[0].url()));
+            }
+            let target = dir.join(dictionary.tag);
+            _ = fs::remove_dir_all(&target);
+            fs::rename(&unpacked, &target).map_err(io(&target))?;
         }
         Ok(())
     }
@@ -208,6 +295,78 @@ impl ModelStore {
         }
         Ok(())
     }
+}
+
+/// Downloads `files` into the new folder `dir`, checking each, and unpacking those that are
+/// archives. `progress` gets the bytes done of all of them.
+fn fetch_into(
+    dir: &Path,
+    files: &[SpellFile],
+    progress: &mut dyn FnMut(u64),
+    cancel: &AtomicBool,
+) -> Result<(), DownloadError> {
+    fs::create_dir_all(dir).map_err(io(dir))?;
+    let mut before = 0;
+    for file in files {
+        let url = file.url();
+        let part = dir.join(format!(".{}.part", file.name));
+        let result = fetch(&url, &part, file.size, &mut |done, _| progress(before + done), cancel)
+            .and_then(|()| verify(&part, &url, file.sha256))
+            .and_then(|()| {
+                if file.unpack {
+                    let unpacked = unpack(&part, dir, &url);
+                    _ = fs::remove_file(&part);
+                    unpacked
+                } else {
+                    let target = dir.join(file.name);
+                    fs::rename(&part, &target).map_err(io(&target))
+                }
+            });
+        if let Err(e) = result {
+            _ = fs::remove_dir_all(dir);
+            return Err(e);
+        }
+        before += file.size;
+    }
+    Ok(())
+}
+
+/// Unpacks a `.tar.gz` of plain files and folders into `dir`; anything else (links, paths
+/// out of `dir`) is refused.
+fn unpack(archive: &Path, dir: &Path, url: &str) -> Result<(), DownloadError> {
+    let broken = || DownloadError::NotSpelling(url.to_owned());
+    let file = File::open(archive).map_err(io(archive))?;
+    let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(file));
+    for entry in tar.entries().map_err(|_| broken())? {
+        let mut entry = entry.map_err(|_| broken())?;
+        let kind = entry.header().entry_type();
+        let path = entry.path().map_err(|_| broken())?.into_owned();
+        let plain = path.components().all(|c| matches!(c, std::path::Component::Normal(_)));
+        if !plain || !(kind.is_file() || kind.is_dir()) {
+            return Err(broken());
+        }
+        if kind.is_dir() {
+            continue;
+        }
+        let target = dir.join(&path);
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).map_err(io(parent))?;
+        }
+        let mut out = File::create(&target).map_err(io(&target))?;
+        std::io::copy(&mut entry, &mut out).map_err(io(&target))?;
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn set_executable(path: &Path) -> Result<(), DownloadError> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).map_err(io(path))
+}
+
+#[cfg(not(unix))]
+fn set_executable(_path: &Path) -> Result<(), DownloadError> {
+    Ok(())
 }
 
 /// Takes lingua's model files out of a language model crate (a `.tar.gz` holding
@@ -459,10 +618,25 @@ mod tests {
         fs::write(store.downloads_dir().join("fin.traineddata"), b"x").unwrap();
         assert!(store.has_text_model(fin));
         assert!(!store.is_downloaded(fin), "no detection data yet");
-        assert_eq!(store.download_size(fin), fin.detection().size);
+        let spelling = HELPER.and(store.spelling_of(fin)).map_or(0, |d| d.size() + HELPER.map_or(0, |h| h.size));
+        assert_eq!(store.download_size(fin), fin.detection().size + spelling);
         let lingua = store.detection_dir().join("fi");
         fs::create_dir_all(&lingua).unwrap();
         DETECTION_FILES.iter().for_each(|f| fs::write(lingua.join(f), b"x").unwrap());
+        assert!(store.can_read(fin));
+        // The spelling part: the helper and the dictionary, where there's a helper.
+        if let (Some(helper), Some(dictionary)) = (HELPER, store.spelling_of(fin)) {
+            assert!(!store.is_downloaded(fin));
+            assert_eq!(store.download_size(fin), helper.size + dictionary.size());
+            fs::create_dir_all(store.spelling_dir()).unwrap();
+            fs::write(store.helper_path(), b"x").unwrap();
+            assert_eq!(store.download_size(fin), dictionary.size(), "the helper is there");
+            let folder = store.spelling_dir().join("fi");
+            for p in dictionary.present {
+                fs::create_dir_all(folder.join(p).parent().unwrap()).unwrap();
+                fs::write(folder.join(p), b"x").unwrap();
+            }
+        }
         assert!(store.is_downloaded(fin));
         assert_eq!(store.download_size(fin), 0);
         // Already there: nothing is fetched.
@@ -470,6 +644,68 @@ mod tests {
         store.remove(fin).unwrap();
         store.remove(fin).unwrap();
         assert!(!store.has_text_model(fin) && !store.has_detection(fin));
-        assert_eq!(store.download_size(fin), fin.download_size());
+        assert!(HELPER.is_none() || !store.has_spelling(fin), "its dictionary goes too");
+        assert!(HELPER.is_none() || store.helper_path().is_file(), "the helper stays for the others");
+        let spelling = HELPER.and(store.spelling_of(fin)).map_or(0, |d| d.size());
+        assert_eq!(store.download_size(fin), fin.download_size() + spelling);
+    }
+
+    /// A `.tar.gz` holding `entries` (name, data); a name ending in `/` is a folder, one
+    /// starting with `@` a link.
+    fn archive(path: &Path, entries: &[(&str, &[u8])]) {
+        let file = File::create(path).unwrap();
+        let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(file, flate2::Compression::fast()));
+        for (name, data) in entries {
+            let mut header = tar::Header::new_gnu();
+            header.set_mode(0o644);
+            if let Some(link) = name.strip_prefix('@') {
+                header.set_entry_type(tar::EntryType::Symlink);
+                header.set_size(0);
+                tar.append_link(&mut header, link, "/etc/passwd").unwrap();
+                continue;
+            }
+            header.set_entry_type(if name.ends_with('/') {
+                tar::EntryType::Directory
+            } else {
+                tar::EntryType::Regular
+            });
+            header.set_size(data.len() as u64);
+            header.set_cksum();
+            tar.append_data(&mut header, name, *data).unwrap();
+        }
+        tar.into_inner().unwrap().finish().unwrap();
+    }
+
+    #[test]
+    fn spelling_archives_are_unpacked_and_links_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.tar.gz");
+        archive(&path, &[("5/", b""), ("5/mor-standard/index.txt", b"i"), ("COPYING", b"c")]);
+        let out = dir.path().join("fi");
+        fs::create_dir_all(&out).unwrap();
+        unpack(&path, &out, "u").unwrap();
+        assert_eq!(fs::read(out.join("5/mor-standard/index.txt")).unwrap(), b"i");
+        assert_eq!(fs::read(out.join("COPYING")).unwrap(), b"c");
+        archive(&path, &[("@scanman-spell", b"")]);
+        assert!(matches!(unpack(&path, &out, "u"), Err(DownloadError::NotSpelling(_))));
+        assert!(!out.join("scanman-spell").exists());
+    }
+
+    /// Downloads English's dictionary from wooorm/dictionaries (the helper is faked).
+    #[test]
+    #[ignore = "downloads from GitHub"]
+    fn a_hunspell_dictionary_is_downloaded_and_checked() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ModelStore::new(dir.path().to_owned(), None);
+        let english = crate::languages::for_code("eng").unwrap();
+        let dictionary = store.spelling_of(english).unwrap();
+        fs::create_dir_all(store.spelling_dir()).unwrap();
+        fs::write(store.helper_path(), b"x").unwrap();
+        let mut last = 0;
+        store.download_spelling(dictionary, &mut |done| last = done, &AtomicBool::new(false)).unwrap();
+        assert_eq!(last, dictionary.size());
+        assert!(store.has_spelling(english));
+        let folder = store.spelling_dir().join("en");
+        assert!(folder.join("license").is_file() && folder.join("index.dic").is_file());
     }
 }

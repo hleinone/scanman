@@ -140,7 +140,7 @@ impl Tesseract {
 
     /// A detector for the downloaded languages, or `None` when there are none.
     fn detector(&self) -> Option<Arc<Detector>> {
-        let languages: Vec<&'static OcrLanguage> = LANGUAGES.iter().filter(|l| self.store.is_downloaded(l)).collect();
+        let languages: Vec<&'static OcrLanguage> = LANGUAGES.iter().filter(|l| self.store.can_read(l)).collect();
         let mut cached = self.detector.lock().unwrap();
         if let Some(d) = cached.as_ref()
             && d.languages() == languages.as_slice()

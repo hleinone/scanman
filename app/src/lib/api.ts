@@ -191,7 +191,15 @@ export interface WaitingView {
   failed: string | null;
 }
 export interface ReadingView { active: number; done: number; waiting: WaitingView[] }
-export interface LanguageChoice { tag: string; model: string | null; downloaded: boolean; size: number }
+export interface LanguageChoice {
+  tag: string;
+  model: string | null;
+  /** It can be read; `size` is then what's left of its pack (its spelling part). */
+  downloaded: boolean;
+  size: number;
+  /** The licence of its spelling dictionary, if its pack has one. */
+  spelling: string | null;
+}
 
 export type ErrorCode =
   | "library" | "noSet" | "noPage" | "setExists" | "save" | "scannerBusy" | "noScanner"

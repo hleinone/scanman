@@ -750,9 +750,9 @@ for the whole ⌥-drag, even off the handle.
 - **Hannu's decision (2026-12-05)**: the helper is published as its own GitHub release asset
   and downloaded with the first language pack that needs it; nothing GPL goes into Scanman's
   bundle. A locally built helper is used until there's a release.
-- **Still open**, waiting for Hannu: where the Finnish dictionary's compiled files come from,
-  and which collection the Hunspell dictionaries come from; then the downloads and the static
-  universal helper build for releases.
+- **Hannu's decisions (2026-12-05)**: Finnish is voikko-fi 2.5's compiled files, put in a
+  Scanman release of our own (updated by hand when wanted); the other languages come from
+  wooorm/dictionaries, pinned to one commit.
 
 ## Find panel and letting go of an image area (feedback)
 
@@ -799,3 +799,36 @@ Hannu: no Undo buttons in the UI; ⌘Z and the menus are enough. So:
   first match. The panel has two rows: Find, then Replace / Replace All.
 - Third round: ‹ › sit right after the Find field as a joined pair, then the counter; × is at
   the far right, an SVG cross centred in a round 24 px button (its hover a circle).
+
+## Spelling downloads
+
+- **With the language pack**: its spelling part is the language's dictionary in
+  `<downloads>/spelling/<tag>/`, plus the helper (`<downloads>/spelling/scanman-spell`, with
+  `scanman-spell-LICENSE` and `scanman-spell-SOURCE.txt`) the first time. Every file is
+  pinned with its SHA-256 and size (`crates/scanman-ocr/src/spelling.rs`) and put in place in
+  one step, like the other parts. Archives may hold only plain files and folders.
+- **A pack can be read without its spelling part**: the model and detection data are enough
+  (`can_read`). A pack missing only its spelling part (downloaded before, or its spelling
+  download failed) shows "Spelling not downloaded" and a Download button in Manage Languages.
+  Pages waiting for the language go ahead even if only the spelling part failed.
+- **Licences**: each language shows its dictionary's licence under its name, and the sheet
+  says the helper (GPL-2.0-or-later) comes with the first one. The licence file comes with
+  the dictionary (Estonian has none in wooorm; its licence is named).
+- **Finnish**: `voikko-fi-2.5.tar.gz` from release `spell-data-1` (5/mor-standard/ from
+  Homebrew's build of voikko-fi 2.5, COPYING, SOURCE.txt), GPL-2.0-or-later.
+- **Other languages**: wooorm/dictionaries at `8cfea406b505e4d7df52d5a19bce525df98c54ab`
+  (2024-09-09): index.aff, index.dic and license. Licences: en (MIT AND BSD), sv LGPL-3.0,
+  de (GPL-2.0 OR GPL-3.0), fr MPL-2.0, es (GPL-3.0 OR LGPL-3.0 OR MPL-1.1), it GPL-3.0, nl
+  (BSD-3-Clause OR CC-BY-3.0), no (nb) GPL-2.0, et LGPL-2.1, pt (LGPL-3.0 OR MPL-2.0), pl
+  (GPL-3.0 OR LGPL-3.0 OR MPL-2.0). Each was opened with the helper before pinning.
+- **Danish has no spelling**: spellbook can't read wooorm's da `.dic` (line 62, a word with a
+  `/` in it, under `FLAG num`).
+- **The helper**: `scanman-spell-1-macos-universal.tar.gz` from release `spell-helper-1`
+  (arm64 + x86_64, a static libvoikko 4.3.3, needing only the system's libraries; macOS 11+).
+  `app/scripts/spelling-release.sh WORK OUT` builds both release files the same way each time
+  and prints their SHA-256s and sizes. The helper's source notice names the commit it was
+  built from (2ec0584, which has to be pushed before uploading). No helper for other systems
+  yet: there, packs have no spelling part.
+- **Until the release files are uploaded**, `app/scripts/spelling-dev.sh` still puts a helper
+  and the Finnish dictionary in place, and those count as downloaded. The Hunspell
+  dictionaries download already, from GitHub.

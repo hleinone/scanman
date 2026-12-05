@@ -330,8 +330,10 @@ pub struct LanguageChoice {
     pub model: Option<String>,
     /// Its model and detection data are there: it can be read, and "detect" chooses it.
     pub downloaded: bool,
-    /// What's left to download, in bytes.
+    /// What's left to download, in bytes: once downloaded, its spelling part (if missing).
     pub size: u64,
+    /// The licence (SPDX) of the spelling dictionary its pack has, if any.
+    pub spelling: Option<String>,
 }
 
 /// AI assist's key, for Settings.

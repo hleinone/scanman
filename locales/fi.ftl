@@ -37,8 +37,11 @@ reading-downloading-language = Ladataan kieltä: { $language }… { $percent } %
 reading-download-failed = Kielen lataus epäonnistui: { $language }. Tarkista internetyhteys.
 manage-languages = Hallitse kieliä…
 languages-title = Kielipaketit
-languages-help = Kielipaketissa on kaikki, mitä Scanman tarvitsee kielen lukemiseen ja tunnistamiseen, ja myöhemmin myös oikolukuun. Kokoelmalle voi valita vain ladattuja kieliä, ja Tunnista automaattisesti valitsee niiden joukosta.
+languages-help = Kielipaketissa on kaikki, mitä Scanman tarvitsee kielen lukemiseen, tunnistamiseen ja oikolukuun. Kokoelmalle voi valita vain ladattuja kieliä, ja Tunnista automaattisesti valitsee niiden joukosta.
 language-downloaded = Ladattu
+language-spelling = Oikoluku: { $licence }
+language-spelling-missing = Oikolukua ei ole ladattu
+languages-spelling-help = Jokaisella oikolukusanastolla on oma lisenssinsä, joka näkyy kielen alla. Oikolukuohjelma (GPL-2.0-or-later) ladataan ensimmäisen sanaston mukana.
 languages-download = { $count ->
     [one] Lataa 1 kieli ({ $size })
    *[other] Lataa { $count } kieltä ({ $size })

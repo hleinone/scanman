@@ -37,8 +37,11 @@ reading-downloading-language = Downloading { $language }… { $percent } %
 reading-download-failed = Downloading { $language } failed. Check the internet connection.
 manage-languages = Manage languages…
 languages-title = Language packs
-languages-help = A language pack has what Scanman needs to read a language and to recognize it, and later to check its spelling. Only downloaded languages can be chosen for a set, and Detect automatically chooses among them.
+languages-help = A language pack has what Scanman needs to read a language, to recognize it and to check its spelling. Only downloaded languages can be chosen for a set, and Detect automatically chooses among them.
 language-downloaded = Downloaded
+language-spelling = Spelling: { $licence }
+language-spelling-missing = Spelling not downloaded
+languages-spelling-help = Each spelling dictionary comes with its own licence, named under the language. The spelling helper (GPL-2.0-or-later) is downloaded with the first one.
 languages-download = { $count ->
     [one] Download 1 language ({ $size })
    *[other] Download { $count } languages ({ $size })
