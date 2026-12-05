@@ -746,7 +746,9 @@ for the whole ⌥-drag, even off the handle.
   dictionary knows the hyphenated word and not the joined one, and goes if it knows the
   joined one (unknown to both: it goes, as before). The rules for a capital after the hyphen
   and an abbreviation before it come first, as before.
-- **Still open**, waiting for Hannu: how the helper and the dictionaries are downloaded (a
-  GitHub release asset for the helper; the Finnish dictionary hosted in our own release;
-  Hunspell dictionaries from wooorm/dictionaries, each pinned and checked by SHA-256), and
-  the static universal helper build for releases.
+- **Hannu's decision (2026-12-05)**: the helper is published as its own GitHub release asset
+  and downloaded with the first language pack that needs it; nothing GPL goes into Scanman's
+  bundle. A locally built helper is used until there's a release.
+- **Still open**, waiting for Hannu: where the Finnish dictionary's compiled files come from,
+  and which collection the Hunspell dictionaries come from; then the downloads and the static
+  universal helper build for releases.
