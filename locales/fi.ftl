@@ -439,3 +439,8 @@ details-keywords = Avainsanat
 details-keywords-placeholder = aihe, paikka, vuosi
 details-source = Lähde
 details-source-placeholder = Esim. arkisto tai kokoelma
+
+## Spelling
+spelling-no-suggestions = Ei ehdotuksia
+spelling-learn = Opeta sana
+spelling-ignore = Ohita

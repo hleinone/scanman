@@ -149,6 +149,10 @@ export interface Details {
   keywords: string;
   source: string;
 }
+/** The misspelled words among those asked about; `language` null: no spelling for the text's
+ * language. */
+export interface SpellingView { language: string | null; unknown: string[] }
+
 export interface DetailsView { details: Details; defaultTitle: string; defaultLanguage: string }
 /** Suggested details that would replace written ones: shown to use or dismiss. */
 export interface SuggestedDetails {
@@ -289,6 +293,12 @@ export const api = {
   dateFromTyped: (typed: string) => invoke<string | null>("date_from_typed", { typed }),
   dateWithPrecision: (stored: string, precision: DatePrecision) =>
     invoke<string>("date_with_precision", { stored, precision }),
+  checkSpelling: (set: SetId, page: string | null, words: string[]) =>
+    invoke<SpellingView>("check_spelling", { set, page, words }),
+  spellingSuggestions: (set: SetId, page: string | null, word: string) =>
+    invoke<string[]>("spelling_suggestions", { set, page, word }),
+  learnWord: (set: SetId, page: string | null, word: string) => invoke<void>("learn_word", { set, page, word }),
+  ignoreWord: (set: SetId, word: string) => invoke<void>("ignore_word", { set, word }),
   preview: (set: SetId, text: string) => invoke<string>("preview", { set, text }),
   scanPlaces: (set: SetId, text: string) => invoke<ScanPlace[]>("scan_places", { set, text }),
   undoDocument: (set: SetId) => invoke<void>("undo_document", { set }),

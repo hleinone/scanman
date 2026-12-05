@@ -711,3 +711,42 @@ for the whole ⌥-drag, even off the handle.
     turned more than 2° (`NEAR_UPRIGHT`). Guide lines run along the moved corner's sides.
   - ⇧⌥ turns in half degrees, and snaps upright within 1°, with a guide line through the
     middle.
+
+## (f) Spelling
+
+- **The helper**, `crates/scanman-spell` (GPL-2.0-or-later, its own LICENSE): a separate
+  program Scanman starts and talks to over pipes, one JSON line per request and answer:
+  `hello`, `check {dictionary, words}` → `known`, `suggest {dictionary, word}` →
+  `suggestions` (at most 8). A dictionary is a folder: Voikko's (with its `5/` folder) is
+  checked with libvoikko through a small binding of its own (`src/voikko.rs`, the only
+  `unsafe` in the sources; voikko-rs isn't used because of its path bug), one with a
+  Hunspell `.aff` and `.dic` (UTF-8) with spellbook (MPL-2.0). Dictionaries are opened when
+  first asked for and kept open. For development it links Homebrew's libvoikko; with
+  `VOIKKO_LIB_DIR` set, a static libvoikko.a (for releases).
+- **The client**, `crates/scanman-text` (MIT): `HelperSpelling` starts the helper when first
+  needed, checks its protocol version, and starts it again once if it stops. Dictionaries
+  are `<downloads>/spelling/<language>/`, and the helper `<downloads>/spelling/scanman-spell`,
+  where the language pack downloads will put them. Until then `app/scripts/spelling-dev.sh`
+  puts a helper built against Homebrew's libvoikko and Homebrew's Finnish dictionary there.
+- **Hannu's decisions**: Learn Word goes into the user's own word list per language
+  (`<config>/learned-words/<language>.txt`, one word per line, sorted), and Ignore applies
+  within the set only (the manifest's `ignoredWords`). Both count as spelled right, for the
+  squiggles and for line joining.
+- **The text's language**: a page's is the one it was read in, else the set's; the
+  document's is its details' language (by default the set's), else the one most pages were
+  read in. No dictionary for it: nothing is marked.
+- **In the editor** (page texts and the document text, not the read-only section): the
+  words shown (and 3000 characters around) are checked 0.4 s after typing stops. Not
+  checked: page markers, image tags, code, link targets, single letters, numbers. A word
+  broken over two lines ("kirjoit-" / "tamme") is checked joined and with its hyphen, and is
+  right if either is. The word being typed isn't underlined until the cursor leaves it.
+  Right-click on an underlined word: its corrections (none for a broken word), Learn Word,
+  Ignore.
+- **Line joining** asks the document's dictionary: a hyphen at a line end stays if the
+  dictionary knows the hyphenated word and not the joined one, and goes if it knows the
+  joined one (unknown to both: it goes, as before). The rules for a capital after the hyphen
+  and an abbreviation before it come first, as before.
+- **Still open**, waiting for Hannu: how the helper and the dictionaries are downloaded (a
+  GitHub release asset for the helper; the Finnish dictionary hosted in our own release;
+  Hunspell dictionaries from wooorm/dictionaries, each pinned and checked by SHA-256), and
+  the static universal helper build for releases.

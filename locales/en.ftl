@@ -439,3 +439,8 @@ details-keywords = Keywords
 details-keywords-placeholder = subject, place, year
 details-source = Source
 details-source-placeholder = E.g. an archive or a collection
+
+## Spelling
+spelling-no-suggestions = No Suggestions
+spelling-learn = Learn Word
+spelling-ignore = Ignore

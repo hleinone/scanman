@@ -10,10 +10,13 @@
   import { openSearchPanel, search, searchKeymap } from "@codemirror/search";
   import { pageMarkers } from "./markers";
   import { figureIdInLine, markdownStyle } from "./markdownStyle";
+  import { forgetSpelling, spellChecking, type Speller, type WordAt } from "./spelling";
+  import Menu, { type MenuItem } from "./Menu.svelte";
   import { t } from "./i18n";
 
   let {
     pageKey, text, empty, onchange, readonly = false, markers, oncursor, jump, revision = 0, onundo, figures, select, onscroll, ontag,
+    spelling,
   }: {
     pageKey: string;
     text: string;
@@ -39,7 +42,37 @@
     onscroll?: () => void;
     /** The image tag on the cursor's line (its area's id), when the cursor moves to another. */
     ontag?: (id: string | null) => void;
+    /** Underlines misspelled words; a right-click on one offers corrections. */
+    spelling?: Speller;
   } = $props();
+
+  // MARK: Spelling
+
+  const checking = spellChecking({ check: (words) => spelling?.check(words) ?? Promise.resolve(null) });
+  let spellMenu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+
+  /** The menu on a misspelled word: its corrections, Learn Word and Ignore. */
+  async function openSpellMenu(word: WordAt, x: number, y: number) {
+    if (!spelling || !view) return;
+    const speller = spelling;
+    const written = word.forms[0];
+    const corrections = word.rest ? [] : await speller.suggest(written).catch(() => []);
+    const recheck = () => view?.dispatch({ effects: forgetSpelling.of(word.forms) });
+    const items: MenuItem[] = corrections.map((c) => ({
+      label: c,
+      action: () => {
+        if (!view || view.state.sliceDoc(word.from, word.to) !== written) return;
+        view.dispatch({ changes: { from: word.from, to: word.to, insert: c }, userEvent: "input.spelling" });
+        view.focus();
+      },
+    }));
+    if (!word.rest && !items.length) items.push({ label: t("spelling-no-suggestions"), action: () => {}, disabled: true });
+    items.push(
+      { label: t("spelling-learn"), action: () => void speller.learn(written).then(recheck), separator: items.length > 0 },
+      { label: t("spelling-ignore"), action: () => void speller.ignore(written).then(recheck) },
+    );
+    spellMenu = { x, y, items };
+  }
 
   let shownSelect = 0;
   $effect(() => {
@@ -116,7 +149,7 @@
     view.focus();
   }
 
-  function state(doc: string): EditorState {
+  function editorState(doc: string): EditorState {
     const extensions: Extension[] = [
       highlightActiveLine(),
       history(),
@@ -131,9 +164,22 @@
       markdownStyle(figures ? new Set(figures) : undefined, t("image-no-area-help")),
       EditorView.lineWrapping,
       placeholder(empty),
+      ...(spelling && !readonly ? [
+        checking.extension,
+        EditorView.domEventHandlers({
+          contextmenu: (e, v) => {
+            const at = v.posAtCoords({ x: e.clientX, y: e.clientY });
+            const word = at === null ? null : checking.wordAt(v, at);
+            if (!word) return false;
+            e.preventDefault();
+            void openSpellMenu(word, e.clientX, e.clientY);
+            return true;
+          },
+        }),
+      ] : []),
       EditorState.readOnly.of(readonly),
       EditorView.editable.of(!readonly),
-      // The webview's own spellchecker stays off; spelling comes later from our helper.
+      // The webview's own spellchecker stays off: spelling comes from the spelling helper.
       EditorView.contentAttributes.of({ spellcheck: "false", autocorrect: "off", autocapitalize: "off" }),
       EditorView.updateListener.of((u) => {
         if (u.docChanged && !replacing) onchange?.(u.state.doc.toString());
@@ -176,7 +222,7 @@
     replacing = true;
     if (fresh) {
       const scroll = view.scrollDOM.scrollTop;
-      view.setState(state(incoming));
+      view.setState(editorState(incoming));
       view.dispatch({ selection: { anchor: head } });
       view.scrollDOM.scrollTop = scroll;
     } else {
@@ -192,7 +238,7 @@
     if (key !== shownKey) {
       shownKey = key;
       shownRevision = rev;
-      view.setState(state(incoming));
+      view.setState(editorState(incoming));
     } else if (rev !== shownRevision) {
       shownRevision = rev;
       if (incoming !== view.state.doc.toString()) replace(incoming, true);
@@ -215,7 +261,7 @@
   onMount(() => {
     shownKey = pageKey;
     shownRevision = revision;
-    view = new EditorView({ parent: host, state: state(text) });
+    view = new EditorView({ parent: host, state: editorState(text) });
     goTo(jump);
     const scrolled = () => onscroll?.();
     view.scrollDOM.addEventListener("scroll", scrolled, { passive: true });
@@ -226,6 +272,9 @@
 </script>
 
 <div class="editor" bind:this={host}></div>
+{#if spellMenu}
+  <Menu x={spellMenu.x} y={spellMenu.y} items={spellMenu.items} onclose={() => (spellMenu = null)} />
+{/if}
 
 <style>
   .editor { position: absolute; inset: 0; }

@@ -17,6 +17,7 @@
   import ManageLanguages from "./lib/ManageLanguages.svelte";
   import AiSettings from "./lib/AiSettings.svelte";
   import Menu, { type MenuItem } from "./lib/Menu.svelte";
+  import type { Speller } from "./lib/spelling";
   import PageList from "./lib/PageList.svelte";
   import ScanButton from "./lib/ScanButton.svelte";
   import ScanView from "./lib/ScanView.svelte";
@@ -349,6 +350,19 @@
 
   async function run(action: () => Promise<unknown>) {
     try { await action(); } catch (e) { report(e); }
+  }
+
+  /** Spelling for a page's text (`page`) or the set's document text (null). A check that
+   * fails marks nothing; Learn Word and Ignore say why they failed. */
+  function speller(set: string, page: string | null): Speller {
+    return {
+      check: (words) => api.checkSpelling(set, page, words)
+        .then((r) => (r.language === null ? null : r.unknown))
+        .catch((e) => { console.error(e); return null; }),
+      suggest: (word) => api.spellingSuggestions(set, page, word),
+      learn: (word) => run(() => api.learnWord(set, page, word)).then(() => {}),
+      ignore: (word) => run(() => api.ignoreWord(set, word)).then(() => {}),
+    };
   }
 
   // MARK: Loading view models
@@ -836,7 +850,7 @@
                 <TextEditor bind:this={documentEditor} pageKey={`document/${doc.set}`} text={doc.view.text} empty={t("document-empty")}
                   figures={doc.view.figures.map((f) => f.id)}
                   markers={(number) => t("document-page-marker", { number })} oncursor={cursorPage} ontag={tagAtCursor}
-                  jump={docJump} revision={docRevision} select={selectRange}
+                  jump={docJump} revision={docRevision} select={selectRange} spelling={speller(doc.set, null)}
                   onundo={state?.undo ? () => documentChange(api.undoDocument) : undefined}
                   onscroll={() => { if (!showPreview) syncScan(); }}
                   onchange={(text) => { docText = text; refreshPlaces(); const set = doc!.set; void run(() => api.editDocumentText(set, text)); }} />
@@ -957,6 +971,7 @@
                   <div class="column-head">{t("ai-page-text")}</div>
                   <div class="text-area">
                     <TextEditor pageKey={`${detail.set}/${detail.id}`} text={detail.text} empty={t("text-empty")}
+                      spelling={speller(detail.set, detail.id)}
                       onchange={(text) => run(() => api.editPageText(detail!.set, detail!.id, text))} />
                   </div>
                 </div>
@@ -974,6 +989,7 @@
             {:else}
               <div class="text-area">
                 <TextEditor bind:this={pageEditor} pageKey={`${detail.set}/${detail.id}`} text={detail.text} empty={t("text-empty")}
+                  spelling={speller(detail.set, detail.id)}
                   figures={detail.areas.map((a) => a.id)} ontag={tagAtCursor}
                   onchange={(text) => run(() => api.editPageText(detail!.set, detail!.id, text))} />
               </div>
