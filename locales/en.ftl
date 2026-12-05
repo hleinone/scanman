@@ -83,7 +83,7 @@ page-rescan-detail = The new scan is read again from scratch, so the text you co
 
 fit-page = Fit Page
 fit-width = Fit Width
-scan-view-help = Drag to move the scan. Scroll or pinch to zoom.
+scan-view-help = Drag or scroll with two fingers to move the scan. Turn the mouse wheel or pinch to zoom.
 page-area = Page Area
 page-area-paper = Fitted to the paper edge.
 page-area-text = Fitted to the text; check the edges.

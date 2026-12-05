@@ -83,7 +83,7 @@ page-rescan-detail = Uusi skannaus luetaan alusta, joten tälle sivulle korjaama
 
 fit-page = Sovita sivu
 fit-width = Sovita leveys
-scan-view-help = Siirrä skannausta vetämällä. Zoomaa vierittämällä tai nipistämällä.
+scan-view-help = Siirrä skannausta vetämällä tai kahden sormen vierityksellä. Zoomaa hiiren rullalla tai nipistämällä.
 page-area = Sivun alue
 page-area-paper = Sovitettu paperin reunaan.
 page-area-text = Sovitettu tekstin mukaan; tarkista reunat.

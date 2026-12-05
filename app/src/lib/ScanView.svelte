@@ -6,6 +6,7 @@
   import { onMount } from "svelte";
   import type { EdgeMarks, PageFit, PageRect } from "./api";
   import { t } from "./i18n";
+  import { WheelSorter } from "./wheel";
 
   let {
     src, alt, edges, rect, fit, onrect, onreset,
@@ -83,12 +84,16 @@
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
+  // A mouse wheel zooms at the pointer, a trackpad's two-finger scroll pans, a pinch zooms.
+  const wheels = new WheelSorter();
   function wheel(e: WheelEvent) {
     e.preventDefault();
     const p = local(e);
-    // A trackpad pinch arrives as a wheel event with ctrlKey; its deltas are small.
-    if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.01), p.x, p.y);
-    else panBy(-e.deltaX, -e.deltaY);
+    const legacy = (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY;
+    const action = wheels.action({ deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, ctrlKey: e.ctrlKey,
+      metaKey: e.metaKey, wheelDeltaY: legacy }, e.timeStamp);
+    if (action.kind === "zoom") zoomAt(action.factor, p.x, p.y);
+    else panBy(action.dx, action.dy);
   }
 
   // WebKit's own pinch events, in case they come instead of ctrl+wheel.
