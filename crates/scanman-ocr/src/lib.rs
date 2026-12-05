@@ -48,4 +48,9 @@ pub trait Ocr: Send + Sync {
     /// Reads `image` (grey, upright) in `language`; `und` detects the language first.
     /// `dpi` is the scan's resolution, when known.
     fn read(&self, image: &GrayImage, dpi: Option<f64>, language: &TextLanguage) -> Result<Reading, OcrError>;
+
+    /// `text`'s language when it's clear, among the downloaded languages.
+    fn clear_language(&self, _text: &str) -> Option<&'static languages::OcrLanguage> {
+        None
+    }
 }

@@ -55,6 +55,21 @@ impl Detector {
     }
 }
 
+impl Detector {
+    /// `text`'s language when it's clear: at least `CLEAR` of the confidence.
+    pub fn clear(&self, text: &str) -> Option<&'static OcrLanguage> {
+        if text.chars().filter(|c| c.is_alphabetic()).count() < MIN_LETTERS {
+            return None;
+        }
+        let values = self.lingua.compute_language_confidence_values(text);
+        let &(first, confidence) = values.first()?;
+        if confidence >= CLEAR { for_lingua(first) } else { None }
+    }
+}
+
+/// How sure detection must be to suggest a document's language.
+pub const CLEAR: f64 = 0.9;
+
 /// Tesseract's language argument for several models: `fin+swe`.
 pub fn tesseract_languages(languages: &[&OcrLanguage]) -> String {
     languages.iter().map(|l| l.code).collect::<Vec<_>>().join("+")

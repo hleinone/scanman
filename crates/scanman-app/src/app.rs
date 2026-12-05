@@ -27,6 +27,7 @@ use crate::settings::Settings;
 use crate::views::*;
 
 mod ai;
+mod details;
 mod gaps;
 
 /// Where events go (the UI adapter forwards them).
@@ -126,6 +127,8 @@ struct State {
     ai_key: Option<String>,
     /// Rows of writing found on pages, for Fill Gaps: by page, for its image version and area.
     rows: HashMap<Uuid, (u32, PageRect, Arc<Vec<Rect>>)>,
+    /// Asking Claude for details: its cancel flag.
+    suggesting: Option<Arc<AtomicBool>>,
 }
 
 enum ScanMsg {
@@ -347,6 +350,7 @@ impl App {
                 ai_running: 0,
                 ai_key: None,
                 rows: HashMap::new(),
+                suggesting: None,
             }),
             work: Condvar::new(),
             sink,

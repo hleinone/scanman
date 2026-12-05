@@ -632,3 +632,44 @@ fn a_gap_is_located_on_the_page() {
     );
     assert_eq!(h.app.locate_gap(&set, page, text, 1, 7).unwrap(), at, "the rows are kept");
 }
+
+#[test]
+fn suggested_details_fill_the_empty_ones_and_the_rest_is_shown() {
+    let h = Harness::new();
+    let set = h.set("Kirjeet");
+    let page = h.scan(&set);
+    h.wait("the page to be read", || h.statuses(&set) == [PageStatus::Ok]);
+    h.app
+        .edit_page_text(
+            &set,
+            page,
+            "# Kirje\n\nHämeenlinna 14.3.1987\n\nHyvä Liisa, kiitos.\n\nTerveisin Aino Esimerkki".into(),
+        )
+        .unwrap();
+    h.app.flush_drafts();
+    assert_eq!(h.app.suggest_details(&set).unwrap_err().code, ErrorCode::AiNoKey);
+    assert!(h.api.requests().is_empty(), "nothing is sent unasked");
+
+    h.app.save_ai_key("sk-ant-made-up").unwrap();
+    let mut details = h.app.details(&set).unwrap();
+    details.description = "Oma kuvaus".into();
+    h.app.set_details(&set, details).unwrap();
+    let reply = serde_json::json!({
+        "description": "Kirje ystävälle.",
+        "keywords": ["kirje", "Hämeenlinna"],
+        "author": {"value": "Aino Esimerkki", "evidence": "Terveisin Aino Esimerkki", "basis": "signature"},
+        "date": {"value": "14.3.1987", "evidence": "Hämeenlinna 14.3.1987", "basis": "dateline"}
+    });
+    h.api.push(MockReply::text_stream(&reply.to_string()));
+    let got = h.app.suggest_details(&set).unwrap();
+    assert_eq!((got.details.author.as_str(), got.details.date.as_str()), ("Aino Esimerkki", "1987-03-14"));
+    assert_eq!(got.details.keywords, "kirje, Hämeenlinna");
+    assert_eq!(got.details.description, "Oma kuvaus", "written details stay");
+    let leftover = got.leftover.unwrap();
+    assert_eq!(leftover.description, "Kirje ystävälle.");
+    assert_eq!(h.app.details(&set).unwrap(), got.details, "saved");
+    let sent = h.api.requests()[0].json();
+    let user = sent["messages"][0]["content"].as_str().unwrap();
+    assert!(user.contains("<document>\nKirje\n\nHämeenlinna 14.3.1987"), "plain text, no heading marks: {user}");
+    assert_eq!(h.app.accept_details_suggestion(&set, leftover).unwrap().description, "Kirje ystävälle.");
+}

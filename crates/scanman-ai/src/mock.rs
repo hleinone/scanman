@@ -34,6 +34,30 @@ impl MockReply {
         let body = events.iter().map(|(name, data)| format!("event: {name}\ndata: {data}\n\n")).collect();
         Self { status: 200, headers: vec![("content-type".into(), "text/event-stream".into())], body }
     }
+
+    /// A streamed reply of one text block, `text`, sent in small pieces, ending normally.
+    pub fn text_stream(text: &str) -> Self {
+        use serde_json::json;
+        let mut events = vec![
+            ("message_start", json!({"type": "message_start", "message": {"id": "msg_1"}})),
+            (
+                "content_block_start",
+                json!({"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}),
+            ),
+        ];
+        let chars: Vec<char> = text.chars().collect();
+        for piece in chars.chunks(9) {
+            let piece: String = piece.iter().collect();
+            events.push((
+                "content_block_delta",
+                json!({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": piece}}),
+            ));
+        }
+        events.push(("content_block_stop", json!({"type": "content_block_stop", "index": 0})));
+        events.push(("message_delta", json!({"type": "message_delta", "delta": {"stop_reason": "end_turn"}})));
+        events.push(("message_stop", json!({"type": "message_stop"})));
+        Self::events(&events)
+    }
 }
 
 /// A request the server got: header names in lower case.

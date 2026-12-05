@@ -3,6 +3,7 @@
 
 pub mod autosave;
 pub mod bin;
+pub mod details;
 pub mod document_date;
 pub mod document_text;
 pub mod error;

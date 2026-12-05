@@ -205,6 +205,10 @@ pub fn is_text(text: &str) -> bool {
 }
 
 impl Ocr for Tesseract {
+    fn clear_language(&self, text: &str) -> Option<&'static OcrLanguage> {
+        self.detector()?.clear(text)
+    }
+
     fn read(&self, image: &GrayImage, dpi: Option<f64>, language: &TextLanguage) -> Result<Reading, OcrError> {
         if language.is_detect() {
             return self.read_detecting(image, dpi);

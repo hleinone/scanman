@@ -226,3 +226,23 @@ pub struct GapLocation {
     /// False only when the gap's own line was matched to recognized text.
     pub approximate: bool,
 }
+
+/// Suggested details: what the suggestion filled in (saved), and what it would replace.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DetailsSuggestion {
+    pub details: scanman_core::metadata::DocumentMetadata,
+    pub leftover: Option<DetailsSuggestionView>,
+}
+
+/// Suggested details to show for accepting; empty or `None` where there's nothing.
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DetailsSuggestionView {
+    pub description: String,
+    pub keywords: Vec<String>,
+    pub author: Option<String>,
+    /// Stored form (`DocumentDate`).
+    pub date: Option<String>,
+    pub language: Option<String>,
+}

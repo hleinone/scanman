@@ -3,12 +3,14 @@
 //! keyring. Nothing is ever sent unless the user presses a button that says so.
 
 pub mod client;
+pub mod details;
 pub mod error;
 pub mod key;
 pub mod stream;
 pub mod transcribe;
 
 pub use client::{Claude, Retry};
+pub use details::{Claim, DetailsReply};
 pub use error::AiError;
 pub use key::{KeyStore, MemoryKeys, SystemKeys};
 pub use transcribe::{AiFigure, Transcription};

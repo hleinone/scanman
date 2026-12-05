@@ -531,3 +531,23 @@ for the whole ⌥-drag, even off the handle.
   a set's manifest). Dragging keeps each side at least 280 px; a double-click makes them
   equal again. The scan view fits itself again when it's in Fit Page or Fit Width.
 - Compare with AI no longer widens the text by itself: the divider does that now.
+
+## (e) Suggest details: the part under the hood
+
+- **The request** is the Swift version's `DetailsSuggester`: its system prompt and schema
+  (description, keywords, and author and date each with value, quoted evidence and basis),
+  `effort: low`, `max_tokens` 16000, streamed like the transcription, with the same
+  refusal and cut-off handling. The text goes as plain text (no image tags, page markers or
+  Markdown marks), cut to its first 45,000 and last 12,000 characters past 60,000.
+- **The text** is the combined document once there is one (Phase 4), until then the pages'
+  texts in order. The language asked for is the details' own, else the set's.
+- **Checking:** an author or date counts only if its quote is in the text sent (whitespace
+  aside) and the value is in the quote; a date must read as a day, a month or a year. Only
+  when the quote is near the start or end of the text (a byline, letterhead, dateline,
+  signature) may it fill an empty field; otherwise it's only shown.
+- **Language:** lingua (the reading's own detector, among the downloaded languages) adds the
+  text's language when it's at least 90 % sure and differs from the one asked for.
+- **Taking it in** (`DocumentMetadata::filling`): empty description, keywords, author, date
+  and language are filled and saved; what would replace written ones comes back to show
+  and accept (`accepting`). Title and source are never touched.
+- The Details sheet with the ✦ Suggest button waits for Hannu's choice (asked).

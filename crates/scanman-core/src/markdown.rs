@@ -173,9 +173,52 @@ pub fn plain_snippet(text: &str) -> String {
         .join(" ")
 }
 
+/// Markdown as plain text, line by line, for sending to Claude: no image tags, page markers
+/// or table rules, table cells separated by tabs, and no heading hashes, list-free emphasis
+/// marks or underline tags. Paragraphs stay apart.
+pub fn plain_text(text: &str) -> String {
+    let lines: Vec<String> = text
+        .split('\n')
+        .filter_map(|line| {
+            if is_image_line(line)
+                || is_table_separator(line)
+                || crate::document_text::page_of_marker_line(line).is_some()
+            {
+                None
+            } else if is_table_line(line) {
+                Some(table_cells(line).join("\t"))
+            } else if heading_level(line).is_some() {
+                Some(heading_text(line).to_owned())
+            } else {
+                Some(line.to_owned())
+            }
+        })
+        .map(|l| l.replace("**", "").replace("<u>", "").replace("</u>", ""))
+        .collect();
+    // Blank runs left by dropped lines become one blank line.
+    let mut out: Vec<&str> = Vec::new();
+    for line in &lines {
+        let blank = trim_spaces(line).is_empty();
+        if blank && out.last().is_none_or(|l| trim_spaces(l).is_empty()) {
+            continue;
+        }
+        out.push(if blank { "" } else { line });
+    }
+    while out.last().is_some_and(|l| l.is_empty()) {
+        out.pop();
+    }
+    out.join("\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plain_text_keeps_lines_and_drops_markup() {
+        let md = "# Otsikko\n\n![Kuva](figure:abc234)\n\nTeksti **lihava** ja <u>alleviivattu</u>.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n";
+        assert_eq!(plain_text(md), "Otsikko\n\nTeksti lihava ja alleviivattu.\n\na\tb\n1\t2");
+    }
 
     #[test]
     fn line_kinds() {
