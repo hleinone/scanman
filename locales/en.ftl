@@ -65,7 +65,6 @@ status-ok = No problems found
 status-warning = Check this page
 status-error = The page may be cut off
 status-image-missing = The image file is missing
-page-edited = Corrected by hand
 
 page-read-again = Read Again
 page-rotate-left = Rotate Left
@@ -76,8 +75,8 @@ page-move-first = Move to First
 page-move-last = Move to Last
 page-remove-title = Remove page { $number }?
 page-remove-detail = Its image goes to the Trash, and its text is removed from the set.
-page-rescan-title = Rescan page { $number }?
-page-rescan-detail = The new scan is read again from scratch, so the text you corrected on this page will be lost.
+page-rescan-title = You've changed page { $number }'s text. Rescan it?
+page-rescan-detail = The new scan is read from scratch, so what you typed on this page is replaced.
 
 ## Scan view
 
@@ -130,7 +129,6 @@ issue-hard-to-read = The text was hard to read, which is common for handwriting.
 
 text-title = Text
 text-empty = No text yet.
-text-saved-help = Your corrections are saved as you type.
 
 ## Scanning
 
@@ -249,8 +247,8 @@ ai-page-text = Page text
 ai-text = AI text
 ai-use = Use AI Text
 ai-use-help = Replace the page's text with the AI text. You can still edit it afterwards.
-ai-use-title = Replace page { $number }'s text with the AI text?
-ai-use-detail = The page's text was corrected by hand, and those corrections will be replaced.
+ai-use-title = You've changed page { $number }'s text. Replace it with Claude's text?
+ai-use-detail = What you typed on this page is replaced. The AI text stays for comparing.
 ai-replace = Replace
 ai-suggest = Improve with AI
 ai-improve-all = Improve All with AI
@@ -372,3 +370,6 @@ preview = Preview
 preview-help = Show the document text as it will be exported: headings, lists, tables and images. It opens where the text was.
 preview-failed = The preview couldn't be made.
 preview-missing-figure = This image has no area yet: mark it on the scan in the text.
+page-read-again-help = Read the page's text from the scan again. Text taken from Claude or typed on this page is replaced by what's read.
+page-read-again-title = You've changed page { $number }'s text. Replace it with the text read again?
+page-read-again-detail = What you typed on this page is replaced by what's read from the scan.

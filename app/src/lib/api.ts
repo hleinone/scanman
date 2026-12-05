@@ -33,7 +33,8 @@ export interface PageRow {
   version: number;
   rect: PageRect;
   status: PageStatus;
-  edited: boolean;
+  /** Its text was typed by hand: replacing it asks first. */
+  typed: boolean;
   detectedLanguage: string | null;
   ai: boolean;
   improving: boolean;
@@ -104,7 +105,8 @@ export interface PageDetail {
   text: string;
   /** Once combined, for a page in the document: its section of the document text, read-only. */
   section: string | null;
-  edited: boolean;
+  /** Its text was typed by hand (not taken from Claude): replacing it asks first. */
+  typed: boolean;
   /** Claude's transcription, kept apart until Use AI Text. */
   aiText: string | null;
   /** While Claude reads the page: characters written so far. */
@@ -219,6 +221,7 @@ export const api = {
   removeFromDocument: (set: SetId) => invoke<void>("remove_from_document", { set }),
   reorderDocument: (set: SetId) => invoke<void>("reorder_document", { set }),
   setDocumentSection: (set: SetId, page: string, text: string) => invoke<void>("set_document_section", { set, page, text }),
+  fillPageGaps: (set: SetId, page: string, text: string) => invoke<void>("fill_page_gaps", { set, page, text }),
   preview: (set: SetId, text: string) => invoke<string>("preview", { set, text }),
   undoDocument: (set: SetId) => invoke<void>("undo_document", { set }),
   openLink: (link: "console" | "billing" | "keys") => invoke<void>("open_link", { link }),

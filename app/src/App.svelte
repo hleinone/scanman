@@ -45,6 +45,7 @@
     | { kind: "deleteSet"; set: SetRow }
     | { kind: "removePage"; page: PageRow }
     | { kind: "rescan"; page: PageRow }
+    | { kind: "readAgain"; page: PageRow }
     | { kind: "useAi"; page: PageDetail; fill: boolean }
     | { kind: "improveAll"; again: boolean }
     | { kind: "combine" }
@@ -387,7 +388,7 @@
     menu = {
       x, y,
       items: [
-        { label: t("page-read-again"), action: () => run(() => api.readPage(set, page.id)), disabled: many || page.status.kind === "imageMissing" },
+        { label: t("page-read-again"), action: () => readAgain(page), disabled: many || page.status.kind === "imageMissing" },
         { label: t("page-rotate-left"), action: () => run(() => api.rotatePage(set, page.id, false)), disabled: many || page.status.kind === "imageMissing", separator: true },
         { label: t("page-rotate-right"), action: () => run(() => api.rotatePage(set, page.id, true)), disabled: many || page.status.kind === "imageMissing" },
         { label: t("page-rescan"), action: () => rescan(page), disabled: many || scanner?.status.kind !== "ready" },
@@ -402,9 +403,16 @@
     if (current && scanner?.status.kind === "ready") void run(() => api.scan(current!.id, null));
   }
 
+  /** Read Again: the recognized text replaces the page's own, after asking if it was typed. */
+  function readAgain(page: PageRow) {
+    if (!current) return;
+    if (page.typed) dialog = { kind: "readAgain", page };
+    else void run(() => api.readPage(current!.id, page.id));
+  }
+
   function rescan(page: PageRow) {
     if (!current) return;
-    if (page.edited) dialog = { kind: "rescan", page };
+    if (page.typed) dialog = { kind: "rescan", page };
     else void run(() => api.scan(current!.id, page.id));
   }
 
@@ -441,6 +449,9 @@
         case "rescan":
           if (current) await api.scan(current.id, d.page.id);
           break;
+        case "readAgain":
+          if (current) await api.readPage(current.id, d.page.id);
+          break;
         case "useAi":
           await api.useAiText(d.page.set, d.page.id);
           if (d.fill && d.page.aiText !== null) filling = { page: d.page, text: d.page.aiText };
@@ -463,7 +474,7 @@
   }
 
   function useAi(page: PageDetail, fill = false) {
-    if (page.edited && page.text !== page.aiText) { dialog = { kind: "useAi", page, fill }; return; }
+    if (page.typed && page.text !== page.aiText) { dialog = { kind: "useAi", page, fill }; return; }
     void run(async () => {
       await api.useAiText(page.set, page.id);
       if (fill && page.aiText !== null) filling = { page, text: page.aiText };
@@ -479,9 +490,8 @@
     filling = null;
     if (!f) return;
     await run(async () => {
-      if (f.section) { await api.setDocumentSection(f.page.set, f.page.id, text); return; }
-      await api.editPageText(f.page.set, f.page.id, text);
-      await api.flushDrafts();
+      if (f.section) await api.setDocumentSection(f.page.set, f.page.id, text);
+      else await api.fillPageGaps(f.page.set, f.page.id, text);
     });
   }
 
@@ -686,8 +696,6 @@
                 disabled={detail.status.kind === "imageMissing"} onclick={() => run(() => api.rotatePage(detail!.set, detail!.id, false))}>↺</button>
               <button class="plain icon" title={t("page-rotate-right")} aria-label={t("page-rotate-right")}
                 disabled={detail.status.kind === "imageMissing"} onclick={() => run(() => api.rotatePage(detail!.set, detail!.id, true))}>↻</button>
-              <button disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
-                onclick={() => run(() => api.readPage(detail!.set, detail!.id))}>{t("page-read-again")}</button>
               <button disabled={scanner?.status.kind !== "ready"} onclick={() => rescan(selectedRow!)}>{t("page-rescan")}</button>
             </div>
             <div class="scan-area">
@@ -725,7 +733,6 @@
                 <span class="muted">{t("detected-language", { language: languageName(detail.detectedLanguage) })}</span>
               {/if}
               <div class="spacer"></div>
-              {#if detail.edited}<span class="badge" title={t("text-saved-help")}>✎ {t("page-edited")}</span>{/if}
               {#if !showAi}
                 <button class="plain icon" title={t("find-and-replace-help")} aria-label={t("find-and-replace")}
                   onclick={() => pageEditor?.find()}>⌕</button>
@@ -743,6 +750,8 @@
                   <button class="ai" class:on={showAi} title={t("ai-compare-help")} onclick={() => (compare = !showAi)}>
                     {showAi ? t("ai-compare-hide") : t("ai-compare")}</button>
                 {/if}
+                <button title={t("page-read-again-help")} disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
+                  onclick={() => readAgain(selectedRow!)}>{t("page-read-again")}</button>
                 <button class="ai" title={t("ai-improve-help")} disabled={detail.status.kind === "imageMissing"}
                   onclick={() => improve(detail!)}>✦ {t("ai-improve")}</button>
               {/if}
@@ -872,6 +881,9 @@
 {:else if dialog?.kind === "combineAgain"}
   <Dialog title={t("combine-again-title")} detail={t("combine-again-detail")} confirm={t("document-combine-again")}
     confirmKind="danger" onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
+{:else if dialog?.kind === "readAgain"}
+  <Dialog title={t("page-read-again-title", { number: dialog.page.number })} detail={t("page-read-again-detail")} confirm={t("ai-replace")}
+    onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
 {:else if dialog?.kind === "rescan"}
   <Dialog title={t("page-rescan-title", { number: dialog.page.number })} detail={t("page-rescan-detail")} confirm={t("rescan")}
     onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
@@ -904,7 +916,6 @@
   .scan-area { flex: 1; position: relative; min-height: 120px; }
   .scan-pane :global(.issues) { border-top: 1px solid var(--line); flex: none; }
   .text-area { flex: 1; position: relative; min-height: 0; }
-  .badge { font-size: 12px; color: var(--accent); }
   .ai-progress { color: var(--ai); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .ai-spark { color: var(--ai); }
   .ai-progress .ai-spark { display: inline-block; animation: pulse 1.2s ease-in-out infinite; }

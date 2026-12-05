@@ -255,6 +255,7 @@ impl DocumentSet {
         page.image_version += 1;
         page.clear_reading();
         page.edited_text = None;
+        page.typed = false;
         page.figures.clear();
         page.crop = None;
         page.fitted = None;
@@ -455,11 +456,29 @@ impl DocumentSet {
         self.save()
     }
 
-    /// Makes the AI text the page's text (it can still be edited after).
+    /// Makes the AI text the page's text (it can still be edited after); it isn't typed.
     pub fn use_ai_text(&mut self, id: Uuid) -> Result<()> {
         let index = self.index(id).ok_or(Error::NoPage(id))?;
         let Some(ai) = self.manifest.pages[index].ai_text.clone() else { return Ok(()) };
         let edited = self.manifest.pages[index].edited_text_for_draft(&ai);
+        self.manifest.pages[index].typed = false;
+        self.set_edited_text(id, edited)
+    }
+
+    /// Forgets the page's own text (typed or from Claude), so it's the recognized text again:
+    /// Read Again.
+    pub fn use_recognized_text(&mut self, id: Uuid) -> Result<()> {
+        let index = self.index(id).ok_or(Error::NoPage(id))?;
+        self.manifest.pages[index].typed = false;
+        self.set_edited_text(id, None)
+    }
+
+    /// Text typed in the editor: the page's text, marked typed unless it's just the
+    /// recognized text.
+    pub fn set_typed_text(&mut self, id: Uuid, text: &str) -> Result<()> {
+        let index = self.index(id).ok_or(Error::NoPage(id))?;
+        let edited = self.manifest.pages[index].edited_text_for_draft(text);
+        self.manifest.pages[index].typed = edited.is_some();
         self.set_edited_text(id, edited)
     }
 

@@ -126,7 +126,6 @@
       <div class="caption" title={statusText(page.status)}>
         <StatusIcon status={page.status} />
         <span>{t("page-number", { number: page.number })}</span>
-        {#if page.edited}<span class="edited" title={t("page-edited")}>✎</span>{/if}
         {#if page.improving}<span class="ai-mark busy" title={t("ai-improving-mark")}>✦</span>
         {:else if page.ai}<span class="ai-mark" title={t("ai-mark")}>✦</span>{/if}
       </div>
@@ -147,8 +146,7 @@
   .caption { display: flex; gap: 6px; align-items: center; justify-content: center; margin-top: 6px; font-variant-numeric: tabular-nums; }
   .selected :global(.icon.notRead) { background: rgba(255, 255, 255, 0.5); }
   .selected :global(.icon.reading) { color: white; }
-  .edited { font-size: 12px; opacity: 0.8; }
-  .ai-mark { font-size: 12px; color: var(--ai); }
+  .ai-mark { font-size: 15px; line-height: 16px; color: var(--ai); }
   .selected .ai-mark { color: white; }
   .ai-mark.busy { animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.3; } }

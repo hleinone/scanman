@@ -318,6 +318,11 @@ async fn set_document_section(app: State<'_, App>, set: String, page: Uuid, text
 }
 
 #[tauri::command]
+async fn fill_page_gaps(app: State<'_, App>, set: String, page: Uuid, text: String) -> AppResult<()> {
+    app.fill_page_gaps(&set, page, &text)
+}
+
+#[tauri::command]
 async fn preview(app: State<'_, App>, set: String, text: String) -> AppResult<String> {
     app.preview(&set, &text)
 }
@@ -510,6 +515,7 @@ fn main() {
             set_document_section,
             undo_document,
             preview,
+            fill_page_gaps,
             open_link,
         ])
         .build(tauri::generate_context!())

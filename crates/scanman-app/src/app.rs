@@ -642,7 +642,7 @@ impl App {
                     version: p.image_version,
                     rect: p.page_rect(),
                     status: state.status(set, &id, p),
-                    edited: p.edited_text.is_some(),
+                    typed: p.typed,
                     detected_language: p.detected_language.as_ref().map(|l| l.to_string()),
                     ai: p.ai_text.is_some(),
                     improving: {
@@ -721,7 +721,7 @@ impl App {
             edges,
             text: state.drafts.get(&job).map(|d| d.text.clone()).unwrap_or_else(|| p.text()),
             section: state.document_section(set, page),
-            edited: p.edited_text.is_some() || state.drafts.get(&job).is_some_and(|d| d.text != p.recognized_text()),
+            typed: state.drafts.get(&job).map_or(p.typed, |d| d.text != p.text() || p.typed),
             ai_text: p.ai_text.clone(),
             improving: state.improving.get(&job).map(|i| i.chars),
             ai_waiting: state.ai_queue.contains(&job),
@@ -749,10 +749,12 @@ impl App {
             .map_err(|e| AppError::new(ErrorCode::ImageFailed, e))
     }
 
-    /// Reads a page (again).
+    /// Reads a page again: its own text (typed, or from Claude) goes, the recognized text
+    /// is its text again (the UI asks first when it was typed).
     pub fn read_page(&self, set: &str, page: Uuid) -> AppResult<()> {
+        self.flush_drafts();
         let mut state = self.lock();
-        state.page(set, page)?;
+        state.set_mut(set)?.use_recognized_text(page)?;
         if state.enqueue(Job { set: set.to_owned(), page }) {
             self.shared.work.notify_one();
             self.emit_reading(&state);
@@ -802,10 +804,10 @@ impl App {
             let Ok(set) = state.set_mut(&job.set) else { continue };
             let Some(page) = set.page(job.page) else { continue };
             let edited = page.edited_text_for_draft(&draft.text);
-            if edited == page.edited_text {
+            if edited == page.edited_text && page.typed == edited.is_some() {
                 continue;
             }
-            match set.set_edited_text(job.page, edited) {
+            match set.set_typed_text(job.page, &draft.text) {
                 Ok(()) => changed.push(job),
                 Err(e) => self.emit(Event::Error(AppError::from(e))),
             }
@@ -816,6 +818,20 @@ impl App {
             self.emit(Event::Page { set: job.set.clone(), page: job.page });
             self.emit(Event::Set { set: job.set });
         }
+    }
+
+    /// The page's text with its gaps filled: saved now, and not counted as typed (a typed
+    /// text stays typed).
+    pub fn fill_page_gaps(&self, set: &str, page: Uuid, text: &str) -> AppResult<()> {
+        let mut state = self.lock();
+        state.drafts.remove(&Job { set: set.to_owned(), page });
+        let s = state.set_mut(set)?;
+        let edited = s.page(page).ok_or_else(|| AppError::new(ErrorCode::NoPage, page))?.edited_text_for_draft(text);
+        s.set_edited_text(page, edited)?;
+        drop(state);
+        self.emit(Event::Page { set: set.to_owned(), page });
+        self.emit(Event::Set { set: set.to_owned() });
+        Ok(())
     }
 
     /// Dismisses or restores a page-check issue.

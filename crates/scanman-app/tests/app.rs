@@ -192,7 +192,7 @@ fn a_scanned_page_is_added_read_and_checked() {
     h.wait("the page to be read", || h.statuses(&set) == [PageStatus::Ok]);
     let detail = h.app.page(&set, page).unwrap();
     assert_eq!(detail.text, "Ensimmäinen rivi\nToinen rivi");
-    assert!(!detail.edited);
+    assert!(!detail.typed);
     assert!(detail.issues.is_empty());
     let events = h.events();
     assert!(events.contains(&Event::Scanned { set: set.clone(), page, select: true }), "the first page is selected");
@@ -284,14 +284,14 @@ fn typed_text_is_saved_shortly_after_typing_stops() {
     h.wait("reading", || h.statuses(&set) == [PageStatus::Ok]);
     h.app.edit_page_text(&set, page, "Korjattu rivi".into()).unwrap();
     let detail = h.app.page(&set, page).unwrap();
-    assert_eq!((detail.text.as_str(), detail.edited), ("Korjattu rivi", true), "shown before it's saved");
+    assert_eq!((detail.text.as_str(), detail.typed), ("Korjattu rivi", true), "shown before it's saved");
     let manifest = h.dir.path().join("library/Teksti/scanman.json");
     h.wait("the autosave", || std::fs::read_to_string(&manifest).unwrap().contains("Korjattu rivi"));
     // Typing the recognized text back clears the edit.
     h.app.edit_page_text(&set, page, "Ensimmäinen rivi\nToinen rivi".into()).unwrap();
     h.app.flush_drafts();
     assert!(!std::fs::read_to_string(&manifest).unwrap().contains("Korjattu rivi"));
-    assert!(!h.app.page(&set, page).unwrap().edited);
+    assert!(!h.app.page(&set, page).unwrap().typed);
 }
 
 #[test]
@@ -353,13 +353,13 @@ fn a_rescan_replaces_the_image_and_its_text() {
     h.wait("reading", || h.statuses(&set) == [PageStatus::Ok]);
     h.app.edit_page_text(&set, page, "Oma teksti".into()).unwrap();
     h.app.flush_drafts();
-    assert!(h.app.page(&set, page).unwrap().edited);
+    assert!(h.app.page(&set, page).unwrap().typed);
     h.app.scan(&set, Some(page)).unwrap();
     h.wait("the new image", || h.app.page(&set, page).unwrap().version == 1);
     h.wait("reading", || h.statuses(&set) == [PageStatus::Ok]);
     let detail = h.app.page(&set, page).unwrap();
     assert_eq!(detail.text, "Ensimmäinen rivi\nToinen rivi");
-    assert!(!detail.edited);
+    assert!(!detail.typed);
     assert_eq!(h.pages(&set), [page]);
 }
 
@@ -570,7 +570,7 @@ fn improving_with_ai_keeps_claudes_text_apart_until_used() {
 
     h.app.use_ai_text(&set, page).unwrap();
     let detail = h.app.page(&set, page).unwrap();
-    assert_eq!((detail.text.as_str(), detail.edited), (ai.as_str(), true));
+    assert_eq!((detail.text.as_str(), detail.typed), (ai.as_str(), false), "Claude's text isn't typed");
 
     h.api.push(MockReply::events(&[
         ("message_start", serde_json::json!({"type": "message_start", "message": {}})),
@@ -748,4 +748,24 @@ fn the_preview_renders_the_text_with_the_sets_image_areas() {
     assert!(html.contains("class=\"page-marker\" data-page=\"2\""), "{html}");
     assert!(html.contains("<span class=\"missing-figure\" data-figure=\"eiole\">Kartta</span>"), "{html}");
     assert_eq!(h.app.preview("ei-ole", "").unwrap_err().code, ErrorCode::NoSet);
+}
+
+#[test]
+fn read_again_goes_back_to_the_recognized_text_and_filling_gaps_isnt_typing() {
+    let h = Harness::new();
+    let set = h.set("Lue uudelleen");
+    let page = h.scan(&set);
+    h.wait("reading", || h.statuses(&set) == [PageStatus::Ok]);
+    h.app.edit_page_text(&set, page, "Oma [?] teksti".into()).unwrap();
+    h.app.flush_drafts();
+    assert!(h.app.page(&set, page).unwrap().typed);
+    h.app.fill_page_gaps(&set, page, "Oma hyvä teksti").unwrap();
+    let detail = h.app.page(&set, page).unwrap();
+    assert_eq!((detail.text.as_str(), detail.typed), ("Oma hyvä teksti", true), "typed stays typed");
+    h.app.read_page(&set, page).unwrap();
+    h.wait("reading", || h.statuses(&set) == [PageStatus::Ok]);
+    let detail = h.app.page(&set, page).unwrap();
+    assert_eq!((detail.text.as_str(), detail.typed), ("Ensimmäinen rivi\nToinen rivi", false));
+    h.app.fill_page_gaps(&set, page, "Ensimmäinen rivi\nToinen rivi täytetty").unwrap();
+    assert!(!h.app.page(&set, page).unwrap().typed, "filling gaps isn't typing");
 }

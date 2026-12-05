@@ -65,7 +65,6 @@ status-ok = Ongelmia ei löytynyt
 status-warning = Tarkista tämä sivu
 status-error = Sivu voi olla rajautunut
 status-image-missing = Kuvatiedosto puuttuu
-page-edited = Korjattu käsin
 
 page-read-again = Lue uudelleen
 page-rotate-left = Käännä vasemmalle
@@ -76,8 +75,8 @@ page-move-first = Siirrä ensimmäiseksi
 page-move-last = Siirrä viimeiseksi
 page-remove-title = Poistetaanko sivu { $number }?
 page-remove-detail = Sen kuva siirtyy roskakoriin, ja sen teksti poistetaan kokoelmasta.
-page-rescan-title = Skannataanko sivu { $number } uudelleen?
-page-rescan-detail = Uusi skannaus luetaan alusta, joten tälle sivulle korjaamasi teksti menetetään.
+page-rescan-title = Olet muuttanut sivun { $number } tekstiä. Skannataanko se uudelleen?
+page-rescan-detail = Uusi skannaus luetaan alusta, joten tälle sivulle kirjoittamasi teksti korvataan.
 
 ## Scan view
 
@@ -130,7 +129,6 @@ issue-hard-to-read = Tekstiä oli vaikea lukea, mikä on tavallista käsialalle.
 
 text-title = Teksti
 text-empty = Ei vielä tekstiä.
-text-saved-help = Korjauksesi tallentuvat kirjoittaessasi.
 
 ## Scanning
 
@@ -249,8 +247,8 @@ ai-page-text = Sivun teksti
 ai-text = Tekoälyn teksti
 ai-use = Käytä tekoälyn tekstiä
 ai-use-help = Korvaa sivun teksti tekoälyn tekstillä. Voit muokata sitä vielä jälkikäteen.
-ai-use-title = Korvataanko sivun { $number } teksti tekoälyn tekstillä?
-ai-use-detail = Sivun tekstiä on korjattu käsin, ja korjaukset korvautuvat.
+ai-use-title = Olet muuttanut sivun { $number } tekstiä. Korvataanko se Clauden tekstillä?
+ai-use-detail = Tälle sivulle kirjoittamasi teksti korvataan. Tekoälyn teksti jää vertailtavaksi.
 ai-replace = Korvaa
 ai-suggest = Paranna tekoälyllä
 ai-improve-all = Paranna kaikki tekoälyllä
@@ -372,3 +370,6 @@ preview = Esikatselu
 preview-help = Näytä asiakirjan teksti sellaisena kuin se viedään: otsikot, luettelot, taulukot ja kuvat. Se avautuu siitä kohdasta, jossa teksti oli.
 preview-failed = Esikatselua ei voitu tehdä.
 preview-missing-figure = Tällä kuvalla ei ole vielä rajausta: rajaa se skannauksesta tekstin puolella.
+page-read-again-help = Lue sivun teksti skannauksesta uudelleen. Clauden tai sinun tälle sivulle kirjoittama teksti korvataan luetulla.
+page-read-again-title = Olet muuttanut sivun { $number } tekstiä. Korvataanko se uudelleen luetulla tekstillä?
+page-read-again-detail = Tälle sivulle kirjoittamasi teksti korvataan skannauksesta luetulla.

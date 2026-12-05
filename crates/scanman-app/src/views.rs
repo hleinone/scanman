@@ -49,7 +49,8 @@ pub struct PageRow {
     /// shows only it.
     pub rect: PageRect,
     pub status: PageStatus,
-    pub edited: bool,
+    /// Its text was typed by hand: replacing it asks first.
+    pub typed: bool,
     pub detected_language: Option<String>,
     /// Claude's text is there to compare with.
     pub ai: bool,
@@ -181,8 +182,9 @@ pub struct PageDetail {
     /// Once combined, for a page in the document: its section of the document text, shown
     /// read-only (the text is edited in the document).
     pub section: Option<String>,
-    /// Text corrected by hand (or taken from Claude): rescanning loses it.
-    pub edited: bool,
+    /// Its text was typed by hand (not taken from Claude): Read Again, Use AI Text and
+    /// Rescan ask before replacing it.
+    pub typed: bool,
     /// Claude's transcription, kept apart until Use AI Text: turning the page or rescanning
     /// loses it.
     pub ai_text: Option<String>,
