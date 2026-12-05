@@ -195,3 +195,13 @@ pub struct LanguageChoice {
     /// What's left to download, in bytes.
     pub size: u64,
 }
+
+/// AI assist's key, for Settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiKeyView {
+    /// A key is saved in the keyring.
+    pub saved: bool,
+    /// No key is saved, but the Swift version has one that can be taken over.
+    pub legacy: bool,
+}

@@ -196,3 +196,42 @@ error-no-detection-languages = Detect automatically needs downloaded languages. 
 error-download-failed = The language model couldn't be downloaded. Check the internet connection and try again.
 error-image-failed = The page image couldn't be changed.
 error-details = Details: { $detail }
+error-ai-no-key = Add your API key first: Settings (⌘,) → AI assist.
+error-ai-invalid-key = The API key was rejected. Check it in Settings → AI assist.
+error-ai-forbidden = The API key isn't allowed to do this. Check its workspace and limits in the Claude Console.
+error-ai-rate-limited = Claude rate limited the request. Try again shortly.
+error-ai-overloaded = Claude is busy. Try again in a moment.
+error-ai-api = The Claude API returned an error.
+error-ai-connection = The Claude API couldn't be reached. Check the internet connection.
+error-ai-refused = { $detail ->
+    [cyber] Claude declined to read this page: its safety checks took it to be about cybersecurity.
+    [bio] Claude declined to read this page: its safety checks took it to be about biology.
+   *[other] Claude declined to read this page.
+}
+error-ai-too-long = Claude's reply was cut off, as the page is too long to read in one go.
+error-ai-bad-response = Claude's reply couldn't be read.
+error-ai-cancelled = Stopped.
+error-ai-keyring = The key couldn't be read from or saved to the system's keychain.
+
+settings-title = Settings
+ai-assist = AI assist
+ai-assist-help = Improve with AI sends a page image to Anthropic's Claude, which reads it again: best for handwriting and hard pages. It needs your own API key.
+ai-key-steps = To get an API key:
+ai-key-step-1 = Sign in or create an account in the Claude Console.
+ai-key-step-2 = Add credit under Billing. The API is pay as you go and separate from a Claude.ai subscription.
+ai-key-step-3 = Open API keys, click Create key and name it, for example Scanman 2.
+ai-key-step-4 = Copy the key (it starts with sk-ant- and is shown only once), paste it below and click Save.
+ai-link-console = Claude Console
+ai-link-billing = Billing
+ai-link-keys = API keys
+ai-key = API key
+ai-key-saved = Key saved in the system's keychain
+ai-key-none = No key saved
+ai-key-save = Save
+ai-key-test = Test Key
+ai-key-test-help = Checks the key with Anthropic. Nothing is generated, so it costs nothing.
+ai-key-testing = Testing…
+ai-key-works = Key works
+ai-key-legacy = Use the Key from Scanman
+ai-key-legacy-help = Scanman, the earlier version, has a key saved. The system asks your permission to read it.
+ai-assist-footer = Page images are sent to Anthropic's Claude API only when you press Improve with AI, and each page costs a small amount. Testing the key costs nothing.

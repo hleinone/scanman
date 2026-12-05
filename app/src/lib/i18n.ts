@@ -54,3 +54,8 @@ export function megabytes(bytes: number): string {
   const mb = bytes / 1_000_000;
   return `${mb.toLocaleString(locale, { maximumFractionDigits: mb < 10 ? 1 : 0 })} MB`;
 }
+
+/** An error from the Rust side in the UI's language (its detail may pick the wording). */
+export function errorMessage(e: { code: string; detail: string }): string {
+  return t(`error-${e.code.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())}`, { detail: e.detail });
+}

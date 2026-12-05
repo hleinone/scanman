@@ -196,3 +196,42 @@ error-no-detection-languages = Automaattinen tunnistus tarvitsee ladattuja kieli
 error-download-failed = Kielimallia ei voitu ladata. Tarkista internetyhteys ja yritä uudelleen.
 error-image-failed = Sivun kuvaa ei voitu muuttaa.
 error-details = Tiedot: { $detail }
+error-ai-no-key = Lisää ensin API-avaimesi: Asetukset (⌘,) → Tekoälyapu.
+error-ai-invalid-key = API-avain hylättiin. Tarkista se kohdassa Asetukset → Tekoälyapu.
+error-ai-forbidden = API-avaimella ei voi tehdä tätä. Tarkista sen työtila ja rajat Claude Consolessa.
+error-ai-rate-limited = Claude rajoitti pyyntöjen määrää. Yritä pian uudelleen.
+error-ai-overloaded = Claude on ruuhkautunut. Yritä hetken kuluttua uudelleen.
+error-ai-api = Claude-rajapinta palautti virheen.
+error-ai-connection = Claude-rajapintaan ei saatu yhteyttä. Tarkista internetyhteys.
+error-ai-refused = { $detail ->
+    [cyber] Claude kieltäytyi lukemasta tätä sivua: sen turvatarkistukset pitivät sitä kyberturvallisuutta koskevana.
+    [bio] Claude kieltäytyi lukemasta tätä sivua: sen turvatarkistukset pitivät sitä biologiaa koskevana.
+   *[other] Claude kieltäytyi lukemasta tätä sivua.
+}
+error-ai-too-long = Clauden vastaus katkesi, koska sivu on liian pitkä luettavaksi kerralla.
+error-ai-bad-response = Clauden vastausta ei voitu lukea.
+error-ai-cancelled = Keskeytetty.
+error-ai-keyring = Avainta ei voitu lukea järjestelmän avainnipusta tai tallentaa sinne.
+
+settings-title = Asetukset
+ai-assist = Tekoälyapu
+ai-assist-help = Paranna tekoälyllä lähettää sivun kuvan Anthropicin Claudelle, joka lukee sen uudelleen: paras käsialalle ja vaikeille sivuille. Se tarvitsee oman API-avaimesi.
+ai-key-steps = API-avaimen hankkiminen:
+ai-key-step-1 = Kirjaudu sisään tai luo tili Claude Consolessa.
+ai-key-step-2 = Lisää saldoa kohdassa Billing. Rajapinnan käyttö maksetaan käytön mukaan, eikä se sisälly Claude.ai-tilaukseen.
+ai-key-step-3 = Avaa API keys, klikkaa Create key ja anna avaimelle nimi, esimerkiksi Scanman 2.
+ai-key-step-4 = Kopioi avain (se alkaa sk-ant- ja näytetään vain kerran), liitä se alle ja klikkaa Tallenna.
+ai-link-console = Claude Console
+ai-link-billing = Billing
+ai-link-keys = API keys
+ai-key = API-avain
+ai-key-saved = Avain on tallennettu järjestelmän avainnippuun
+ai-key-none = Avainta ei ole tallennettu
+ai-key-save = Tallenna
+ai-key-test = Testaa avain
+ai-key-test-help = Tarkistaa avaimen Anthropicilta. Mitään ei tuoteta, joten se ei maksa mitään.
+ai-key-testing = Testataan…
+ai-key-works = Avain toimii
+ai-key-legacy = Käytä Scanmanin avainta
+ai-key-legacy-help = Aiempaan Scanmaniin on tallennettu avain. Järjestelmä kysyy lupaasi sen lukemiseen.
+ai-assist-footer = Sivujen kuvat lähetetään Anthropicin Claude-rajapintaan vain, kun painat Paranna tekoälyllä, ja jokainen sivu maksaa pienen summan. Avaimen testaaminen ei maksa mitään.

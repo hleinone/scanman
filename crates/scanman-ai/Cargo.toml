@@ -1,0 +1,27 @@
+[package]
+name = "scanman-ai"
+description = "Scanman's AI assist: Anthropic's Claude API (Messages API over plain HTTP) and the API key in the system's keyring"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+keyring = "4.2.0"
+ureq = "3"
+serde_json.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3"
+
+[dev-dependencies]
+scanman-ai = { path = ".", features = ["mock"] }
+
+[lints]
+workspace = true
+
+[features]
+# A tiny HTTP server answering with canned replies, for tests (no real API calls).
+mock = []

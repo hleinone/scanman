@@ -54,6 +54,24 @@ pub enum ErrorCode {
     NoDetectionLanguages,
     DownloadFailed,
     ImageFailed,
+    /// AI assist: no API key saved.
+    AiNoKey,
+    /// The key was rejected (401).
+    AiInvalidKey,
+    /// The key may not do this (403).
+    AiForbidden,
+    AiRateLimited,
+    AiOverloaded,
+    /// Another HTTP error from the API; the detail has the status and message.
+    AiApi,
+    AiConnection,
+    /// Claude declined; the detail is the refusal category (may be empty).
+    AiRefused,
+    AiTooLong,
+    AiBadResponse,
+    AiCancelled,
+    /// The keyring couldn't be used.
+    AiKeyring,
 }
 
 /// An error for the UI: a code it words in its language, the page it concerns (its number)
@@ -75,6 +93,28 @@ impl AppError {
     pub fn on_page(mut self, number: Option<usize>) -> Self {
         self.page = number;
         self
+    }
+}
+
+impl From<scanman_ai::AiError> for AppError {
+    fn from(e: scanman_ai::AiError) -> Self {
+        use scanman_ai::AiError as E;
+        let message = |m: &Option<String>| m.clone().unwrap_or_default();
+        match &e {
+            E::NoKey => Self::new(ErrorCode::AiNoKey, ""),
+            E::InvalidKey(m) => Self::new(ErrorCode::AiInvalidKey, message(m)),
+            E::Forbidden(m) => Self::new(ErrorCode::AiForbidden, message(m)),
+            E::RateLimited(m) => Self::new(ErrorCode::AiRateLimited, message(m)),
+            E::Overloaded(m) => Self::new(ErrorCode::AiOverloaded, message(m)),
+            E::Api { .. } => Self::new(ErrorCode::AiApi, &e),
+            E::Connection(m) => Self::new(ErrorCode::AiConnection, m),
+            E::Refused { category } => Self::new(ErrorCode::AiRefused, category.clone().unwrap_or_default()),
+            E::TooLong => Self::new(ErrorCode::AiTooLong, ""),
+            E::BadResponse(m) => Self::new(ErrorCode::AiBadResponse, m),
+            E::Cancelled => Self::new(ErrorCode::AiCancelled, ""),
+            E::Keyring(m) => Self::new(ErrorCode::AiKeyring, m),
+            E::Image(m) => Self::new(ErrorCode::ImageFailed, m),
+        }
     }
 }
 

@@ -8,6 +8,8 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use image::GrayImage;
+use scanman_ai::mock::{MockReply, MockServer};
+use scanman_ai::{Claude, KeyStore, MemoryKeys, Retry};
 use scanman_app::views::{PageFit, PageStatus, ScannerStatus};
 use scanman_app::{App, AppConfig, ErrorCode, Event, Models};
 use scanman_core::TextLanguage;
@@ -95,6 +97,9 @@ struct Harness {
     _scanner: FakeBackend,
     ocr: Arc<FakeOcr>,
     models: Arc<FakeModels>,
+    /// Answers the application's requests to the Claude API with canned replies.
+    api: MockServer,
+    keys: Arc<MemoryKeys>,
 }
 
 impl Harness {
@@ -103,7 +108,13 @@ impl Harness {
     }
 
     fn with_scanner(scanner: FakeBackend) -> Self {
+        Self::with(scanner, MemoryKeys::default())
+    }
+
+    fn with(scanner: FakeBackend, keys: MemoryKeys) -> Self {
         let dir = tempfile::tempdir().unwrap();
+        let api = MockServer::start(Vec::new());
+        let keys = Arc::new(keys);
         let models = Arc::new(FakeModels::default());
         let ocr = Arc::new(FakeOcr {
             models: models.clone(),
@@ -124,11 +135,17 @@ impl Harness {
                 models: models.clone(),
                 readers: 2,
                 look_for_scanners: Duration::from_millis(50),
+                claude: Arc::new(Claude::new(&api.url).with_retry(Retry {
+                    max: 2,
+                    base: Duration::from_millis(5),
+                    max_wait: Duration::from_millis(20),
+                })),
+                keys: keys.clone(),
             },
             Arc::new(move |event| _ = tx.lock().unwrap().send(event)),
         )
         .unwrap();
-        Self { app, events: Mutex::new(rx), dir, _scanner: scanner, ocr, models }
+        Self { app, events: Mutex::new(rx), dir, _scanner: scanner, ocr, models, api, keys }
     }
 
     fn set(&self, name: &str) -> String {
@@ -473,4 +490,39 @@ fn opening_a_set_reads_its_unread_pages() {
     h.app.open_set(&set).unwrap();
     assert_eq!(h.app.reading().waiting[0].pages, 1);
     assert_eq!(h.app.reading().active, 0);
+}
+
+// MARK: AI assist
+
+#[test]
+fn the_api_key_is_saved_tested_and_removed() {
+    let h = Harness::new();
+    assert_eq!((h.app.ai_key().saved, h.app.ai_key().legacy), (false, false));
+    assert_eq!(h.app.test_ai_key(None).unwrap_err().code, ErrorCode::AiNoKey);
+    assert!(h.api.requests().is_empty(), "nothing sent without a key");
+
+    h.api.push(MockReply::error(401, "invalid x-api-key"));
+    let error = h.app.test_ai_key(Some("  sk-ant-typed  ")).unwrap_err();
+    assert_eq!((error.code, error.detail.as_str()), (ErrorCode::AiInvalidKey, "invalid x-api-key"));
+    assert_eq!(h.api.requests()[0].header("x-api-key"), Some("sk-ant-typed"), "a typed key is tested as typed");
+
+    h.app.save_ai_key(" sk-ant-saved\n").unwrap();
+    assert_eq!(h.keys.get().unwrap().as_deref(), Some("sk-ant-saved"));
+    assert!(h.app.ai_key().saved);
+    h.api.push(MockReply::json(200, serde_json::json!({"id": "claude-opus-5-5"})));
+    h.app.test_ai_key(None).unwrap();
+    assert_eq!(h.api.requests()[1].header("x-api-key"), Some("sk-ant-saved"));
+
+    h.app.remove_ai_key().unwrap();
+    assert!(!h.app.ai_key().saved && h.keys.get().unwrap().is_none());
+    assert_eq!(h.app.save_ai_key("   ").unwrap_err().code, ErrorCode::AiNoKey);
+}
+
+#[test]
+fn the_swift_versions_key_can_be_taken_over() {
+    let h = Harness::with(FakeBackend::instant(), MemoryKeys::with_legacy("sk-ant-from-swift"));
+    assert_eq!((h.app.ai_key().saved, h.app.ai_key().legacy), (false, true));
+    h.app.use_legacy_ai_key().unwrap();
+    assert_eq!(h.keys.get().unwrap().as_deref(), Some("sk-ant-from-swift"));
+    assert_eq!((h.app.ai_key().saved, h.app.ai_key().legacy), (true, false), "offered only while no key is saved");
 }

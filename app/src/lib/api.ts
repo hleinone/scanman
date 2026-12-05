@@ -91,7 +91,12 @@ export interface LanguageChoice { tag: string; model: string | null; downloaded:
 export type ErrorCode =
   | "library" | "noSet" | "noPage" | "setExists" | "save" | "scannerBusy" | "noScanner"
   | "scannerDisconnected" | "scanFailed" | "readFailed" | "unsupportedLanguage"
-  | "unsupportedScript" | "noDetectionModels" | "noDetectionLanguages" | "downloadFailed" | "imageFailed";
+  | "unsupportedScript" | "noDetectionModels" | "noDetectionLanguages" | "downloadFailed" | "imageFailed"
+  | "aiNoKey" | "aiInvalidKey" | "aiForbidden" | "aiRateLimited" | "aiOverloaded" | "aiApi" | "aiConnection"
+  | "aiRefused" | "aiTooLong" | "aiBadResponse" | "aiCancelled" | "aiKeyring";
+
+/** AI assist's key: whether one is saved, and whether the Swift version's can be taken over. */
+export interface AiKeyView { saved: boolean; legacy: boolean }
 
 export interface AppError { code: ErrorCode; page: number | null; detail: string }
 
@@ -139,6 +144,12 @@ export const api = {
     invoke<void>("set_scan_settings", { dpi, color, scanner }),
   scan: (set: SetId, replace: string | null) => invoke<void>("scan", { set, replace }),
   cancelScan: () => invoke<void>("cancel_scan"),
+  aiKey: () => invoke<AiKeyView>("ai_key"),
+  saveAiKey: (key: string) => invoke<void>("save_ai_key", { key }),
+  removeAiKey: () => invoke<void>("remove_ai_key"),
+  useLegacyAiKey: () => invoke<void>("use_legacy_ai_key"),
+  testAiKey: (draft: string | null) => invoke<void>("test_ai_key", { draft }),
+  openLink: (link: "console" | "billing" | "keys") => invoke<void>("open_link", { link }),
 };
 
 export function onEvent(handler: (e: AppEvent) => void): Promise<UnlistenFn> {

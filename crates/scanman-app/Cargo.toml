@@ -12,12 +12,15 @@ scanman-core = { path = "../scanman-core" }
 scanman-image = { path = "../scanman-image" }
 scanman-ocr = { path = "../scanman-ocr" }
 scanman-scan = { path = "../scanman-scan" }
+scanman-ai = { path = "../scanman-ai" }
 serde.workspace = true
 serde_json.workspace = true
 uuid.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+scanman-ai = { path = "../scanman-ai", features = ["mock"] }
+serde_json.workspace = true
 tempfile.workspace = true
 image = { version = "0.25", default-features = false }
 

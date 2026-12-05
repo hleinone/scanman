@@ -9,12 +9,13 @@
     type AppError, type AppEvent, type LanguageChoice, type PageDetail, type PageRow,
     type ReadingView, type ScannerView, type SetId, type SetRow, type SetView,
   } from "./lib/api";
-  import { languageName, locale, megabytes, t } from "./lib/i18n";
+  import { errorMessage, languageName, locale, megabytes, t } from "./lib/i18n";
   import { statusText } from "./lib/issues";
   import Dialog from "./lib/Dialog.svelte";
   import IssueList from "./lib/IssueList.svelte";
   import LanguagePicker from "./lib/LanguagePicker.svelte";
   import ManageLanguages from "./lib/ManageLanguages.svelte";
+  import AiSettings from "./lib/AiSettings.svelte";
   import Menu, { type MenuItem } from "./lib/Menu.svelte";
   import PageList from "./lib/PageList.svelte";
   import ScanButton from "./lib/ScanButton.svelte";
@@ -41,6 +42,7 @@
     | { kind: "removePage"; page: PageRow }
     | { kind: "rescan"; page: PageRow };
   let dialog = $state<DialogState | null>(null);
+  let settingsOpen = $state(false);
 
   /** The page shown in each set, to come back to it. */
   const shownPages = new Map<SetId, string>();
@@ -55,7 +57,7 @@
   }
 
   function errorText(e: AppError): string {
-    const message = t(`error-${e.code.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())}`);
+    const message = errorMessage(e);
     return e.page ? t("error-on-page", { number: e.page, message }) : message;
   }
 
@@ -165,7 +167,10 @@
         manager = { preselect: [languages.some((l) => l.tag === locale) ? locale : "en"] };
       }
     });
-    const menuEvents = listen<string>("scanman-menu", (e) => { if (e.payload === "manageLanguages") manager = {}; });
+    const menuEvents = listen<string>("scanman-menu", (e) => {
+      if (e.payload === "manageLanguages") manager = {};
+      if (e.payload === "settings") settingsOpen = true;
+    });
     return () => {
       void unlisten.then((f) => f());
       void menuEvents.then((f) => f());
@@ -260,7 +265,7 @@
   }
 
   function key(e: KeyboardEvent) {
-    if (dialog || menu) return;
+    if (dialog || menu || settingsOpen || manager) return;
     if (e.metaKey && e.shiftKey && e.key.toLowerCase() === "s") { e.preventDefault(); scan(); }
     const inList = (e.target as HTMLElement | null)?.closest?.(".pages");
     if (inList && (e.key === "Backspace" || e.key === "Delete") && selectedRow && !extra.length) {
@@ -428,6 +433,10 @@
   <ManageLanguages {languages} {reading} preselect={manager.preselect}
     ondownload={(models) => models.forEach(download)} onremove={(model) => run(() => api.removeModel(model))}
     onclose={() => (manager = null)} />
+{/if}
+
+{#if settingsOpen}
+  <AiSettings onclose={() => (settingsOpen = false)} />
 {/if}
 
 {#if dialog?.kind === "newSet"}

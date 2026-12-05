@@ -8,7 +8,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use scanman_app::views::{LanguageChoice, PageDetail, ReadingView, ScannerView, SetId, SetRow, SetView};
+use scanman_ai::{Claude, SystemKeys};
+use scanman_app::views::{AiKeyView, LanguageChoice, PageDetail, ReadingView, ScannerView, SetId, SetRow, SetView};
 use scanman_app::{App, AppConfig, AppResult, Event};
 use scanman_core::bin::SystemTrash;
 use scanman_core::geometry::PageRect;
@@ -167,6 +168,54 @@ async fn cancel_scan(app: State<'_, App>) -> AppResult<()> {
     Ok(())
 }
 
+#[tauri::command]
+async fn ai_key(app: State<'_, App>) -> AppResult<AiKeyView> {
+    Ok(app.ai_key())
+}
+
+#[tauri::command]
+async fn save_ai_key(app: State<'_, App>, key: String) -> AppResult<()> {
+    app.save_ai_key(&key)
+}
+
+#[tauri::command]
+async fn remove_ai_key(app: State<'_, App>) -> AppResult<()> {
+    app.remove_ai_key()
+}
+
+#[tauri::command]
+async fn use_legacy_ai_key(app: State<'_, App>) -> AppResult<()> {
+    app.use_legacy_ai_key()
+}
+
+/// Opens one of the Claude Console's pages in the browser (only these).
+#[tauri::command]
+async fn open_link(link: String) -> AppResult<()> {
+    let url = match link.as_str() {
+        "console" => "https://platform.claude.com/",
+        "billing" => "https://platform.claude.com/settings/billing",
+        "keys" => "https://platform.claude.com/settings/keys",
+        _ => return Ok(()),
+    };
+    let opened = if cfg!(target_os = "macos") {
+        std::process::Command::new("open").arg(url).status()
+    } else if cfg!(windows) {
+        std::process::Command::new("cmd").args(["/C", "start", "", url]).status()
+    } else {
+        std::process::Command::new("xdg-open").arg(url).status()
+    };
+    opened.map(drop).map_err(|e| scanman_app::AppError::new(scanman_app::ErrorCode::Library, e))
+}
+
+/// Waits for the API on a blocking thread.
+#[tauri::command]
+async fn test_ai_key(app: State<'_, App>, draft: Option<String>) -> AppResult<()> {
+    let app = app.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || app.test_ai_key(draft.as_deref()))
+        .await
+        .unwrap_or_else(|e| Err(scanman_app::AppError::new(scanman_app::ErrorCode::AiConnection, e)))
+}
+
 // MARK: Images: scanman://localhost/page/<set>/<page>?v=… and /thumb/<set>/<page>?size=…&v=…
 
 fn percent_decode(s: &str) -> String {
@@ -253,19 +302,23 @@ fn start(app: &tauri::AppHandle) -> Result<App, Box<dyn std::error::Error>> {
             models: Arc::new(store),
             readers: 2,
             look_for_scanners: Duration::from_secs(8),
+            claude: Arc::new(Claude::default()),
+            keys: Arc::new(SystemKeys),
         },
         sink,
     )?;
     Ok(started)
 }
 
-/// The standard macOS menu, with Manage Languages… in the application menu. (Menus in the
-/// UI's language come with Phase 6.)
+/// The standard macOS menu, with Settings… (AI assist for now) and Manage Languages… in the
+/// application menu. (Menus in the UI's language come with Phase 6.)
 fn menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
     if let Some(MenuItemKind::Submenu(application)) = menu.items()?.into_iter().next() {
+        let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
         let languages = MenuItem::with_id(app, "manage-languages", "Manage Languages…", true, None::<&str>)?;
-        application.insert(&languages, 2)?;
+        application.insert(&settings, 2)?;
+        application.insert(&languages, 3)?;
     }
     Ok(menu)
 }
@@ -273,10 +326,10 @@ fn menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 fn main() {
     let app = tauri::Builder::default()
         .menu(menu)
-        .on_menu_event(|app, event| {
-            if event.id() == "manage-languages" {
-                _ = app.emit("scanman-menu", "manageLanguages");
-            }
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "manage-languages" => _ = app.emit("scanman-menu", "manageLanguages"),
+            "settings" => _ = app.emit("scanman-menu", "settings"),
+            _ => {}
         })
         .register_asynchronous_uri_scheme_protocol("scanman", |ctx, request, responder| {
             let app = ctx.app_handle().state::<App>().inner().clone();
@@ -315,6 +368,12 @@ fn main() {
             set_scan_settings,
             scan,
             cancel_scan,
+            ai_key,
+            save_ai_key,
+            remove_ai_key,
+            use_legacy_ai_key,
+            test_ai_key,
+            open_link,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Tauri application");

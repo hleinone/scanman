@@ -6,6 +6,8 @@
   --ok: #2f8a3e;
   --warning: #d98300;
   --error: #d1342c;
+  /* AI assist's marks: the purple of the Swift version. */
+  --ai: #af52de;
   --text: #1d1d1f;
   --muted: #6e6e73;
   --line: #d9d9de;

@@ -20,9 +20,13 @@ use scanman_scan::{
 };
 use uuid::Uuid;
 
+use scanman_ai::{Claude, KeyStore};
+
 use crate::events::{AppError, AppResult, ErrorCode, Event};
 use crate::settings::Settings;
 use crate::views::*;
+
+mod ai;
 
 /// Where events go (the UI adapter forwards them).
 pub type Sink = Arc<dyn Fn(Event) + Send + Sync>;
@@ -76,6 +80,10 @@ pub struct AppConfig {
     pub readers: usize,
     /// How long to wait for scanners to show up before saying there's none.
     pub look_for_scanners: Duration,
+    /// Anthropic's Claude API (or a test server).
+    pub claude: Arc<Claude>,
+    /// Where the API key is kept.
+    pub keys: Arc<dyn KeyStore>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -128,6 +136,10 @@ struct Shared {
     thumbnails: ThumbnailCache,
     scan_tx: Mutex<Sender<ScanMsg>>,
     epoch: Instant,
+    claude: Arc<Claude>,
+    keys: Arc<dyn KeyStore>,
+    /// The key once read, so the keyring is asked once (`None`: not read yet).
+    key: Mutex<Option<Option<String>>>,
 }
 
 /// The application. Cheap to clone; all clones are the same application.
@@ -330,6 +342,9 @@ impl App {
             thumbnails: ThumbnailCache::default(),
             scan_tx: Mutex::new(scan_tx.clone()),
             epoch: Instant::now(),
+            claude: config.claude,
+            keys: config.keys,
+            key: Mutex::new(None),
         });
         let app = App { shared };
         {

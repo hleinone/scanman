@@ -421,3 +421,36 @@ for the top-left corner, turned 90° per corner and by the area's angle in 15° 
 outlined in white with a soft shadow, 1x and 2x, the resize cursor as fallback). It follows ⌥
 being pressed or released while hovering (keys and the pointer's modifier state) and stays
 for the whole ⌥-drag, even off the handle.
+
+# Phase 3: AI assist
+
+## (a) The key in Settings
+
+- **Crate `scanman-ai`:** the Claude API over plain HTTP (no official Rust SDK). It uses
+  `ureq` (blocking) rather than `reqwest`: `ureq` is already used for the language pack
+  downloads, and the application calls the API from its own worker threads, so an async
+  client would add a runtime for nothing. Same request shape either way.
+- **Constants as in the Swift version:** model `claude-opus-5-5`, `anthropic-version`
+  `2026-10-21`, `anthropic-beta: server-side-fallback-2026-07-01` on Messages requests.
+- **Errors are typed:** 401 bad key, 403 not allowed, 429 rate limited, 5xx/529 busy, other
+  HTTP, connection, refusal (with its category), cut off at `max_tokens`, unreadable reply,
+  cancelled, keyring. Each has en/fi wording; the API's own message goes along as detail.
+- **Retries:** 429 and 5xx (529 included) are tried again at most twice, after the server's
+  `retry-after` (else 2 s, then 4 s; at most 60 s), and a cancel stops the wait.
+- **Test Key** looks the model up (`GET /v1/models/claude-opus-5-5`): no generation, no cost,
+  and it shows the key may use the model. (The Swift version sent a tiny generation.)
+- **The key** is kept with the `keyring` crate (Keychain, Credential Manager, Secret Service),
+  service "Scanman 2", account `anthropic-api-key`; never in files, settings, manifests or
+  logs. It's read once and kept in memory. Whether one is saved is found without reading the
+  secret (Keychain attributes only), so opening Settings asks no permission.
+- **The Swift version's key** is under service `me.hleinone.Scanman` (not
+  `local.scanman.Scanman`), account `anthropic-api-key`. With no key saved and that entry
+  there, Settings offers "Use the Key from Scanman"; macOS asks permission to read it.
+- **Keychain prompts on new builds:** the builds are signed ad hoc, so each new build is a
+  different application to the Keychain, and reading the saved key asks permission again
+  ("Always Allow" lasts until the next build). Signed releases won't have this.
+- **Settings** opens from the application menu (Settings…, ⌘,), a sheet with only AI assist
+  for now (the full Settings window is Phase 6). Links to the Console open in the browser
+  through a command that knows only those three addresses. The AI purple is `--ai` #af52de.
+- **Tests** use a small mock HTTP server in `scanman-ai` (feature `mock`) with made-up keys
+  and replies; no test calls the real API.
