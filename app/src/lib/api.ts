@@ -73,9 +73,12 @@ export interface SetView {
 export interface DocumentView {
   text: string;
   pages: string[];
-  /** The ids of the set's image areas: a tag of another has no area. */
-  figures: string[];
+  /** The set's image areas: a tag of another has no area. */
+  figures: FigureRef[];
 }
+
+/** An image area: its page, and what changes when its picture does. */
+export interface FigureRef { id: string; page: string; version: number; key: string }
 
 export interface IssueView {
   index: number;
@@ -216,6 +219,7 @@ export const api = {
   removeFromDocument: (set: SetId) => invoke<void>("remove_from_document", { set }),
   reorderDocument: (set: SetId) => invoke<void>("reorder_document", { set }),
   setDocumentSection: (set: SetId, page: string, text: string) => invoke<void>("set_document_section", { set, page, text }),
+  preview: (set: SetId, text: string) => invoke<string>("preview", { set, text }),
   undoDocument: (set: SetId) => invoke<void>("undo_document", { set }),
   openLink: (link: "console" | "billing" | "keys") => invoke<void>("open_link", { link }),
 };
@@ -235,4 +239,8 @@ export function thumbnailUrl(set: SetId, page: string, version: number, rect: Pa
   // The rectangle is only there so a new one gets a new address.
   const r = [rect.x, rect.y, rect.width, rect.height, rect.angle].map((v) => v.toFixed(5)).join(",");
   return `${base}/thumb/${encodeURIComponent(set)}/${page}?size=${size}&v=${version}&r=${r}`;
+}
+
+export function figureUrl(set: SetId, figure: FigureRef, size: number): string {
+  return `${base}/figure/${encodeURIComponent(set)}/${figure.page}/${encodeURIComponent(figure.id)}?size=${size}&v=${figure.version}&k=${figure.key}`;
 }

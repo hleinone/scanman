@@ -7,12 +7,15 @@ use std::time::Duration;
 use scanman_core::DocumentSet;
 use scanman_core::autosave::Autosave;
 use scanman_core::document_text::{self, CombinedDocument};
+use scanman_core::geometry::{PageRect, Quad};
 use scanman_core::stage::SetStage;
 use uuid::Uuid;
 
+use std::sync::Arc;
+
 use super::{App, Draft, State};
 use crate::events::{AppError, AppResult, ErrorCode, Event};
-use crate::views::{DocumentAction, DocumentView};
+use crate::views::{DocumentAction, DocumentView, FigureRef};
 
 /// A whole-document change and the document before it.
 pub(super) struct Undo {
@@ -22,6 +25,17 @@ pub(super) struct Undo {
 
 /// Undo goes back this many whole-document changes.
 const UNDO_LIMIT: usize = 20;
+
+/// The page's area and an image area's corners, in short: changes when the picture does.
+fn figure_key(rect: PageRect, quad: &Quad) -> String {
+    let numbers = [rect.x, rect.y, rect.width, rect.height, rect.angle]
+        .into_iter()
+        .chain(quad.points().into_iter().flat_map(|p| [p.x, p.y]));
+    numbers.map(|v| format!("{:.0}", v * 1e5)).collect::<Vec<_>>().join(",")
+}
+
+/// Image areas' pictures kept for the preview.
+const FIGURE_IMAGES: usize = 80;
 
 fn not_combined(set: &str) -> AppError {
     AppError::new(ErrorCode::NotCombined, set)
@@ -75,8 +89,58 @@ impl App {
         Ok(DocumentView {
             text: state.document_text(set, doc).to_owned(),
             pages: doc.page_ids.clone(),
-            figures: s.pages().iter().flat_map(|p| p.figures.iter().map(|f| f.id.clone())).collect(),
+            figures: s
+                .pages()
+                .iter()
+                .flat_map(|p| {
+                    p.figures.iter().map(|f| FigureRef {
+                        id: f.id.clone(),
+                        page: p.id,
+                        version: p.image_version,
+                        key: figure_key(p.page_rect(), &f.quad),
+                    })
+                })
+                .collect(),
         })
+    }
+
+    /// `text` (the document's, or a page's) rendered for the preview, with the set's image
+    /// areas.
+    pub fn preview(&self, set: &str, text: &str) -> AppResult<String> {
+        let figures: std::collections::HashSet<String> = {
+            let state = self.lock();
+            state.set(set)?.pages().iter().flat_map(|p| p.figures.iter().map(|f| f.id.clone())).collect()
+        };
+        Ok(scanman_export::preview::preview_html(text, |id| figures.contains(id)))
+    }
+
+    /// Image area `id` of page `page`, straightened, at most `size` pixels on its longest
+    /// side, as a JPEG; cached.
+    pub fn figure_image(&self, set: &str, page: Uuid, id: &str, size: u32) -> AppResult<Arc<Vec<u8>>> {
+        let (path, rect, quad, version) = {
+            let state = self.lock();
+            let (s, p) = state.page(set, page)?;
+            let figure = p.figures.iter().find(|f| f.id == id).ok_or_else(|| AppError::new(ErrorCode::NoPage, id))?;
+            (s.image_path(p), p.page_rect(), figure.quad, p.image_version)
+        };
+        let key = format!("{page}/{version}/{id}/{size}/{}", figure_key(rect, &quad));
+        {
+            let mut cache = self.shared.figure_images.lock().unwrap();
+            if let Some(at) = cache.iter().position(|(k, _)| *k == key) {
+                let entry = cache.remove(at).unwrap();
+                let bytes = entry.1.clone();
+                cache.push_front(entry);
+                return Ok(bytes);
+            }
+        }
+        let failed = |e: scanman_image::Error| AppError::new(ErrorCode::ImageFailed, e);
+        let page_image = scanman_image::straighten(&scanman_image::load(&path).map_err(failed)?, rect);
+        let picture = scanman_image::figure_image(&page_image, &quad);
+        let jpeg = Arc::new(scanman_image::thumbnail::thumbnail_jpeg(&picture, size, &path).map_err(failed)?);
+        let mut cache = self.shared.figure_images.lock().unwrap();
+        cache.push_front((key, jpeg.clone()));
+        cache.truncate(FIGURE_IMAGES);
+        Ok(jpeg)
     }
 
     /// Text typed in the document editor, saved shortly after typing stops (`tick`) or when

@@ -738,3 +738,14 @@ fn finishing_combines_the_pages_and_keeps_the_document_in_step() {
     let view = h.app.set_view(&set).unwrap();
     assert_eq!((view.stage, view.combined), (SetStage::Pages, true));
 }
+
+#[test]
+fn the_preview_renders_the_text_with_the_sets_image_areas() {
+    let h = Harness::new();
+    let set = h.set("Esikatselu");
+    let html = h.app.preview(&set, "# Otsikko\n\nTeksti.\n\u{E000}2\n\n![Kartta](figure:eiole)").unwrap();
+    assert!(html.contains("<h1 data-sourcepos=\"1:1-1:9\">Otsikko</h1>"), "{html}");
+    assert!(html.contains("class=\"page-marker\" data-page=\"2\""), "{html}");
+    assert!(html.contains("<span class=\"missing-figure\" data-figure=\"eiole\">Kartta</span>"), "{html}");
+    assert_eq!(h.app.preview("ei-ole", "").unwrap_err().code, ErrorCode::NoSet);
+}

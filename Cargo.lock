@@ -4840,6 +4840,7 @@ dependencies = [
  "image",
  "scanman-ai",
  "scanman-core",
+ "scanman-export",
  "scanman-image",
  "scanman-ocr",
  "scanman-scan",
@@ -4863,6 +4864,13 @@ dependencies = [
  "thiserror 2.0.21",
  "trash",
  "uuid",
+]
+
+[[package]]
+name = "scanman-export"
+version = "0.1.0"
+dependencies = [
+ "comrak",
 ]
 
 [[package]]

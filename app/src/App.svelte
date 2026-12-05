@@ -2,7 +2,7 @@
   // The window: sets on the left, the chosen set's pages next to them, and the chosen page's
   // scan, check and text. All state lives in the application; this asks for its view models
   // again whenever an event says something changed.
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { listen } from "@tauri-apps/api/event";
   import {
     api, isAppError, onEvent, pageImageUrl,
@@ -24,6 +24,7 @@
   import StatusIcon from "./lib/StatusIcon.svelte";
   import TextEditor from "./lib/TextEditor.svelte";
   import GapFiller from "./lib/GapFiller.svelte";
+  import Preview from "./lib/Preview.svelte";
   import * as gaps from "./lib/gaps";
   import { markerLineOf } from "./lib/markers";
 
@@ -104,7 +105,7 @@
   /** Goes up when the document was changed as a whole: the editor shows it even if focused. */
   let docRevision = $state(0);
   /** The document text as last typed (the editor's), to find page markers in. */
-  let docText = "";
+  let docText = $state("");
   /** Brings a line to the top of the document editor. */
   let docJump = $state<{ line: number; n: number } | null>(null);
   let jumps = 0;
@@ -114,6 +115,22 @@
   /** A page to go to once the document is there (Edit in Document). */
   let pendingJump: string | null = null;
   let documentEditor = $state<TextEditor>();
+  let preview = $state<Preview>();
+  /** The document shown rendered (the text stays open underneath), and from which line. */
+  let showPreview = $state(false);
+  let previewStart = $state(0);
+
+  async function togglePreview() {
+    if (!showPreview) {
+      previewStart = documentEditor?.topLine() ?? 0;
+      showPreview = true;
+    } else {
+      const line = preview?.topLine() ?? 0;
+      showPreview = false;
+      await tick();
+      documentEditor?.scrollToLine(line);
+    }
+  }
   let pageEditor = $state<TextEditor>();
 
   const finishing = $derived(current?.stage === "finishing" && current.combined);
@@ -138,8 +155,10 @@
   function jumpTo(id: string) {
     if (!doc) return;
     const number = doc.view.pages.indexOf(id) + 1;
-    const line = number ? markerLineOf(docText.split("\n"), number) : null;
     followed = id;
+    if (!number) return;
+    if (showPreview) { preview?.scrollToPage(number); return; }
+    const line = markerLineOf(docText.split("\n"), number);
     if (line !== null) docJump = { line, n: ++jumps };
   }
 
@@ -217,6 +236,7 @@
   async function openSet(id: SetId | null) {
     await api.flushDrafts();
     doc = null;
+    showPreview = false;
     followed = null;
     pendingJump = null;
     if (id === null) { current = null; selected = null; extra = []; return; }
@@ -603,7 +623,10 @@
             <div class="page-bar">
               <strong>{t("document-title")}</strong>
               <div class="spacer"></div>
-              <button title={t("find-and-replace-help")} onclick={() => documentEditor?.find()}>{t("find-and-replace")}</button>
+              {#if !showPreview}
+                <button title={t("find-and-replace-help")} onclick={() => documentEditor?.find()}>{t("find-and-replace")}</button>
+              {/if}
+              <button class:on={showPreview} title={t("preview-help")} onclick={togglePreview}>{t("preview")}</button>
               {#if state?.undo}
                 <button title={t("document-undo-help")} onclick={() => documentChange(api.undoDocument)}>{t(undoNames[state.undo])}</button>
               {/if}
@@ -628,13 +651,19 @@
               </div>
             {/if}
             <div class="text-area">
+              {#if doc && doc.set === current.id && showPreview}
+                <Preview bind:this={preview} set={doc.set} text={docText} figures={doc.view.figures} startLine={previewStart}
+                  onpage={cursorPage} />
+              {/if}
               {#if doc && doc.set === current.id}
+                <div class="editor-holder" class:hidden={showPreview}>
                 <TextEditor bind:this={documentEditor} pageKey={`document/${doc.set}`} text={doc.view.text} empty={t("document-empty")}
-                  figures={doc.view.figures}
+                  figures={doc.view.figures.map((f) => f.id)}
                   markers={(number) => t("document-page-marker", { number })} oncursor={cursorPage}
                   jump={docJump} revision={docRevision}
                   onundo={state?.undo ? () => documentChange(api.undoDocument) : undefined}
                   onchange={(text) => { docText = text; const set = doc!.set; void run(() => api.editDocumentText(set, text)); }} />
+                </div>
               {/if}
             </div>
             <p class="caption muted">{t("document-markers-help")}</p>
@@ -903,5 +932,8 @@
   .banner { display: flex; align-items: center; gap: 8px; margin: 6px 10px 0; padding: 4px 6px 4px 10px; border-radius: 6px;
     background: var(--panel); border: 1px solid var(--line); font-size: 12px; }
   .banner span { flex: 1; }
+  .editor-holder { position: absolute; inset: 0; }
+  .editor-holder.hidden { display: none; }
+  button.on { background: var(--accent-soft); border-color: var(--accent); }
   .caption { margin: 0; padding: 4px 10px 6px; font-size: 11px; border-top: 1px solid var(--line); }
 </style>

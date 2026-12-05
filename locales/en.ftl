@@ -368,3 +368,7 @@ find-replaced-on-line = Replaced the match on line { $n }
 find-go-to-line = Go to line
 find-go = Go
 image-no-area-help = This image has no area yet. With the cursor here, drag on the scan to mark it.
+preview = Preview
+preview-help = Show the document text as it will be exported: headings, lists, tables and images. It opens where the text was.
+preview-failed = The preview couldn't be made.
+preview-missing-figure = This image has no area yet: mark it on the scan in the text.

@@ -40,6 +40,22 @@
     if (view) openSearchPanel(view);
   }
 
+  /** The line (0-based) at the top of what's shown. */
+  export function topLine(): number {
+    if (!view) return 0;
+    const top = view.scrollDOM.getBoundingClientRect().top - view.documentTop;
+    const block = view.lineBlockAtHeight(Math.max(top, 0));
+    return view.state.doc.lineAt(block.from).number - 1;
+  }
+
+  /** Brings line `line` (0-based) to the top, without moving the cursor. */
+  export function scrollToLine(line: number) {
+    if (!view) return;
+    const doc = view.state.doc;
+    const at = doc.line(Math.min(Math.max(line + 1, 1), doc.lines)).from;
+    view.dispatch({ effects: EditorView.scrollIntoView(at, { y: "start", yMargin: 8 }) });
+  }
+
   /** CodeMirror's own words, in the UI's language. */
   function phrases(): Record<string, string> {
     const ids: Record<string, string> = {

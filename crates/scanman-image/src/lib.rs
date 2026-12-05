@@ -2,11 +2,13 @@
 //! resolution, thumbnails with a cache, and the pixel measurements of the page check (ink at
 //! the edges, dark share, tilt).
 
+pub mod figure;
 pub mod file;
 pub mod measure;
 pub mod page;
 pub mod thumbnail;
 
+pub use figure::figure_image;
 pub use file::{Error, Result, dimensions, dpi, load, rotate_file, write_png};
 pub use measure::{grayscale, measurements, tilt_degrees};
 pub use page::{fit_page, straighten};

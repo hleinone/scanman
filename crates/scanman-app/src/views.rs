@@ -108,8 +108,20 @@ pub struct DocumentView {
     pub text: String,
     /// Marker line N is page `pages[N - 1]`'s; the text before the first marker is page 1's.
     pub pages: Vec<Uuid>,
-    /// The ids of the set's image areas: a tag of another has no area.
-    pub figures: Vec<String>,
+    /// The set's image areas: a tag of another has no area.
+    pub figures: Vec<FigureRef>,
+}
+
+/// An image area, for showing its picture: its page, and what changes when the picture does.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FigureRef {
+    pub id: String,
+    pub page: Uuid,
+    /// Part of the picture's address with `key`, so a changed picture gets a new one.
+    pub version: u32,
+    /// The page's area and the image area's corners, in short.
+    pub key: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

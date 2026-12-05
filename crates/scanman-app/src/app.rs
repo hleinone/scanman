@@ -152,6 +152,8 @@ struct Shared {
     ocr: Arc<dyn Ocr>,
     models: Arc<dyn Models>,
     thumbnails: ThumbnailCache,
+    /// Image areas' pictures for the preview: most recently used first.
+    figure_images: Mutex<VecDeque<(String, Arc<Vec<u8>>)>>,
     scan_tx: Mutex<Sender<ScanMsg>>,
     epoch: Instant,
     claude: Arc<Claude>,
@@ -366,6 +368,7 @@ impl App {
             ocr: config.ocr,
             models: config.models,
             thumbnails: ThumbnailCache::default(),
+            figure_images: Mutex::new(VecDeque::new()),
             scan_tx: Mutex::new(scan_tx.clone()),
             epoch: Instant::now(),
             claude: config.claude,

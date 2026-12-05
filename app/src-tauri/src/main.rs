@@ -318,11 +318,17 @@ async fn set_document_section(app: State<'_, App>, set: String, page: Uuid, text
 }
 
 #[tauri::command]
+async fn preview(app: State<'_, App>, set: String, text: String) -> AppResult<String> {
+    app.preview(&set, &text)
+}
+
+#[tauri::command]
 async fn undo_document(app: State<'_, App>, set: String) -> AppResult<()> {
     app.undo_document(&set)
 }
 
-// MARK: Images: scanman://localhost/page/<set>/<page>?v=… and /thumb/<set>/<page>?size=…&v=…
+// MARK: Images: scanman://localhost/page/<set>/<page>?v=…, /thumb/<set>/<page>?size=…&v=…
+// and /figure/<set>/<page>/<id>?size=…&v=…
 
 fn percent_decode(s: &str) -> String {
     let bytes = s.as_bytes();
@@ -345,11 +351,19 @@ fn percent_decode(s: &str) -> String {
 fn image_response(app: &App, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let not_found = || Response::builder().status(StatusCode::NOT_FOUND).body(Vec::new()).unwrap();
     let parts: Vec<&str> = request.uri().path().trim_start_matches('/').split('/').collect();
-    let [kind, set, page] = parts[..] else { return not_found() };
+    let (kind, set, page, figure) = match parts[..] {
+        [kind, set, page] => (kind, set, page, None),
+        ["figure", set, page, id] => ("figure", set, page, Some(percent_decode(id))),
+        _ => return not_found(),
+    };
     let (set, Ok(page)) = (percent_decode(set), Uuid::parse_str(page)) else { return not_found() };
     let query = request.uri().query().unwrap_or("");
     let size = query.split('&').find_map(|kv| kv.strip_prefix("size=")).and_then(|v| v.parse().ok()).unwrap_or(240);
     let (bytes, mime) = match kind {
+        "figure" => match app.figure_image(&set, page, figure.as_deref().unwrap_or_default(), size) {
+            Ok(jpeg) => (jpeg.as_ref().clone(), "image/jpeg"),
+            Err(_) => return not_found(),
+        },
         "thumb" => match app.thumbnail(&set, page, size) {
             Ok(jpeg) => (jpeg.as_ref().clone(), "image/jpeg"),
             Err(_) => return not_found(),
@@ -495,6 +509,7 @@ fn main() {
             reorder_document,
             set_document_section,
             undo_document,
+            preview,
             open_link,
         ])
         .build(tauri::generate_context!())

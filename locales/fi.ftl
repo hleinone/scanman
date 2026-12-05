@@ -368,3 +368,7 @@ find-replaced-on-line = Korvattiin osuma rivillä { $n }
 find-go-to-line = Siirry riville
 find-go = Siirry
 image-no-area-help = Tällä kuvalla ei ole vielä rajausta. Kun kursori on tässä, rajaa kuva vetämällä skannauksen päällä.
+preview = Esikatselu
+preview-help = Näytä asiakirjan teksti sellaisena kuin se viedään: otsikot, luettelot, taulukot ja kuvat. Se avautuu siitä kohdasta, jossa teksti oli.
+preview-failed = Esikatselua ei voitu tehdä.
+preview-missing-figure = Tällä kuvalla ei ole vielä rajausta: rajaa se skannauksesta tekstin puolella.
