@@ -443,6 +443,8 @@
     const a = shownAreas.find((x) => x.id === selectedArea);
     return a ? quadAngle(a.quad, size) : 0;
   });
+  /** The selected area's toolbar's size, to keep it inside the view. */
+  let floatSize = $state({ w: 0, h: 0 });
   /** Where the selected area's toolbar goes: below it, or above when there's no room. */
   const selectedPlace = $derived.by(() => {
     const a = shownAreas.find((x) => x.id === selectedArea);
@@ -452,9 +454,14 @@
     const centreX = view.x + view.scale * (b.x + b.width / 2) * content.w;
     const top = view.y + view.scale * b.y * content.h;
     const bottom = view.y + view.scale * (b.y + b.height) * content.h;
-    const room = box.clientHeight - bottom > 44;
-    const x = Math.min(Math.max(centreX, 120), box.clientWidth - 120);
-    return { x, y: room ? bottom + 8 : Math.max(top - 8, 36), above: !room };
+    // Kept inside the view, a small margin from its edges.
+    const half = (floatSize.w || 180) / 2, tall = floatSize.h || 30;
+    // Above the zoom bar at the bottom.
+    const floor = box.clientHeight - covered().bottom;
+    const room = floor - bottom > tall + 16;
+    const x = Math.min(Math.max(centreX, half + 8), Math.max(box.clientWidth - half - 8, half + 8));
+    const y = room ? bottom + 8 : Math.min(Math.max(top - 8, tall + 8), floor - 8);
+    return { x, y, above: !room };
   });
   const hover = $derived(
     !pageOnly || !areas ? ""
@@ -762,9 +769,9 @@
     </div>
   {:else if pageOnly && areas && selectedPlace && !areaDragging}
     <div class="area-float" role="toolbar" tabindex="-1" style="left: {selectedPlace.x}px; top: {selectedPlace.y}px"
+      bind:clientWidth={floatSize.w} bind:clientHeight={floatSize.h}
       class:above={selectedPlace.above} title={t("image-area-selected-hint", { key: turnKey })}
       onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
-      {#if fitMissed}<span class="hint missed">{t("image-area-fit-none")}</span>{/if}
       <button class="plain" title={t("image-area-fit-help")} onclick={() => fitArea(selectedArea!)}>{t("image-area-fit")}</button>
       <button class="plain" title={t("image-area-remove-help")} onclick={() => onarearemove?.(selectedArea!)}>✕ {t("image-area-remove")}</button>
     </div>
@@ -783,6 +790,10 @@
         {t("page-area-reset")}
       </button>
     </div>
+  {/if}
+
+  {#if fitMissed}
+    <div class="notice" role="status">{t("image-area-fit-none")}</div>
   {/if}
 
   <div class="tools" bind:this={zoomBar} role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
@@ -828,7 +839,9 @@
     background: rgba(255, 255, 255, 0.96); border-radius: 7px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); padding: 2px;
     white-space: nowrap; cursor: default; }
   .area-float.above { transform: translate(-50%, -100%); }
-  .area-float .hint { padding: 0 6px; }
+  .notice { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); max-width: min(320px, calc(100% - 20px));
+    background: rgba(255, 255, 255, 0.96); border-radius: 7px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); padding: 6px 10px;
+    color: var(--warning); line-height: 1.35; pointer-events: none; }
   svg.editing .area { pointer-events: none; }
   .handle { fill: white; stroke: var(--accent); }
   .mark { stroke-linecap: round; }
@@ -846,7 +859,6 @@
   .tools .check { color: var(--warning); }
   .fit, .hint { color: var(--muted); }
   .hint { font-size: 0.92em; }
-  .hint.missed { color: var(--warning); }
   .tools .done { padding: 3px 10px; }
   .fit.check { color: var(--warning); }
   .angle { display: flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--muted); }

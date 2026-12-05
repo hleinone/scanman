@@ -702,8 +702,9 @@ for the whole ⌥-drag, even off the handle.
     before that it's "✦ Improve with AI". A section has no Compare (its text is the
     document's), so there it stays Improve with AI.
 - **Image areas**: the instruction banner is gone. A selected area has a small toolbar of its
-  own below it (above it near the bottom): Fit Corners and Remove. The instructions are its
-  tooltip and the area's.
+  own below it (above it near the bottom), kept inside the view and clear of the zoom bar: Fit
+  Corners and Remove. The instructions are its tooltip and the area's. Fit Corners finding
+  nothing says so in a short notice at the top of the scan (wrapped, at most 320 px wide).
   - ⌥ while dragging a corner turns the area around its middle, with the page area's turn
     cursor for that corner.
   - Shift while dragging a corner keeps the area a rectangle, its opposite corner where it is.
