@@ -414,3 +414,8 @@ Hannu's hand-set area on the dark cover (numbers only were read):
   (10 px). The dark cover then counted as ink there. Now a side counts by its middle, within
   0.2% (about 5 px at 300 dpi): a turned area whose corner alone touches the border is
   inside. Checked against that area: neither side reaches the border now.
+
+**Turn cursor (Hannu's request):** with ⌥ held, a corner handle shows a curved double arrow
+(an inline SVG, outlined in white, 1x and 2x, the resize cursor as fallback). It follows ⌥
+being pressed or released while hovering (keys and the pointer's modifier state) and stays
+for the whole ⌥-drag, even off the handle.
