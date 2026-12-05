@@ -9,11 +9,11 @@
   import { defaultKeymap, history, historyKeymap, undo } from "@codemirror/commands";
   import { openSearchPanel, search, searchKeymap } from "@codemirror/search";
   import { pageMarkers } from "./markers";
-  import { markdownStyle } from "./markdownStyle";
+  import { figureIdInLine, markdownStyle } from "./markdownStyle";
   import { t } from "./i18n";
 
   let {
-    pageKey, text, empty, onchange, readonly = false, markers, oncursor, jump, revision = 0, onundo, figures, select, onscroll,
+    pageKey, text, empty, onchange, readonly = false, markers, oncursor, jump, revision = 0, onundo, figures, select, onscroll, ontag,
   }: {
     pageKey: string;
     text: string;
@@ -37,6 +37,8 @@
     select?: { from: number; to: number; n: number } | null;
     /** The text was scrolled (or resized). */
     onscroll?: () => void;
+    /** The image tag on the cursor's line (its area's id), when the cursor moves to another. */
+    ontag?: (id: string | null) => void;
   } = $props();
 
   let shownSelect = 0;
@@ -103,6 +105,16 @@
   let shownJump = 0;
   /** Set while the document is replaced from outside, so that isn't sent back. */
   let replacing = false;
+  /** The image tag the cursor was last on. */
+  let cursorTag: string | null = null;
+
+  /** Puts `line` on a line of its own before the cursor's line, and the cursor on it. */
+  export function insertLine(line: string) {
+    if (!view || readonly) return;
+    const at = view.state.doc.lineAt(view.state.selection.main.head).from;
+    view.dispatch({ changes: { from: at, insert: line + "\n" }, selection: { anchor: at + line.length } });
+    view.focus();
+  }
 
   function state(doc: string): EditorState {
     const extensions: Extension[] = [
@@ -123,7 +135,14 @@
       EditorView.editable.of(!readonly),
       // The webview's own spellchecker stays off; spelling comes later from our helper.
       EditorView.contentAttributes.of({ spellcheck: "false", autocorrect: "off", autocapitalize: "off" }),
-      EditorView.updateListener.of((u) => { if (u.docChanged && !replacing) onchange?.(u.state.doc.toString()); }),
+      EditorView.updateListener.of((u) => {
+        if (u.docChanged && !replacing) onchange?.(u.state.doc.toString());
+        if (u.selectionSet && ontag) {
+          const line = u.state.doc.lineAt(u.state.selection.main.head).text;
+          const id = figureIdInLine(line);
+          if (id !== cursorTag) { cursorTag = id; ontag(id); }
+        }
+      }),
       EditorView.theme({
         "&": { height: "100%", background: readonly ? "#fafafb" : "white" },
         "&.cm-focused": { outline: "none" },

@@ -7,7 +7,7 @@
   import {
     api, isAppError, onEvent, pageImageUrl,
     type AppError, type AppEvent, type DocumentAction, type DocumentView, type LanguageChoice, type PageDetail,
-    type PageRow, type ReadingView, type ScanPlace, type ScannerView, type SetId, type SetRow, type SetStage, type SetView,
+    type PageRow, type Quad, type AreaAction, type ReadingView, type ScanPlace, type ScannerView, type SetId, type SetRow, type SetStage, type SetView,
   } from "./lib/api";
   import { errorMessage, languageName, locale, megabytes, t } from "./lib/i18n";
   import { statusText } from "./lib/issues";
@@ -136,6 +136,70 @@
   }
   let pageEditor = $state<TextEditor>();
   let finishingScan = $state<ScanView>();
+  let pageScan = $state<ScanView>();
+
+  // MARK: Image areas
+
+  /** The image area selected: on the scan, by the text cursor on its tag, or in the preview. */
+  let selectedArea = $state<string | null>(null);
+  /** A tag in the text without an area, the cursor on it: the next area drawn gets its id. */
+  let waitingTag: string | null = null;
+  const areaUndoNames: Record<AreaAction, string> = {
+    add: "image-area-undo-add", change: "image-area-undo-change", fit: "image-area-undo-fit", remove: "image-area-undo-remove",
+  };
+
+  const scanView = () => (finishing ? finishingScan : pageScan);
+
+  $effect(() => {
+    // Another page shown: an area of the page before isn't selected any more.
+    const d = detail;
+    if (d && d.id === selected && selectedArea && !d.areas.some((a) => a.id === selectedArea)) selectedArea = null;
+  });
+
+  /** The text cursor went onto an image tag (or off one): its area is selected and its page
+   * shown; a tag without an area waits for one to be drawn on the scan. */
+  function tagAtCursor(id: string | null) {
+    const page = id ? areaPage(id) : null;
+    waitingTag = id && !page ? id : null;
+    if (waitingTag) scanView()?.startDrawing();
+    else scanView()?.cancelDrawing();
+    selectedArea = page ? id : null;
+    if (page && page !== selected) showPage(page);
+  }
+
+  /** The page area `id` is on. */
+  function areaPage(id: string): string | null {
+    if (finishing && doc) return doc.view.figures.find((f) => f.id === id)?.page ?? null;
+    return detail?.areas.some((a) => a.id === id) ? detail.id : null;
+  }
+
+  function showPage(id: string) {
+    if (finishing && doc) {
+      const number = doc.view.pages.indexOf(id) + 1;
+      if (number) cursorPage(number);
+    } else {
+      selected = id;
+      extra = [];
+    }
+  }
+
+  async function areaDrawn(quad: Quad | null) {
+    const d = detail, tag = waitingTag;
+    waitingTag = null;
+    if (!quad || !d) return;
+    await run(async () => { selectedArea = await api.addFigure(d.set, d.id, quad, tag, t("image-area-caption")); });
+  }
+
+  /** Add Image: a tag at the cursor, and its area drawn on the scan next. */
+  function addImage(editor: TextEditor | undefined) {
+    const used = new Set([...(doc?.view.figures.map((f) => f.id) ?? []), ...(detail?.areas.map((a) => a.id) ?? [])]);
+    const letters = "abcdefghijkmnpqrstuvwxyz23456789";
+    let id = "";
+    do id = Array.from({ length: 6 }, () => letters[Math.floor(Math.random() * letters.length)]).join(""); while (used.has(id));
+    editor?.insertLine(`![${t("image-area-caption")}](figure:${id})`);
+    waitingTag = id;
+    scanView()?.startDrawing();
+  }
 
   // MARK: The scan following the document text
 
@@ -688,11 +752,19 @@
                 <strong>{t("page-number", { number: marker || detail.number })}</strong>
                 {#if !marker}<span class="muted status">{t("document-page-not-in")}</span>{/if}
               {/if}
+              <div class="spacer"></div>
+              {#if current.areaUndo}
+                <button title={t("image-area-undo-help")} onclick={() => run(() => api.undoArea(current!.id))}>{t(areaUndoNames[current.areaUndo])}</button>
+              {/if}
             </div>
             <div class="scan-area">
               {#if detail && selectedRow && detail.status.kind !== "imageMissing"}
                 <ScanView bind:this={finishingScan} src={pageImageUrl(detail.set, detail.id, detail.version)} alt={t("page-image-alt", { number: detail.number })}
-                  edges={null} rect={detail.rect} fit={detail.fit} areaEditable={false} onrect={() => {}} onreset={() => {}} />
+                  edges={null} rect={detail.rect} fit={detail.fit} areaEditable={false} onrect={() => {}} onreset={() => {}}
+                  areas={detail.areas} {selectedArea} onareaselect={(id) => (selectedArea = id)} onareadraw={areaDrawn}
+                  onareachange={(id, quad) => run(() => api.updateFigure(detail!.set, detail!.id, id, quad))}
+                  onarearemove={(id) => { selectedArea = null; void run(() => api.removeFigure(detail!.set, detail!.id, id)); }}
+                  onareafit={(id) => api.fitFigure(detail!.set, detail!.id, id).catch((e) => { report(e); return true; })} />
               {:else if detail}
                 <div class="placeholder"><p class="muted">{t("image-missing-detail")}</p></div>
               {/if}
@@ -703,6 +775,7 @@
               <strong>{t("document-title")}</strong>
               <div class="spacer"></div>
               {#if !showPreview}
+                <button title={t("image-add-help")} onclick={() => addImage(documentEditor)}>{t("image-add")}</button>
                 <button title={t("find-and-replace-help")} onclick={() => documentEditor?.find()}>{t("find-and-replace")}</button>
               {/if}
               <button class:on={showPreview} title={t("preview-help")} onclick={togglePreview}>{t("preview")}</button>
@@ -732,13 +805,14 @@
             <div class="text-area">
               {#if doc && doc.set === current.id && showPreview}
                 <Preview bind:this={preview} set={doc.set} text={docText} figures={doc.view.figures} startLine={previewStart}
-                  onpage={(number) => { if (!places.length) cursorPage(number); }} onscroll={syncScan} />
+                  onpage={(number) => { if (!places.length) cursorPage(number); }} onscroll={syncScan}
+                  onfigure={(id) => tagAtCursor(id)} />
               {/if}
               {#if doc && doc.set === current.id}
                 <div class="editor-holder" class:hidden={showPreview}>
                 <TextEditor bind:this={documentEditor} pageKey={`document/${doc.set}`} text={doc.view.text} empty={t("document-empty")}
                   figures={doc.view.figures.map((f) => f.id)}
-                  markers={(number) => t("document-page-marker", { number })} oncursor={cursorPage}
+                  markers={(number) => t("document-page-marker", { number })} oncursor={cursorPage} ontag={tagAtCursor}
                   jump={docJump} revision={docRevision} select={selectRange}
                   onundo={state?.undo ? () => documentChange(api.undoDocument) : undefined}
                   onscroll={() => { if (!showPreview) syncScan(); }}
@@ -762,6 +836,9 @@
               <strong>{t("page-number", { number: detail.number })}</strong>
               <span class="muted status">{statusText(detail.status)}</span>
               <div class="spacer"></div>
+              {#if current.areaUndo}
+                <button title={t("image-area-undo-help")} onclick={() => run(() => api.undoArea(current!.id))}>{t(areaUndoNames[current.areaUndo])}</button>
+              {/if}
               <button class="plain icon" title={t("page-rotate-left")} aria-label={t("page-rotate-left")}
                 disabled={detail.status.kind === "imageMissing"} onclick={() => run(() => api.rotatePage(detail!.set, detail!.id, false))}>↺</button>
               <button class="plain icon" title={t("page-rotate-right")} aria-label={t("page-rotate-right")}
@@ -772,8 +849,12 @@
               {#if detail.status.kind === "imageMissing"}
                 <div class="placeholder"><p class="muted">{t("image-missing-detail")}</p></div>
               {:else}
-                <ScanView src={pageImageUrl(detail.set, detail.id, detail.version)} alt={t("page-image-alt", { number: detail.number })}
+                <ScanView bind:this={pageScan} src={pageImageUrl(detail.set, detail.id, detail.version)} alt={t("page-image-alt", { number: detail.number })}
                   edges={detail.edges} rect={detail.rect} fit={detail.fit}
+                  areas={detail.areas} {selectedArea} onareaselect={(id) => (selectedArea = id)} onareadraw={areaDrawn}
+                  onareachange={(id, quad) => run(() => api.updateFigure(detail!.set, detail!.id, id, quad))}
+                  onarearemove={(id) => { selectedArea = null; void run(() => api.removeFigure(detail!.set, detail!.id, id)); }}
+                  onareafit={(id) => api.fitFigure(detail!.set, detail!.id, id).catch((e) => { report(e); return true; })}
                   onrect={(rect) => run(() => api.setPageRect(detail!.set, detail!.id, rect))}
                   onreset={() => run(() => api.resetPageRect(detail!.set, detail!.id))} />
               {/if}
@@ -859,6 +940,7 @@
             {:else}
               <div class="text-area">
                 <TextEditor bind:this={pageEditor} pageKey={`${detail.set}/${detail.id}`} text={detail.text} empty={t("text-empty")}
+                  figures={detail.areas.map((a) => a.id)} ontag={tagAtCursor}
                   onchange={(text) => run(() => api.editPageText(detail!.set, detail!.id, text))} />
               </div>
             {/if}

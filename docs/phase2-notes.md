@@ -646,3 +646,31 @@ for the whole ⌥-drag, even off the handle.
 - Left out from the Swift version for now: the scan never moving against the scrolling's
   direction, and the longer settling delay before a page change. Easy to add if it feels
   jumpy.
+
+## (d) Image areas
+
+- **Found when reading**: blocks of dense ink outside the recognized lines (the Swift
+  version's ink-block finder; no saliency detector, as the plan decided), kept when they're
+  sizeable (1.5–60 % of the page, sides at least 6 %), not mostly text, and with a caption
+  their ink ran into trimmed off. A new one gets its tag in the page's text; one the user
+  removed isn't found again (it's remembered as dismissed, as before).
+- **On the scan** (Pages and Finishing): the areas are drawn on the page. Click one to select
+  it, drag it to move it, drag the selected one's corners or edges to reshape it (the corners
+  move freely, as long as the shape stays convex and on the page). Delete (or ✕ Remove)
+  removes it and its tags; Escape lets go. **Add Image Area** in the scan's bar, then a drag,
+  draws a new one: its tag goes into the page's text before the first line below its top, or
+  once combined, into the page's section of the document text.
+- **Fit Corners** moves the corners onto the photo or card found around the area: what stands
+  out from the paper there, and the smallest turned rectangle around it (the page finder's
+  method; the Swift version asked Vision for rectangles). If nothing is found close to the
+  area, it says so and the area stays.
+- **Undo**: each change (add, change, fit, remove) can be taken back with the Undo button in
+  the scan's bar, up to 20. A text is put back only if it's still as the change left it, so
+  typing after the change is never lost. A change that touches the document text ends the
+  whole-document Undo, as typing does.
+- **With the text**: the cursor on an image tag selects its area and shows its page; on a tag
+  without an area (red), the next drag on the scan draws its area. In the preview, clicking a
+  picture does the same. **Add Image** in the document's bar puts a tag at the cursor and
+  starts drawing its area.
+- Finnish words follow the Swift version: kuva-alue, Sovita kulmat. Two old Finnish strings
+  that said "rajaus" now say "kuva-alue" too.

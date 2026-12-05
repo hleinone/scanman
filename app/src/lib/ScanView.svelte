@@ -4,12 +4,14 @@
   // it (the worst issue not dismissed there). "Page Area" shows the whole scan instead, with
   // the area on it to resize and turn (a corner dragged with Option held turns it).
   import { onMount } from "svelte";
-  import type { EdgeMarks, PageFit, PageRect } from "./api";
+  import type { Area, EdgeMarks, PageFit, PageRect, Quad } from "./api";
+  import { dragged, isBigEnough, partAt, points, rectQuad, type Part } from "./areaEditing";
   import { t } from "./i18n";
   import { turnKey, wheelAction, zoomKey } from "./wheel";
 
   let {
     src, alt, edges, rect, fit, onrect, onreset, areaEditable = true,
+    areas = null, selectedArea = null, onareaselect, onareachange, onareadraw, onarearemove, onareafit,
   }: {
     src: string;
     alt: string;
@@ -20,7 +22,62 @@
     onreset: () => void;
     /** Page Area can be opened (not in Finishing, where only the page is shown). */
     areaEditable?: boolean;
+    /** The page's image areas, to show and edit on it (null: none shown). */
+    areas?: Area[] | null;
+    selectedArea?: string | null;
+    onareaselect?: (id: string | null) => void;
+    /** An area's corners moved. */
+    onareachange?: (id: string, quad: Quad) => void;
+    /** A new area was drawn (null: drawing was cancelled). */
+    onareadraw?: (quad: Quad | null) => void;
+    onarearemove?: (id: string) => void;
+    /** Fit to Photo Corners: false when no photo was found there. */
+    onareafit?: (id: string) => Promise<boolean>;
   } = $props();
+
+  // MARK: Image areas
+
+  /** Drawing a new area: the next drag on the page marks it. */
+  let drawing = $state(false);
+  /** The area being drawn, or an area as it's being dragged (until the change comes back). */
+  let drawn = $state<Quad | null>(null);
+  let moving = $state<{ id: string; quad: Quad } | null>(null);
+  let hover = $state("");
+  /** Fit to Photo Corners found nothing: said for a moment. */
+  let fitMissed = $state(false);
+  let fitTimer: ReturnType<typeof setTimeout> | undefined;
+  async function fitArea(id: string) {
+    const fitted = await onareafit?.(id);
+    fitMissed = fitted === false;
+    clearTimeout(fitTimer);
+    if (fitMissed) fitTimer = setTimeout(() => (fitMissed = false), 4000);
+  }
+
+  /** Starts drawing a new area (Add Image Area). */
+  export function startDrawing() {
+    if (!areas) return;
+    drawing = true;
+    onareaselect?.(null);
+  }
+
+  /** Stops drawing without an area (the text cursor left a tag that has none). */
+  export function cancelDrawing() {
+    drawing = false;
+    drawn = null;
+  }
+
+  function stopDrawing(quad: Quad | null) {
+    drawing = false;
+    drawn = null;
+    onareadraw?.(quad);
+  }
+
+  // The areas came back changed: what was dragged is theirs now.
+  $effect(() => { void areas; moving = null; });
+
+  const shownAreas = $derived(
+    (areas ?? []).map((a) => (moving && moving.id === a.id ? { ...a, quad: moving.quad } : a)),
+  );
 
   let box: HTMLDivElement;
   let natural = $state({ w: 0, h: 0 });
@@ -311,6 +368,8 @@
   // and a turn that pulls it in at the scan's edge springs back when turned back.
   let drag:
     | { kind: "pan"; last: Pt }
+    | { kind: "draw"; from: Pt }
+    | { kind: "area"; id: string; part: Part; from: Pt; start: Quad; moved: boolean }
     | { kind: "rect"; grip: Grip; from: Pt; start: Box; moved: boolean; last: Pt; fine: boolean }
     | null = null;
 
@@ -328,13 +387,68 @@
     if (grip && shown) {
       drag = { kind: "rect", grip, from: toImage(p), start: { ...shown }, moved: false, last: p, fine: e.shiftKey };
       if (!scrolling) { scrolling = true; requestAnimationFrame(edgeScroll); }
-    } else drag = { kind: "pan", last: p };
+      return;
+    }
+    if (pageOnly && areas) {
+      const at = onPage(p);
+      if (drawing) { drag = { kind: "draw", from: at }; drawn = rectQuad(at, at); return; }
+      const hit = areaAt(at);
+      if (hit) {
+        if (hit.id !== selectedArea) onareaselect?.(hit.id);
+        const start = shownAreas.find((a) => a.id === hit.id)!.quad;
+        // Only the selected area's corners and edges move; another is picked up whole.
+        const part: Part = hit.id === selectedArea ? hit.part : { kind: "body" };
+        drag = { kind: "area", id: hit.id, part, from: at, start, moved: false };
+        return;
+      }
+      if (selectedArea) onareaselect?.(null);
+    }
+    drag = { kind: "pan", last: p };
   }
+
+  /** A point in the box, as a share of the page. */
+  function onPage(p: Pt): Pt {
+    const q = toImage(p);
+    return { x: q.x / content.w, y: q.y / content.h };
+  }
+
+  /** The area at `at` and the part of it: the selected one first (its corners and edges),
+   * then any other by its inside. */
+  function areaAt(at: Pt): { id: string; part: Part } | null {
+    const grab = { w: px(8) / content.w, h: px(8) / content.h };
+    const selected = shownAreas.find((a) => a.id === selectedArea);
+    const part = selected && partAt(at, selected.quad, grab);
+    if (selected && part) return { id: selected.id, part };
+    const other = [...shownAreas].reverse().find((a) => partAt(at, a.quad, { w: 0, h: 0 }));
+    return other ? { id: other.id, part: { kind: "body" } } : null;
+  }
+
+  const partCursor = (part: Part) =>
+    part.kind === "body" ? "move"
+      : part.kind === "corner" ? cornerCursor(part.index)
+      : sideCursor(part.index);
 
   function move(e: PointerEvent) {
     turning = e.altKey;
-    if (!drag) return;
     const p = local(e);
+    if (!drag) {
+      if (pageOnly && areas) {
+        const hit = drawing ? null : areaAt(onPage(p));
+        hover = drawing ? "crosshair" : hit ? (hit.id === selectedArea ? partCursor(hit.part) : "pointer") : "";
+      }
+      return;
+    }
+    if (drag.kind === "draw") {
+      drawn = rectQuad(drag.from, onPage(p));
+      return;
+    }
+    if (drag.kind === "area") {
+      const at = onPage(p);
+      const quad = dragged(drag.start, drag.part, at.x - drag.from.x, at.y - drag.from.y);
+      drag.moved = true;
+      if (quad) moving = { id: drag.id, quad };
+      return;
+    }
     if (drag.kind === "pan") {
       panBy(p.x - drag.last.x, p.y - drag.last.y);
       drag.last = p;
@@ -370,6 +484,8 @@
   function up() {
     rotating = null;
     if (drag?.kind === "rect" && drag.moved && pending) commit(pending);
+    if (drag?.kind === "draw") stopDrawing(drawn && isBigEnough(drawn) ? drawn : null);
+    if (drag?.kind === "area" && drag.moved && moving) onareachange?.(moving.id, moving.quad);
     drag = null;
   }
 
@@ -432,9 +548,18 @@
 
   function key(e: KeyboardEvent) {
     modifiers(e);
-    if (!editing || !shown) return;
     const target = e.target instanceof Element ? e.target : null;
     if (target?.closest("input, textarea, [contenteditable='true'], .cm-editor")) return;
+    if (!editing && pageOnly && areas) {
+      if (e.key === "Escape" && drawing) { stopDrawing(null); return; }
+      if (e.key === "Escape" && selectedArea) { onareaselect?.(null); return; }
+      if ((e.key === "Delete" || e.key === "Backspace") && selectedArea) {
+        e.preventDefault();
+        onarearemove?.(selectedArea);
+      }
+      return;
+    }
+    if (!editing || !shown) return;
     if (e.key === "Escape") { cancelEditing(); return; }
     // Option (Alt) + ←/→ turns by a tenth of a degree; with Shift, by a whole one.
     if (!e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
@@ -518,7 +643,7 @@
 
 <svelte:window onkeydown={key} onkeyup={modifiers} onblur={() => (turning = false)} />
 
-<div class="scan" style={rotating !== null && shown ? `cursor: ${turnCursor(rotating, shown.angle)}` : ""} bind:this={box} onwheel={wheel} onpointerdown={(e) => down(e)} onpointermove={move} onpointerup={up}
+<div class="scan" style={rotating !== null && shown ? `cursor: ${turnCursor(rotating, shown.angle)}` : hover ? `cursor: ${hover}` : ""} bind:this={box} onwheel={wheel} onpointerdown={(e) => down(e)} onpointermove={move} onpointerup={up}
   ondblclick={() => (fitMode === "page" ? fitWidth() : fitPage())} role="presentation" title={t("scan-view-help", { key: zoomKey })}>
   <div class="page" class:gliding style="transform: translate({view.x}px, {view.y}px) scale({view.scale}); width: {content.w}px; height: {content.h}px">
     <div class="clip">
@@ -535,6 +660,22 @@
           {@const [a, b] = sideLine(m.side, px(3 + thickness / 2))}
           <line class="mark {m.severity}" x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke-width={px(thickness)} />
         {/each}
+        {#if pageOnly && areas}
+          {#each shownAreas as a (a.id)}
+            {@const corners = points(a.quad).map((q) => ({ x: q.x * content.w, y: q.y * content.h }))}
+            <polygon class="figure" class:selected={a.id === selectedArea} class:detected={a.source === "detected"}
+              points={corners.map((q) => `${q.x},${q.y}`).join(" ")} stroke-width={px(a.id === selectedArea ? 2 : 1.5)} />
+            {#if a.id === selectedArea}
+              {#each corners as q, i (i)}
+                <circle class="handle" cx={q.x} cy={q.y} r={px(6)} stroke-width={px(1.5)} />
+              {/each}
+            {/if}
+          {/each}
+          {#if drawn}
+            <polygon class="figure drawing" points={points(drawn).map((q) => `${q.x * content.w},${q.y * content.h}`).join(" ")}
+              stroke-width={px(1.5)} stroke-dasharray="{px(5)} {px(4)}" />
+          {/if}
+        {/if}
         {#if editing}
           <polygon class="area" points={shownCorners.map((p) => `${p.x},${p.y}`).join(" ")} stroke-width={px(1.5)} />
           {#each sideMids as p, side}
@@ -550,6 +691,19 @@
       </svg>
     {/if}
   </div>
+
+  {#if pageOnly && areas && drawing}
+    <div class="area-tools" role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()}>
+      <span class="hint">{t("image-area-draw-hint")}</span>
+      <button onclick={() => stopDrawing(null)}>{t("cancel")}</button>
+    </div>
+  {:else if pageOnly && areas && selectedArea && shownAreas.some((a) => a.id === selectedArea)}
+    <div class="area-tools" role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
+      <span class="hint" class:missed={fitMissed}>{fitMissed ? t("image-area-fit-none") : t("image-area-selected-hint")}</span>
+      <button title={t("image-area-fit-help")} onclick={() => fitArea(selectedArea!)}>{t("image-area-fit")}</button>
+      <button title={t("image-area-remove-help")} onclick={() => onarearemove?.(selectedArea!)}>✕ {t("image-area-remove")}</button>
+    </div>
+  {/if}
 
   {#if editing}
     <div class="area-tools" bind:this={areaBar} role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
@@ -570,6 +724,12 @@
     <button class="plain" class:on={fitMode === "page"} onclick={fitPage}>{t("fit-page")}</button>
     <button class="plain" class:on={fitMode === "width"} onclick={fitWidth}>{t("fit-width")}</button>
     <span title={t("scan-view-help", { key: zoomKey })}>{Math.round(view.scale * 100)} %</span>
+    {#if areas && pageOnly}
+      <span class="divider"></span>
+      <button class="plain" class:on={drawing} title={t("image-area-add-help")} onclick={() => (drawing ? stopDrawing(null) : startDrawing())}>
+        {t("image-area-add")}
+      </button>
+    {/if}
     {#if editing || areaEditable}<span class="divider"></span>{/if}
     {#if editing}
       <button class="primary done" title={t("page-area-done-help")} onclick={finishEditing}>{t("page-area-done")}</button>
@@ -594,6 +754,10 @@
   .outside { fill: rgba(40, 40, 46, 0.38); }
   svg.editing .outside { fill: rgba(40, 40, 46, 0.5); }
   .area { fill: rgba(31, 111, 214, 0.06); stroke: var(--accent); }
+  .figure { fill: rgba(31, 111, 214, 0.08); stroke: var(--accent); }
+  .figure.detected { stroke-dasharray: none; fill: rgba(31, 111, 214, 0.05); }
+  .figure.selected { fill: rgba(31, 111, 214, 0.14); }
+  .figure.drawing { fill: rgba(31, 111, 214, 0.1); }
   svg.editing .area { pointer-events: none; }
   .handle { fill: white; stroke: var(--accent); }
   .mark { stroke-linecap: round; }
@@ -611,6 +775,7 @@
   .tools .check { color: var(--warning); }
   .fit, .hint { color: var(--muted); }
   .hint { font-size: 0.92em; }
+  .hint.missed { color: var(--warning); }
   .tools .done { padding: 3px 10px; }
   .fit.check { color: var(--warning); }
   .angle { display: flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--muted); }
