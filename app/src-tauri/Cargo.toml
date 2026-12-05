@@ -24,6 +24,7 @@ scanman-app = { path = "../../crates/scanman-app" }
 scanman-core = { path = "../../crates/scanman-core" }
 scanman-ocr = { path = "../../crates/scanman-ocr" }
 scanman-scan = { path = "../../crates/scanman-scan" }
+scanman-text = { path = "../../crates/scanman-text" }
 
 [lints]
 workspace = true

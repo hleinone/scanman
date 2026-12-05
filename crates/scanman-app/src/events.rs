@@ -88,6 +88,8 @@ pub enum ErrorCode {
     NotCombined,
     /// No such image area, or one that isn't usable (not convex, off the page, too small).
     NoArea,
+    /// Spelling isn't there for the text's language, or the spelling helper failed.
+    Spelling,
 }
 
 /// An error for the UI: a code it words in its language, the page it concerns (its number)

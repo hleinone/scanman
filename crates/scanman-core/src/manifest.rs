@@ -42,6 +42,9 @@ pub struct SetManifest {
     pub document: Option<CombinedDocument>,
     #[serde(default, skip_serializing_if = "DocumentMetadata::is_empty")]
     pub metadata: DocumentMetadata,
+    /// Words spelling leaves alone in this set ("Ignore").
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub ignored_words: std::collections::BTreeSet<String>,
 }
 
 impl SetManifest {
@@ -54,6 +57,7 @@ impl SetManifest {
             pages: Vec::new(),
             document: None,
             metadata: DocumentMetadata::default(),
+            ignored_words: Default::default(),
         }
     }
 

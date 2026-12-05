@@ -20,6 +20,7 @@ use scanman_ocr::languages::{OcrLanguage, for_text_language};
 use scanman_ocr::{Ocr, OcrError, Reading};
 use scanman_scan::ScanError;
 use scanman_scan::fake::FakeBackend;
+use scanman_text::FakeSpelling;
 use uuid::Uuid;
 
 /// Models "downloaded" unless listed as missing; a download takes them off the list, unless
@@ -137,6 +138,8 @@ impl Harness {
                     max_wait: Duration::from_millis(20),
                 })),
                 keys: keys.clone(),
+                spelling: Arc::new(FakeSpelling::new("fi", SPELLED)),
+                words: dir.path().join("config/learned-words"),
             },
             Arc::new(move |event| _ = tx.lock().unwrap().send(event)),
         )
@@ -672,6 +675,48 @@ fn suggested_details_fill_the_empty_ones_and_the_rest_is_shown() {
     let user = sent["messages"][0]["content"].as_str().unwrap();
     assert!(user.contains("<document>\nKirje\n\nHämeenlinna 14.3.1987"), "plain text, no heading marks: {user}");
     assert_eq!(h.app.accept_details_suggestion(&set, leftover).unwrap().description, "Kirje ystävälle.");
+}
+
+/// The Finnish words the fake spelling knows.
+const SPELLED: &[&str] =
+    &["hyvä", "liisa", "kiitos", "kirjeestä", "menimme", "linja-autolla", "kaupunkiin", "terveiset", "aino"];
+
+#[test]
+fn spelling_marks_unknown_words_learns_ignores_and_joins_lines() {
+    use scanman_core::stage::SetStage;
+
+    let h = Harness::new();
+    let set = h.set("Kirjeet");
+    let page = h.scan(&set);
+    h.wait("the page to be read", || h.statuses(&set) == [PageStatus::Ok]);
+    let words = |list: &[&str]| list.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>();
+    let checked = h
+        .app
+        .check_spelling(&set, Some(page), words(&["Hyvä", "Liisa", "Virtasalo", "kirjeesta", "Virtasalo"]))
+        .unwrap();
+    assert_eq!(checked.language.as_deref(), Some("fi"));
+    assert_eq!(checked.unknown, ["Virtasalo", "kirjeesta"], "each unknown word once");
+    assert_eq!(h.app.spelling_suggestions(&set, Some(page), "kirjeesta").unwrap(), ["kirjeestä"]);
+
+    // Learn Word: in every set of the language. Ignore: in this set only.
+    h.app.learn_word(&set, Some(page), "Virtasalo").unwrap();
+    h.app.ignore_word(&set, "kirjeesta").unwrap();
+    let other = h.set("Muut");
+    let ask = |set: &str| h.app.check_spelling(set, None, words(&["Virtasalo", "kirjeesta"])).unwrap().unknown;
+    assert!(ask(&set).is_empty());
+    assert_eq!(ask(&other), ["kirjeesta"]);
+    let learned = h.dir.path().join("config/learned-words/fi.txt");
+    assert_eq!(std::fs::read_to_string(learned).unwrap(), "Virtasalo\n");
+
+    // No dictionary for the language: nothing is marked.
+    h.app.set_language(&other, "sv").unwrap();
+    let none = h.app.check_spelling(&other, None, words(&["kirjeesta"])).unwrap();
+    assert_eq!((none.language, none.unknown.len()), (None, 0));
+
+    // Combining asks the dictionary about words broken over two lines.
+    h.app.edit_page_text(&set, page, "Menimme linja-\nautolla kau-\npunkiin.".into()).unwrap();
+    h.app.set_stage(&set, SetStage::Finishing).unwrap();
+    assert_eq!(h.app.document(&set).unwrap().text, "Menimme linja-autolla kaupunkiin.");
 }
 
 #[test]

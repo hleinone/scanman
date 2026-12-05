@@ -385,6 +385,7 @@ into-document-ai-detail = Page { $number } is sent to Claude, and its section of
 into-document-rescan-title = Rescan page { $number }?
 into-document-rescan-detail = The new scan of page { $number } is read, and its section of the document text (between its page markers) is replaced with the new text. Your other edits stay. Undo (⌘Z) brings the old text back.
 error-no-area = That image area isn't there, or it would be too small, off the page or folded over itself.
+error-spelling = Spelling couldn’t be checked: { $detail }
 image-area-caption = Image
 image-area-add = Add Image Area
 image-area-add-help = Mark a picture on the page: drag over it. Its image tag goes into the text where it is on the page.

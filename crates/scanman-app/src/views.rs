@@ -376,3 +376,12 @@ pub struct DetailsSuggestionView {
     pub date: Option<String>,
     pub language: Option<String>,
 }
+
+/// The misspelled words among those asked about, and the language they were checked in
+/// (`None`: no spelling for the text's language, so nothing is marked).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpellingView {
+    pub language: Option<String>,
+    pub unknown: Vec<String>,
+}

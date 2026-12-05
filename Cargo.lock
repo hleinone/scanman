@@ -4845,6 +4845,7 @@ dependencies = [
  "scanman-image",
  "scanman-ocr",
  "scanman-scan",
+ "scanman-text",
  "serde",
  "serde_json",
  "tempfile",
@@ -4921,6 +4922,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "scanman-spell"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "spellbook",
+ "tempfile",
+]
+
+[[package]]
 name = "scanman-tauri"
 version = "0.1.0"
 dependencies = [
@@ -4929,10 +4940,22 @@ dependencies = [
  "scanman-core",
  "scanman-ocr",
  "scanman-scan",
+ "scanman-text",
  "serde",
  "tauri",
  "tauri-build",
  "uuid",
+]
+
+[[package]]
+name = "scanman-text"
+version = "0.1.0"
+dependencies = [
+ "scanman-core",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -5421,6 +5444,16 @@ dependencies = [
  "gobject-sys",
  "libc",
  "system-deps 7.0.8",
+]
+
+[[package]]
+name = "spellbook"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0d204abcbdf8e88729306a8d0ca01a79d8a49969fe1f84696909d6dbc4321c1a"
+dependencies = [
+ "foldhash",
+ "hashbrown 0.17.2",
 ]
 
 [[package]]

@@ -21,6 +21,7 @@ use scanman_scan::{
 use uuid::Uuid;
 
 use scanman_ai::{Claude, KeyStore};
+use scanman_text::{Spelling, WordList};
 
 use crate::events::{AppError, AppResult, ErrorCode, Event};
 use crate::settings::Settings;
@@ -31,6 +32,7 @@ mod areas;
 mod details;
 mod document;
 mod gaps;
+mod spelling;
 
 /// Where events go (the UI adapter forwards them).
 pub type Sink = Arc<dyn Fn(Event) + Send + Sync>;
@@ -88,6 +90,10 @@ pub struct AppConfig {
     pub claude: Arc<Claude>,
     /// Where the API key is kept.
     pub keys: Arc<dyn KeyStore>,
+    /// Spelling (the spelling helper and the downloaded dictionaries).
+    pub spelling: Arc<dyn Spelling>,
+    /// The folder of the words the user taught each language.
+    pub words: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -141,6 +147,10 @@ struct State {
     boundary: HashMap<SetId, BoundaryCheck>,
     /// Image area changes that can be undone, by set, the last one last.
     area_undo: HashMap<SetId, Vec<areas::Undo>>,
+    spelling: Arc<dyn Spelling>,
+    words_dir: PathBuf,
+    /// The learned word lists read so far, by language.
+    learned: HashMap<String, WordList>,
 }
 
 enum ScanMsg {
@@ -358,6 +368,9 @@ impl App {
                 document_refreshes: HashMap::new(),
                 boundary: HashMap::new(),
                 area_undo: HashMap::new(),
+                spelling: config.spelling,
+                words_dir: config.words,
+                learned: HashMap::new(),
                 devices: config.scanner.devices(),
                 scanner: ScannerStatus::Looking,
                 looked_long_enough: false,

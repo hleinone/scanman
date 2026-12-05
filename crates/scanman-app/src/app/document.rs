@@ -10,7 +10,7 @@ use scanman_core::DocumentSet;
 use scanman_core::autosave::Autosave;
 use scanman_core::document_text::{self, CombinedDocument};
 use scanman_core::geometry::{PageRect, Quad};
-use scanman_core::line_joining;
+use scanman_core::line_joining::{self, HyphenPreference};
 use scanman_core::stage::SetStage;
 use uuid::Uuid;
 
@@ -79,6 +79,7 @@ impl State {
             return Ok(false);
         }
         let pending = self.document_refreshes.remove(job).expect("found above");
+        let joining = self.joining(&job.set)?;
         let s = self.set_mut(&job.set)?;
         let Some(doc) = s.document().cloned() else { return Ok(false) };
         let Some(number) = doc.page_ids.iter().position(|p| *p == job.page).map(|i| i + 1) else { return Ok(false) };
@@ -86,7 +87,10 @@ impl State {
             && s.document_sections()
                 .get(&doc.page_ids[number - 2])
                 .is_some_and(|previous| document_text::paragraph_continues_from_previous(&pending.before, previous));
-        let text = s.page(job.page).map(|p| line_joining::join(&p.text())).unwrap_or_default();
+        let text = s
+            .page(job.page)
+            .map(|p| line_joining::join_with(&p.text(), &mut *joining.preference()))
+            .unwrap_or_default();
         let Some(after) = s.replacing_section(job.page, &text).filter(|a| *a != doc) else { return Ok(false) };
         let boundary = crossing.then(|| document_text::boundary_range(number, &after.text)).flatten();
         s.set_document(Some(after))?;
@@ -136,10 +140,11 @@ impl App {
     pub fn set_stage(&self, set: &str, stage: SetStage) -> AppResult<()> {
         self.flush_drafts();
         let mut state = self.lock();
+        let joining = state.joining(set)?;
         let s = state.set_mut(set)?;
         let combine = SetStage::needs_combining(stage, s.is_combined());
         if combine {
-            let doc = s.combined_pages();
+            let doc = s.combined_pages(&mut *joining.preference());
             s.set_document(Some(doc))?;
         }
         state.settings.stages.insert(set.to_owned(), stage);
@@ -294,7 +299,7 @@ impl App {
     /// Combines the pages again, replacing the document text and every edit in it (the UI
     /// asks first); Undo brings the old text back.
     pub fn combine_again(&self, set: &str) -> AppResult<()> {
-        self.change_document(set, DocumentAction::CombineAgain, |s| Some(s.combined_pages()))
+        self.change_document(set, DocumentAction::CombineAgain, |s, p| Some(s.combined_pages(p)))
     }
 
     /// Adds the pages added after combining, each after the page before it.
@@ -304,17 +309,17 @@ impl App {
 
     /// Takes the removed pages' sections out of the document text.
     pub fn remove_from_document(&self, set: &str) -> AppResult<()> {
-        self.change_document(set, DocumentAction::RemoveFromDocument, DocumentSet::removing_removed_pages)
+        self.change_document(set, DocumentAction::RemoveFromDocument, |s, _| s.removing_removed_pages())
     }
 
     /// Puts the document's sections in the pages' order.
     pub fn reorder_document(&self, set: &str) -> AppResult<()> {
-        self.change_document(set, DocumentAction::ReorderDocument, DocumentSet::reordering_to_page_order)
+        self.change_document(set, DocumentAction::ReorderDocument, |s, _| s.reordering_to_page_order())
     }
 
     /// Replaces page `page`'s section of the document text (its gaps filled).
     pub fn set_document_section(&self, set: &str, page: Uuid, text: &str) -> AppResult<()> {
-        self.change_document(set, DocumentAction::FillGaps, |s| s.replacing_section(page, text))
+        self.change_document(set, DocumentAction::FillGaps, |s, _| s.replacing_section(page, text))
     }
 
     /// Undoes the last whole-document change.
@@ -335,13 +340,14 @@ impl App {
         &self,
         set: &str,
         action: DocumentAction,
-        change: impl FnOnce(&DocumentSet) -> Option<CombinedDocument>,
+        change: impl FnOnce(&DocumentSet, &mut dyn HyphenPreference) -> Option<CombinedDocument>,
     ) -> AppResult<()> {
         self.flush_drafts();
         let mut state = self.lock();
+        let joining = state.joining(set)?;
         let s = state.set_mut(set)?;
         let before = s.document().cloned().ok_or_else(|| not_combined(set))?;
-        let Some(after) = change(s).filter(|after| *after != before) else { return Ok(()) };
+        let Some(after) = change(s, &mut *joining.preference()).filter(|after| *after != before) else { return Ok(()) };
         s.set_document(Some(after))?;
         state.push_undo(set, action, before);
         drop(state);

@@ -11,7 +11,7 @@ use std::time::Duration;
 use scanman_ai::{Claude, SystemKeys};
 use scanman_app::views::{
     AiKeyView, DetailsSuggestion, DetailsSuggestionView, DetailsView, DocumentView, LanguageChoice, PageDetail,
-    ReadingView, ScanPlace, ScannerView, SetId, SetRow, SetView,
+    ReadingView, ScanPlace, ScannerView, SetId, SetRow, SetView, SpellingView,
 };
 use scanman_app::{App, AppConfig, AppResult, Event};
 use scanman_core::bin::SystemTrash;
@@ -20,6 +20,7 @@ use scanman_core::geometry::{PageRect, Quad};
 use scanman_core::metadata::DocumentMetadata;
 use scanman_core::stage::SetStage;
 use scanman_ocr::{ModelStore, Tesseract};
+use scanman_text::{HelperSpelling, SPELL_PROGRAM};
 use tauri::http::{Request, Response, StatusCode};
 use tauri::menu::{Menu, MenuItem, MenuItemKind};
 use tauri::{Emitter, Manager, RunEvent, State};
@@ -349,6 +350,38 @@ async fn accept_details_suggestion(
     app.accept_details_suggestion(&set, suggestion)
 }
 
+// MARK: Spelling
+
+#[tauri::command]
+async fn check_spelling(
+    app: State<'_, App>,
+    set: String,
+    page: Option<Uuid>,
+    words: Vec<String>,
+) -> AppResult<SpellingView> {
+    app.check_spelling(&set, page, words)
+}
+
+#[tauri::command]
+async fn spelling_suggestions(
+    app: State<'_, App>,
+    set: String,
+    page: Option<Uuid>,
+    word: String,
+) -> AppResult<Vec<String>> {
+    app.spelling_suggestions(&set, page, &word)
+}
+
+#[tauri::command]
+fn learn_word(app: State<'_, App>, set: String, page: Option<Uuid>, word: String) -> AppResult<()> {
+    app.learn_word(&set, page, &word)
+}
+
+#[tauri::command]
+fn ignore_word(app: State<'_, App>, set: String, word: String) -> AppResult<()> {
+    app.ignore_word(&set, &word)
+}
+
 #[tauri::command]
 fn date_from_typed(typed: String) -> Option<String> {
     App::date_from_typed(&typed)
@@ -492,6 +525,9 @@ fn start(app: &tauri::AppHandle) -> Result<App, Box<dyn std::error::Error>> {
         .map(PathBuf::from)
         .unwrap_or_else(|| app.path().document_dir().unwrap_or_else(|_| PathBuf::from(".")).join(LIBRARY_FOLDER));
     let store = ModelStore::new(data.join("tessdata"), bundled_tessdata(app));
+    // The spelling helper and the dictionaries are parts of the language packs.
+    let spelling_dir = store.spelling_dir();
+    let spelling = HelperSpelling::new(spelling_dir.join(SPELL_PROGRAM), spelling_dir);
     let handle = app.clone();
     let sink = Arc::new(move |event: Event| {
         _ = handle.emit("scanman", event);
@@ -508,6 +544,8 @@ fn start(app: &tauri::AppHandle) -> Result<App, Box<dyn std::error::Error>> {
             look_for_scanners: Duration::from_secs(8),
             claude: Arc::new(Claude::default()),
             keys: Arc::new(SystemKeys),
+            spelling: Arc::new(spelling),
+            words: config.join("learned-words"),
         },
         sink,
     )?;
@@ -602,6 +640,10 @@ fn main() {
             accept_details_suggestion,
             date_from_typed,
             date_with_precision,
+            check_spelling,
+            spelling_suggestions,
+            learn_word,
+            ignore_word,
             add_figure,
             update_figure,
             remove_figure,

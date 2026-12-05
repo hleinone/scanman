@@ -219,6 +219,20 @@ impl DocumentSet {
         self.save()
     }
 
+    /// Words spelling leaves alone in this set.
+    pub fn ignored_words(&self) -> &std::collections::BTreeSet<String> {
+        &self.manifest.ignored_words
+    }
+
+    /// Spelling leaves `word` alone in this set from now on.
+    pub fn ignore_word(&mut self, word: &str) -> Result<()> {
+        let word = word.trim();
+        if word.is_empty() || !self.manifest.ignored_words.insert(word.to_owned()) {
+            return Ok(());
+        }
+        self.save()
+    }
+
     /// Sets (or clears) the combined document.
     pub fn set_document(&mut self, document: Option<CombinedDocument>) -> Result<()> {
         if document == self.manifest.document {
@@ -722,6 +736,15 @@ pub(crate) mod tests {
         fs::write(folder.join("pages/gone.png"), "x").unwrap();
         set.check_images();
         assert!(set.missing_images().is_empty());
+    }
+
+    #[test]
+    fn ignored_words_are_saved() {
+        let f = Fixture::new();
+        let mut set = f.open("T");
+        set.ignore_word("Virtasalo").unwrap();
+        set.ignore_word("Virtasalo").unwrap();
+        assert_eq!(f.open("T").ignored_words().iter().collect::<Vec<_>>(), ["Virtasalo"]);
     }
 
     #[test]

@@ -15,12 +15,14 @@ scanman-ocr = { path = "../scanman-ocr" }
 scanman-scan = { path = "../scanman-scan" }
 scanman-ai = { path = "../scanman-ai" }
 scanman-export = { path = "../scanman-export" }
+scanman-text = { path = "../scanman-text" }
 serde.workspace = true
 serde_json.workspace = true
 uuid.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+scanman-text = { path = "../scanman-text" }
 scanman-ai = { path = "../scanman-ai", features = ["mock"] }
 serde_json.workspace = true
 tempfile.workspace = true

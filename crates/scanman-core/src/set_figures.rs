@@ -281,7 +281,7 @@ mod tests {
                 id
             })
             .collect();
-        let doc = set.combined_pages();
+        let doc = set.combined_pages(&mut crate::line_joining::NoPreference);
         set.set_document(Some(doc)).unwrap();
         let figure = set.add_figure(ids[1], Quad::from_rect(Rect::new(0.2, 0.3, 0.5, 0.3)), None, "Kuva", &[]).unwrap();
         let text = set.document().unwrap().text.clone();
