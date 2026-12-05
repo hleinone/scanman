@@ -3,7 +3,13 @@
 </script>
 
 <script lang="ts">
-  // A context menu at a point; closes on a choice, a click elsewhere or Escape.
+  // A context menu at a point; closes on a choice, a click elsewhere or Escape. Shown at the
+  // body's level, above everything (the editor's panels, the bars), and kept inside the window.
+
+  function portal(node: HTMLElement) {
+    document.body.append(node);
+    return { destroy() { node.remove(); } };
+  }
 
   let { x, y, items, onclose }: { x: number; y: number; items: MenuItem[]; onclose: () => void } = $props();
 
@@ -12,7 +18,7 @@
 
   $effect(() => {
     const r = menu.getBoundingClientRect();
-    place = { x: Math.min(x, innerWidth - r.width - 4), y: Math.min(y, innerHeight - r.height - 4) };
+    place = { x: Math.max(4, Math.min(x, innerWidth - r.width - 4)), y: Math.max(4, Math.min(y, innerHeight - r.height - 4)) };
     menu.focus();
   });
 
@@ -23,8 +29,8 @@
   }
 </script>
 
-<div class="cover" role="presentation" onpointerdown={onclose} oncontextmenu={(e) => { e.preventDefault(); onclose(); }}></div>
-<div class="menu" role="menu" tabindex="-1" bind:this={menu} style="left: {place.x}px; top: {place.y}px"
+<div class="cover" use:portal role="presentation" onpointerdown={onclose} oncontextmenu={(e) => { e.preventDefault(); onclose(); }}></div>
+<div class="menu" use:portal role="menu" tabindex="-1" bind:this={menu} style="left: {place.x}px; top: {place.y}px"
   onkeydown={(e) => e.key === "Escape" && onclose()}>
   {#each items as item}
     {#if item.separator}<hr />{/if}
@@ -33,8 +39,8 @@
 </div>
 
 <style>
-  .cover { position: fixed; inset: 0; z-index: 90; }
-  .menu { position: fixed; z-index: 91; min-width: 180px; background: rgba(250, 250, 252, 0.98); border: 1px solid var(--line); border-radius: 8px; padding: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); outline: none; }
+  .cover { position: fixed; inset: 0; z-index: 1000; }
+  .menu { position: fixed; z-index: 1001; max-height: calc(100vh - 8px); overflow: auto; min-width: 180px; background: rgba(250, 250, 252, 0.98); border: 1px solid var(--line); border-radius: 8px; padding: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); outline: none; }
   button { display: block; width: 100%; text-align: left; border: none; border-radius: 4px; background: transparent; padding: 4px 10px; }
   button:hover:not(:disabled) { background: var(--accent); color: white; }
   button.danger { color: var(--error); background: transparent; }

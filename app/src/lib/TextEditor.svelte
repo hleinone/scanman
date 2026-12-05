@@ -288,5 +288,6 @@
 {/if}
 
 <style>
-  .editor { position: absolute; inset: 0; }
+  /* CodeMirror's own layers (its panels are z-index 300) stay inside the editor. */
+  .editor { position: absolute; inset: 0; isolation: isolate; }
 </style>

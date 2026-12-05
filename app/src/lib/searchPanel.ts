@@ -1,10 +1,13 @@
 // Find & Replace (⌘F) in the application's own look: CodeMirror's search, with a panel of
 // the application's sizes. The Find field with its options inside its right end (Aa, ab, .*),
 // how many it found ("3/20") and ‹ ›, then Replace on a second line (not in read-only text).
+// It packs itself like the bars (packed.ts): the fields shrink, then (tight) Replace and Replace
+// All show icons, then (compact) the count moves inside the Find field.
 import {
   SearchQuery, closeSearchPanel, findNext, findPrevious, getSearchQuery, replaceAll, replaceNext, setSearchQuery,
 } from "@codemirror/search";
 import { EditorView, type Panel, type ViewUpdate } from "@codemirror/view";
+import { packed } from "./packed";
 
 /** Counting stops here ("1000+"). */
 const MOST = 1000;
@@ -46,8 +49,8 @@ export function searchPanel(view: EditorView): Panel {
   };
   const field = make("input", { type: "text", "main-field": "true", placeholder: phrase("Find"), "aria-label": phrase("Find") });
   const replacement = make("input", { type: "text", placeholder: phrase("Replace"), "aria-label": phrase("Replace") });
-  const button = (label: string | Node, action: () => void, props: Record<string, string> = {}) => {
-    const b = make("button", { type: "button", ...props }, label);
+  const button = (label: string | Node, action: () => void, props: Record<string, string> = {}, ...more: Node[]) => {
+    const b = make("button", { type: "button", ...props }, label, ...more);
     b.addEventListener("click", action);
     return b;
   };
@@ -66,6 +69,8 @@ export function searchPanel(view: EditorView): Panel {
     toggle("regexp", ".*", phrase("regexp"), "R"),
   ];
   const counter = make("span", { class: "sc-count", "aria-live": "polite" });
+  // The same count inside the field when compact; "No results" shortened to 0.
+  const inner = make("span", { class: "sc-count sc-inner", "aria-hidden": "true" });
 
   const typed = () => new SearchQuery({ search: field.value, replace: replacement.value, ...options });
 
@@ -87,6 +92,9 @@ export function searchPanel(view: EditorView): Panel {
     const most = (k: number) => (k >= MOST ? `${MOST}+` : String(k));
     counter.textContent = !n ? "" : n.total === 0 ? phrase("No results") : `${n.current || "?"}/${most(n.total)}`;
     counter.classList.toggle("sc-none", !!n && n.total === 0);
+    inner.textContent = n && n.total === 0 ? "0" : counter.textContent;
+    inner.title = n && n.total === 0 ? phrase("No results") : "";
+    inner.classList.toggle("sc-none", !!n && n.total === 0);
   }
 
   function commit() {
@@ -107,10 +115,18 @@ export function searchPanel(view: EditorView): Panel {
     if (e.key === "Enter") { e.preventDefault(); replaceNext(view); }
   });
 
+  // The typed text stops before the options (and the count, when it's in the field).
+  const optionsBox = make("span", { class: "sc-toggles" }, inner, ...toggles.map((t) => t.b));
+  const room = new ResizeObserver(() => { field.style.paddingRight = `${optionsBox.offsetWidth + 6}px`; });
+  room.observe(optionsBox);
   const readOnly = view.state.readOnly;
+  // A name, or its icon when tight (the name stays in the tooltip).
+  const labelled = (icon: string, name: string, action: () => void) =>
+    button(make("span", { class: "sc-label" }, name), action, { class: "sc-named", title: name, "aria-label": name },
+      make("span", { class: "sc-icon", "aria-hidden": "true" }, icon));
   const dom = make("div", { class: "sc-search", role: "search" },
     make("div", { class: "sc-row" },
-      make("span", { class: "sc-field" }, field, make("span", { class: "sc-toggles" }, ...toggles.map((t) => t.b))),
+      make("span", { class: "sc-field" }, field, optionsBox),
       make("span", { class: "sc-group" },
         button("‹", () => findPrevious(view), { title: phrase("previous"), "aria-label": phrase("previous") }),
         button("›", () => findNext(view), { title: phrase("next"), "aria-label": phrase("next") })),
@@ -119,8 +135,8 @@ export function searchPanel(view: EditorView): Panel {
       button(crossIcon(), close, { class: "sc-close", title: phrase("close"), "aria-label": phrase("close") })),
     ...(readOnly ? [] : [make("div", { class: "sc-row" },
       make("span", { class: "sc-field" }, replacement),
-      button(phrase("replace"), () => replaceNext(view)),
-      button(phrase("replace all"), () => replaceAll(view)))]),
+      labelled("→", phrase("replace"), () => replaceNext(view)),
+      labelled("⇉", phrase("replace all"), () => replaceAll(view)))]),
   );
   dom.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { e.preventDefault(); close(); return; }
@@ -128,9 +144,12 @@ export function searchPanel(view: EditorView): Panel {
     if (t) { e.preventDefault(); options[t.option] = !options[t.option]; commit(); }
   });
 
+  let packing: { destroy(): void } | undefined;
   return {
     dom,
     top: true,
+    mount() { packing = packed(dom); },
+    destroy() { packing?.destroy(); room.disconnect(); },
     update(u: ViewUpdate) {
       // Changed from outside (⌘E, Find Next with a new selection…): the fields follow.
       for (const tr of u.transactions) {
@@ -149,16 +168,20 @@ export const searchPanelTheme = EditorView.theme({
     fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif", fontSize: "13px",
   },
   ".sc-row": { display: "flex", alignItems: "center", gap: "6px", flexWrap: "nowrap" },
-  ".sc-field": { position: "relative", display: "inline-flex", alignItems: "center", flexShrink: "1" },
+  // Both fields 280 px wide when there's room, down to 120 px.
+  ".sc-field": { position: "relative", display: "inline-flex", alignItems: "center", flex: "0 1 280px", minWidth: "120px" },
   ".sc-row input[type=text]": {
-    font: "inherit", width: "280px", minWidth: "180px", flexShrink: "1", height: "26px", boxSizing: "border-box",
+    font: "inherit", width: "100%", minWidth: "0", height: "26px", boxSizing: "border-box",
     padding: "3px 7px", border: "1px solid #d9d9de", borderRadius: "6px", background: "white", color: "#1d1d1f",
   },
-  ".sc-row input[main-field]": { paddingRight: "76px" },
   ".sc-row input[type=text]:focus": { outline: "2px solid #1f6fd6", outlineOffset: "0" },
   ".sc-row input.sc-invalid": { borderColor: "#d1342c", background: "#fdf0ef" },
   ".sc-row input.sc-invalid:focus": { outline: "2px solid #d1342c" },
-  ".sc-toggles": { position: "absolute", right: "3px", top: "3px", display: "flex", gap: "1px" },
+  ".sc-toggles": { position: "absolute", right: "3px", top: "3px", display: "flex", gap: "1px", alignItems: "center" },
+  // Compact: the count inside the field, before the options; the one in the row goes.
+  ".sc-inner": { display: "none", minWidth: "0", padding: "0 4px", fontSize: "12px" },
+  ".sc-search.compact .sc-inner": { display: "inline" },
+  ".sc-search.compact .sc-row > .sc-count": { display: "none" },
   ".sc-row .sc-toggle": {
     height: "20px", minWidth: "23px", padding: "0 3px", border: "1px solid transparent", borderRadius: "4px",
     background: "transparent", color: "#6e6e73", fontSize: "12px", lineHeight: "18px",
@@ -166,7 +189,8 @@ export const searchPanelTheme = EditorView.theme({
   },
   ".sc-row .sc-toggle:hover": { background: "rgba(0, 0, 0, 0.06)", color: "#1d1d1f" },
   ".sc-row .sc-toggle[aria-pressed=true]": { background: "#1f6fd6", borderColor: "#1f6fd6", color: "white" },
-  ".sc-count": { minWidth: "52px", color: "#6e6e73", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
+  ".sc-row > .sc-count": { minWidth: "52px" },
+  ".sc-count": { color: "#6e6e73", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
   ".sc-count.sc-none": { color: "#d1342c" },
   ".sc-row button": { height: "26px", boxSizing: "border-box", padding: "0 10px" },
   ".sc-group": { display: "inline-flex" },
@@ -174,6 +198,13 @@ export const searchPanelTheme = EditorView.theme({
   ".sc-group button:first-child": { borderRadius: "6px 0 0 6px" },
   ".sc-group button:last-child": { borderRadius: "0 6px 6px 0", marginLeft: "-1px" },
   ".sc-spacer": { flex: "1" },
+  // Tight: Replace and Replace All by their icons, the names in the tooltips.
+  ".sc-named": { whiteSpace: "nowrap", flexShrink: "0" },
+  ".sc-icon": { display: "none", fontSize: "15px", lineHeight: "1" },
+  ".sc-search.tight .sc-named .sc-label": { display: "none" },
+  ".sc-search.tight .sc-named .sc-icon": { display: "inline" },
+  ".sc-search.tight .sc-row .sc-named": { padding: "0 8px" },
+  ".sc-group, .sc-row > .sc-count, .sc-close": { flexShrink: "0" },
   ".sc-row .sc-close": {
     width: "24px", height: "24px", padding: "0", border: "none", background: "transparent", color: "#6e6e73",
     borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: "0",
