@@ -797,3 +797,5 @@ Hannu: no Undo buttons in the UI; ⌘Z and the menus are enough. So:
   isn't valid.
 - "All" is gone: it was CodeMirror's "select every match", which looked like going to the
   first match. The panel has two rows: Find, then Replace / Replace All.
+- Third round: ‹ › sit right after the Find field as a joined pair, then the counter; × is at
+  the far right, an SVG cross centred in a round 24 px button (its hover a circle).
