@@ -296,3 +296,5 @@ gaps-done = Done
 gaps-done-help = Save the filled text as the page's text (⌘S). Cancel discards all changes made here.
 ai-fill-gaps = Use and Fill Gaps ({ $count })
 ai-fill-gaps-help = Use the AI text as the page's text and fill in the words Claude marked [?]
+
+split-help = Drag to change the widths of the scan and the text. Double-click for equal widths.

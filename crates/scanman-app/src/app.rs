@@ -463,6 +463,21 @@ impl App {
         self.lock().settings.last_language.to_string()
     }
 
+    /// The scan pane's share of the page view's width.
+    pub fn split(&self) -> f64 {
+        self.lock().settings.split
+    }
+
+    /// Keeps the scan pane's share (within 0.1…0.9) for the next launch.
+    pub fn set_split(&self, split: f64) {
+        let split = if split.is_finite() { split.clamp(0.1, 0.9) } else { 0.5 };
+        let mut state = self.lock();
+        if state.settings.split != split {
+            state.settings.split = split;
+            self.save_settings(&state.settings);
+        }
+    }
+
     /// Makes a new set; an empty name becomes `untitled` (in the UI's language).
     pub fn create_set(&self, name: &str, language: &str, untitled: &str) -> AppResult<SetId> {
         let language = parse_language(language)?;

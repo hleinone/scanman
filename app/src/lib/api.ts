@@ -137,6 +137,8 @@ export const api = {
   libraryRoot: () => invoke<string>("library_root"),
   languages: () => invoke<LanguageChoice[]>("languages"),
   lastLanguage: () => invoke<string>("last_language"),
+  split: () => invoke<number>("split"),
+  setSplit: (split: number) => invoke<void>("set_split", { split }),
   createSet: (name: string, language: string, untitled: string) =>
     invoke<SetId>("create_set", { name, language, untitled }),
   renameSet: (set: SetId, name: string) => invoke<SetId>("rename_set", { set, name }),

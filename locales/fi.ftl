@@ -296,3 +296,5 @@ gaps-done = Valmis
 gaps-done-help = Tallenna täytetty teksti sivun tekstiksi (⌘S). Peruuta hylkää kaikki tässä tehdyt muutokset.
 ai-fill-gaps = Käytä ja täytä aukot ({ $count })
 ai-fill-gaps-help = Käytä tekoälyn tekstiä sivun tekstinä ja täytä sanat, jotka Claude merkitsi [?]
+
+split-help = Vedä muuttaaksesi skannauksen ja tekstin leveyksiä. Kaksoisosoitus tasaa leveydet.

@@ -47,6 +47,43 @@
     | { kind: "improveAll"; again: boolean };
   let dialog = $state<DialogState | null>(null);
   let settingsOpen = $state(false);
+  /** The scan pane's share of the page view's width (the text pane has the rest). */
+  let split = $state(0.5);
+  let pageView = $state<HTMLDivElement>();
+  let splitting = $state(false);
+  /** Neither pane gets narrower than this. */
+  const MIN_PANE = 280;
+
+  function clampSplit(value: number): number {
+    const width = pageView?.clientWidth ?? 0;
+    const min = width > 2 * MIN_PANE ? MIN_PANE / width : 0.5;
+    return Math.min(1 - min, Math.max(min, value));
+  }
+
+  function splitDown(e: PointerEvent) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    splitting = true;
+  }
+
+  function splitMove(e: PointerEvent) {
+    if (!splitting || !pageView) return;
+    const r = pageView.getBoundingClientRect();
+    split = clampSplit((e.clientX - r.left) / r.width);
+  }
+
+  function splitUp() {
+    if (!splitting) return;
+    splitting = false;
+    void run(() => api.setSplit(split));
+  }
+
+  function resetSplit() {
+    split = 0.5;
+    void run(() => api.setSplit(split));
+  }
+
   /** Fill Gaps: the page and the text being filled. */
   let filling = $state<{ page: PageDetail; text: string } | null>(null);
   /** Claude's text shown next to the page's. */
@@ -177,7 +214,7 @@
   onMount(() => {
     const unlisten = onEvent(handle);
     void run(async () => {
-      [sets, languages, scanner, reading] = await Promise.all([api.sets(), api.languages(), api.scanner(), api.reading()]);
+      [sets, languages, scanner, reading, split] = await Promise.all([api.sets(), api.languages(), api.scanner(), api.reading(), api.split()]);
       if (sets.length) await openSet(sets[0].id);
       // No language packs yet: start with them, the UI's language ticked.
       if (!downloaded.length && !reading?.waiting.some((w) => w.downloading !== null)) {
@@ -417,7 +454,8 @@
       {/each}
 
       {#if detail && selectedRow}
-        <div class="page" class:comparing={showAi}>
+        <div class="page" class:splitting bind:this={pageView}
+          style:grid-template-columns="minmax(0, {split}fr) minmax(0, {1 - split}fr)">
           <section class="scan-pane">
             <div class="page-bar">
               <StatusIcon status={detail.status} />
@@ -497,6 +535,10 @@
               </div>
             {/if}
           </section>
+          <div class="divider" style:left="{split * 100}%" role="separator" aria-orientation="vertical"
+            aria-valuenow={Math.round(split * 100)} title={t("split-help")}
+            onpointerdown={splitDown} onpointermove={splitMove} onpointerup={splitUp} onpointercancel={splitUp}
+            ondblclick={resetSplit}></div>
         </div>
       {:else if current.pages.length}
         <div class="placeholder">
@@ -604,7 +646,10 @@
   .spacer { flex: 1; }
   .error { display: flex; align-items: center; gap: 8px; margin: 8px 12px 0; padding: 6px 6px 6px 12px; border-radius: 7px; background: #fdeceb; color: #8c1d17; border: 1px solid #f3c3c0; }
   .error span { flex: 1; }
-  .page { flex: 1; display: grid; grid-template-columns: 1.1fr 1fr; min-height: 0; }
+  .page { flex: 1; display: grid; min-height: 0; position: relative; }
+  .page.splitting { cursor: col-resize; user-select: none; }
+  .divider { position: absolute; top: 0; bottom: 0; width: 9px; transform: translateX(-50%); cursor: col-resize; z-index: 5; }
+  .divider:hover, .page.splitting .divider { background: linear-gradient(to right, transparent 3px, var(--accent-soft) 3px, var(--accent-soft) 6px, transparent 6px); }
   .scan-pane, .text-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .scan-pane { border-right: 1px solid var(--line); }
   .page-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); min-height: 28px; }
@@ -614,7 +659,6 @@
   .scan-pane :global(.issues) { border-top: 1px solid var(--line); flex: none; }
   .text-area { flex: 1; position: relative; min-height: 0; }
   .badge { font-size: 12px; color: var(--accent); }
-  .page.comparing { grid-template-columns: 0.9fr 1.5fr; }
   .ai-progress { color: var(--ai); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .ai-spark { color: var(--ai); }
   .ai-progress .ai-spark { display: inline-block; animation: pulse 1.2s ease-in-out infinite; }

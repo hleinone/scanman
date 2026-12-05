@@ -16,11 +16,13 @@ pub struct Settings {
     pub scanner: Option<String>,
     /// New sets start in the language last chosen for a set.
     pub last_language: TextLanguage,
+    /// The scan pane's share of the page view's width; the text pane has the rest.
+    pub split: f64,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { dpi: 300, color: false, scanner: None, last_language: TextLanguage::default_for_new_sets() }
+        Self { dpi: 300, color: false, scanner: None, last_language: TextLanguage::default_for_new_sets(), split: 0.5 }
     }
 }
 
@@ -49,8 +51,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config/settings.json");
         assert_eq!(Settings::load(&path), Settings::default());
-        let settings =
-            Settings { dpi: 600, color: true, scanner: Some("x".into()), last_language: TextLanguage::detect() };
+        let settings = Settings {
+            dpi: 600,
+            color: true,
+            scanner: Some("x".into()),
+            last_language: TextLanguage::detect(),
+            split: 0.4,
+        };
         settings.save(&path).unwrap();
         assert_eq!(Settings::load(&path), settings);
         std::fs::write(&path, "{\"dpi\": 150}").unwrap();

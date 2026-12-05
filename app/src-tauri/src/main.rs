@@ -40,6 +40,17 @@ async fn languages(app: State<'_, App>) -> AppResult<Vec<LanguageChoice>> {
 }
 
 #[tauri::command]
+async fn split(app: State<'_, App>) -> AppResult<f64> {
+    Ok(app.split())
+}
+
+#[tauri::command]
+async fn set_split(app: State<'_, App>, split: f64) -> AppResult<()> {
+    app.set_split(split);
+    Ok(())
+}
+
+#[tauri::command]
 async fn last_language(app: State<'_, App>) -> AppResult<String> {
     Ok(app.last_language())
 }
@@ -418,6 +429,8 @@ fn main() {
             remove_ai_key,
             test_ai_key,
             improve_with_ai,
+            split,
+            set_split,
             improve_all_with_ai,
             stop_improving_all,
             cancel_ai,

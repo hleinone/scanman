@@ -522,3 +522,12 @@ for the whole ⌥-drag, even off the handle.
   until its image or area changes. The text helpers the sheet needs as you type (finding,
   next and previous, the context lines, the selection) are in `app/src/lib/gaps.ts`, with
   tests; the core keeps its own for the application.
+
+## The scan and text widths
+
+- A divider between the scan and the text drags to change their widths (Hannu's ask). They
+  start equal; the split is kept as the scan's share of the width, so it stays proportional
+  as the window changes, and it's remembered in the application's settings (`split`, not in
+  a set's manifest). Dragging keeps each side at least 280 px; a double-click makes them
+  equal again. The scan view fits itself again when it's in Fit Page or Fit Width.
+- Compare with AI no longer widens the text by itself: the divider does that now.
