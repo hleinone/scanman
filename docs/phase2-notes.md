@@ -785,3 +785,15 @@ Hannu: no Undo buttons in the UI; ⌘Z and the menus are enough. So:
 - Typing is never thrown away. An area step puts a text back only if it is still as the step
   left it. Typing in the document text ends the whole-document steps' Undo and Redo. A
   document step whose text no longer matches is dropped, not forced.
+
+## Find bar, second round (feedback)
+
+- Match case (Aa), Whole words (bold underlined ab) and Regular expression (.*) are icon
+  toggles inside the right end of the Find field, since they change what Find looks for. Each
+  has a tooltip with its name and key (⌥⌘C, ⌥⌘W, ⌥⌘R, as in VS Code) and turns accent blue
+  when on.
+- After the field: "3/20" (which match is selected, of how many; "?/20" with none selected,
+  counted up to 1000+), "No results" in red, and a red field for a regular expression that
+  isn't valid.
+- "All" is gone: it was CodeMirror's "select every match", which looked like going to the
+  first match. The panel has two rows: Find, then Replace / Replace All.

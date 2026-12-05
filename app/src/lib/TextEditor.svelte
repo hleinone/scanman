@@ -123,7 +123,7 @@
   function phrases(): Record<string, string> {
     const ids: Record<string, string> = {
       "Find": "find-find", "Replace": "find-replace-field", "next": "find-next", "previous": "find-previous",
-      "all": "find-all", "match case": "find-match-case", "regexp": "find-regexp", "by word": "find-by-word",
+      "No results": "find-no-results", "invalid regexp": "find-invalid", "match case": "find-match-case", "regexp": "find-regexp", "by word": "find-by-word",
       "replace": "find-replace", "replace all": "find-replace-all", "close": "close",
       "current match": "find-current", "on line": "find-on-line", "replaced $ matches": "find-replaced-count",
       "replaced match on line $": "find-replaced-on-line", "Go to line": "find-go-to-line", "go": "find-go",
