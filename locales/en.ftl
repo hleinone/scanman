@@ -232,8 +232,6 @@ ai-key-test = Test Key
 ai-key-test-help = Checks the key with Anthropic. Nothing is generated, so it costs nothing.
 ai-key-testing = Testing…
 ai-key-works = Key works
-ai-key-legacy = Use the Key from Scanman
-ai-key-legacy-help = Scanman, the earlier version, has a key saved. The system asks your permission to read it.
 ai-assist-footer = Page images are sent to Anthropic's Claude API only when you press Improve with AI, and each page costs a small amount. Testing the key costs nothing.
 
 # Improve with AI

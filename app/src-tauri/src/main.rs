@@ -183,11 +183,6 @@ async fn remove_ai_key(app: State<'_, App>) -> AppResult<()> {
     app.remove_ai_key()
 }
 
-#[tauri::command]
-async fn use_legacy_ai_key(app: State<'_, App>) -> AppResult<()> {
-    app.use_legacy_ai_key()
-}
-
 /// Opens one of the Claude Console's pages in the browser (only these).
 #[tauri::command]
 async fn open_link(link: String) -> AppResult<()> {
@@ -405,7 +400,6 @@ fn main() {
             ai_key,
             save_ai_key,
             remove_ai_key,
-            use_legacy_ai_key,
             test_ai_key,
             improve_with_ai,
             improve_all_with_ai,

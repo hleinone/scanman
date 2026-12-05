@@ -443,9 +443,10 @@ for the whole ⌥-drag, even off the handle.
   service "Scanman 2", account `anthropic-api-key`; never in files, settings, manifests or
   logs. It's read once and kept in memory. Whether one is saved is found without reading the
   secret (Keychain attributes only), so opening Settings asks no permission.
-- **The Swift version's key** is under service `me.hleinone.Scanman` (not
-  `local.scanman.Scanman`), account `anthropic-api-key`. With no key saved and that entry
-  there, Settings offers "Use the Key from Scanman"; macOS asks permission to read it.
+- **No taking over the Swift version's key.** An earlier build offered "Use the Key from
+  Scanman"; Hannu had it removed: the key is added in Settings like any new one.
+- **Backwards compatibility needs Hannu's OK first.** Features that carry things over from
+  the Swift version (keys, settings, data) aren't added without asking him.
 - **Keychain prompts on new builds:** the builds are signed ad hoc, so each new build is a
   different application to the Keychain, and reading the saved key asks permission again
   ("Always Allow" lasts until the next build). Signed releases won't have this.

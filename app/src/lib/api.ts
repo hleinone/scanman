@@ -110,7 +110,7 @@ export type ErrorCode =
   | "aiPageChanged" | "aiRefused" | "aiTooLong" | "aiBadResponse" | "aiCancelled" | "aiKeyring";
 
 /** AI assist's key: whether one is saved, and whether the Swift version's can be taken over. */
-export interface AiKeyView { saved: boolean; legacy: boolean }
+export interface AiKeyView { saved: boolean }
 
 export interface AppError { code: ErrorCode; page: number | null; detail: string }
 
@@ -162,7 +162,6 @@ export const api = {
   aiKey: () => invoke<AiKeyView>("ai_key"),
   saveAiKey: (key: string) => invoke<void>("save_ai_key", { key }),
   removeAiKey: () => invoke<void>("remove_ai_key"),
-  useLegacyAiKey: () => invoke<void>("use_legacy_ai_key"),
   testAiKey: (draft: string | null) => invoke<void>("test_ai_key", { draft }),
   improveWithAi: (set: SetId, page: string) => invoke<void>("improve_with_ai", { set, page }),
   improveAllWithAi: (set: SetId, again: boolean) => invoke<number>("improve_all_with_ai", { set, again }),

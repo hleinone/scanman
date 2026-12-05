@@ -213,6 +213,4 @@ pub struct LanguageChoice {
 pub struct AiKeyView {
     /// A key is saved in the keyring.
     pub saved: bool,
-    /// No key is saved, but the Swift version has one that can be taken over.
-    pub legacy: bool,
 }

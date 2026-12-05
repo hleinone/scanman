@@ -108,13 +108,9 @@ impl Harness {
     }
 
     fn with_scanner(scanner: FakeBackend) -> Self {
-        Self::with(scanner, MemoryKeys::default())
-    }
-
-    fn with(scanner: FakeBackend, keys: MemoryKeys) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let api = MockServer::start(Vec::new());
-        let keys = Arc::new(keys);
+        let keys = Arc::new(MemoryKeys::default());
         let models = Arc::new(FakeModels::default());
         let ocr = Arc::new(FakeOcr {
             models: models.clone(),
@@ -497,7 +493,7 @@ fn opening_a_set_reads_its_unread_pages() {
 #[test]
 fn the_api_key_is_saved_tested_and_removed() {
     let h = Harness::new();
-    assert_eq!((h.app.ai_key().saved, h.app.ai_key().legacy), (false, false));
+    assert!(!h.app.ai_key().saved);
     assert_eq!(h.app.test_ai_key(None).unwrap_err().code, ErrorCode::AiNoKey);
     assert!(h.api.requests().is_empty(), "nothing sent without a key");
 
@@ -516,15 +512,6 @@ fn the_api_key_is_saved_tested_and_removed() {
     h.app.remove_ai_key().unwrap();
     assert!(!h.app.ai_key().saved && h.keys.get().unwrap().is_none());
     assert_eq!(h.app.save_ai_key("   ").unwrap_err().code, ErrorCode::AiNoKey);
-}
-
-#[test]
-fn the_swift_versions_key_can_be_taken_over() {
-    let h = Harness::with(FakeBackend::instant(), MemoryKeys::with_legacy("sk-ant-from-swift"));
-    assert_eq!((h.app.ai_key().saved, h.app.ai_key().legacy), (false, true));
-    h.app.use_legacy_ai_key().unwrap();
-    assert_eq!(h.keys.get().unwrap().as_deref(), Some("sk-ant-from-swift"));
-    assert_eq!((h.app.ai_key().saved, h.app.ai_key().legacy), (true, false), "offered only while no key is saved");
 }
 
 /// Claude's streamed answer with `text` and `figures` as the structured reply.

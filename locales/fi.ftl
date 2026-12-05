@@ -232,8 +232,6 @@ ai-key-test = Testaa avain
 ai-key-test-help = Tarkistaa avaimen Anthropicilta. Mitään ei tuoteta, joten se ei maksa mitään.
 ai-key-testing = Testataan…
 ai-key-works = Avain toimii
-ai-key-legacy = Käytä Scanmanin avainta
-ai-key-legacy-help = Aiempaan Scanmaniin on tallennettu avain. Järjestelmä kysyy lupaasi sen lukemiseen.
 ai-assist-footer = Sivujen kuvat lähetetään Anthropicin Claude-rajapintaan vain, kun painat Paranna tekoälyllä, ja jokainen sivu maksaa pienen summan. Avaimen testaaminen ei maksa mitään.
 
 # Paranna tekoälyllä

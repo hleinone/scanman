@@ -7,7 +7,7 @@
 
   let { onclose }: { onclose: () => void } = $props();
 
-  let key = $state<AiKeyView>({ saved: false, legacy: false });
+  let key = $state<AiKeyView>({ saved: false });
   let draft = $state("");
   let testing = $state(false);
   let status = $state<{ ok: true } | { ok: false; message: string; detail: string } | null>(null);
@@ -30,7 +30,6 @@
 
   const save = () => attempt(async () => { await api.saveAiKey(trimmed); draft = ""; });
   const remove = () => attempt(() => api.removeAiKey());
-  const useLegacy = () => attempt(() => api.useLegacyAiKey());
   async function test() {
     testing = true;
     await attempt(() => api.testAiKey(trimmed || null), true);
@@ -83,12 +82,6 @@
       <button class="danger-text" disabled={!key.saved} onclick={remove}>{t("remove")}</button>
       <button class="primary" disabled={!trimmed} onclick={save}>{t("ai-key-save")}</button>
     </div>
-    {#if key.legacy && !trimmed}
-      <div class="row">
-        <button onclick={useLegacy} title={t("ai-key-legacy-help")}>{t("ai-key-legacy")}</button>
-        <span class="muted small">{t("ai-key-legacy-help")}</span>
-      </div>
-    {/if}
     <div class="row">
       <button disabled={testing || (!trimmed && !key.saved)} title={t("ai-key-test-help")} onclick={test}>
         {testing ? t("ai-key-testing") : t("ai-key-test")}
@@ -127,7 +120,6 @@
   .saved { color: var(--ok); }
   .failed { color: var(--error); line-height: 1.35; }
   .muted { color: var(--muted); }
-  .small { font-size: 12px; }
   .danger-text:not(:disabled) { color: var(--error); }
   .footer { font-size: 12px; }
   .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }

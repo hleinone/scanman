@@ -21,7 +21,7 @@ impl App {
     /// secret, so the system asks no permission.
     pub fn ai_key(&self) -> AiKeyView {
         let saved = self.shared.key.lock().unwrap().as_ref().map_or_else(|| self.shared.keys.exists(), Option::is_some);
-        AiKeyView { saved, legacy: !saved && self.shared.keys.legacy_exists() }
+        AiKeyView { saved }
     }
 
     /// The saved key, read from the keyring the first time.
@@ -48,12 +48,6 @@ impl App {
         self.shared.keys.delete()?;
         *self.shared.key.lock().unwrap() = Some(None);
         Ok(())
-    }
-
-    /// Takes over the Swift version's key (the system may ask the user's permission).
-    pub fn use_legacy_ai_key(&self) -> AppResult<()> {
-        let key = self.shared.keys.legacy()?.ok_or(AiError::NoKey)?;
-        self.save_ai_key(&key)
     }
 
     /// Checks `draft` (a key typed but not saved), or else the saved key, with a request that
