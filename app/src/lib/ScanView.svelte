@@ -2,11 +2,12 @@
   // The page, to pan and zoom: the straightened inside of its area on the scan, as reading
   // sees it, with a mark along each side where the page check found text or ink running into
   // it (the worst issue not dismissed there). "Page Area" shows the whole scan instead, with
-  // the area on it to resize and turn (a corner dragged with Option held turns it).
+  // the area on it to resize and turn (a corner dragged with Option held turns it). An image
+  // area's edge moves straight in or out; with Option held it skews the area.
   import { onMount } from "svelte";
   import type { Area, EdgeMarks, PageFit, PageRect, Quad } from "./api";
   import {
-    boundingBox, dragged, isBigEnough, partAt, points, quadAngle, rectQuad, snappedCorner, turned, type Guide, type Part,
+    boundingBox, dragged, isBigEnough, partAt, points, pushed, quadAngle, rectQuad, snappedCorner, turned, type Guide, type Part,
   } from "./areaEditing";
   import { t } from "./i18n";
   import { packed } from "./packed";
@@ -436,7 +437,7 @@
   const partCursor = (part: Part, angle: number) =>
     part.kind === "body" ? "move"
       : part.kind === "corner" ? (turning ? turnCursor(part.index, angle) : cornerCursor(part.index))
-      : sideCursor(part.index);
+      : turning ? skewCursor(part.index, angle) : sideCursor(part.index);
 
   const size = $derived({ w: content.w || 1, h: content.h || 1 });
   /** The selected area's angle (degrees), for turn cursors. */
@@ -503,7 +504,11 @@
           { x: corner.x + at.x - drag.from.x, y: corner.y + at.y - drag.from.y }, size);
         quad = result?.quad ?? null;
         if (result) guides = result.guide;
+      } else if (part.kind === "edge" && !e.altKey) {
+        // An edge moves straight in or out, the area's shape and angles kept.
+        quad = pushed(drag.start, part.index, at.x - drag.from.x, at.y - drag.from.y, size);
       } else {
+        // A corner moves freely; an edge with ⌥ held skews the area.
         quad = dragged(drag.start, part, at.x - drag.from.x, at.y - drag.from.y);
       }
       drag.moved = true;
@@ -696,6 +701,31 @@
     const url = (size: number) => `url("data:image/svg+xml,${encodeURIComponent(svg(size))}")`;
     const cursor = `-webkit-image-set(${url(32)} 1x, ${url(64)} 2x) 16 16, ${url(32)} 16 16, ${cornerCursor(corner)}`;
     turnCursorCache.set(turn, cursor);
+    return cursor;
+  }
+
+  /** A skew cursor for edge `edge` (0 top, clockwise): two half arrows along it pointing
+   * opposite ways, drawn like the turn cursor and turned by the area's angle in 15° steps. */
+  const skewCursorCache = new Map<number, string>();
+  function skewCursor(edge: number, angle: number): string {
+    const turn = (((edge * 90 + Math.round(angle / 15) * 15) % 360) + 360) % 360;
+    const cached = skewCursorCache.get(turn);
+    if (cached) return cached;
+    const lines = "M6 11 H24 M8 21 H26";
+    const heads = "M24 11 L19 6.5 L19 11 Z M8 21 L13 25.5 L13 21 Z";
+    const svg = (size: number) =>
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 32 32">` +
+      `<defs><filter id="s" x="-20%" y="-20%" width="140%" height="140%">` +
+      `<feDropShadow dx="0" dy="0.6" stdDeviation="0.7" flood-opacity="0.45"/></filter></defs>` +
+      `<g transform="rotate(${turn} 16 16)" stroke-linejoin="round" stroke-linecap="round">` +
+      `<g filter="url(#s)"><path d="${lines}" fill="none" stroke="white" stroke-width="5"/>` +
+      `<path d="${heads}" fill="white" stroke="white" stroke-width="3"/></g>` +
+      `<path d="${lines}" fill="none" stroke="black" stroke-width="2"/>` +
+      `<path d="${heads}" fill="black" stroke="black" stroke-width="0.5"/>` +
+      `</g></svg>`;
+    const url = (size: number) => `url("data:image/svg+xml,${encodeURIComponent(svg(size))}")`;
+    const cursor = `-webkit-image-set(${url(32)} 1x, ${url(64)} 2x) 16 16, ${url(32)} 16 16, ${edge % 2 === 0 ? "ew-resize" : "ns-resize"}`;
+    skewCursorCache.set(turn, cursor);
     return cursor;
   }
 

@@ -95,6 +95,42 @@ export function dragged(q: Quad, part: Part, dx: number, dy: number): Quad | nul
   return isUsable(result) ? result : null;
 }
 
+/** `q` after pushing edge `index` in or out by the drag (dx, dy) along the edge's normal
+ * (in pixels of a page of size `s`): each of its corners slides along its other side, so
+ * the edge stays parallel, the opposite edge stays put and every angle stays as it was (a
+ * rectangle stays a rectangle). Stopped at the page's edge; null if it wouldn't be usable. */
+export function pushed(q: Quad, index: number, dx: number, dy: number, s: Size): Quad | null {
+  const p = points(q).map((a) => ({ x: a.x * s.w, y: a.y * s.h }));
+  const [i, j] = [index, (index + 1) % 4];
+  const e = { x: p[j].x - p[i].x, y: p[j].y - p[i].y };
+  const len = Math.hypot(e.x, e.y);
+  if (len < 1e-9) return null;
+  // The normal, pointing out of the area (away from its other corners).
+  let n = { x: -e.y / len, y: e.x / len };
+  const rest = p[(index + 2) % 4];
+  if ((rest.x - p[i].x) * n.x + (rest.y - p[i].y) * n.y > 0) n = { x: -n.x, y: -n.y };
+  // How far a corner moves per pixel the edge moves: along its other side.
+  const slide = (k: number, other: number) => {
+    const d = { x: p[k].x - p[other].x, y: p[k].y - p[other].y };
+    const along = d.x * n.x + d.y * n.y;
+    return Math.abs(along) < 1e-6 * Math.hypot(d.x, d.y) ? n : { x: d.x / along, y: d.y / along };
+  };
+  const moves: [number, Pt][] = [[i, slide(i, (index + 3) % 4)], [j, slide(j, (index + 2) % 4)]];
+  let t = (dx * s.w) * n.x + (dy * s.h) * n.y;
+  // Stopped where a corner would leave the page.
+  for (const [k, v] of moves) {
+    for (const [at, step, size] of [[p[k].x, v.x, s.w], [p[k].y, v.y, s.h]] as const) {
+      if (at + t * step > size) t = (size - at) / step;
+      if (at + t * step < 0) t = -at / step;
+    }
+  }
+  for (const [k, v] of moves) p[k] = { x: p[k].x + t * v.x, y: p[k].y + t * v.y };
+  const result = quadOf(p.map((a) => ({ x: clamp01(a.x / s.w), y: clamp01(a.y / s.h) })));
+  // Pushed through the opposite edge, it would come out mirrored.
+  const turnsWay = (r: Quad) => Math.sign(cross(r.topLeft, r.topRight, r.bottomRight));
+  return isUsable(result) && turnsWay(result) === turnsWay(q) ? result : null;
+}
+
 /** The area between two points of a drag, on the page. */
 export function rectQuad(a: Pt, b: Pt): Quad {
   const [x0, x1] = [clamp01(Math.min(a.x, b.x)), clamp01(Math.max(a.x, b.x))];

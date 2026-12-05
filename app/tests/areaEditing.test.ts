@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  dragged, isBigEnough, isUsable, partAt, points, quadAngle, quadOf, rectQuad, snappedCorner, turned, type Quad,
+  dragged, isBigEnough, isUsable, partAt, points, pushed, quadAngle, quadOf, rectQuad, snappedCorner, turned, type Quad,
 } from "../src/lib/areaEditing.ts";
 
 const square = rectQuad({ x: 0.2, y: 0.2 }, { x: 0.6, y: 0.5 });
@@ -84,4 +84,40 @@ test("without handles only the inside is the area", () => {
   assert.deepEqual(partAt({ x: 0.4, y: 0.3 }, square, { w: 0, h: 0 }), { kind: "body" });
   assert.equal(partAt({ x: 0.4, y: 0.7 }, square, { w: 0, h: 0 }), null, "a click elsewhere on the page");
   assert.equal(partAt({ x: 0.2, y: 0.2 }, square, { w: 0, h: 0 })?.kind, "body", "on its corner");
+});
+
+test("an edge pushed in or out keeps the shape and its angles", () => {
+  const s = { w: 1000, h: 2000 };
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+  // A sideways drag on the top edge does nothing; only the part along its normal counts.
+  const up = pushed(square, 0, 0.1, -0.05, s)!;
+  assert.ok(near(up.topLeft.x, 0.2) && near(up.topRight.x, 0.6) && near(up.topLeft.y, 0.15) && near(up.topRight.y, 0.15));
+  assert.deepEqual(up.bottomLeft, square.bottomLeft, "the opposite edge stays");
+  // A turned rectangle (30°) stays a rectangle with the same angle, its opposite edge put.
+  const c = { x: 500, y: 1000 }, a = (30 * Math.PI) / 180;
+  const corner = (i: number, j: number) => ({ x: (c.x + i * 150 * Math.cos(a) - j * 100 * Math.sin(a)) / s.w, y: (c.y + i * 150 * Math.sin(a) + j * 100 * Math.cos(a)) / s.h });
+  const tilted = quadOf([corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)]);
+  const out = pushed(tilted, 1, 0.02, 0, s)!;
+  assert.ok(Math.abs(quadAngle(out, s) - 30) < 1e-6);
+  const px = (p: { x: number; y: number }) => ({ x: p.x * s.w, y: p.y * s.h });
+  const [p0, p1, p2, p3] = points(out).map(px);
+  const dot = (a: { x: number; y: number }, b: { x: number; y: number }, o: { x: number; y: number }) => (a.x - o.x) * (b.x - o.x) + (a.y - o.y) * (b.y - o.y);
+  assert.ok(Math.abs(dot(p0, p2, p1)) < 1e-6 && Math.abs(dot(p1, p3, p2)) < 1e-6, "right angles kept");
+  assert.deepEqual(out.topLeft, tilted.topLeft);
+  assert.deepEqual(out.bottomLeft, tilted.bottomLeft);
+  // Moved by the drag's part along the normal: 20 px · cos 30°.
+  assert.ok(Math.abs(Math.hypot(p1.x - px(tilted.topRight).x, p1.y - px(tilted.topRight).y) - 20 * Math.cos(a)) < 1e-6);
+  // A trapezoid keeps its slanted sides' angles: the corners slide along them.
+  const trap = quadOf([{ x: 0.3, y: 0.2 }, { x: 0.5, y: 0.2 }, { x: 0.6, y: 0.4 }, { x: 0.2, y: 0.4 }]);
+  const taller = pushed(trap, 0, 0, -0.05, s)!;
+  assert.ok(near(taller.topLeft.y, 0.15) && near(taller.topRight.y, 0.15));
+  const slope = (a: { x: number; y: number }, b: { x: number; y: number }) => ((b.y - a.y) * s.h) / ((b.x - a.x) * s.w);
+  assert.ok(Math.abs(slope(taller.bottomLeft, taller.topLeft) - slope(trap.bottomLeft, trap.topLeft)) < 1e-9);
+  assert.ok(Math.abs(slope(taller.bottomRight, taller.topRight) - slope(trap.bottomRight, trap.topRight)) < 1e-9);
+  // Stopped at the page's edge; pushed through the opposite edge: no.
+  assert.ok(near(pushed(square, 1, 0.9, 0, s)!.topRight.x, 1));
+  assert.equal(pushed(square, 1, -0.5, 0, s), null);
+  // With ⌥ an edge skews: dragged moves it freely.
+  const skewed = dragged(square, { kind: "edge", index: 0 }, 0.1, 0)!;
+  assert.ok(near(skewed.topLeft.x, 0.3) && near(skewed.bottomLeft.x, 0.2));
 });
