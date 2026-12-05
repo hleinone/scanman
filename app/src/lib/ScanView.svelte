@@ -498,10 +498,11 @@
         quad = result?.quad ?? null;
         if (result?.guide) guides = [result.guide];
       } else if (part.kind === "corner" && e.shiftKey) {
-        // Shift: a rectangle, upright or along its own sides.
+        // Shift: the corner sticks (within 8 px on screen) to a right angle, level or plumb
+        // with a neighbouring corner, and to where two of those meet.
         const corner = points(drag.start)[part.index];
         const result = snappedCorner(drag.start, part.index,
-          { x: corner.x + at.x - drag.from.x, y: corner.y + at.y - drag.from.y }, size);
+          { x: corner.x + at.x - drag.from.x, y: corner.y + at.y - drag.from.y }, size, px(8));
         quad = result?.quad ?? null;
         if (result) guides = result.guide;
       } else if (part.kind === "edge" && !e.altKey) {

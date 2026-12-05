@@ -52,32 +52,49 @@ test("turning around the middle, snapped upright and in half degrees", () => {
   assert.equal(turned(rectQuad({ x: 0, y: 0 }, { x: 0.5, y: 0.1 }), at(0), at(30), s, false), null);
 });
 
-test("a corner dragged with Shift keeps the area a rectangle", () => {
+test("a corner dragged with Shift sticks to a right angle, level and plumb", () => {
   const s = { w: 1000, h: 1000 };
-  const right = (q: Quad) => {
-    const p = points(q);
-    return p.every((a, i) => {
-      const b = p[(i + 1) % 4], c = p[(i + 3) % 4];
-      return Math.abs((b.x - a.x) * (c.x - a.x) + (b.y - a.y) * (c.y - a.y)) < 1e-9;
-    });
-  };
-  // A slightly crooked area: the bottom-right corner dragged near upright gives an upright rectangle.
-  const crooked = quadOf([{ x: 0.2, y: 0.2 }, { x: 0.6, y: 0.21 }, { x: 0.61, y: 0.5 }, { x: 0.2, y: 0.5 }]);
-  const upright = snappedCorner(crooked, 2, { x: 0.62, y: 0.52 }, s)!;
-  assert.ok(right(upright.quad));
-  assert.ok(Math.abs(quadAngle(upright.quad, s)) < 1e-9);
-  assert.deepEqual(upright.quad.topLeft, { x: 0.2, y: 0.2 }, "the opposite corner stays");
-  assert.ok(Math.abs(upright.quad.bottomRight.x - 0.62) < 1e-9 && Math.abs(upright.quad.bottomRight.y - 0.52) < 1e-9);
-  assert.equal(upright.guide.length, 2);
-  // A clearly turned area keeps its own turn when the pointer follows it.
-  const box = rectQuad({ x: 0.3, y: 0.3 }, { x: 0.6, y: 0.5 });
-  const c = { x: 450, y: 400 };
-  const tilted = turned(box, { x: 0.6, y: 0.4 }, { x: (c.x + 150 * Math.cos(Math.PI / 9)) / 1000, y: (c.y + 150 * Math.sin(Math.PI / 9)) / 1000 }, s, false)!.quad;
-  const along = snappedCorner(tilted, 2, tilted.bottomRight, s)!;
-  assert.ok(right(along.quad));
-  assert.ok(Math.abs(quadAngle(along.quad, s) - 20) < 1e-6, String(quadAngle(along.quad, s)));
+  const near = (a: number, b: number, e = 1e-9) => Math.abs(a - b) < e;
+  const reach = 8;
+  // Neighbours of the bottom-right corner (2): top-right (0.6, 0.2) and bottom-left (0.2, 0.5).
+  const q = quadOf([{ x: 0.2, y: 0.2 }, { x: 0.6, y: 0.2 }, { x: 0.65, y: 0.55 }, { x: 0.2, y: 0.5 }]);
+  // Far from everything: where the pointer is, no guides.
+  const free = snappedCorner(q, 2, { x: 0.66, y: 0.58 }, s, reach)!;
+  assert.deepEqual(free.quad.bottomRight, { x: 0.66, y: 0.58 });
+  assert.equal(free.guide.length, 0);
+  // Level with the bottom-left corner: y sticks, x stays.
+  const level = snappedCorner(q, 2, { x: 0.68, y: 0.505 }, s, reach)!;
+  assert.ok(near(level.quad.bottomRight.y, 0.5) && near(level.quad.bottomRight.x, 0.68));
+  assert.equal(level.guide.length, 1);
+  // Plumb with the top-right corner.
+  const plumb = snappedCorner(q, 2, { x: 0.605, y: 0.6 }, s, reach)!;
+  assert.ok(near(plumb.quad.bottomRight.x, 0.6) && near(plumb.quad.bottomRight.y, 0.6));
+  // Both: an upright corner, where the two lines meet.
+  const both = snappedCorner(q, 2, { x: 0.604, y: 0.504 }, s, reach)!;
+  assert.ok(near(both.quad.bottomRight.x, 0.6) && near(both.quad.bottomRight.y, 0.5));
+  // The right angle (Thales): on the circle over the neighbours, the angle there is 90°.
+  const crooked = quadOf([{ x: 0.2, y: 0.2 }, { x: 0.6, y: 0.3 }, { x: 0.7, y: 0.6 }, { x: 0.25, y: 0.5 }]);
+  const cB = { x: 0.6, y: 0.3 }, cA = { x: 0.25, y: 0.5 };
+  const m = { x: (cA.x + cB.x) / 2, y: (cA.y + cB.y) / 2 }, r = Math.hypot(cB.x - cA.x, cB.y - cA.y) / 2;
+  const dir = { x: 0.6, y: 0.8 };
+  const off = { x: m.x + dir.x * (r + 0.004), y: m.y + dir.y * (r + 0.004) };
+  const right = snappedCorner(crooked, 2, off, s, reach)!;
+  const c = right.quad.bottomRight;
+  assert.ok(near((cB.x - c.x) * (cA.x - c.x) + (cB.y - c.y) * (cA.y - c.y), 0, 1e-12), "a right angle");
+  assert.ok(near(c.x, m.x + dir.x * r) && near(c.y, m.y + dir.y * r), "the nearest point on the circle");
+  assert.equal(right.guide.length, 2, "the right-angle mark");
+  // The circle meets the line level with one neighbour where it's plumb with the other (and
+  // at the neighbour itself): all three hold there, each with its guide.
+  const meet = { x: m.x + Math.sqrt(r * r - (cA.y - m.y) ** 2), y: cA.y };
+  assert.ok(near(meet.x, cB.x));
+  const rl = snappedCorner(crooked, 2, { x: meet.x + 0.003, y: meet.y + 0.003 }, s, reach)!;
+  assert.ok(near(rl.quad.bottomRight.x, meet.x) && near(rl.quad.bottomRight.y, meet.y));
+  assert.equal(rl.guide.length, 4, "level, plumb and the right-angle mark");
+  // Just beyond reach: no snap.
+  const beyond = snappedCorner(q, 2, { x: 0.68, y: 0.509 }, s, reach)!;
+  assert.deepEqual(beyond.quad.bottomRight, { x: 0.68, y: 0.509 });
   // Off the page: no.
-  assert.equal(snappedCorner(crooked, 2, { x: 1.2, y: 0.5 }, s), null);
+  assert.equal(snappedCorner(q, 2, { x: 1.2, y: 0.5 }, s, reach), null);
 });
 
 test("without handles only the inside is the area", () => {

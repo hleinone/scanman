@@ -206,59 +206,97 @@ export function turned(q: Quad, from: Pt, to: Pt, s: Size, snap: boolean): { qua
   return onPage(quad) && isUsable(quad) ? { quad, guide } : null;
 }
 
-/** The rectangle with its corner `index` at `to` and the opposite corner where it is, its
- * sides turned by `angle`; each of the moved corner's neighbours takes the side nearest its
- * old one. */
-function rectangle(q: Quad, index: number, to: Pt, angle: number, s: Size): Quad {
-  const p = points(q).map((x) => toPx(x, s));
-  const d = p[(index + 2) % 4];
-  const u = { x: Math.cos(angle * DEG), y: Math.sin(angle * DEG) };
-  const v = { x: -u.y, y: u.x };
-  const t = toPx(to, s);
-  const along = (axis: Pt) => {
-    const k = (t.x - d.x) * axis.x + (t.y - d.y) * axis.y;
-    return { x: d.x + k * axis.x, y: d.y + k * axis.y };
-  };
-  const next = p[(index + 1) % 4];
-  const toNext = { x: next.x - d.x, y: next.y - d.y };
-  const nextOnU = Math.abs(toNext.x * u.x + toNext.y * u.y) >= Math.abs(toNext.x * v.x + toNext.y * v.y);
-  const [nextAxis, prevAxis] = nextOnU ? [u, v] : [v, u];
-  const out = [...p];
-  out[(index + 1) % 4] = along(nextAxis);
-  out[(index + 3) % 4] = along(prevAxis);
-  const n = out[(index + 1) % 4], m = out[(index + 3) % 4];
-  out[index] = { x: n.x + m.x - d.x, y: n.y + m.y - d.y };
-  return quadOf(out.map((x) => toShare(x, s)));
+/** A place a Shift-dragged corner sticks to: a line, or the circle its neighbours see each
+ * other across at a right angle (Thales). */
+type Line = { kind: "level"; at: number; with: Pt } | { kind: "plumb"; at: number; with: Pt };
+type Circle = { kind: "right"; centre: Pt; radius: number };
+type Target = Line | Circle;
+
+function distanceTo(t: Target, p: Pt): number {
+  if (t.kind === "level") return Math.abs(p.y - t.at);
+  if (t.kind === "plumb") return Math.abs(p.x - t.at);
+  return Math.abs(Math.hypot(p.x - t.centre.x, p.y - t.centre.y) - t.radius);
 }
 
-/** The angle of the sides at the corner opposite `index` (which stays), within ±45°. */
-function oppositeAngle(q: Quad, index: number, s: Size): number {
-  const p = points(q).map((x) => toPx(x, s));
-  const d = p[(index + 2) % 4];
-  // The mean of the two sides' angles, taken modulo 90° (as a mean of 4θ on the circle).
-  let [x, y] = [0, 0];
-  for (const n of [p[(index + 1) % 4], p[(index + 3) % 4]]) {
-    const a = Math.atan2(n.y - d.y, n.x - d.x) * 4;
-    x += Math.cos(a);
-    y += Math.sin(a);
+function nearestOn(t: Target, p: Pt): Pt {
+  if (t.kind === "level") return { x: p.x, y: t.at };
+  if (t.kind === "plumb") return { x: t.at, y: p.y };
+  const d = Math.hypot(p.x - t.centre.x, p.y - t.centre.y) || 1;
+  return { x: t.centre.x + ((p.x - t.centre.x) / d) * t.radius, y: t.centre.y + ((p.y - t.centre.y) / d) * t.radius };
+}
+
+/** Where two targets meet. */
+function meeting(a: Target, b: Target): Pt[] {
+  if (a.kind === "right" && b.kind === "right") return [];
+  if (a.kind === "right" || b.kind === "right") {
+    const [c, l] = (a.kind === "right" ? [a, b] : [b, a]) as [Circle, Line];
+    const off = l.kind === "level" ? l.at - c.centre.y : l.at - c.centre.x;
+    if (Math.abs(off) > c.radius) return [];
+    const half = Math.sqrt(c.radius * c.radius - off * off);
+    return l.kind === "level"
+      ? [{ x: c.centre.x - half, y: l.at }, { x: c.centre.x + half, y: l.at }]
+      : [{ x: l.at, y: c.centre.y - half }, { x: l.at, y: c.centre.y + half }];
   }
-  return Math.atan2(y, x) / 4 / DEG;
+  if (a.kind === b.kind) return [];
+  const [la, lb] = [a as Line, b as Line];
+  return la.kind === "level" ? [{ x: lb.at, y: la.at }] : [{ x: la.at, y: lb.at }];
 }
 
-/** Within this of upright, the area's own sides count as upright with the page. */
-export const NEAR_UPRIGHT = 2;
-
-/** Shift-dragging corner `index` to `to`: a rectangle (right angles at every corner) with the
- * opposite corner where it is. Its sides go along the sides there, or upright with the page
- * when those are within `NEAR_UPRIGHT`° of it. The guides run along the moved corner's two
- * sides. Null if it would leave the page or be too small. */
-export function snappedCorner(q: Quad, index: number, to: Pt, s: Size): { quad: Quad; guide: Guide[] } | null {
-  const own = oppositeAngle(q, index, s);
-  const quad = rectangle(q, index, to, Math.abs(own) < NEAR_UPRIGHT ? 0 : own, s);
+/** Shift-dragging corner `index` to `to`: the corner moves freely but sticks, within `reach`
+ * pixels, to where its angle is a right angle, where it's level with a neighbouring corner
+ * and where it's plumb with one, and to where two of those meet. The guides: a line to each
+ * corner it's level or plumb with, a right-angle mark at the corner. Null if it would leave
+ * the page or be unusable. */
+export function snappedCorner(q: Quad, index: number, to: Pt, s: Size, reach: number): { quad: Quad; guide: Guide[] } | null {
+  const p = points(q).map((x) => toPx(x, s));
+  const a = p[(index + 3) % 4], b = p[(index + 1) % 4];
+  const t = toPx(to, s);
+  const targets: Target[] = [
+    { kind: "right", centre: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, radius: Math.hypot(b.x - a.x, b.y - a.y) / 2 },
+    ...[a, b].flatMap((n): Target[] => [{ kind: "level", at: n.y, with: n }, { kind: "plumb", at: n.x, with: n }]),
+  ];
+  const near = targets.filter((x) => distanceTo(x, t) <= reach);
+  let at = t;
+  let held: Target[] = [];
+  // Two targets meeting within reach win over one.
+  let best = Infinity;
+  for (let i = 0; i < near.length; i++) {
+    for (let j = i + 1; j < near.length; j++) {
+      for (const m of meeting(near[i], near[j])) {
+        const d = Math.hypot(m.x - t.x, m.y - t.y);
+        if (d <= reach * Math.SQRT2 && d < best) { best = d; at = m; held = [near[i], near[j]]; }
+      }
+    }
+  }
+  if (!held.length && near.length) {
+    const one = near.reduce((x, y) => (distanceTo(y, t) < distanceTo(x, t) ? y : x));
+    at = nearestOn(one, t);
+    held = [one];
+  }
+  // Also every other target the corner ended up on (level with A and plumb with B at once…).
+  held = targets.filter((x) => held.includes(x) || distanceTo(x, at) < 1e-6);
+  const out = [...p];
+  out[index] = at;
+  const quad = quadOf(out.map((x) => toShare(x, s)));
   if (!onPage(quad) || !isUsable(quad)) return null;
-  const p = points(quad);
-  const corner = p[index];
-  const beyond = (from: Pt) => ({ x: corner.x + (corner.x - from.x) * 0.25, y: corner.y + (corner.y - from.y) * 0.25 });
-  const guide: Guide[] = [p[(index + 1) % 4], p[(index + 3) % 4]].map((n) => [n, beyond(n)]);
+  const guide: Guide[] = [];
+  for (const x of held) {
+    if (x.kind !== "right") {
+      // From the matching corner a little past the dragged one.
+      const w = x.with;
+      guide.push([toShare(w, s), toShare({ x: at.x + (at.x - w.x) * 0.15, y: at.y + (at.y - w.y) * 0.15 }, s)]);
+    } else {
+      // A small square in the corner's angle.
+      const unit = (n: Pt) => {
+        const d = Math.hypot(n.x - at.x, n.y - at.y) || 1;
+        return { x: (n.x - at.x) / d, y: (n.y - at.y) / d };
+      };
+      const k = Math.min(reach * 1.5, Math.hypot(a.x - at.x, a.y - at.y) / 3, Math.hypot(b.x - at.x, b.y - at.y) / 3);
+      const [u, v] = [unit(a), unit(b)];
+      const pu = { x: at.x + u.x * k, y: at.y + u.y * k }, pv = { x: at.x + v.x * k, y: at.y + v.y * k };
+      const pw = { x: pu.x + v.x * k, y: pu.y + v.y * k };
+      guide.push([toShare(pu, s), toShare(pw, s)], [toShare(pw, s), toShare(pv, s)]);
+    }
+  }
   return { quad, guide };
 }
