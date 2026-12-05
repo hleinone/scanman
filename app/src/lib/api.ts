@@ -87,6 +87,14 @@ export interface DocumentView {
 }
 
 /** An image area: its page, and what changes when its picture does. */
+/** Where a block of the document text starts on its page's scan (0 top, 1 bottom). */
+export interface ScanPlace {
+  line: number;
+  page: number;
+  marker: boolean;
+  y: number;
+}
+
 export interface FigureRef { id: string; page: string; version: number; key: string }
 
 export interface IssueView {
@@ -231,6 +239,7 @@ export const api = {
   setDocumentSection: (set: SetId, page: string, text: string) => invoke<void>("set_document_section", { set, page, text }),
   fillPageGaps: (set: SetId, page: string, text: string) => invoke<void>("fill_page_gaps", { set, page, text }),
   preview: (set: SetId, text: string) => invoke<string>("preview", { set, text }),
+  scanPlaces: (set: SetId, text: string) => invoke<ScanPlace[]>("scan_places", { set, text }),
   undoDocument: (set: SetId) => invoke<void>("undo_document", { set }),
   openLink: (link: "console" | "billing" | "keys") => invoke<void>("open_link", { link }),
 };

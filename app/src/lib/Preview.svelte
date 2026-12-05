@@ -7,7 +7,7 @@
   import { api, figureUrl, type FigureRef, type SetId } from "./api";
   import { t } from "./i18n";
 
-  let { set, text, figures, startLine = 0, onpage, onfigure }: {
+  let { set, text, figures, startLine = 0, onpage, onfigure, onscroll }: {
     set: SetId;
     text: string;
     figures: FigureRef[];
@@ -17,6 +17,8 @@
     onpage?: (page: number) => void;
     /** An image was clicked (its area id). */
     onfigure?: (id: string) => void;
+    /** Scrolled (or rendered anew). */
+    onscroll?: () => void;
   } = $props();
 
   let scroller: HTMLDivElement;
@@ -38,6 +40,25 @@
     return shown?.from ?? 0;
   }
 
+  /** The top of the block with the text's line `line` (or the first after it), in pixels down
+   * the scrolled content; null when there's none. */
+  export function lineTop(line: number): number | null {
+    // The first block ending at or after the line (they're in order), found by halving.
+    let [low, high] = [0, rendered.length];
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (rendered[mid].to < line) low = mid + 1; else high = mid;
+    }
+    const block = rendered[low];
+    if (!block) return null;
+    return block.el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+  }
+
+  /** How far it's scrolled, how tall the content is and how much of it shows, in pixels. */
+  export function scrollState(): { top: number; height: number; visible: number } {
+    return { top: scroller.scrollTop, height: scroller.scrollHeight, visible: scroller.clientHeight };
+  }
+
   /** Brings the block of the text's line `line` (or the first after it) to the top. */
   export function scrollToLine(line: number) {
     const all = blocks();
@@ -53,6 +74,9 @@
     else if (page <= 1) scroller.scrollTop = 0;
   }
 
+  /** The blocks as last rendered. */
+  let rendered: { el: HTMLElement; from: number; to: number }[] = [];
+
   let lastPage = 0;
   function scrolled() {
     const top = scroller.getBoundingClientRect().top + scroller.clientHeight / 3;
@@ -62,6 +86,7 @@
       page = parseInt(m.dataset.page!, 10);
     }
     if (page !== lastPage) { lastPage = page; onpage?.(page); }
+    onscroll?.();
   }
 
   function clicked(e: MouseEvent) {
@@ -89,6 +114,7 @@
       if (f) img.src = figureUrl(set, f, 1600);
     }
     for (const missing of scroller.querySelectorAll<HTMLElement>(".missing-figure")) missing.title = t("preview-missing-figure");
+    rendered = blocks();
     scrollToLine(startLine);
     scrolled();
   }

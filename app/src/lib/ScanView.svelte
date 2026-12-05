@@ -34,7 +34,8 @@
   function loaded(e: Event) {
     const img = e.target as HTMLImageElement;
     natural = { w: img.naturalWidth, h: img.naturalHeight };
-    if (fitMode === "width") fitWidth(); else if (fitMode === "page") fitPage(); else view = kept(view);
+    gliding = false;
+    if (fitMode === "width") fitWidth(); else if (fitMode === "page") fitPage(); else { view = kept(view); applyFollow(); }
   }
 
   /** The floating bars cover the view's top (the page-area bar, while editing) and bottom
@@ -63,6 +64,32 @@
     const s = (box.clientWidth * 0.98) / content.w;
     view = { scale: s, x: box.clientWidth * 0.01, y: box.clientWidth * 0.01 };
     fitMode = "width";
+    applyFollow();
+  }
+
+  // MARK: Following the document text
+
+  /** The place on the page (0 its top, 1 its bottom) to keep at a share of the view's height
+   * (`at`), while the document text scrolls; until the user pans or zooms. */
+  let following: { y: number; at: number } | null = null;
+  /** Moving there smoothly (not while the user pans). */
+  let gliding = $state(false);
+
+  /** Keeps place `y` of the page (0 its top, 1 its bottom) at share `at` of the view's height,
+   * when the page is taller than the view; `now` false: from when the next page is loaded. */
+  export function follow(y: number, at: number, now = true) {
+    following = { y, at };
+    if (now) applyFollow(true);
+  }
+
+  function applyFollow(glide = false) {
+    if (!following || !natural.w || !box || editing) return;
+    const height = content.h * view.scale;
+    const { top, bottom } = covered();
+    const room = box.clientHeight - top - bottom;
+    if (height <= room) return;
+    gliding = glide;
+    view = kept({ ...view, y: top + following.at * room - following.y * height });
   }
 
   /** Room for a handle beyond what a bar covers, in screen pixels. */
@@ -95,11 +122,14 @@
     const f = s / view.scale;
     view = kept({ scale: s, x: cx - (cx - view.x) * f, y: cy - (cy - view.y) * f });
     fitMode = null;
+    gliding = false;
   }
 
   function panBy(dx: number, dy: number) {
     view = kept({ ...view, x: view.x + dx, y: view.y + dy });
     fitMode = null;
+    following = null;
+    gliding = false;
   }
 
   function local(e: { clientX: number; clientY: number }) {
@@ -490,7 +520,7 @@
 
 <div class="scan" style={rotating !== null && shown ? `cursor: ${turnCursor(rotating, shown.angle)}` : ""} bind:this={box} onwheel={wheel} onpointerdown={(e) => down(e)} onpointermove={move} onpointerup={up}
   ondblclick={() => (fitMode === "page" ? fitWidth() : fitPage())} role="presentation" title={t("scan-view-help", { key: zoomKey })}>
-  <div class="page" style="transform: translate({view.x}px, {view.y}px) scale({view.scale}); width: {content.w}px; height: {content.h}px">
+  <div class="page" class:gliding style="transform: translate({view.x}px, {view.y}px) scale({view.scale}); width: {content.w}px; height: {content.h}px">
     <div class="clip">
       <img {src} {alt} onload={loaded} draggable="false"
         style={natural.w ? `width: ${natural.w}px; height: ${natural.h}px; transform: ${pageTransform}` : ""} />
@@ -555,6 +585,7 @@
   .scan { position: absolute; inset: 0; overflow: hidden; background: #77777c; cursor: grab; touch-action: none; }
   .scan:active { cursor: grabbing; }
   .page { position: absolute; left: 0; top: 0; transform-origin: 0 0; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.45); background: white; }
+  .page.gliding { transition: transform 0.18s ease-out; }
   img, svg { position: absolute; left: 0; top: 0; display: block; }
   img { transform-origin: 0 0; max-width: none; }
   .clip { position: absolute; inset: 0; overflow: hidden; }

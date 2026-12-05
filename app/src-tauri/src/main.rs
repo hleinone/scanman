@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use scanman_ai::{Claude, SystemKeys};
 use scanman_app::views::{
-    AiKeyView, DocumentView, LanguageChoice, PageDetail, ReadingView, ScannerView, SetId, SetRow, SetView,
+    AiKeyView, DocumentView, LanguageChoice, PageDetail, ReadingView, ScanPlace, ScannerView, SetId, SetRow, SetView,
 };
 use scanman_app::{App, AppConfig, AppResult, Event};
 use scanman_core::bin::SystemTrash;
@@ -328,6 +328,11 @@ async fn preview(app: State<'_, App>, set: String, text: String) -> AppResult<St
 }
 
 #[tauri::command]
+async fn scan_places(app: State<'_, App>, set: String, text: String) -> AppResult<Vec<ScanPlace>> {
+    app.scan_places(&set, &text)
+}
+
+#[tauri::command]
 async fn undo_document(app: State<'_, App>, set: String) -> AppResult<()> {
     app.undo_document(&set)
 }
@@ -515,6 +520,7 @@ fn main() {
             set_document_section,
             undo_document,
             preview,
+            scan_places,
             fill_page_gaps,
             open_link,
         ])

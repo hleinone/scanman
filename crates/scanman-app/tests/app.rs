@@ -802,3 +802,27 @@ fn read_again_after_combining_replaces_only_that_pages_section() {
     h.wait("reading", || h.statuses(&set) == [PageStatus::Ok, PageStatus::Ok]);
     assert!(h.app.document(&set).unwrap().text.contains("korjattu"));
 }
+
+#[test]
+fn the_scan_follows_the_document_text_by_its_words() {
+    use scanman_core::stage::SetStage;
+
+    let h = Harness::new();
+    let set = h.set("Seuranta");
+    let first = h.scan(&set);
+    let second = h.scan(&set);
+    h.wait("the pages to be read", || h.statuses(&set) == [PageStatus::Ok, PageStatus::Ok]);
+    h.app.edit_page_text(&set, first, "# Alku\n\nEnsimmäinen rivi".into()).unwrap();
+    h.app.edit_page_text(&set, second, "# Loppu\n\nToinen rivi".into()).unwrap();
+    h.app.set_stage(&set, SetStage::Finishing).unwrap();
+    let text = h.app.document(&set).unwrap().text;
+    let places = h.app.scan_places(&set, &text).unwrap();
+    let by_line: Vec<_> = places.iter().map(|p| (p.line, p.page, p.marker)).collect();
+    // "# Alku", "Ensimmäinen rivi", page 2's marker, "# Loppu" and "Toinen rivi".
+    assert_eq!(by_line, [(0, 1, false), (2, 1, false), (4, 2, true), (6, 2, false), (8, 2, false)], "{text:?}");
+    // The heading isn't on the scan: by how far through the page it is (its start).
+    assert!(places[0].y < 0.41, "{}", places[0].y);
+    // The paragraphs are found by their words on their own pages' scans.
+    assert!((places[1].y - 0.4).abs() < 0.03, "{}", places[1].y);
+    assert!((places[4].y - 0.45).abs() < 0.03, "{}", places[4].y);
+}

@@ -630,3 +630,19 @@ for the whole ⌥-drag, even off the handle.
   image of the page sits on its scan, tested in `scanman-app`; a small piece of TypeScript
   moves the scan as the text scrolls. No `scanman-view` crate and no WebAssembly for now (the
   plan's §3.1 notes this).
+- **Built**: the text is cut into blocks (a page marker, a heading or an image tag line on its
+  own, runs of other lines up to a blank line), and each block is found on its page's scan
+  by its first letters among the recognized lines (24, 16 or 10 letters; a short match only
+  near where the block's share of the page puts it), an image tag by its area, else by its
+  share of the page (`scanman_core::scan_places`, `App::scan_places`). The UI asks again
+  when the text has rested 0.7 s.
+- **While scrolling** (`app/src/lib/scrollSync.ts`): the reading line is a third of the way
+  down, sliding to the top and bottom edges over the first and last screenful; its page and
+  place on the scan come from the blocks around it, never going back up and at most 3.5
+  times the page's average speed (so an image's area is spread over the text around it).
+  The scan keeps that place at the same height, gliding there, when it's zoomed in more
+  than the view holds; fitted whole, it stays. Another page is shown once the scrolling
+  slows (0.12 s). The preview follows the same way, by its blocks' lines.
+- Left out from the Swift version for now: the scan never moving against the scrolling's
+  direction, and the longer settling delay before a page change. Easy to add if it feels
+  jumpy.

@@ -2,6 +2,7 @@
 //! it, and the whole-document changes (Combine Again, Add to / Remove from Document, Reorder
 //! Document, a page's section filled), each undone in one step.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -15,7 +16,7 @@ use uuid::Uuid;
 
 use super::{App, Draft, Job, State};
 use crate::events::{AppError, AppResult, ErrorCode, Event};
-use crate::views::{BoundaryCheck, DocumentAction, DocumentView, FigureRef};
+use crate::views::{BoundaryCheck, DocumentAction, DocumentView, FigureRef, ScanPlace};
 
 /// A whole-document change and the document before it.
 pub(super) struct Undo {
@@ -172,6 +173,39 @@ impl App {
                 })
                 .collect(),
         })
+    }
+
+    /// Where each block of the document text `text` starts on its page's scan, for the scan
+    /// to follow the text as it scrolls (`scanman_core::scan_places`).
+    pub fn scan_places(&self, set: &str, text: &str) -> AppResult<Vec<ScanPlace>> {
+        let state = self.lock();
+        let s = state.set(set)?;
+        let doc = s.document().ok_or_else(|| not_combined(set))?;
+        let pages: Vec<Option<&scanman_core::Page>> =
+            doc.page_ids.iter().map(|id| s.pages().iter().find(|p| p.id == *id)).collect();
+        let blocks = scanman_core::scan_places::blocks(text);
+        let mut scans: HashMap<usize, scanman_core::scan_places::ScanText> = HashMap::new();
+        Ok(blocks
+            .into_iter()
+            .map(|b| {
+                let page = pages.get(b.page.wrapping_sub(1)).copied().flatten();
+                let y = if b.marker {
+                    0.0
+                } else if let Some(rect) = page
+                    .and_then(|p| b.figure.as_ref().and_then(|id| p.figures.iter().find(|f| &f.id == id)))
+                    .map(|f| f.quad.bounding_box())
+                {
+                    rect.min_y().clamp(0.0, 1.0)
+                } else {
+                    let lines = page.and_then(|p| p.ocr_lines.as_deref()).unwrap_or_default();
+                    scans
+                        .entry(b.page)
+                        .or_insert_with(|| scanman_core::scan_places::ScanText::new(lines))
+                        .y(&b.snippet, b.fraction)
+                };
+                ScanPlace { line: b.line, page: b.page, marker: b.marker, y }
+            })
+            .collect())
     }
 
     /// `text` (the document's, or a page's) rendered for the preview, with the set's image

@@ -19,6 +19,7 @@ pub mod metadata;
 pub mod model;
 pub mod page_check;
 pub mod recognized_text;
+pub mod scan_places;
 pub mod scan_rows;
 pub mod set;
 pub mod set_document;

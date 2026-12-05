@@ -7,7 +7,7 @@
   import {
     api, isAppError, onEvent, pageImageUrl,
     type AppError, type AppEvent, type DocumentAction, type DocumentView, type LanguageChoice, type PageDetail,
-    type PageRow, type ReadingView, type ScannerView, type SetId, type SetRow, type SetStage, type SetView,
+    type PageRow, type ReadingView, type ScanPlace, type ScannerView, type SetId, type SetRow, type SetStage, type SetView,
   } from "./lib/api";
   import { errorMessage, languageName, locale, megabytes, t } from "./lib/i18n";
   import { statusText } from "./lib/issues";
@@ -25,6 +25,7 @@
   import TextEditor from "./lib/TextEditor.svelte";
   import GapFiller from "./lib/GapFiller.svelte";
   import Preview from "./lib/Preview.svelte";
+  import { follow, readingLine } from "./lib/scrollSync";
   import * as gaps from "./lib/gaps";
   import { markerLineOf } from "./lib/markers";
 
@@ -134,6 +135,47 @@
     }
   }
   let pageEditor = $state<TextEditor>();
+  let finishingScan = $state<ScanView>();
+
+  // MARK: The scan following the document text
+
+  /** Where each block of the document text starts on its page's scan (from the application). */
+  let places: ScanPlace[] = [];
+  let placesTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Asks for the places again once the text has rested a moment (now: at once). */
+  function refreshPlaces(now = false) {
+    clearTimeout(placesTimer);
+    const set = doc?.set;
+    if (!set) return;
+    placesTimer = setTimeout(async () => {
+      try {
+        const found = await api.scanPlaces(set, docText);
+        if (doc?.set === set) { places = found; syncScan(); }
+      } catch {
+        places = [];
+      }
+    }, now ? 0 : 700);
+  }
+
+  let pageTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The text (or preview) scrolled: the scan shows the reading line's page, at its place. */
+  function syncScan() {
+    const source = showPreview ? preview : documentEditor;
+    if (!finishing || !doc || !source || !places.length) return;
+    const { top, height, visible } = source.scrollState();
+    const at = readingLine(top, height, visible);
+    const found = follow(places, (line) => source.lineTop(line), top + at * visible, height);
+    if (!found) return;
+    const id = doc.view.pages[found.page - 1];
+    if (id && id !== followed) {
+      // Another page: once the scrolling slows down, so pages flown past aren't loaded.
+      clearTimeout(pageTimer);
+      pageTimer = setTimeout(() => { finishingScan?.follow(found.y, at, false); cursorPage(found.page); }, 120);
+      return;
+    }
+    clearTimeout(pageTimer);
+    finishingScan?.follow(found.y, at);
+  }
 
   const finishing = $derived(current?.stage === "finishing" && current.combined);
 
@@ -145,6 +187,7 @@
     doc = { set, view };
     docText = view.text;
     if (whole) docRevision++;
+    refreshPlaces(true);
     if (pendingJump) { const id = pendingJump; pendingJump = null; jumpTo(id); }
   }
 
@@ -648,7 +691,7 @@
             </div>
             <div class="scan-area">
               {#if detail && selectedRow && detail.status.kind !== "imageMissing"}
-                <ScanView src={pageImageUrl(detail.set, detail.id, detail.version)} alt={t("page-image-alt", { number: detail.number })}
+                <ScanView bind:this={finishingScan} src={pageImageUrl(detail.set, detail.id, detail.version)} alt={t("page-image-alt", { number: detail.number })}
                   edges={null} rect={detail.rect} fit={detail.fit} areaEditable={false} onrect={() => {}} onreset={() => {}} />
               {:else if detail}
                 <div class="placeholder"><p class="muted">{t("image-missing-detail")}</p></div>
@@ -689,7 +732,7 @@
             <div class="text-area">
               {#if doc && doc.set === current.id && showPreview}
                 <Preview bind:this={preview} set={doc.set} text={docText} figures={doc.view.figures} startLine={previewStart}
-                  onpage={cursorPage} />
+                  onpage={(number) => { if (!places.length) cursorPage(number); }} onscroll={syncScan} />
               {/if}
               {#if doc && doc.set === current.id}
                 <div class="editor-holder" class:hidden={showPreview}>
@@ -698,7 +741,8 @@
                   markers={(number) => t("document-page-marker", { number })} oncursor={cursorPage}
                   jump={docJump} revision={docRevision} select={selectRange}
                   onundo={state?.undo ? () => documentChange(api.undoDocument) : undefined}
-                  onchange={(text) => { docText = text; const set = doc!.set; void run(() => api.editDocumentText(set, text)); }} />
+                  onscroll={() => { if (!showPreview) syncScan(); }}
+                  onchange={(text) => { docText = text; refreshPlaces(); const set = doc!.set; void run(() => api.editDocumentText(set, text)); }} />
                 </div>
               {/if}
             </div>

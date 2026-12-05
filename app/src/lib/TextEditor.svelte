@@ -13,7 +13,7 @@
   import { t } from "./i18n";
 
   let {
-    pageKey, text, empty, onchange, readonly = false, markers, oncursor, jump, revision = 0, onundo, figures, select,
+    pageKey, text, empty, onchange, readonly = false, markers, oncursor, jump, revision = 0, onundo, figures, select, onscroll,
   }: {
     pageKey: string;
     text: string;
@@ -35,6 +35,8 @@
     figures?: string[];
     /** Selects this range (UTF-16 offsets) and shows it; `n` tells one request from the next. */
     select?: { from: number; to: number; n: number } | null;
+    /** The text was scrolled (or resized). */
+    onscroll?: () => void;
   } = $props();
 
   let shownSelect = 0;
@@ -59,6 +61,19 @@
     const top = view.scrollDOM.getBoundingClientRect().top - view.documentTop;
     const block = view.lineBlockAtHeight(Math.max(top, 0));
     return view.state.doc.lineAt(block.from).number - 1;
+  }
+
+  /** Line `line`'s (0-based) top, in pixels down the scrolled content (null: no such line). */
+  export function lineTop(line: number): number | null {
+    if (!view || line < 0 || line >= view.state.doc.lines) return null;
+    const offset = view.documentTop - view.scrollDOM.getBoundingClientRect().top + view.scrollDOM.scrollTop;
+    return view.lineBlockAt(view.state.doc.line(line + 1).from).top + offset;
+  }
+
+  /** How far it's scrolled, how tall the content is and how much of it shows, in pixels. */
+  export function scrollState(): { top: number; height: number; visible: number } {
+    const d = view?.scrollDOM;
+    return { top: d?.scrollTop ?? 0, height: d?.scrollHeight ?? 0, visible: d?.clientHeight ?? 0 };
   }
 
   /** Brings line `line` (0-based) to the top, without moving the cursor. */
@@ -183,7 +198,11 @@
     shownRevision = revision;
     view = new EditorView({ parent: host, state: state(text) });
     goTo(jump);
-    return () => view?.destroy();
+    const scrolled = () => onscroll?.();
+    view.scrollDOM.addEventListener("scroll", scrolled, { passive: true });
+    const resized = new ResizeObserver(scrolled);
+    resized.observe(view.scrollDOM);
+    return () => { resized.disconnect(); view?.destroy(); };
   });
 </script>
 

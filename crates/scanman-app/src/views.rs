@@ -132,6 +132,20 @@ pub struct DocumentView {
     pub figures: Vec<FigureRef>,
 }
 
+/// Where a block of the document text starts on its page's scan.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanPlace {
+    /// The block's first line in the text (0-based).
+    pub line: usize,
+    /// Its page: the marker number (1-based).
+    pub page: usize,
+    /// A page marker line (its page starts there).
+    pub marker: bool,
+    /// Its top on the page's scan: 0 the top, 1 the bottom.
+    pub y: f64,
+}
+
 /// An image area, for showing its picture: its page, and what changes when the picture does.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
