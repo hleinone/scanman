@@ -550,4 +550,5 @@ for the whole ⌥-drag, even off the handle.
 - **Taking it in** (`DocumentMetadata::filling`): empty description, keywords, author, date
   and language are filled and saved; what would replace written ones comes back to show
   and accept (`accepting`). Title and source are never touched.
-- The Details sheet with the ✦ Suggest button waits for Hannu's choice (asked).
+- **The Details sheet and its ✦ Suggest button come in Phase 4**, with combining (Hannu's
+  choice): Phase 3 builds and tests only the engine. Until then nothing calls it.

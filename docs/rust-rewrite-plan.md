@@ -425,6 +425,7 @@ Mac with the Rust version.
 **Phase 4: Finishing stage (L).** Spelling helper and its downloads; combine + line joining, page markers, editor
 with styling, find/replace, spelling, preview, scroll sync, image areas (detect, draw, edit,
 fit to photo corners), section replace with undo, Add/Remove from Document, Reorder Document.
+The Details sheet (§2.9) with its ✦ Suggest button, on the engine Phase 3 built (Hannu's choice).
 
 **Phase 5: Exports (M).** Export dialog, the four formats, metadata, localized file names.
 
