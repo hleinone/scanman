@@ -1,6 +1,6 @@
 //! Finishing: the stage a set is in, combining its pages into one document text, typing in
 //! it, and the whole-document changes (Combine Again, Add to / Remove from Document, Reorder
-//! Document, a page's section filled), each undone in one step.
+//! Document, a page's section filled), each undone and redone in one step.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -14,18 +14,31 @@ use scanman_core::line_joining::{self, HyphenPreference};
 use scanman_core::stage::SetStage;
 use uuid::Uuid;
 
+use super::history::Step;
 use super::{App, Draft, Job, State};
 use crate::events::{AppError, AppResult, ErrorCode, Event};
 use crate::views::{BoundaryCheck, DocumentAction, DocumentView, FigureRef, ScanPlace};
 
-/// A whole-document change and the document before it.
-pub(super) struct Undo {
+/// A whole-document change: the document before and after it.
+pub(super) struct Change {
     pub action: DocumentAction,
     before: CombinedDocument,
+    after: CombinedDocument,
 }
 
-/// Undo goes back this many whole-document changes.
-const UNDO_LIMIT: usize = 20;
+impl Change {
+    /// Undoes the change, or (`forward`) does it again. False if the document isn't as the
+    /// change (or Undo) left it.
+    pub(super) fn apply(&self, state: &mut State, set: &str, forward: bool) -> AppResult<bool> {
+        let (from, to) = if forward { (&self.before, &self.after) } else { (&self.after, &self.before) };
+        let s = state.set_mut(set)?;
+        if s.document() != Some(from) {
+            return Ok(false);
+        }
+        s.set_document(Some(to.clone()))?;
+        Ok(true)
+    }
+}
 
 /// The page's area and an image area's corners, in short: changes when the picture does.
 fn figure_key(rect: PageRect, quad: &Quad) -> String {
@@ -93,9 +106,9 @@ impl State {
             .unwrap_or_default();
         let Some(after) = s.replacing_section(job.page, &text).filter(|a| *a != doc) else { return Ok(false) };
         let boundary = crossing.then(|| document_text::boundary_range(number, &after.text)).flatten();
-        s.set_document(Some(after))?;
+        s.set_document(Some(after.clone()))?;
         self.document_drafts.remove(&job.set);
-        self.push_undo(&job.set, pending.action, doc);
+        self.record(&job.set, Step::Document(Change { action: pending.action, before: doc, after }));
         if let Some(range) = boundary {
             let n = self.boundary.get(&job.set).map_or(1, |b| b.n + 1);
             self.boundary
@@ -107,14 +120,6 @@ impl State {
     /// A page's new text won't come (failed, cancelled): its section stays.
     pub(super) fn drop_refresh(&mut self, job: &Job) {
         self.document_refreshes.remove(job);
-    }
-
-    fn push_undo(&mut self, set: &str, action: DocumentAction, before: CombinedDocument) {
-        let undo = self.document_undo.entry(set.to_owned()).or_default();
-        undo.push(Undo { action, before });
-        if undo.len() > UNDO_LIMIT {
-            undo.remove(0);
-        }
     }
 
     /// The document text as the editor has it: typing not saved yet, else the saved text.
@@ -253,7 +258,7 @@ impl App {
     }
 
     /// Text typed in the document editor, saved shortly after typing stops (`tick`) or when
-    /// the set is left (`flush_drafts`). Typing ends what Undo could take back.
+    /// the set is left (`flush_drafts`). Typing ends the whole-document changes' Undo and Redo.
     pub fn edit_document_text(&self, set: &str, text: String) -> AppResult<()> {
         let now = self.shared.epoch.elapsed();
         let mut state = self.lock();
@@ -266,7 +271,7 @@ impl App {
             .or_insert_with(|| Draft { text: String::new(), autosave: Autosave::default() });
         draft.text = text;
         draft.autosave.changed(now);
-        let had_undo = state.document_undo.remove(set).is_some_and(|u| !u.is_empty());
+        let had_undo = state.history.get_mut(set).is_some_and(|h| h.typed());
         drop(state);
         if had_undo {
             self.emit(Event::Set { set: set.to_owned() });
@@ -322,18 +327,6 @@ impl App {
         self.change_document(set, DocumentAction::FillGaps, |s, _| s.replacing_section(page, text))
     }
 
-    /// Undoes the last whole-document change.
-    pub fn undo_document(&self, set: &str) -> AppResult<()> {
-        self.flush_drafts();
-        let mut state = self.lock();
-        let Some(undo) = state.document_undo.get_mut(set).and_then(Vec::pop) else { return Ok(()) };
-        state.set_mut(set)?.set_document(Some(undo.before))?;
-        drop(state);
-        self.emit(Event::Set { set: set.to_owned() });
-        self.emit(Event::Document { set: set.to_owned() });
-        Ok(())
-    }
-
     /// Saves what's typed, then changes the document with `change` (nothing when it gives
     /// `None`), keeping the document before it for Undo.
     fn change_document(
@@ -348,8 +341,8 @@ impl App {
         let s = state.set_mut(set)?;
         let before = s.document().cloned().ok_or_else(|| not_combined(set))?;
         let Some(after) = change(s, &mut *joining.preference()).filter(|after| *after != before) else { return Ok(()) };
-        s.set_document(Some(after))?;
-        state.push_undo(set, action, before);
+        s.set_document(Some(after.clone()))?;
+        state.record(set, Step::Document(Change { action, before, after }));
         drop(state);
         self.emit(Event::Set { set: set.to_owned() });
         self.emit(Event::Document { set: set.to_owned() });

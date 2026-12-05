@@ -32,6 +32,7 @@ mod areas;
 mod details;
 mod document;
 mod gaps;
+mod history;
 mod spelling;
 
 /// Where events go (the UI adapter forwards them).
@@ -139,14 +140,12 @@ struct State {
     suggesting: Option<Arc<AtomicBool>>,
     /// Typing in sets' document texts, not saved yet.
     document_drafts: HashMap<SetId, Draft>,
-    /// Whole-document changes that can be undone, by set, the last one last.
-    document_undo: HashMap<SetId, Vec<document::Undo>>,
     /// Combined pages whose new text goes into their section of the document when it comes.
     document_refreshes: HashMap<Job, document::Pending>,
     /// The last page boundary to check after a section was replaced, by set.
     boundary: HashMap<SetId, BoundaryCheck>,
-    /// Image area changes that can be undone, by set, the last one last.
-    area_undo: HashMap<SetId, Vec<areas::Undo>>,
+    /// The changes that can be undone and redone, by set.
+    history: HashMap<SetId, history::History>,
     spelling: Arc<dyn Spelling>,
     words_dir: PathBuf,
     /// The learned word lists read so far, by language.
@@ -364,10 +363,9 @@ impl App {
                 done: 0,
                 drafts: HashMap::new(),
                 document_drafts: HashMap::new(),
-                document_undo: HashMap::new(),
                 document_refreshes: HashMap::new(),
                 boundary: HashMap::new(),
-                area_undo: HashMap::new(),
+                history: HashMap::new(),
                 spelling: config.spelling,
                 words_dir: config.words,
                 learned: HashMap::new(),
@@ -571,11 +569,8 @@ impl App {
             if let Some(draft) = state.document_drafts.remove(id) {
                 state.document_drafts.insert(new_id.clone(), draft);
             }
-            if let Some(undo) = state.document_undo.remove(id) {
-                state.document_undo.insert(new_id.clone(), undo);
-            }
-            if let Some(undo) = state.area_undo.remove(id) {
-                state.area_undo.insert(new_id.clone(), undo);
+            if let Some(history) = state.history.remove(id) {
+                state.history.insert(new_id.clone(), history);
             }
             if let Some(stage) = state.settings.stages.remove(id) {
                 state.settings.stages.insert(new_id.clone(), stage);
@@ -598,10 +593,9 @@ impl App {
         state.waiting.retain(|(_, j)| !gone(j));
         state.drafts.retain(|j, _| !gone(j));
         state.document_drafts.remove(id);
-        state.document_undo.remove(id);
         state.document_refreshes.retain(|j, _| !gone(j));
         state.boundary.remove(id);
-        state.area_undo.remove(id);
+        state.history.remove(id);
         if state.settings.stages.remove(id).is_some() {
             self.save_settings(&state.settings);
         }
@@ -704,10 +698,10 @@ impl App {
                 new_pages: set.pages_not_in_document().len(),
                 removed_pages: set.removed_pages_in_document().len(),
                 order_changed: set.page_order_changed(),
-                undo: state.document_undo.get(&id).and_then(|u| u.last()).map(|u| u.action),
                 boundary: state.boundary.get(&id).copied(),
             }),
-            area_undo: state.area_undo.get(&id).and_then(|u| u.last()).map(|u| u.action),
+            undo: state.history.get(&id).and_then(|h| h.names().0),
+            redo: state.history.get(&id).and_then(|h| h.names().1),
         })
     }
 

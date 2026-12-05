@@ -45,7 +45,7 @@ export interface PageRow {
 /** Pages (scan, check, read) or Finishing (the combined document). */
 export type SetStage = "pages" | "finishing";
 
-/** A change to the whole document text, undone in one step. */
+/** A change to the whole document text, undone and redone in one step. */
 export type DocumentAction =
   | "combineAgain" | "addToDocument" | "removeFromDocument" | "reorderDocument" | "fillGaps"
   | "readAgain" | "rescan" | "improveWithAi";
@@ -58,8 +58,6 @@ export interface DocumentState {
   newPages: number;
   removedPages: number;
   orderChanged: boolean;
-  /** The last whole-document change, while it can be undone. */
-  undo: DocumentAction | null;
   boundary: BoundaryCheck | null;
 }
 
@@ -76,8 +74,9 @@ export interface SetView {
   /** Every page is read and fine: ready for Finishing. */
   allChecked: boolean;
   document: DocumentState | null;
-  /** The last image area change, while it can be undone. */
-  areaUndo: AreaAction | null;
+  /** What Edit > Undo would take back, and Redo do again. */
+  undo: AreaAction | DocumentAction | null;
+  redo: AreaAction | DocumentAction | null;
 }
 
 /** The combined document text; marker line N is page `pages[N - 1]`'s. */
@@ -283,7 +282,6 @@ export const api = {
   updateFigure: (set: SetId, page: string, id: string, quad: Quad) => invoke<void>("update_figure", { set, page, id, quad }),
   removeFigure: (set: SetId, page: string, id: string) => invoke<void>("remove_figure", { set, page, id }),
   fitFigure: (set: SetId, page: string, id: string) => invoke<boolean>("fit_figure", { set, page, id }),
-  undoArea: (set: SetId) => invoke<void>("undo_area", { set }),
   details: (set: SetId) => invoke<DetailsView>("details", { set }),
   setDetails: (set: SetId, details: Details) => invoke<void>("set_details", { set, details }),
   suggestDetails: (set: SetId) => invoke<DetailsSuggestion>("suggest_details", { set }),
@@ -301,7 +299,10 @@ export const api = {
   ignoreWord: (set: SetId, word: string) => invoke<void>("ignore_word", { set, word }),
   preview: (set: SetId, text: string) => invoke<string>("preview", { set, text }),
   scanPlaces: (set: SetId, text: string) => invoke<ScanPlace[]>("scan_places", { set, text }),
-  undoDocument: (set: SetId) => invoke<void>("undo_document", { set }),
+  undo: (set: SetId) => invoke<void>("undo", { set }),
+  redo: (set: SetId) => invoke<void>("redo", { set }),
+  /** Edit > Undo's and Redo's names. */
+  nameUndo: (undo: string, redo: string) => invoke<void>("name_undo", { undo, redo }),
   openLink: (link: "console" | "billing" | "keys") => invoke<void>("open_link", { link }),
 };
 

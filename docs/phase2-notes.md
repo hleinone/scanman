@@ -764,3 +764,24 @@ for the whole ⌥-drag, even off the handle.
 - **Image areas**: a click on the scan outside the selected area lets go of it; a drag there
   still pans, and a click on another area selects that one. A click inside an area's corner
   region no longer counts as the area (only its inside does, when it isn't selected).
+
+## Undo and Redo in the Edit menu (feedback)
+
+Hannu: no Undo buttons in the UI; ⌘Z and the menus are enough. So:
+
+- The Undo buttons are gone from the scan bars, the document bar and the section bar.
+- Each set has one history of the application's own changes: image areas (Add, Change, Fit
+  Corners, Remove) and the whole-document changes (Combine Again, Add to / Remove from /
+  Reorder Document, Fill Gaps, Read Again, Rescan, Improve with AI). There are 20 steps, and
+  now there is Redo too.
+- Edit has Undo, Redo, Cut, Copy, Paste, Select All and Find… (custom Undo, Redo and Find
+  items; the rest are the system's). Undo and Redo take the change's name ("Undo Change Image
+  Area", "Redo Combine Again") when that's what they would do where the focus is, otherwise
+  plain Undo / Redo. These two items follow the UI's language; the rest of the menu is
+  translated in Phase 6.
+- Routing: a plain field (Details, the Find bar) undoes its own typing. A text editor undoes its
+  typing first, then the application's change. With the focus outside the texts, ⌘Z goes
+  straight to the application's change. While a sheet or dialog is open, only its fields undo.
+- Typing is never thrown away. An area step puts a text back only if it is still as the step
+  left it. Typing in the document text ends the whole-document steps' Undo and Redo. A
+  document step whose text no longer matches is dropped, not forced.

@@ -75,10 +75,20 @@ pub struct SetView {
     pub combined: bool,
     /// Every page is read and fine (or its warnings dismissed): ready for Finishing.
     pub all_checked: bool,
-    /// Once combined: how the document text and the pages differ, and what can be undone.
+    /// Once combined: how the document text and the pages differ.
     pub document: Option<DocumentState>,
-    /// The last image area change, while it can be undone.
-    pub area_undo: Option<AreaAction>,
+    /// What Edit > Undo would take back.
+    pub undo: Option<Undoable>,
+    /// What Edit > Redo would do again.
+    pub redo: Option<Undoable>,
+}
+
+/// A change the application made that can be undone (and redone).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum Undoable {
+    Area(AreaAction),
+    Document(DocumentAction),
 }
 
 /// An image area of a page.
@@ -91,7 +101,7 @@ pub struct AreaView {
     pub caption: Option<String>,
 }
 
-/// A change to a page's image areas, undone in one step.
+/// A change to a page's image areas, undone and redone in one step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AreaAction {
@@ -111,8 +121,6 @@ pub struct DocumentState {
     pub removed_pages: usize,
     /// The pages were moved after combining.
     pub order_changed: bool,
-    /// The last whole-document change, while it can be undone.
-    pub undo: Option<DocumentAction>,
     /// A page's section was replaced while a paragraph ran across its start: the text around
     /// its marker, to check (a new `n` asks again).
     pub boundary: Option<BoundaryCheck>,
@@ -128,7 +136,7 @@ pub struct BoundaryCheck {
     pub n: u32,
 }
 
-/// A change to the whole document text, undone in one step.
+/// A change to the whole document text, undone and redone in one step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum DocumentAction {

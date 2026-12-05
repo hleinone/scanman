@@ -22,7 +22,7 @@ use scanman_core::stage::SetStage;
 use scanman_ocr::{ModelStore, Tesseract};
 use scanman_text::{HelperSpelling, SPELL_PROGRAM};
 use tauri::http::{Request, Response, StatusCode};
-use tauri::menu::{Menu, MenuItem, MenuItemKind};
+use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
 use tauri::{Emitter, Manager, RunEvent, State};
 use uuid::Uuid;
 
@@ -420,11 +420,6 @@ async fn fit_figure(app: State<'_, App>, set: String, page: Uuid, id: String) ->
 }
 
 #[tauri::command]
-async fn undo_area(app: State<'_, App>, set: String) -> AppResult<()> {
-    app.undo_area(&set)
-}
-
-#[tauri::command]
 async fn fill_page_gaps(app: State<'_, App>, set: String, page: Uuid, text: String) -> AppResult<()> {
     app.fill_page_gaps(&set, page, &text)
 }
@@ -440,8 +435,20 @@ async fn scan_places(app: State<'_, App>, set: String, text: String) -> AppResul
 }
 
 #[tauri::command]
-async fn undo_document(app: State<'_, App>, set: String) -> AppResult<()> {
-    app.undo_document(&set)
+async fn undo(app: State<'_, App>, set: String) -> AppResult<()> {
+    app.undo(&set)
+}
+
+#[tauri::command]
+async fn redo(app: State<'_, App>, set: String) -> AppResult<()> {
+    app.redo(&set)
+}
+
+/// Edit > Undo's and Redo's names: what they'd do where the focus is.
+#[tauri::command]
+fn name_undo(menu: State<'_, EditMenu>, undo: String, redo: String) {
+    _ = menu.undo.set_text(undo);
+    _ = menu.redo.set_text(redo);
 }
 
 // MARK: Images: scanman://localhost/page/<set>/<page>?v=…, /thumb/<set>/<page>?size=…&v=…
@@ -554,14 +561,54 @@ fn start(app: &tauri::AppHandle) -> Result<App, Box<dyn std::error::Error>> {
 
 /// The standard macOS menu, with Settings… (AI assist for now) and Manage Languages… in the
 /// application menu. (Menus in the UI's language come with Phase 6.)
+/// Edit > Undo and Redo, named by the UI ("Undo Change Image Area").
+struct EditMenu {
+    undo: MenuItem<tauri::Wry>,
+    redo: MenuItem<tauri::Wry>,
+}
+
 fn menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
-    if let Some(MenuItemKind::Submenu(application)) = menu.items()?.into_iter().next() {
+    let items = menu.items()?;
+    if let Some(MenuItemKind::Submenu(application)) = items.first() {
         let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
         let languages = MenuItem::with_id(app, "manage-languages", "Manage Languages…", true, None::<&str>)?;
         application.insert(&settings, 2)?;
         application.insert(&languages, 3)?;
     }
+    // Edit: Undo and Redo go to the UI, which undoes the typing in the text first, then the
+    // application's own changes; Find opens the text's Find bar.
+    let undo = MenuItem::with_id(app, "undo", "Undo", true, Some("CmdOrCtrl+Z"))?;
+    let redo = MenuItem::with_id(app, "redo", "Redo", true, Some("CmdOrCtrl+Shift+Z"))?;
+    let find = MenuItem::with_id(app, "find", "Find…", true, Some("CmdOrCtrl+F"))?;
+    let edit = Submenu::with_items(
+        app,
+        "Edit",
+        true,
+        &[
+            &undo,
+            &redo,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::cut(app, None)?,
+            &PredefinedMenuItem::copy(app, None)?,
+            &PredefinedMenuItem::paste(app, None)?,
+            &PredefinedMenuItem::select_all(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &find,
+        ],
+    )?;
+    let old = items.iter().enumerate().find_map(|(at, i)| match i {
+        MenuItemKind::Submenu(s) if s.text().is_ok_and(|t| t == "Edit") => Some((at, s)),
+        _ => None,
+    });
+    match old {
+        Some((at, old)) => {
+            menu.remove(old)?;
+            menu.insert(&edit, at)?;
+        }
+        None => menu.insert(&edit, 1.min(items.len()))?,
+    }
+    app.manage(EditMenu { undo, redo });
     Ok(menu)
 }
 
@@ -571,6 +618,9 @@ fn main() {
         .on_menu_event(|app, event| match event.id().as_ref() {
             "manage-languages" => _ = app.emit("scanman-menu", "manageLanguages"),
             "settings" => _ = app.emit("scanman-menu", "settings"),
+            "undo" => _ = app.emit("scanman-menu", "undo"),
+            "redo" => _ = app.emit("scanman-menu", "redo"),
+            "find" => _ = app.emit("scanman-menu", "find"),
             _ => {}
         })
         .register_asynchronous_uri_scheme_protocol("scanman", |ctx, request, responder| {
@@ -630,7 +680,9 @@ fn main() {
             remove_from_document,
             reorder_document,
             set_document_section,
-            undo_document,
+            undo,
+            redo,
+            name_undo,
             preview,
             scan_places,
             details,
@@ -648,7 +700,6 @@ fn main() {
             update_figure,
             remove_figure,
             fit_figure,
-            undo_area,
             fill_page_gaps,
             open_link,
         ])

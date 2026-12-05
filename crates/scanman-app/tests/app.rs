@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use image::GrayImage;
 use scanman_ai::mock::{MockReply, MockServer};
 use scanman_ai::{Claude, KeyStore, MemoryKeys, Retry};
-use scanman_app::views::{PageFit, PageStatus, ScannerStatus};
+use scanman_app::views::{PageFit, PageStatus, ScannerStatus, Undoable};
 use scanman_app::{App, AppConfig, ErrorCode, Event, Models};
 use scanman_core::TextLanguage;
 use scanman_core::bin::FolderBin;
@@ -752,27 +752,38 @@ fn finishing_combines_the_pages_and_keeps_the_document_in_step() {
     // A page scanned later: Add to Document, and Undo.
     let third = h.scan(&set);
     h.wait("the page to be read", || h.statuses(&set).len() == 3 && h.statuses(&set)[2] == PageStatus::Ok);
-    let state = h.app.set_view(&set).unwrap().document.unwrap();
-    assert_eq!((state.new_pages, state.undo), (1, None));
+    let view = h.app.set_view(&set).unwrap();
+    assert_eq!((view.document.unwrap().new_pages, view.undo), (1, None));
     assert_eq!(h.app.page(&set, third).unwrap().section, None, "not in the document: edited as before");
     h.app.add_to_document(&set).unwrap();
     let doc = h.app.document(&set).unwrap();
     assert_eq!(doc.pages, vec![first, second, third]);
     assert!(doc.text.ends_with("\u{E000}3\n\nEnsimmäinen rivi Toinen rivi\n"), "{:?}", doc.text);
-    let state = h.app.set_view(&set).unwrap().document.unwrap();
-    assert_eq!((state.new_pages, state.undo), (0, Some(DocumentAction::AddToDocument)));
-    h.app.undo_document(&set).unwrap();
+    let view = h.app.set_view(&set).unwrap();
+    assert_eq!(
+        (view.document.unwrap().new_pages, view.undo),
+        (0, Some(Undoable::Document(DocumentAction::AddToDocument)))
+    );
+    h.app.undo(&set).unwrap();
     assert_eq!(h.app.document(&set).unwrap().pages, vec![first, second]);
+    assert_eq!(h.app.set_view(&set).unwrap().redo, Some(Undoable::Document(DocumentAction::AddToDocument)));
+    h.app.redo(&set).unwrap();
+    assert_eq!(h.app.document(&set).unwrap().pages, vec![first, second, third]);
+    h.app.undo(&set).unwrap();
 
     // Combine Again loses the typing; Undo brings it back, and typing ends Undo.
     h.app.combine_again(&set).unwrap();
     let doc = h.app.document(&set).unwrap();
     assert!(!doc.text.contains("Esimerkki") && doc.pages.len() == 3);
-    h.app.undo_document(&set).unwrap();
+    h.app.undo(&set).unwrap();
     assert!(h.app.document(&set).unwrap().text.contains("Esimerkki"));
     h.app.combine_again(&set).unwrap();
     h.app.edit_document_text(&set, "Uusi teksti".into()).unwrap();
-    assert_eq!(h.app.set_view(&set).unwrap().document.unwrap().undo, None);
+    let view = h.app.set_view(&set).unwrap();
+    assert_eq!((view.undo, view.redo), (None, None));
+    h.app.undo(&set).unwrap();
+    h.app.flush_drafts();
+    assert_eq!(h.app.document(&set).unwrap().text, "Uusi teksti", "typing is never undone");
 
     // A page's section filled in; leaving for Pages keeps the document.
     h.app.flush_drafts();
@@ -838,8 +849,8 @@ fn read_again_after_combining_replaces_only_that_pages_section() {
     });
     let text = h.app.document(&set).unwrap().text;
     assert!(text.contains("korjattu") && !text.contains("# Loppu"), "only page 2's section: {text:?}");
-    assert_eq!(h.app.set_view(&set).unwrap().document.unwrap().undo, Some(DocumentAction::ReadAgain));
-    h.app.undo_document(&set).unwrap();
+    assert_eq!(h.app.set_view(&set).unwrap().undo, Some(Undoable::Document(DocumentAction::ReadAgain)));
+    h.app.undo(&set).unwrap();
     assert!(h.app.document(&set).unwrap().text.ends_with("# Loppu\n\nToinen sivu."));
 
     // A page read again for another reason (turned) leaves the document alone.
@@ -887,7 +898,7 @@ fn image_areas_are_drawn_changed_removed_and_undone() {
     let id = h.app.add_figure(&set, page, Quad::from_rect(Rect::new(0.2, 0.42, 0.4, 0.02)), None, "Kuva").unwrap();
     let text = h.app.page(&set, page).unwrap().text;
     assert_eq!(text, format!("Ensimmäinen rivi\n![Kuva](figure:{id})\nToinen rivi (korjattu)"));
-    assert_eq!(h.app.set_view(&set).unwrap().area_undo, Some(AreaAction::Add));
+    assert_eq!(h.app.set_view(&set).unwrap().undo, Some(Undoable::Area(AreaAction::Add)));
 
     let bad = h.app.update_figure(&set, page, &id, Quad::from_rect(Rect::new(0.2, 0.42, 0.001, 0.02)));
     assert_eq!(bad.unwrap_err().code, scanman_app::ErrorCode::NoArea);
@@ -895,11 +906,21 @@ fn image_areas_are_drawn_changed_removed_and_undone() {
 
     h.app.remove_figure(&set, page, &id).unwrap();
     assert_eq!(h.app.page(&set, page).unwrap().text, "Ensimmäinen rivi\nToinen rivi (korjattu)");
-    h.app.undo_area(&set).unwrap();
+    h.app.undo(&set).unwrap();
     assert_eq!(h.app.page(&set, page).unwrap().text, text, "the area and its tag back");
-    h.app.undo_area(&set).unwrap();
+    h.app.undo(&set).unwrap();
     assert_eq!(h.app.page(&set, page).unwrap().text, "Ensimmäinen rivi\nToinen rivi (korjattu)");
-    assert_eq!(h.app.set_view(&set).unwrap().area_undo, None);
+    let view = h.app.set_view(&set).unwrap();
+    assert_eq!((view.undo, view.redo), (None, Some(Undoable::Area(AreaAction::Add))));
+
+    // Redo, and typed text kept: the tag comes back only into the text the change left.
+    h.app.redo(&set).unwrap();
+    assert_eq!(h.app.page(&set, page).unwrap().text, text);
+    h.app.redo(&set).unwrap();
+    h.app.edit_page_text(&set, page, "Kirjoitettu".into()).unwrap();
+    h.app.undo(&set).unwrap();
+    assert_eq!(h.app.page(&set, page).unwrap().text, "Kirjoitettu", "typing after isn't lost");
+    assert_eq!(h.app.page(&set, page).unwrap().areas.len(), 1, "the removed area itself is back");
 }
 
 #[test]

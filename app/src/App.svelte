@@ -30,6 +30,8 @@
   import { follow, readingLine } from "./lib/scrollSync";
   import * as gaps from "./lib/gaps";
   import { markerLineOf } from "./lib/markers";
+  import { editorOf, isField, keyAppUndo, menuUndo, setAppHistory, undoTarget } from "./lib/undoing";
+  import { openSearchPanel } from "@codemirror/search";
 
   let sets = $state<SetRow[]>([]);
   let languages = $state<LanguageChoice[]>([]);
@@ -149,9 +151,6 @@
   let selectedArea = $state<string | null>(null);
   /** A tag in the text without an area, the cursor on it: the next area drawn gets its id. */
   let waitingTag: string | null = null;
-  const areaUndoNames: Record<AreaAction, string> = {
-    add: "image-area-undo-add", change: "image-area-undo-change", fit: "image-area-undo-fit", remove: "image-area-undo-remove",
-  };
 
   const scanView = () => (finishing ? finishingScan : pageScan);
 
@@ -311,16 +310,50 @@
     if (current) { const set = current.id; void run(() => change(set)); }
   }
 
-  const undoNames: Record<DocumentAction, string> = {
-    combineAgain: "document-undo-combine-again",
-    addToDocument: "document-undo-add",
-    removeFromDocument: "document-undo-remove",
-    reorderDocument: "document-undo-reorder",
-    fillGaps: "document-undo-fill-gaps",
-    readAgain: "document-undo-read-again",
-    rescan: "document-undo-rescan",
-    improveWithAi: "document-undo-improve",
+  // MARK: Edit > Undo and Redo
+
+  /** The application's changes, by name: Edit > Undo's and Redo's strings. */
+  const changeNames: Record<AreaAction | DocumentAction, string> = {
+    add: "image-area-%-add", change: "image-area-%-change", fit: "image-area-%-fit", remove: "image-area-%-remove",
+    combineAgain: "document-%-combine-again",
+    addToDocument: "document-%-add",
+    removeFromDocument: "document-%-remove",
+    reorderDocument: "document-%-reorder",
+    fillGaps: "document-%-fill-gaps",
+    readAgain: "document-%-read-again",
+    rescan: "document-%-rescan",
+    improveWithAi: "document-%-improve",
   };
+
+  /** Bumped when the focus or the typing changes: Undo's name may follow. */
+  let focusChanged = $state(0);
+  let undoNamed = "";
+  $effect(() => {
+    void focusChanged;
+    const { undo: undoing, redo: redoing } = undoTarget();
+    const name = (which: "undo" | "redo", target: "own" | "app", action: AreaAction | DocumentAction | null | undefined) =>
+      target === "app" && action ? t(changeNames[action].replace("%", which)) : t(`edit-${which}`);
+    const names = [name("undo", undoing, current?.undo), name("redo", redoing, current?.redo)];
+    if (names.join("\n") === undoNamed) return;
+    undoNamed = names.join("\n");
+    void api.nameUndo(names[0], names[1]).catch(() => {});
+  });
+
+  /** Whether a sheet or dialog is over the window: its fields undo their own typing only. */
+  const covered = () => !!(dialog || menu || settingsOpen || manager || filling || showDetails);
+
+  setAppHistory({
+    undo: () => { if (current?.undo && !covered()) documentChange(api.undo); },
+    redo: () => { if (current?.redo && !covered()) documentChange(api.redo); },
+  });
+
+  /** Edit > Find: in the text with the focus, else the one shown. */
+  function findHere() {
+    const view = editorOf(document.activeElement);
+    if (view) { openSearchPanel(view); return; }
+    if (covered()) return;
+    (finishing ? (showPreview ? undefined : documentEditor) : (sectionEditor ?? pageEditor))?.find();
+  }
 
   /** The boundary last selected, so each check is selected once. */
   let boundaryShown = 0;
@@ -487,6 +520,8 @@
     const menuEvents = listen<string>("scanman-menu", (e) => {
       if (e.payload === "manageLanguages") manager = {};
       if (e.payload === "settings") settingsOpen = true;
+      if (e.payload === "undo" || e.payload === "redo") menuUndo(e.payload === "redo");
+      if (e.payload === "find") findHere();
     });
     return () => {
       void unlisten.then((f) => f());
@@ -656,6 +691,14 @@
   }
 
   function key(e: KeyboardEvent) {
+    focusChanged++;
+    const target = e.target instanceof Element ? e.target : null;
+    if (e.metaKey && e.key.toLowerCase() === "z" && !e.defaultPrevented && !isField(target) && !editorOf(target) && !covered()) {
+      // Outside the texts: the application's last change.
+      e.preventDefault();
+      keyAppUndo(e.shiftKey);
+      return;
+    }
     if (dialog || menu || settingsOpen || manager || filling) return;
     if (e.metaKey && e.shiftKey && e.key.toLowerCase() === "s") { e.preventDefault(); scan(); }
     const inList = (e.target as HTMLElement | null)?.closest?.(".pages");
@@ -704,7 +747,7 @@
   </button>
 {/snippet}
 
-<svelte:window onkeydown={key} />
+<svelte:window onkeydown={key} onfocusin={() => focusChanged++} onfocusout={() => focusChanged++} onkeyup={() => focusChanged++} />
 
 <div class="window">
   <Sidebar {sets} selected={current?.id ?? null} {reading}
@@ -789,9 +832,6 @@
                 {#if !marker}<span class="muted status">{t("document-page-not-in")}</span>{/if}
               {/if}
               <div class="spacer"></div>
-              {#if current.areaUndo}
-                <button title={t("image-area-undo-help")} onclick={() => run(() => api.undoArea(current!.id))}>{t(areaUndoNames[current.areaUndo])}</button>
-              {/if}
             </div>
             <div class="scan-area">
               {#if detail && selectedRow && detail.status.kind !== "imageMissing"}
@@ -816,9 +856,6 @@
               {/if}
               <button title={t("details-help")} onclick={() => (showDetails = true)}>{t("details")}</button>
               <button class:on={showPreview} title={t("preview-help")} onclick={togglePreview}>{t("preview")}</button>
-              {#if state?.undo}
-                <button title={t("document-undo-help")} onclick={() => documentChange(api.undoDocument)}>{t(undoNames[state.undo])}</button>
-              {/if}
               <button title={t("document-combine-again-help")} onclick={() => (dialog = { kind: "combineAgain" })}>{t("document-combine-again")}</button>
             </div>
             {#if state?.newPages}
@@ -851,7 +888,6 @@
                   figures={doc.view.figures.map((f) => f.id)}
                   markers={(number) => t("document-page-marker", { number })} oncursor={cursorPage} ontag={tagAtCursor}
                   jump={docJump} revision={docRevision} select={selectRange} spelling={speller(doc.set, null)}
-                  onundo={state?.undo ? () => documentChange(api.undoDocument) : undefined}
                   onscroll={() => { if (!showPreview) syncScan(); }}
                   onchange={(text) => { docText = text; refreshPlaces(); const set = doc!.set; void run(() => api.editDocumentText(set, text)); }} />
                 </div>
@@ -873,9 +909,6 @@
               <strong>{t("page-number", { number: detail.number })}</strong>
               <span class="muted status">{statusText(detail.status)}</span>
               <div class="spacer"></div>
-              {#if current.areaUndo}
-                <button title={t("image-area-undo-help")} onclick={() => run(() => api.undoArea(current!.id))}>{t(areaUndoNames[current.areaUndo])}</button>
-              {/if}
               <button class="plain icon" title={t("page-rotate-left")} aria-label={t("page-rotate-left")}
                 disabled={detail.status.kind === "imageMissing"} onclick={() => run(() => api.rotatePage(detail!.set, detail!.id, false))}>↺</button>
               <button class="plain icon" title={t("page-rotate-right")} aria-label={t("page-rotate-right")}

@@ -1,5 +1,5 @@
 //! Image areas on a page's scan: drawn, moved, fitted to a photo's corners and removed, each
-//! undone in one step (the Undo button names it).
+//! undone and redone in one step (Edit > Undo names it).
 
 use std::path::PathBuf;
 
@@ -9,12 +9,10 @@ use scanman_core::geometry::{PageRect, Quad};
 use scanman_core::model::Figure;
 use uuid::Uuid;
 
+use super::history::Step;
 use super::{App, State};
 use crate::events::{AppError, AppResult, ErrorCode, Event};
 use crate::views::AreaAction;
-
-/// How many area changes can be undone, per set.
-const UNDO_LIMIT: usize = 20;
 
 /// A page's areas and the texts their tags are in.
 #[derive(Debug, Clone, PartialEq)]
@@ -26,9 +24,9 @@ struct PageAreas {
     document: Option<CombinedDocument>,
 }
 
-/// An area change: the page before and after it. Undo puts each text back only if it's still
-/// as the change left it, so nothing typed after is lost.
-pub(super) struct Undo {
+/// An area change: the page before and after it. Undo (and Redo) puts each text back only if
+/// it's still as the change (or Undo) left it, so nothing typed after is lost.
+pub(super) struct Change {
     pub action: AreaAction,
     page: Uuid,
     before: PageAreas,
@@ -70,16 +68,8 @@ impl App {
         let result = change(state.set_mut(set)?)?;
         let after = state.areas(set, page)?;
         let document_changed = before.document != after.document;
-        if document_changed {
-            // Like typing: the whole-document changes before this one can't be undone now.
-            state.document_undo.remove(set);
-        }
         if before != after {
-            let undo = state.area_undo.entry(set.to_owned()).or_default();
-            undo.push(Undo { action, page, before, after });
-            if undo.len() > UNDO_LIMIT {
-                undo.remove(0);
-            }
+            state.record(set, Step::Area(Box::new(Change { action, page, before, after })));
         }
         drop(state);
         self.areas_changed(set, page, document_changed);
@@ -135,32 +125,30 @@ impl App {
         self.change_areas(set, page, AreaAction::Fit, |s| s.update_figure(page, id, quad))?;
         Ok(true)
     }
+}
 
-    /// Takes the last area change back.
-    pub fn undo_area(&self, set: &str) -> AppResult<()> {
-        self.flush_drafts();
-        let mut state = self.lock();
-        let Some(undo) = state.area_undo.get_mut(set).and_then(Vec::pop) else { return Ok(()) };
-        let now = state.areas(set, undo.page)?;
+impl Change {
+    /// Undoes the change, or (`forward`) does it again. The page and whether the document
+    /// text changed; `None` if the page is gone.
+    pub(super) fn apply(&self, state: &mut State, set: &str, forward: bool) -> AppResult<Option<(Uuid, bool)>> {
+        let (from, to) = if forward { (&self.before, &self.after) } else { (&self.after, &self.before) };
+        let Ok(now) = state.areas(set, self.page) else { return Ok(None) };
         let s = state.set_mut(set)?;
-        let (before, after) = (undo.before, undo.after);
-        s.update_page(undo.page, |p| {
-            p.figures = before.figures;
-            p.dismissed_figures = before.dismissed;
-            if now.edited_text == after.edited_text {
-                p.edited_text = before.edited_text;
+        s.update_page(self.page, |p| {
+            p.figures = to.figures.clone();
+            p.dismissed_figures = to.dismissed.clone();
+            if now.edited_text == from.edited_text {
+                p.edited_text = to.edited_text.clone();
             }
-            if now.ai_text == after.ai_text {
-                p.ai_text = before.ai_text;
+            if now.ai_text == from.ai_text {
+                p.ai_text = to.ai_text.clone();
             }
         })?;
-        let document_changed = now.document == after.document && before.document != after.document;
+        let document_changed = now.document == from.document && from.document != to.document;
         if document_changed {
-            s.set_document(before.document)?;
+            s.set_document(to.document.clone())?;
         }
         s.save()?;
-        drop(state);
-        self.areas_changed(set, undo.page, document_changed);
-        Ok(())
+        Ok(Some((self.page, document_changed)))
     }
 }

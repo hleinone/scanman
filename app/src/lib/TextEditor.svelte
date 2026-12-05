@@ -6,7 +6,7 @@
   import { onMount } from "svelte";
   import { EditorView, keymap, highlightActiveLine, placeholder } from "@codemirror/view";
   import { EditorState, type Extension } from "@codemirror/state";
-  import { defaultKeymap, history, historyKeymap, undo } from "@codemirror/commands";
+  import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
   import { openSearchPanel, search, searchKeymap } from "@codemirror/search";
   import { pageMarkers } from "./markers";
   import { searchPanel, searchPanelTheme } from "./searchPanel";
@@ -14,9 +14,10 @@
   import { forgetSpelling, spellChecking, type Speller, type WordAt } from "./spelling";
   import Menu, { type MenuItem } from "./Menu.svelte";
   import { t } from "./i18n";
+  import { keyUndo } from "./undoing";
 
   let {
-    pageKey, text, empty, onchange, readonly = false, markers, oncursor, jump, revision = 0, onundo, figures, select, onscroll, ontag,
+    pageKey, text, empty, onchange, readonly = false, markers, oncursor, jump, revision = 0, figures, select, onscroll, ontag,
     spelling,
   }: {
     pageKey: string;
@@ -33,8 +34,6 @@
     jump?: { line: number; n: number } | null;
     /** Changes when the text was replaced as a whole: it's shown even while editing. */
     revision?: number;
-    /** ⌘Z with nothing left to undo in the editor: the last whole-document change. */
-    onundo?: () => void;
     /** The ids of the image areas there are: a tag of another shows red. */
     figures?: string[];
     /** Selects this range (UTF-16 offsets) and shows it; `n` tells one request from the next. */
@@ -155,7 +154,9 @@
       highlightActiveLine(),
       history(),
       keymap.of([
-        { key: "Mod-z", run: (v) => undo(v) || (onundo ? (onundo(), true) : false), preventDefault: true },
+        // The typing first, then the application's changes (image areas, the whole document).
+        { key: "Mod-z", run: (v) => keyUndo(v, false), preventDefault: true },
+        { key: "Mod-Shift-z", run: (v) => keyUndo(v, true), preventDefault: true },
         ...searchKeymap,
         ...defaultKeymap,
         ...historyKeymap,
