@@ -105,7 +105,6 @@ image-missing-detail = The image file of this page isn't in the set's pages fold
 ## Page check
 
 check-title = Check
-check-fine = Nothing runs past the scanner's edges.
 check-not-read = The page is checked when it has been read.
 issue-dismiss = Dismiss
 issue-dismiss-help = Dismiss: I've checked this and it's fine
@@ -373,6 +372,7 @@ find-replaced-on-line = Replaced the match on line { $n }
 find-go-to-line = Go to line
 find-go = Go
 image-no-area-help = This image has no area yet. With the cursor here, drag on the scan to mark it.
+image-no-caption-help = Add a caption: replace “{ $caption }” with a short description of the image.
 preview = Preview
 preview-help = Show the document text as it will be exported: headings, lists, tables and images. It opens where the text was.
 preview-failed = The preview couldn't be made.

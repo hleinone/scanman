@@ -9,6 +9,7 @@
     boundingBox, dragged, isBigEnough, partAt, points, quadAngle, rectQuad, snappedCorner, turned, type Guide, type Part,
   } from "./areaEditing";
   import { t } from "./i18n";
+  import { packed } from "./packed";
   import { turnKey, wheelAction, zoomKey } from "./wheel";
 
   let {
@@ -711,7 +712,7 @@
 <svelte:window onkeydown={key} onkeyup={modifiers} onblur={() => (turning = false)} />
 
 <div class="scan" style={rotating !== null && shown ? `cursor: ${turnCursor(rotating, shown.angle)}` : hover ? `cursor: ${hover}` : ""} bind:this={box} onwheel={wheel} onpointerdown={(e) => down(e)} onpointermove={move} onpointerup={up}
-  ondblclick={() => (fitMode === "page" ? fitWidth() : fitPage())} role="presentation" title={t("scan-view-help", { key: zoomKey })}>
+  ondblclick={() => (fitMode === "page" ? fitWidth() : fitPage())} role="presentation">
   <div class="page" class:gliding style="transform: translate({view.x}px, {view.y}px) scale({view.scale}); width: {content.w}px; height: {content.h}px">
     <div class="clip">
       <img {src} {alt} onload={loaded} draggable="false"
@@ -731,9 +732,7 @@
           {#each shownAreas as a (a.id)}
             {@const corners = points(a.quad).map((q) => ({ x: q.x * content.w, y: q.y * content.h }))}
             <polygon class="figure" class:selected={a.id === selectedArea} class:detected={a.source === "detected"}
-              points={corners.map((q) => `${q.x},${q.y}`).join(" ")} stroke-width={px(a.id === selectedArea ? 2 : 1.5)}>
-              <title>{t("image-area-selected-hint", { key: turnKey })}</title>
-            </polygon>
+              points={corners.map((q) => `${q.x},${q.y}`).join(" ")} stroke-width={px(a.id === selectedArea ? 2 : 1.5)} />
             {#if a.id === selectedArea}
               {#each corners as q, i (i)}
                 <circle class="handle" cx={q.x} cy={q.y} r={px(6)} stroke-width={px(1.5)} />
@@ -799,22 +798,25 @@
     <div class="notice" role="status">{t("image-area-fit-none")}</div>
   {/if}
 
-  <div class="tools" bind:this={zoomBar} role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
-    <button class="plain" class:on={fitMode === "page"} onclick={fitPage}>{t("fit-page")}</button>
-    <button class="plain" class:on={fitMode === "width"} onclick={fitWidth}>{t("fit-width")}</button>
+  <div class="tools" bind:this={zoomBar} use:packed={true} role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
+    <button class="plain" class:on={fitMode === "page"} title={t("fit-page")} aria-label={t("fit-page")} onclick={fitPage}>
+      <span class="ic" aria-hidden="true">⤢</span><span class="label">{t("fit-page")}</span></button>
+    <button class="plain" class:on={fitMode === "width"} title={t("fit-width")} aria-label={t("fit-width")} onclick={fitWidth}>
+      <span class="ic" aria-hidden="true">↔</span><span class="label">{t("fit-width")}</span></button>
     <span title={t("scan-view-help", { key: zoomKey })}>{Math.round(view.scale * 100)} %</span>
     {#if areas && pageOnly}
       <span class="divider"></span>
-      <button class="plain" class:on={drawing} title={t("image-area-add-help")} onclick={() => (drawing ? stopDrawing(null) : startDrawing())}>
-        {t("image-area-add")}
+      <button class="plain" class:on={drawing} title={t("image-area-add-help")} aria-label={t("image-area-add")}
+        onclick={() => (drawing ? stopDrawing(null) : startDrawing())}>
+        <span class="ic" aria-hidden="true">＋▢</span><span class="label">{t("image-area-add")}</span>
       </button>
     {/if}
     {#if editing || areaEditable}<span class="divider"></span>{/if}
     {#if editing}
       <button class="primary done" title={t("page-area-done-help")} onclick={finishEditing}>{t("page-area-done")}</button>
     {:else if areaEditable}
-      <button class="plain" class:check={fit === "text"} title={fitText} disabled={!shown} onclick={() => setEditing(true)}>
-        {t("page-area")}{#if fit === "text"}&nbsp;⚠︎{/if}
+      <button class="plain" class:check={fit === "text"} title={fitText} aria-label={t("page-area")} disabled={!shown} onclick={() => setEditing(true)}>
+        <span class="ic" aria-hidden="true">▢</span><span class="label">{t("page-area")}</span>{#if fit === "text"}&nbsp;⚠︎{/if}
       </button>
     {/if}
   </div>
@@ -855,7 +857,12 @@
   .tools { left: 10px; bottom: 10px; padding: 3px 3px 3px 3px; white-space: nowrap; }
   .area-tools { left: 50%; top: 10px; transform: translateX(-50%); padding: 4px 4px 4px 10px; gap: 4px 8px; width: max-content;
     max-width: calc(100% - 20px); flex-wrap: wrap; justify-content: center; }
-  .tools span { margin-left: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tools > span { margin-left: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  /* A narrow scan (packed.ts): the zoom bar's buttons keep their icons, their names in the
+     tooltips. */
+  .tools .ic { display: none; }
+  .tools:global(.compact) .ic { display: inline; }
+  .tools:global(.compact) .label { display: none; }
   .tools > span:last-child { margin-right: 6px; }
   .tools .divider { width: 1px; height: 16px; background: var(--line); margin: 0 4px 0 8px; }
   .tools .on { color: var(--accent); font-weight: 600; }

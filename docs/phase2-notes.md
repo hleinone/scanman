@@ -832,3 +832,28 @@ Hannu: no Undo buttons in the UI; ⌘Z and the menus are enough. So:
 - **Until the release files are uploaded**, `app/scripts/spelling-dev.sh` still puts a helper
   and the Finnish dictionary in place, and those count as downloaded. The Hunspell
   dictionaries download already, from GitHub.
+
+## Window size, quieter bars, image tag hints (feedback)
+
+- **The red tag on a new image area was a bug**: the text editor took the list of image areas
+  when the page's text was first shown, and kept it. A tag put in for an area drawn after that
+  was checked against the old list and shown as missing its area. The areas are now part of
+  the editor's state and follow as areas are drawn and removed.
+- **Tags that need something** have a dotted underline and a tooltip saying what to do: red
+  for a tag without an area ("drag on the scan to mark it"), amber for one still with the
+  default caption ("Image"/"Kuva": replace it with a short description).
+- **Only issues are shown**: no "No problems found" in the page bar and no "Nothing runs past
+  the scanner's edges" line under the scan; the check mark is enough.
+- **The scan's help** ("drag to pan, ⌘ to zoom…") was the whole scan's tooltip, so it came up
+  wherever the pointer rested. It's now only the zoom percentage's tooltip; an image area's
+  hint is only its toolbar's.
+- **Bars pack themselves** (`packed.ts`), measured rather than at fixed widths: when a bar's
+  contents don't fit, first what's only said goes (the detected language, the section note,
+  the "Text language" label, the detection hint), then the buttons show icons with their
+  names in the tooltips (Read Again ⟳, Compare ⇆, Fill Gaps […] n, Edit in Document →, Add
+  Image ＋▢, Details ⓘ, Preview ◫, Combine Again ⟲, Rescan ⎙, Improve All ✦, the zoom bar's
+  Fit Page ⤢ / Fit Width ↔ / Page Area ▢), and the scanner's status line goes. "Page 1"
+  never wraps; the document caption stays on one line.
+- **The minimum window is 1100 × 640** (was 980 × 600): checked in the browser with made-up
+  data that nothing is clipped there, in Pages and Finishing, and that at 1440 × 900 the
+  labels are all shown.

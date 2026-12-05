@@ -23,3 +23,9 @@ test("headings, image tags, code and links are styled", () => {
   ]);
   assert.ok(!shown().some((s) => s.startsWith("missing")), "without the areas known, tags are alike");
 });
+
+test("a tag with its area but the default caption asks for a caption; a missing area comes first", () => {
+  const text = "![Kuva](figure:ab3)\n![ kuva ](figure:cd4)\n![Kartta](figure:ef5)\n![Kuva](figure:zz9)";
+  const kinds = styles(text, new Set(["ab3", "cd4", "ef5"]), "Kuva").map((s) => s.kind);
+  assert.deepEqual(kinds, ["uncaptioned", "uncaptioned", "dim", "missing"]);
+});

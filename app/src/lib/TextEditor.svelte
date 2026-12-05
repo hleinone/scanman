@@ -10,7 +10,7 @@
   import { openSearchPanel, search, searchKeymap } from "@codemirror/search";
   import { pageMarkers } from "./markers";
   import { searchPanel, searchPanelTheme } from "./searchPanel";
-  import { figureIdInLine, markdownStyle } from "./markdownStyle";
+  import { figureIdInLine, markdownStyle, setFigures } from "./markdownStyle";
   import { forgetSpelling, spellChecking, type Speller, type WordAt } from "./spelling";
   import Menu, { type MenuItem } from "./Menu.svelte";
   import { t } from "./i18n";
@@ -164,7 +164,9 @@
       search({ top: true, createPanel: searchPanel }),
       searchPanelTheme,
       EditorState.phrases.of(phrases()),
-      markdownStyle(figures ? new Set(figures) : undefined, t("image-no-area-help")),
+      markdownStyle(figures ? new Set(figures) : undefined, {
+        missing: t("image-no-area-help"), uncaptioned: t("image-no-caption-help", { caption: t("image-area-caption") }), defaultCaption: t("image-area-caption"),
+      }),
       EditorView.lineWrapping,
       placeholder(empty),
       ...(spelling && !readonly ? [
@@ -257,6 +259,15 @@
   }
 
   $effect(() => goTo(jump));
+
+  /** The areas there are: a tag's look follows as areas are drawn and removed. */
+  let shownFigures = "";
+  $effect(() => {
+    const list = figures ? [...figures].sort().join(" ") : null;
+    if (!view || list === shownFigures) return;
+    shownFigures = list ?? "";
+    view.dispatch({ effects: setFigures.of(figures ? new Set(figures) : undefined) });
+  });
 
   onMount(() => {
     shownKey = pageKey;

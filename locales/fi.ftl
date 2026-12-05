@@ -105,7 +105,6 @@ image-missing-detail = Tämän sivun kuvatiedostoa ei ole kokoelman pages-kansio
 ## Page check
 
 check-title = Tarkistus
-check-fine = Mikään ei jatku skannerin reunojen yli.
 check-not-read = Sivu tarkistetaan, kun se on luettu.
 issue-dismiss = Kuittaa
 issue-dismiss-help = Kuittaa: tarkistin tämän, ja se on kunnossa
@@ -373,6 +372,7 @@ find-replaced-on-line = Korvattiin osuma rivillä { $n }
 find-go-to-line = Siirry riville
 find-go = Siirry
 image-no-area-help = Tällä kuvalla ei ole vielä kuva-aluetta. Kun kohdistin on tässä, merkitse kuva vetämällä skannauksen päällä.
+image-no-caption-help = Lisää kuvateksti: korvaa ”{ $caption }” lyhyellä kuvauksella kuvasta.
 preview = Esikatselu
 preview-help = Näytä asiakirjan teksti sellaisena kuin se viedään: otsikot, luettelot, taulukot ja kuvat. Se avautuu siitä kohdasta, jossa teksti oli.
 preview-failed = Esikatselua ei voitu tehdä.

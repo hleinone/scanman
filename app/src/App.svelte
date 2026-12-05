@@ -30,6 +30,7 @@
   import { follow, readingLine } from "./lib/scrollSync";
   import * as gaps from "./lib/gaps";
   import { markerLineOf } from "./lib/markers";
+  import { packed } from "./lib/packed";
   import { editorOf, isField, keyAppUndo, menuUndo, setAppHistory, undoTarget } from "./lib/undoing";
   import { openSearchPanel } from "@codemirror/search";
 
@@ -738,6 +739,8 @@
 
 </script>
 
+{#snippet label(icon: string, text: string)}<span class="ic" aria-hidden="true">{icon}</span><span class="label">{text}</span>{/snippet}
+
 {#snippet findButton(editor: () => TextEditor | undefined)}
   <button class="find" title={t("find-help")} aria-label={t("find-and-replace")} onclick={() => editor()?.find()}>
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
@@ -776,7 +779,7 @@
     </section>
 
     <main>
-      <header class="toolbar">
+      <header class="toolbar" use:packed>
         <h2 title={current.name}>{current.name}</h2>
         <div class="stages" role="tablist" aria-label={t("stage-label")}>
           <button role="tab" aria-selected={current.stage === "pages"} class:on={current.stage === "pages"}
@@ -803,8 +806,8 @@
           <span class="ai-progress"><span class="ai-spark">✦</span> {t("ai-queue", { count: current.aiLeft })}</span>
           <button title={t("ai-stop-help")} onclick={() => run(() => api.stopImprovingAll(current!.id))}>{t("ai-stop")}</button>
         {:else}
-          <button class="ai" title={t("ai-improve-all-help")} disabled={!aiCounts.need && !aiCounts.done}
-            onclick={() => (dialog = { kind: "improveAll", again: false })}>✦ {t("ai-improve-all")}</button>
+          <button class="ai" title={t("ai-improve-all-help")} aria-label={t("ai-improve-all")} disabled={!aiCounts.need && !aiCounts.done}
+            onclick={() => (dialog = { kind: "improveAll", again: false })}>✦ <span class="label">{t("ai-improve-all")}</span></button>
         {/if}
         {#if !finishing}
           <ScanButton {scanner} hasPages={current.pages.length > 0} onscan={scan} oncancel={() => run(api.cancelScan)}
@@ -824,7 +827,7 @@
         <div class="page" class:splitting bind:this={pageView}
           style:grid-template-columns="minmax(0, {split}fr) minmax(0, {1 - split}fr)">
           <section class="scan-pane">
-            <div class="page-bar">
+            <div class="page-bar" use:packed>
               {#if detail && selectedRow}
                 {@const marker = doc ? doc.view.pages.indexOf(detail.id) + 1 : 0}
                 <StatusIcon status={detail.status} />
@@ -847,16 +850,17 @@
             </div>
           </section>
           <section class="text-pane">
-            <div class="page-bar">
+            <div class="page-bar" use:packed>
               <strong>{t("document-title")}</strong>
               <div class="spacer"></div>
               {#if !showPreview}
-                <button title={t("image-add-help")} onclick={() => addImage(documentEditor)}>{t("image-add")}</button>
+                <button title={t("image-add-help")} aria-label={t("image-add")} onclick={() => addImage(documentEditor)}>{@render label("＋▢", t("image-add"))}</button>
                 <div class="group" role="group" aria-label={t("text-correcting")}>{@render findButton(() => documentEditor)}</div>
               {/if}
-              <button title={t("details-help")} onclick={() => (showDetails = true)}>{t("details")}</button>
-              <button class:on={showPreview} title={t("preview-help")} onclick={togglePreview}>{t("preview")}</button>
-              <button title={t("document-combine-again-help")} onclick={() => (dialog = { kind: "combineAgain" })}>{t("document-combine-again")}</button>
+              <button title={t("details-help")} aria-label={t("details")} onclick={() => (showDetails = true)}>{@render label("ⓘ", t("details"))}</button>
+              <button class:on={showPreview} title={t("preview-help")} aria-label={t("preview")} onclick={togglePreview}>{@render label("◫", t("preview"))}</button>
+              <button title={t("document-combine-again-help")} aria-label={t("document-combine-again")}
+                onclick={() => (dialog = { kind: "combineAgain" })}>{@render label("⟲", t("document-combine-again"))}</button>
             </div>
             {#if state?.newPages}
               <div class="banner">
@@ -893,7 +897,7 @@
                 </div>
               {/if}
             </div>
-            <p class="caption muted">{t("document-markers-help")}</p>
+            <p class="caption muted" title={t("document-markers-help")}>{t("document-markers-help")}</p>
           </section>
           <div class="divider" style:left="{split * 100}%" role="separator" aria-orientation="vertical"
             aria-valuenow={Math.round(split * 100)} title={t("split-help")}
@@ -904,16 +908,17 @@
         <div class="page" class:splitting bind:this={pageView}
           style:grid-template-columns="minmax(0, {split}fr) minmax(0, {1 - split}fr)">
           <section class="scan-pane">
-            <div class="page-bar">
+            <div class="page-bar" use:packed>
               <StatusIcon status={detail.status} />
               <strong>{t("page-number", { number: detail.number })}</strong>
-              <span class="muted status">{statusText(detail.status)}</span>
+              {#if detail.status.kind !== "ok"}<span class="muted status">{statusText(detail.status)}</span>{/if}
               <div class="spacer"></div>
               <button class="plain icon" title={t("page-rotate-left")} aria-label={t("page-rotate-left")}
                 disabled={detail.status.kind === "imageMissing"} onclick={() => run(() => api.rotatePage(detail!.set, detail!.id, false))}>↺</button>
               <button class="plain icon" title={t("page-rotate-right")} aria-label={t("page-rotate-right")}
                 disabled={detail.status.kind === "imageMissing"} onclick={() => run(() => api.rotatePage(detail!.set, detail!.id, true))}>↻</button>
-              <button disabled={scanner?.status.kind !== "ready"} onclick={() => rescan(selectedRow!)}>{t("page-rescan")}</button>
+              <button disabled={scanner?.status.kind !== "ready"} title={t("page-rescan")} aria-label={t("page-rescan")}
+                onclick={() => rescan(selectedRow!)}>{@render label("⎙", t("page-rescan"))}</button>
             </div>
             <div class="scan-area">
               {#if detail.status.kind === "imageMissing"}
@@ -934,15 +939,16 @@
           </section>
           <section class="text-pane">
             {#if detail.section !== null}
-              <div class="page-bar">
+              <div class="page-bar" use:packed>
                 <strong>{t("text-title")}</strong>
-                <span class="muted status" title={t("section-help")}>{t("section-caption")}</span>
+                <span class="muted status optional" title={t("section-help")}>{t("section-caption")}</span>
                 <div class="spacer"></div>
                 <div class="group" role="group" aria-label={t("text-correcting")}>
                   {@render findButton(() => sectionEditor)}
                   {#if gaps.count(detail.section) > 0}
-                    <button title={t("section-fill-gaps-help")} disabled={detail.status.kind === "imageMissing"}
-                      onclick={() => fillGaps(detail!)}>{t("gaps-fill", { count: gaps.count(detail.section) })}</button>
+                    <button title={t("section-fill-gaps-help")} aria-label={t("gaps-fill", { count: gaps.count(detail.section) })}
+                      disabled={detail.status.kind === "imageMissing"}
+                      onclick={() => fillGaps(detail!)}>{@render label(`[…] ${gaps.count(detail.section)}`, t("gaps-fill", { count: gaps.count(detail.section) }))}</button>
                   {/if}
                 </div>
                 {#if detail.improving !== null}
@@ -951,30 +957,33 @@
                   <button onclick={() => run(() => api.cancelAi(detail!.set, detail!.id))}>{t("cancel")}</button>
                 {:else}
                   <div class="group" role="group" aria-label={t("text-reading")}>
-                    <button title={t("section-read-again-help")} disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
-                      onclick={() => readAgain(selectedRow!)}>{t("page-read-again")}</button>
-                    <button class="ai" title={t("section-improve-help")} disabled={detail.status.kind === "imageMissing"}
-                      onclick={() => improve(detail!)}>✦ {t("ai-improve")}</button>
+                    <button title={t("section-read-again-help")} aria-label={t("page-read-again")}
+                      disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
+                      onclick={() => readAgain(selectedRow!)}>{@render label("⟳", t("page-read-again"))}</button>
+                    <button class="ai" title={t("section-improve-help")} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
+                      onclick={() => improve(detail!)}>✦ <span class="label">{t("ai-improve")}</span></button>
                   </div>
                 {/if}
-                <button class="primary" title={t("edit-in-document-help")} onclick={() => editInDocument(detail!)}>{t("edit-in-document")}</button>
+                <button class="primary" title={t("edit-in-document-help")} aria-label={t("edit-in-document")}
+                  onclick={() => editInDocument(detail!)}>{@render label("→", t("edit-in-document"))}</button>
               </div>
               <div class="text-area">
                 <TextEditor bind:this={sectionEditor} pageKey={`section/${detail.set}/${detail.id}`} text={detail.section} empty={t("section-empty")} readonly />
               </div>
             {:else}
-            <div class="page-bar">
+            <div class="page-bar" use:packed>
               <strong>{t("text-title")}</strong>
               {#if detail.detectedLanguage}
-                <span class="muted">{t("detected-language", { language: languageName(detail.detectedLanguage) })}</span>
+                <span class="muted status optional">{t("detected-language", { language: languageName(detail.detectedLanguage) })}</span>
               {/if}
               <div class="spacer"></div>
               {#if !showAi || gaps.count(detail.text) > 0}
                 <div class="group" role="group" aria-label={t("text-correcting")}>
                   {#if !showAi}{@render findButton(() => pageEditor)}{/if}
                   {#if gaps.count(detail.text) > 0}
-                    <button title={t("gaps-fill-help")} disabled={detail.status.kind === "imageMissing"}
-                      onclick={() => fillGaps(detail!)}>{t("gaps-fill", { count: gaps.count(detail.text) })}</button>
+                    <button title={t("gaps-fill-help")} aria-label={t("gaps-fill", { count: gaps.count(detail.text) })}
+                      disabled={detail.status.kind === "imageMissing"}
+                      onclick={() => fillGaps(detail!)}>{@render label(`[…] ${gaps.count(detail.text)}`, t("gaps-fill", { count: gaps.count(detail.text) }))}</button>
                   {/if}
                 </div>
               {/if}
@@ -984,16 +993,17 @@
                 <button onclick={() => run(() => api.cancelAi(detail!.set, detail!.id))}>{t("cancel")}</button>
               {:else}
                 <div class="group" role="group" aria-label={t("text-reading")}>
-                  <button title={t("page-read-again-help")} disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
-                    onclick={() => readAgain(selectedRow!)}>{t("page-read-again")}</button>
+                  <button title={t("page-read-again-help")} aria-label={t("page-read-again")}
+                    disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
+                    onclick={() => readAgain(selectedRow!)}>{@render label("⟳", t("page-read-again"))}</button>
                   {#if detail.aiText !== null}
-                    <button class="ai" class:on={showAi} title={t("ai-compare-help")} onclick={() => (compare = !showAi)}>
-                      ✦ {showAi ? t("ai-compare-hide") : t("ai-compare")}</button>
+                    <button class="ai" class:on={showAi} title={t("ai-compare-help")} aria-label={showAi ? t("ai-compare-hide") : t("ai-compare")}
+                      onclick={() => (compare = !showAi)}>✦ {@render label("⇆", showAi ? t("ai-compare-hide") : t("ai-compare"))}</button>
                     <button class="ai more" title={t("ai-more")} aria-label={t("ai-more")} aria-haspopup="menu"
                       onclick={(e) => aiMenu(detail!, e.currentTarget)}>▾</button>
                   {:else}
-                    <button class="ai" title={t("ai-improve-help")} disabled={detail.status.kind === "imageMissing"}
-                      onclick={() => improve(detail!)}>✦ {t("ai-improve")}</button>
+                    <button class="ai" title={t("ai-improve-help")} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
+                      onclick={() => improve(detail!)}>✦ <span class="label">{t("ai-improve")}</span></button>
                   {/if}
                 </div>
               {/if}
@@ -1166,7 +1176,17 @@
   .scan-pane, .text-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .scan-pane { border-right: 1px solid var(--line); }
   .page-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); min-height: 28px; }
-  .page-bar .status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .page-bar .status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .page-bar strong, .page-bar button, .page-bar .group { white-space: nowrap; flex-shrink: 0; }
+  /* A bar whose contents don't fit (packed.ts): buttons keep their icons (their names in the
+     tooltips), and what's only said goes. */
+  .ic { display: none; }
+  .page-bar .optional { flex-shrink: 0; }
+  .page-bar:global(.tight) .optional { display: none; }
+  .page-bar:global(.compact) .ic { display: inline; }
+  .page-bar:global(.compact) .label { display: none; }
+  .toolbar:global(.tight) .language > .muted, .toolbar:global(.tight) .hint-inline:not(.warn) { display: none; }
+  .toolbar:global(.compact) .label, .toolbar:global(.compact) :global(.status .line) { display: none; }
   .icon { font-size: 16px; padding: 1px 6px; }
   .scan-area { flex: 1; position: relative; min-height: 120px; }
   .scan-pane :global(.issues) { border-top: 1px solid var(--line); flex: none; }
@@ -1211,5 +1231,5 @@
   .editor-holder { position: absolute; inset: 0; }
   .editor-holder.hidden { display: none; }
   button.on { background: var(--accent-soft); border-color: var(--accent); }
-  .caption { margin: 0; padding: 4px 10px 6px; font-size: 11px; border-top: 1px solid var(--line); }
+  .caption { margin: 0; padding: 4px 10px 6px; font-size: 11px; border-top: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>

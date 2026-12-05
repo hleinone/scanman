@@ -15,11 +15,11 @@
   const read = $derived(page.status.kind !== "notRead" && page.status.kind !== "reading" && page.status.kind !== "waiting");
 </script>
 
+<!-- Only issues: nothing when the page is fine. -->
+{#if page.issues.length || !read}
 <div class="issues">
   {#if page.issues.length === 0}
-    <p class="fine">
-      {#if read}<span class="dot ok">✓</span> {t("check-fine")}{:else}<span class="muted">{t("check-not-read")}</span>{/if}
-    </p>
+    <p class="fine"><span class="muted">{t("check-not-read")}</span></p>
   {:else}
     {#each page.issues as issue (issue.index)}
       <div class="issue" class:dismissed={issue.dismissed}>
@@ -37,6 +37,7 @@
     {/each}
   {/if}
 </div>
+{/if}
 
 <style>
   .issues { padding: 8px 12px; display: grid; gap: 6px; max-height: 40%; overflow: auto; }
@@ -45,7 +46,6 @@
   .issue .message { flex: 1; padding-top: 1px; }
   .issue.dismissed .message { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(0, 0, 0, 0.25); }
   .dot { display: inline-flex; width: 16px; height: 16px; border-radius: 50%; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: white; flex: none; margin-top: 1px; }
-  .dot.ok { background: var(--ok); }
   .dot.warning { background: var(--warning); }
   .dot.error { background: var(--error); }
   .dot.done { background: #b0b0b5; }
