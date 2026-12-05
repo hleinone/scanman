@@ -415,7 +415,9 @@ Hannu's hand-set area on the dark cover (numbers only were read):
   0.2% (about 5 px at 300 dpi): a turned area whose corner alone touches the border is
   inside. Checked against that area: neither side reaches the border now.
 
-**Turn cursor (Hannu's request):** with ⌥ held, a corner handle shows a curved double arrow
-(an inline SVG, outlined in white, 1x and 2x, the resize cursor as fallback). It follows ⌥
+**Turn cursor (Hannu's request):** with ⌥ held, a corner handle shows its own turn cursor: a
+quarter-circle arrow round the outside of that corner, pointing both ways (one inline SVG drawn
+for the top-left corner, turned 90° per corner and by the area's angle in 15° steps; black,
+outlined in white with a soft shadow, 1x and 2x, the resize cursor as fallback). It follows ⌥
 being pressed or released while hovering (keys and the pointer's modifier state) and stays
 for the whole ⌥-drag, even off the handle.

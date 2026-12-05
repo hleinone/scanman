@@ -290,8 +290,9 @@
     box.setPointerCapture(e.pointerId);
     const p = local(e);
     // A corner dragged with Option (Alt) held turns the area around its centre.
-    if (grip && typeof grip === "object" && "corner" in grip && e.altKey) grip = "rotate";
-    rotating = grip === "rotate";
+    const corner = grip && typeof grip === "object" && "corner" in grip ? grip.corner : null;
+    if (corner !== null && e.altKey) grip = "rotate";
+    rotating = grip === "rotate" ? corner : null;
     if (grip && shown) {
       drag = { kind: "rect", grip, from: toImage(p), start: { ...shown }, moved: false, last: p, fine: e.shiftKey };
       if (!scrolling) { scrolling = true; requestAnimationFrame(edgeScroll); }
@@ -335,7 +336,7 @@
   }
 
   function up() {
-    rotating = false;
+    rotating = null;
     if (drag?.kind === "rect" && drag.moved && pending) commit(pending);
     drag = null;
   }
@@ -392,7 +393,7 @@
   /** Option (Alt) is held: corners turn the area. */
   let turning = $state(false);
   /** A corner is being dragged with Option held: the turn cursor stays wherever the pointer goes. */
-  let rotating = $state(false);
+  let rotating = $state<number | null>(null);
   function modifiers(e: KeyboardEvent) {
     turning = e.altKey;
   }
@@ -447,21 +448,31 @@
   }));
   const sideCursor = (side: number) => (side % 2 === 0 ? "ns-resize" : "ew-resize");
   const cornerCursor = (corner: number) => (corner % 2 === 0 ? "nwse-resize" : "nesw-resize");
-  /** A curved double arrow, outlined in white to show on dark and light scans, with the resize
-   * or grab cursor as the fallback. */
-  function turnCursor(fallback: string) {
+  /** A turn cursor for corner `corner` (0 top-left, clockwise): a quarter-circle arrow round the
+   * outside of the corner, pointing both ways, black outlined in white with a soft shadow. Drawn
+   * for the top-left corner and turned for the others and by the area's angle, in 15° steps. */
+  const turnCursorCache = new Map<number, string>();
+  function turnCursor(corner: number, angle: number): string {
+    const turn = (((corner * 90 + Math.round(angle / 15) * 15) % 360) + 360) % 360;
+    const cached = turnCursorCache.get(turn);
+    if (cached) return cached;
+    const arc = "M18 8 A10 10 0 0 0 8 18";
+    const heads = "M18 3.5 L24 8 L18 12.5 Z M3.5 18 L8 24 L12.5 18 Z";
     const svg = (size: number) =>
       `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 32 32">` +
-      `<g stroke-linejoin="round" stroke-linecap="round">` +
-      `<path d="M7 20 A9.5 9.5 0 0 1 25 20" fill="none" stroke="white" stroke-width="5.5"/>` +
-      `<path d="M2.5 19 L7 26.5 L11.5 19 Z M20.5 19 L25 26.5 L29.5 19 Z" fill="white" stroke="white" stroke-width="3.5"/>` +
-      `<path d="M7 20 A9.5 9.5 0 0 1 25 20" fill="none" stroke="black" stroke-width="2"/>` +
-      `<path d="M2.5 19 L7 26.5 L11.5 19 Z M20.5 19 L25 26.5 L29.5 19 Z" fill="black" stroke="black" stroke-width="0.5"/>` +
+      `<defs><filter id="s" x="-20%" y="-20%" width="140%" height="140%">` +
+      `<feDropShadow dx="0" dy="0.6" stdDeviation="0.7" flood-opacity="0.45"/></filter></defs>` +
+      `<g transform="rotate(${turn} 16 16)" stroke-linejoin="round" stroke-linecap="round">` +
+      `<g filter="url(#s)"><path d="${arc}" fill="none" stroke="white" stroke-width="5"/>` +
+      `<path d="${heads}" fill="white" stroke="white" stroke-width="3"/></g>` +
+      `<path d="${arc}" fill="none" stroke="black" stroke-width="2"/>` +
+      `<path d="${heads}" fill="black" stroke="black" stroke-width="0.5"/>` +
       `</g></svg>`;
     const url = (size: number) => `url("data:image/svg+xml,${encodeURIComponent(svg(size))}")`;
-    return `-webkit-image-set(${url(32)} 1x, ${url(64)} 2x) 16 18, ${url(32)} 16 18, ${fallback}`;
+    const cursor = `-webkit-image-set(${url(32)} 1x, ${url(64)} 2x) 16 16, ${url(32)} 16 16, ${cornerCursor(corner)}`;
+    turnCursorCache.set(turn, cursor);
+    return cursor;
   }
-  const turnCursors = [0, 1].map((i) => turnCursor(cornerCursor(i)));
 
   const fitText = $derived(
     fit === "paper" ? t("page-area-paper")
@@ -475,7 +486,7 @@
 
 <svelte:window onkeydown={key} onkeyup={modifiers} onblur={() => (turning = false)} />
 
-<div class="scan" class:rotating style={rotating ? `cursor: ${turnCursors[0]}` : ""} bind:this={box} onwheel={wheel} onpointerdown={(e) => down(e)} onpointermove={move} onpointerup={up}
+<div class="scan" style={rotating !== null && shown ? `cursor: ${turnCursor(rotating, shown.angle)}` : ""} bind:this={box} onwheel={wheel} onpointerdown={(e) => down(e)} onpointermove={move} onpointerup={up}
   ondblclick={() => (fitMode === "page" ? fitWidth() : fitPage())} role="presentation" title={t("scan-view-help", { key: zoomKey })}>
   <div class="page" style="transform: translate({view.x}px, {view.y}px) scale({view.scale}); width: {content.w}px; height: {content.h}px">
     <div class="clip">
@@ -500,7 +511,7 @@
           {/each}
           {#each shownCorners as p, corner}
             <circle class="handle" cx={p.x} cy={p.y} r={px(7)} stroke-width={px(1.5)}
-              style="cursor: {turning || rotating ? turnCursors[corner % 2] : cornerCursor(corner)}" onpointerdown={(e) => down(e, { corner })}
+              style="cursor: {(turning || rotating !== null) && shown ? turnCursor(rotating ?? corner, shown.angle) : cornerCursor(corner)}" onpointerdown={(e) => down(e, { corner })}
               role="presentation"><title>{t("page-area-turn-hint", { key: turnKey })}</title></circle>
           {/each}
         {/if}
