@@ -116,6 +116,8 @@ struct State {
     stopping: bool,
     /// Sets renamed while one of their pages was being read: old id → new id.
     renamed: HashMap<SetId, SetId>,
+    /// Pages Claude is reading.
+    improving: HashMap<Job, ai::Improving>,
 }
 
 enum ScanMsg {
@@ -332,6 +334,7 @@ impl App {
                 scan_cancel: None,
                 stopping: false,
                 renamed: HashMap::new(),
+                improving: HashMap::new(),
             }),
             work: Condvar::new(),
             sink,
@@ -483,6 +486,11 @@ impl App {
                 let draft = state.drafts.remove(&job).unwrap();
                 state.drafts.insert(Job { set: new_id.clone(), page: job.page }, draft);
             }
+            let improving: Vec<Job> = state.improving.keys().filter(|j| j.set == id).cloned().collect();
+            for job in improving {
+                let entry = state.improving.remove(&job).unwrap();
+                state.improving.insert(Job { set: new_id.clone(), page: job.page }, entry);
+            }
             // A page being read finds its set by the new name when it's done.
             if state.running.iter().any(|j| state.current(j.clone()).set == id) {
                 state.renamed.insert(id.to_owned(), new_id.clone());
@@ -503,6 +511,12 @@ impl App {
         state.queue.retain(|j| !gone(j));
         state.waiting.retain(|(_, j)| !gone(j));
         state.drafts.retain(|j, _| !gone(j));
+        state.improving.retain(|j, i| {
+            if gone(j) {
+                i.cancel();
+            }
+            !gone(j)
+        });
         self.emit_reading(&state);
         drop(state);
         self.emit(Event::Library);
@@ -571,6 +585,8 @@ impl App {
                     status: state.status(set, &id, p),
                     edited: p.edited_text.is_some(),
                     detected_language: p.detected_language.as_ref().map(|l| l.to_string()),
+                    ai: p.ai_text.is_some(),
+                    improving: state.improving.contains_key(&Job { set: id.clone(), page: p.id }),
                 })
                 .collect(),
         })
@@ -626,7 +642,8 @@ impl App {
             edges,
             text: state.drafts.get(&job).map(|d| d.text.clone()).unwrap_or_else(|| p.text()),
             edited: p.edited_text.is_some() || state.drafts.get(&job).is_some_and(|d| d.text != p.recognized_text()),
-            has_ai_text: p.ai_text.is_some(),
+            ai_text: p.ai_text.clone(),
+            improving: state.improving.get(&job).map(|i| i.chars),
             detected_language: p.detected_language.as_ref().map(|l| l.to_string()),
         })
     }
@@ -797,6 +814,9 @@ impl App {
         let mut state = self.lock();
         state.forget(&Job { set: set.to_owned(), page });
         state.set_mut(set)?.remove_page(page)?;
+        if let Some(improving) = state.improving.remove(&Job { set: set.to_owned(), page }) {
+            improving.cancel();
+        }
         self.emit_reading(&state);
         drop(state);
         self.emit(Event::Set { set: set.to_owned() });

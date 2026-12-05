@@ -26,6 +26,12 @@ pub enum Event {
         page: Uuid,
         select: bool,
     },
+    /// Claude has written `chars` characters of page `page`'s text so far.
+    Improving {
+        set: SetId,
+        page: Uuid,
+        chars: usize,
+    },
     Scanner(ScannerView),
     Reading(ReadingView),
     Error(AppError),
@@ -56,6 +62,8 @@ pub enum ErrorCode {
     ImageFailed,
     /// AI assist: no API key saved.
     AiNoKey,
+    /// The page was turned, rescanned or its area changed while Claude read it.
+    AiPageChanged,
     /// The key was rejected (401).
     AiInvalidKey,
     /// The key may not do this (403).

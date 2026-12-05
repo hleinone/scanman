@@ -5,9 +5,12 @@
 pub mod client;
 pub mod error;
 pub mod key;
+pub mod stream;
+pub mod transcribe;
 
 pub use client::{Claude, Retry};
 pub use error::AiError;
 pub use key::{KeyStore, MemoryKeys, SystemKeys};
+pub use transcribe::{AiFigure, Transcription};
 #[cfg(feature = "mock")]
 pub mod mock;

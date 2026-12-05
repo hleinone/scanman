@@ -526,3 +526,74 @@ fn the_swift_versions_key_can_be_taken_over() {
     assert_eq!(h.keys.get().unwrap().as_deref(), Some("sk-ant-from-swift"));
     assert_eq!((h.app.ai_key().saved, h.app.ai_key().legacy), (true, false), "offered only while no key is saved");
 }
+
+/// Claude's streamed answer with `text` and `figures` as the structured reply.
+fn ai_reply(text: &str, figures: serde_json::Value) -> MockReply {
+    let reply = serde_json::json!({"transcription": text, "figures": figures}).to_string();
+    let event = |kind: &str, body: serde_json::Value| (kind.to_owned(), body);
+    let mut events = vec![
+        event("message_start", serde_json::json!({"type": "message_start", "message": {"id": "msg_1"}})),
+        event(
+            "content_block_start",
+            serde_json::json!({"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}),
+        ),
+    ];
+    for piece in reply.as_bytes().chunks(9) {
+        let piece = String::from_utf8_lossy(piece);
+        events.push(event("content_block_delta", serde_json::json!({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": piece}})));
+    }
+    events.push(event("content_block_stop", serde_json::json!({"type": "content_block_stop", "index": 0})));
+    events.push(event(
+        "message_delta",
+        serde_json::json!({"type": "message_delta", "delta": {"stop_reason": "end_turn"}}),
+    ));
+    events.push(event("message_stop", serde_json::json!({"type": "message_stop"})));
+    let events: Vec<(&str, serde_json::Value)> = events.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+    MockReply::events(&events)
+}
+
+#[test]
+fn improving_with_ai_keeps_claudes_text_apart_until_used() {
+    let h = Harness::new();
+    let set = h.set("Kirjeet");
+    let page = h.scan(&set);
+    h.wait("the page to be read", || h.statuses(&set) == [PageStatus::Ok]);
+    assert!(h.api.requests().is_empty(), "nothing is sent unasked");
+    assert_eq!(h.app.improve_with_ai(&set, page).unwrap_err().code, ErrorCode::AiNoKey);
+
+    h.app.save_ai_key("sk-ant-made-up").unwrap();
+    h.api.push(ai_reply(
+        "Hyvä ystävä,\n![Leima](figure:1)\nTerveisin [?]",
+        serde_json::json!([{"number": 1, "description": "Leima", "x": 0.6, "y": 0.8, "width": 0.3, "height": 0.1}]),
+    ));
+    h.app.improve_with_ai(&set, page).unwrap();
+    h.wait("Claude's text", || h.app.page(&set, page).unwrap().ai_text.is_some());
+    let detail = h.app.page(&set, page).unwrap();
+    // The page's text is left as it is, but for the tag of the picture Claude found.
+    assert!(detail.text.starts_with("Ensimmäinen rivi\nToinen rivi\n![Leima](figure:"), "{}", detail.text);
+    assert!(detail.improving.is_none() && h.app.set_view(&set).unwrap().pages[0].ai);
+    let ai = detail.ai_text.unwrap();
+    assert!(ai.starts_with("Hyvä ystävä,\n![Leima](figure:") && !ai.contains("figure:1)"), "{ai}");
+    assert!(h.events().iter().any(|e| matches!(e, Event::Improving { .. })), "progress is told");
+
+    let request = h.api.requests()[0].json();
+    let user = &request["messages"][0]["content"];
+    assert_eq!(user[0]["source"]["media_type"], "image/jpeg");
+    assert!(user[1]["text"].as_str().unwrap().contains("Ensimmäinen rivi\nToinen rivi"), "the text goes as a hint");
+
+    h.app.use_ai_text(&set, page).unwrap();
+    let detail = h.app.page(&set, page).unwrap();
+    assert_eq!((detail.text.as_str(), detail.edited), (ai.as_str(), true));
+
+    h.api.push(MockReply::events(&[
+        ("message_start", serde_json::json!({"type": "message_start", "message": {}})),
+        ("message_delta", serde_json::json!({"type": "message_delta", "delta": {"stop_reason": "refusal", "stop_details": {"type": "refusal", "category": "cyber"}}})),
+        ("message_stop", serde_json::json!({"type": "message_stop"})),
+    ]));
+    h.events();
+    h.app.improve_with_ai(&set, page).unwrap();
+    h.wait("the refusal", || {
+        h.events().iter().any(|e| matches!(e, Event::Error(e) if e.code == ErrorCode::AiRefused && e.page == Some(1)))
+    });
+    assert_eq!(h.app.page(&set, page).unwrap().ai_text.as_deref(), Some(ai.as_str()), "the earlier text stays");
+}

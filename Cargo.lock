@@ -4823,6 +4823,8 @@ dependencies = [
 name = "scanman-ai"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
+ "image",
  "keyring",
  "scanman-ai",
  "security-framework",

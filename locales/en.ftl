@@ -235,3 +235,23 @@ ai-key-works = Key works
 ai-key-legacy = Use the Key from Scanman
 ai-key-legacy-help = Scanman, the earlier version, has a key saved. The system asks your permission to read it.
 ai-assist-footer = Page images are sent to Anthropic's Claude API only when you press Improve with AI, and each page costs a small amount. Testing the key costs nothing.
+
+# Improve with AI
+error-ai-page-changed = The page changed while Claude was reading it. Improve it with AI again.
+ai-improve = Improve with AI
+ai-improve-help = Send the page's image to Claude to read again, for example handwritten text. The page's own text stays as it is until you choose Use AI Text.
+ai-improving-start = Sending to Claude…
+ai-improving = Claude is reading… { $chars } characters
+ai-improving-mark = Claude is reading this page
+ai-mark = Claude has read this page
+ai-compare = Compare with AI
+ai-compare-hide = Hide AI Text
+ai-compare-help = Show Claude's text next to the page's text
+ai-page-text = Page text
+ai-text = AI text
+ai-use = Use AI Text
+ai-use-help = Replace the page's text with the AI text. You can still edit it afterwards.
+ai-use-title = Replace page { $number }'s text with the AI text?
+ai-use-detail = The page's text was corrected by hand, and those corrections will be replaced.
+ai-replace = Replace
+ai-suggest = Improve with AI

@@ -454,3 +454,34 @@ for the whole ⌥-drag, even off the handle.
   through a command that knows only those three addresses. The AI purple is `--ai` #af52de.
 - **Tests** use a small mock HTTP server in `scanman-ai` (feature `mock`) with made-up keys
   and replies; no test calls the real API.
+
+## (b) Improve with AI, compare, Use AI Text
+
+- **The request** is the Swift version's: its system prompt and JSON schema (`output_config`
+  with `effort: high` and `format: json_schema`), the page's current text as a hint and the
+  language by name ("detect it" for `und`, the detected language when there is one). No
+  thinking, temperature, prefill or `output_format`. `fallbacks: "default"` with the
+  server-side fallback beta.
+- **What is sent:** the page area straightened (as reading uses it), scaled to at most 2000 px
+  on its long side, as JPEG quality 85. The scan file itself never goes.
+- **Streamed** with `max_tokens` 64000. The UI shows the characters written so far (at most
+  four times a second). A mid-stream fallback block keeps the text so far and goes on; if
+  the joined text isn't valid JSON, the text after the last fallback block is tried.
+- **`stop_reason` is looked at before the text:** a refusal tells its category (cyber, bio,
+  other) in words; `max_tokens` says the page was too long; a stream that ends early is an
+  unreadable reply. Errors are told with the page number.
+- **The AI text is kept apart** (`Page.ai_text`). The page's text changes only with Use AI
+  Text, which asks first when the text was corrected by hand. The earlier AI text stays if
+  a new try fails.
+- **Figures:** Claude's `figure:N` tags become figure ids and its boxes the page's AI figures,
+  as the Swift version's `applying`. Boxes are shares of the page area (what Claude saw).
+  Earlier AI figures go unless the edited text or the combined document still uses them; a
+  detected area goes if one of Claude's overlaps it by more than 0.3. The figures join the
+  page at once, so the OCR text shows their tags too, as in the Swift version.
+- **A page that changes while Claude reads it** (turned, rescanned, area moved) gets nothing:
+  the boxes would be off. The user is told to try again.
+- **Compare with AI** shows the page's text (still editable) next to Claude's, and opens by
+  itself when Claude's text arrives for the page shown. A ✦ in the page list marks pages
+  with AI text (pulsing while Claude reads).
+- **Never automatic:** "Hard to read" warnings offer an Improve with AI button; nothing is sent
+  without a press. Cancel stops the request and keeps nothing.

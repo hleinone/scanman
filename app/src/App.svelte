@@ -40,9 +40,14 @@
     | { kind: "renameSet"; set: SetRow; name: string }
     | { kind: "deleteSet"; set: SetRow }
     | { kind: "removePage"; page: PageRow }
-    | { kind: "rescan"; page: PageRow };
+    | { kind: "rescan"; page: PageRow }
+    | { kind: "useAi"; page: PageDetail };
   let dialog = $state<DialogState | null>(null);
   let settingsOpen = $state(false);
+  /** Claude's text shown next to the page's. */
+  let compare = $state(false);
+  /** The page Claude was last seen reading: its text is shown for comparing once ready. */
+  let improvingPage: string | null = null;
 
   /** The page shown in each set, to come back to it. */
   const shownPages = new Map<SetId, string>();
@@ -104,7 +109,11 @@
     const set = current.id, page = selected;
     try {
       const d = await api.page(set, page);
-      if (current?.id === set && selected === page) detail = d;
+      if (current?.id === set && selected === page) {
+        if (improvingPage === d.id && d.improving === null && d.aiText !== null) compare = true;
+        improvingPage = d.improving !== null ? d.id : null;
+        detail = d;
+      }
     } catch (e) {
       if (!(isAppError(e) && e.code === "noPage")) report(e);
     }
@@ -128,6 +137,9 @@
         break;
       case "page":
         if (e.set === current?.id && e.page === selected) void loadDetail();
+        break;
+      case "improving":
+        if (detail && e.set === detail.set && e.page === detail.id && detail.improving !== null) detail.improving = e.chars;
         break;
       case "scanned":
         if (e.set === current?.id) {
@@ -180,6 +192,7 @@
   // MARK: Actions
 
   const selectedRow = $derived(current?.pages.find((p) => p.id === selected) ?? null);
+  const showAi = $derived(compare && detail !== null && detail.aiText !== null && detail.improving === null);
 
   async function newSet() {
     // The last language used if its pack is still there, else the first downloaded one.
@@ -260,8 +273,20 @@
         case "rescan":
           if (current) await api.scan(current.id, d.page.id);
           break;
+        case "useAi":
+          await api.useAiText(d.page.set, d.page.id);
+          break;
       }
     });
+  }
+
+  function improve(page: PageDetail) {
+    void run(() => api.improveWithAi(page.set, page.id));
+  }
+
+  function useAi(page: PageDetail) {
+    if (page.edited) dialog = { kind: "useAi", page };
+    else void run(() => api.useAiText(page.set, page.id));
   }
 
   function key(e: KeyboardEvent) {
@@ -354,7 +379,7 @@
       {/each}
 
       {#if detail && selectedRow}
-        <div class="page">
+        <div class="page" class:comparing={showAi}>
           <section class="scan-pane">
             <div class="page-bar">
               <StatusIcon status={detail.status} />
@@ -379,7 +404,8 @@
                   onreset={() => run(() => api.resetPageRect(detail!.set, detail!.id))} />
               {/if}
             </div>
-            <IssueList page={detail} ondismiss={(i, d) => run(() => api.setIssueDismissed(detail!.set, detail!.id, i, d))} />
+            <IssueList page={detail} ondismiss={(i, d) => run(() => api.setIssueDismissed(detail!.set, detail!.id, i, d))}
+              onimprove={() => improve(detail!)} />
           </section>
           <section class="text-pane">
             <div class="page-bar">
@@ -389,11 +415,41 @@
               {/if}
               <div class="spacer"></div>
               {#if detail.edited}<span class="badge" title={t("text-saved-help")}>✎ {t("page-edited")}</span>{/if}
+              {#if detail.improving !== null}
+                <span class="ai-progress"><span class="ai-spark">✦</span>
+                  {detail.improving ? t("ai-improving", { chars: detail.improving }) : t("ai-improving-start")}</span>
+                <button onclick={() => run(() => api.cancelAi(detail!.set, detail!.id))}>{t("cancel")}</button>
+              {:else}
+                {#if detail.aiText !== null}
+                  <button class="ai" class:on={showAi} title={t("ai-compare-help")} onclick={() => (compare = !showAi)}>
+                    {showAi ? t("ai-compare-hide") : t("ai-compare")}</button>
+                {/if}
+                <button class="ai" title={t("ai-improve-help")} disabled={detail.status.kind === "imageMissing"}
+                  onclick={() => improve(detail!)}>✦ {t("ai-improve")}</button>
+              {/if}
             </div>
-            <div class="text-area">
-              <TextEditor pageKey={`${detail.set}/${detail.id}`} text={detail.text} empty={t("text-empty")}
-                onchange={(text) => run(() => api.editPageText(detail!.set, detail!.id, text))} />
-            </div>
+            {#if showAi}
+              <div class="compare">
+                <div class="column">
+                  <div class="column-head">{t("ai-page-text")}</div>
+                  <div class="text-area">
+                    <TextEditor pageKey={`${detail.set}/${detail.id}`} text={detail.text} empty={t("text-empty")}
+                      onchange={(text) => run(() => api.editPageText(detail!.set, detail!.id, text))} />
+                  </div>
+                </div>
+                <div class="column ai-column">
+                  <div class="column-head"><span class="ai-spark">✦</span> {t("ai-text")}<div class="spacer"></div>
+                    <button class="ai-primary" title={t("ai-use-help")} disabled={detail.aiText === detail.text}
+                      onclick={() => useAi(detail!)}>{t("ai-use")}</button></div>
+                  <div class="ai-text">{detail.aiText}</div>
+                </div>
+              </div>
+            {:else}
+              <div class="text-area">
+                <TextEditor pageKey={`${detail.set}/${detail.id}`} text={detail.text} empty={t("text-empty")}
+                  onchange={(text) => run(() => api.editPageText(detail!.set, detail!.id, text))} />
+              </div>
+            {/if}
           </section>
         </div>
       {:else if current.pages.length}
@@ -466,6 +522,9 @@
 {:else if dialog?.kind === "removePage"}
   <Dialog title={t("page-remove-title", { number: dialog.page.number })} detail={t("page-remove-detail")} confirm={t("remove")}
     confirmKind="danger" onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
+{:else if dialog?.kind === "useAi"}
+  <Dialog title={t("ai-use-title", { number: dialog.page.number })} detail={t("ai-use-detail")} confirm={t("ai-replace")}
+    onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
 {:else if dialog?.kind === "rescan"}
   <Dialog title={t("page-rescan-title", { number: dialog.page.number })} detail={t("page-rescan-detail")} confirm={t("rescan")}
     onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
@@ -496,6 +555,19 @@
   .scan-pane :global(.issues) { border-top: 1px solid var(--line); flex: none; }
   .text-area { flex: 1; position: relative; min-height: 0; }
   .badge { font-size: 12px; color: var(--accent); }
+  .page.comparing { grid-template-columns: 0.9fr 1.5fr; }
+  .ai-progress { color: var(--ai); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .ai-spark { color: var(--ai); }
+  .ai-progress .ai-spark { display: inline-block; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.3; } }
+  button.ai.on { background: var(--ai-soft); }
+  .compare { flex: 1; display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
+  .column { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .column + .column { border-left: 1px solid var(--line); }
+  .column-head { display: flex; align-items: center; gap: 6px; padding: 4px 10px; min-height: 26px; font-size: 12px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); }
+  .ai-column { background: #fcf9fe; }
+  .ai-text { flex: 1; overflow: auto; padding: 14px 18px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; cursor: text;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; font-size: 13.5px; line-height: 1.6; }
   .placeholder { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 30px; line-height: 1.4; }
   .placeholder p { margin: 0 0 6px; max-width: 380px; }
   .placeholder.small { padding: 20px 12px; }

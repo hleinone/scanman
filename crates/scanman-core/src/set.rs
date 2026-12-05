@@ -1,7 +1,7 @@
 //! A document set on disk: one folder holding the page images in `pages/` and the manifest
 //! (`scanman.json`) with page order, check results and text. No UI state here.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -12,14 +12,23 @@ use uuid::Uuid;
 use crate::bin::Bin;
 use crate::document_text::CombinedDocument;
 use crate::error::{Error, IoContext, Result};
-use crate::geometry::PageRect;
+use crate::geometry::{PageRect, Quad, Rect};
 use crate::language::TextLanguage;
 use crate::manifest::{MANIFEST_NAME, SetManifest};
 use crate::markdown;
 use crate::metadata::DocumentMetadata;
-use crate::model::{FigureSource, Page};
+use crate::model::{Figure, FigureSource, Page};
 
 pub const PAGES_FOLDER: &str = "pages";
+
+/// A picture Claude found on a page: N of the text's `figure:N`, its description, and its
+/// box as shares of the page area (the straightened inside of the page's rectangle).
+#[derive(Debug, Clone, PartialEq)]
+pub struct FoundFigure {
+    pub number: i64,
+    pub description: String,
+    pub rect: Rect,
+}
 
 /// Whether a new image is moved in (a scan) or copied (an imported file).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -388,6 +397,72 @@ impl DocumentSet {
         }
     }
 
+    /// Stores Claude's transcription of page `id` as its AI text (the page's own text is left
+    /// as it is until Use AI Text). The `figure:N` tags become figure ids and the boxes the
+    /// page's AI figures. Earlier AI figures go unless the page's edited text or the combined
+    /// document still uses them; a detected area goes if one of Claude's is the same picture.
+    pub fn set_ai_text(&mut self, id: Uuid, text: &str, found: &[FoundFigure]) -> Result<()> {
+        let index = self.index(id).ok_or(Error::NoPage(id))?;
+        let mut used: HashSet<String> = self
+            .manifest
+            .pages
+            .iter()
+            .flat_map(|p| p.figures.iter().chain(&p.dismissed_figures))
+            .map(|f| f.id.clone())
+            .collect();
+        let page = &self.manifest.pages[index];
+        let mut in_use = markdown::tag_ids(page.edited_text.as_deref().unwrap_or(""));
+        if let Some(doc) = &self.manifest.document {
+            in_use.extend(markdown::tag_ids(&doc.text));
+        }
+        let mut figures: Vec<Figure> = page
+            .figures
+            .iter()
+            .filter(|f| f.source == FigureSource::User || (f.source == FigureSource::Ai && in_use.contains(&f.id)))
+            .cloned()
+            .collect();
+        let detected: Vec<Figure> =
+            page.figures.iter().filter(|f| f.source == FigureSource::Detected).cloned().collect();
+        let mut numbers = HashMap::new();
+        for figure in found {
+            let id = Figure::new_id(&used);
+            used.insert(id.clone());
+            numbers.insert(figure.number.to_string(), id.clone());
+            let caption = figure.description.trim();
+            let mut new = Figure::new(id, Quad::from_rect(figure.rect), FigureSource::Ai);
+            new.caption = (!caption.is_empty()).then(|| caption.to_owned());
+            figures.push(new);
+        }
+        let ai_rects: Vec<Rect> = figures.iter().filter(|f| f.source == FigureSource::Ai).map(Figure::rect).collect();
+        figures.extend(
+            detected
+                .into_iter()
+                .filter(|d| in_use.contains(&d.id) || !ai_rects.iter().any(|r| r.overlap(&d.rect()) > 0.3)),
+        );
+        let text = text
+            .split('\n')
+            .map(|line| {
+                match (markdown::figure_id_in_line(line).and_then(|n| numbers.get(n)), markdown::image_in_line(line)) {
+                    (Some(id), Some((description, _))) => markdown::tag(id, description),
+                    _ => line.to_owned(),
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let page = &mut self.manifest.pages[index];
+        page.figures = figures;
+        page.ai_text = Some(text);
+        self.save()
+    }
+
+    /// Makes the AI text the page's text (it can still be edited after).
+    pub fn use_ai_text(&mut self, id: Uuid) -> Result<()> {
+        let index = self.index(id).ok_or(Error::NoPage(id))?;
+        let Some(ai) = self.manifest.pages[index].ai_text.clone() else { return Ok(()) };
+        let edited = self.manifest.pages[index].edited_text_for_draft(&ai);
+        self.set_edited_text(id, edited)
+    }
+
     /// Dismisses (or restores) one page-check warning the user has looked at.
     pub fn set_issue_dismissed(&mut self, id: Uuid, issue: usize, dismissed: bool) -> Result<()> {
         let index = self.index(id).ok_or(Error::NoPage(id))?;
@@ -691,6 +766,36 @@ pub(crate) mod tests {
         let page = set.page(id).unwrap();
         assert_eq!(page.figures, [area]);
         assert!(page.dismissed_figures.is_empty());
+    }
+
+    #[test]
+    fn ai_text_gets_figure_ids_and_replaces_only_unused_ai_figures() {
+        let f = Fixture::new();
+        let mut set = f.open("T");
+        let id = set.add_page(&f.scan("a.png"), Transfer::Move).unwrap();
+        let user = Figure::new("oma234", Quad::from_rect(Rect::new(0.0, 0.0, 0.1, 0.1)), FigureSource::User);
+        let kept = Figure::new("vanha2", Quad::from_rect(Rect::new(0.5, 0.0, 0.1, 0.1)), FigureSource::Ai);
+        let old = Figure::new("vanha3", Quad::from_rect(Rect::new(0.6, 0.0, 0.1, 0.1)), FigureSource::Ai);
+        let same = Figure::new("tunn22", Quad::from_rect(Rect::new(0.2, 0.5, 0.4, 0.3)), FigureSource::Detected);
+        let other = Figure::new("tunn33", Quad::from_rect(Rect::new(0.0, 0.9, 0.1, 0.1)), FigureSource::Detected);
+        set.update_page(id, |p| {
+            p.figures = vec![user, kept, old, same, other];
+            p.edited_text = Some("Teksti\n![Vanha](figure:vanha2)".into());
+        })
+        .unwrap();
+        let found = [FoundFigure { number: 1, description: " Talo ".into(), rect: Rect::new(0.2, 0.5, 0.4, 0.32) }];
+        set.set_ai_text(id, "Hyvä päivä\n![Talo](figure:1)\n![Muu](figure:7)", &found).unwrap();
+        let page = set.page(id).unwrap();
+        let new = page.figures.iter().find(|f| f.source == FigureSource::Ai && f.id != "vanha2").unwrap();
+        assert_eq!(new.caption.as_deref(), Some("Talo"));
+        let ai = page.ai_text.clone().unwrap();
+        assert_eq!(ai, format!("Hyvä päivä\n![Talo](figure:{})\n![Muu](figure:7)", new.id));
+        let ids: Vec<&str> = page.figures.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(ids, ["oma234", "vanha2", new.id.as_str(), "tunn33"]);
+        assert_eq!(page.edited_text.as_deref(), Some("Teksti\n![Vanha](figure:vanha2)"), "the text is left as it is");
+
+        set.use_ai_text(id).unwrap();
+        assert_eq!(set.page(id).unwrap().text(), ai);
     }
 
     #[test]

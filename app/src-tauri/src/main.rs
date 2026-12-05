@@ -216,6 +216,26 @@ async fn test_ai_key(app: State<'_, App>, draft: Option<String>) -> AppResult<()
         .unwrap_or_else(|e| Err(scanman_app::AppError::new(scanman_app::ErrorCode::AiConnection, e)))
 }
 
+/// Reading the key may wait for the system's permission: on a blocking thread.
+#[tauri::command]
+async fn improve_with_ai(app: State<'_, App>, set: String, page: Uuid) -> AppResult<()> {
+    let app = app.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || app.improve_with_ai(&set, page))
+        .await
+        .unwrap_or_else(|e| Err(scanman_app::AppError::new(scanman_app::ErrorCode::AiConnection, e)))
+}
+
+#[tauri::command]
+async fn cancel_ai(app: State<'_, App>, set: String, page: Uuid) -> AppResult<()> {
+    app.cancel_ai(&set, page);
+    Ok(())
+}
+
+#[tauri::command]
+async fn use_ai_text(app: State<'_, App>, set: String, page: Uuid) -> AppResult<()> {
+    app.use_ai_text(&set, page)
+}
+
 // MARK: Images: scanman://localhost/page/<set>/<page>?v=… and /thumb/<set>/<page>?size=…&v=…
 
 fn percent_decode(s: &str) -> String {
@@ -373,6 +393,9 @@ fn main() {
             remove_ai_key,
             use_legacy_ai_key,
             test_ai_key,
+            improve_with_ai,
+            cancel_ai,
+            use_ai_text,
             open_link,
         ])
         .build(tauri::generate_context!())

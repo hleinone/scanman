@@ -127,6 +127,8 @@
         <StatusIcon status={page.status} />
         <span>{t("page-number", { number: page.number })}</span>
         {#if page.edited}<span class="edited" title={t("page-edited")}>✎</span>{/if}
+        {#if page.improving}<span class="ai-mark busy" title={t("ai-improving-mark")}>✦</span>
+        {:else if page.ai}<span class="ai-mark" title={t("ai-mark")}>✦</span>{/if}
       </div>
     </div>
   {/each}
@@ -146,5 +148,9 @@
   .selected :global(.icon.notRead) { background: rgba(255, 255, 255, 0.5); }
   .selected :global(.icon.reading) { color: white; }
   .edited { font-size: 12px; opacity: 0.8; }
+  .ai-mark { font-size: 12px; color: var(--ai); }
+  .selected .ai-mark { color: white; }
+  .ai-mark.busy { animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.3; } }
   .drop { height: 3px; margin: -3px 4px 1px; background: var(--accent); border-radius: 2px; }
 </style>

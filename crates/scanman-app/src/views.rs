@@ -50,6 +50,10 @@ pub struct PageRow {
     pub status: PageStatus,
     pub edited: bool,
     pub detected_language: Option<String>,
+    /// Claude's text is there to compare with.
+    pub ai: bool,
+    /// Claude is reading the page.
+    pub improving: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -117,8 +121,11 @@ pub struct PageDetail {
     pub text: String,
     /// Text corrected by hand (or taken from Claude): rescanning loses it.
     pub edited: bool,
-    /// Claude's text is kept: turning the page or rescanning loses it.
-    pub has_ai_text: bool,
+    /// Claude's transcription, kept apart until Use AI Text: turning the page or rescanning
+    /// loses it.
+    pub ai_text: Option<String>,
+    /// While Claude is reading the page: the characters it has written so far.
+    pub improving: Option<usize>,
     pub detected_language: Option<String>,
 }
 

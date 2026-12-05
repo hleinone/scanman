@@ -11,6 +11,8 @@ rust-version.workspace = true
 keyring = "4.2.0"
 ureq = "3"
 serde_json.workspace = true
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 thiserror.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]

@@ -35,6 +35,8 @@ export interface PageRow {
   status: PageStatus;
   edited: boolean;
   detectedLanguage: string | null;
+  ai: boolean;
+  improving: boolean;
 }
 
 export interface SetView { id: SetId; name: string; language: string; pages: PageRow[] }
@@ -62,7 +64,10 @@ export interface PageDetail {
   edges: EdgeMarks;
   text: string;
   edited: boolean;
-  hasAiText: boolean;
+  /** Claude's transcription, kept apart until Use AI Text. */
+  aiText: string | null;
+  /** While Claude reads the page: characters written so far. */
+  improving: number | null;
   detectedLanguage: string | null;
 }
 
@@ -93,7 +98,7 @@ export type ErrorCode =
   | "scannerDisconnected" | "scanFailed" | "readFailed" | "unsupportedLanguage"
   | "unsupportedScript" | "noDetectionModels" | "noDetectionLanguages" | "downloadFailed" | "imageFailed"
   | "aiNoKey" | "aiInvalidKey" | "aiForbidden" | "aiRateLimited" | "aiOverloaded" | "aiApi" | "aiConnection"
-  | "aiRefused" | "aiTooLong" | "aiBadResponse" | "aiCancelled" | "aiKeyring";
+  | "aiPageChanged" | "aiRefused" | "aiTooLong" | "aiBadResponse" | "aiCancelled" | "aiKeyring";
 
 /** AI assist's key: whether one is saved, and whether the Swift version's can be taken over. */
 export interface AiKeyView { saved: boolean; legacy: boolean }
@@ -104,6 +109,7 @@ export type AppEvent =
   | { type: "library" }
   | { type: "set"; set: SetId }
   | { type: "page"; set: SetId; page: string }
+  | { type: "improving"; set: SetId; page: string; chars: number }
   | { type: "scanned"; set: SetId; page: string; select: boolean }
   | ({ type: "scanner" } & ScannerView)
   | ({ type: "reading" } & ReadingView)
@@ -149,6 +155,9 @@ export const api = {
   removeAiKey: () => invoke<void>("remove_ai_key"),
   useLegacyAiKey: () => invoke<void>("use_legacy_ai_key"),
   testAiKey: (draft: string | null) => invoke<void>("test_ai_key", { draft }),
+  improveWithAi: (set: SetId, page: string) => invoke<void>("improve_with_ai", { set, page }),
+  cancelAi: (set: SetId, page: string) => invoke<void>("cancel_ai", { set, page }),
+  useAiText: (set: SetId, page: string) => invoke<void>("use_ai_text", { set, page }),
   openLink: (link: "console" | "billing" | "keys") => invoke<void>("open_link", { link }),
 };
 

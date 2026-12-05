@@ -5,7 +5,12 @@
   import { t } from "./i18n";
   import { issueMessage } from "./issues";
 
-  let { page, ondismiss }: { page: PageDetail; ondismiss: (index: number, dismissed: boolean) => void } = $props();
+  let { page, ondismiss, onimprove }: {
+    page: PageDetail;
+    ondismiss: (index: number, dismissed: boolean) => void;
+    /** Hard-to-read pages suggest Improve with AI; only a press sends anything. */
+    onimprove: () => void;
+  } = $props();
 
   const read = $derived(page.status.kind !== "notRead" && page.status.kind !== "reading" && page.status.kind !== "waiting");
 </script>
@@ -20,6 +25,9 @@
       <div class="issue" class:dismissed={issue.dismissed}>
         <span class="dot {issue.dismissed ? 'done' : issue.severity}">{issue.dismissed ? "✓" : "!"}</span>
         <span class="message">{issueMessage(issue)}</span>
+        {#if issue.kind === "hardToRead" && !issue.dismissed && page.aiText === null && page.improving === null}
+          <button class="ai" title={t("ai-improve-help")} onclick={onimprove}>✦ {t("ai-suggest")}</button>
+        {/if}
         {#if issue.dismissed}
           <button class="plain" onclick={() => ondismiss(issue.index, false)}>{t("issue-restore")}</button>
         {:else}

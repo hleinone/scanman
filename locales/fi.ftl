@@ -235,3 +235,23 @@ ai-key-works = Avain toimii
 ai-key-legacy = Käytä Scanmanin avainta
 ai-key-legacy-help = Aiempaan Scanmaniin on tallennettu avain. Järjestelmä kysyy lupaasi sen lukemiseen.
 ai-assist-footer = Sivujen kuvat lähetetään Anthropicin Claude-rajapintaan vain, kun painat Paranna tekoälyllä, ja jokainen sivu maksaa pienen summan. Avaimen testaaminen ei maksa mitään.
+
+# Paranna tekoälyllä
+error-ai-page-changed = Sivu muuttui, kun Claude luki sitä. Paranna se tekoälyllä uudelleen.
+ai-improve = Paranna tekoälyllä
+ai-improve-help = Lähetä sivun kuva Claudelle luettavaksi uudelleen, esimerkiksi käsin kirjoitettu teksti. Sivun oma teksti pysyy ennallaan, kunnes valitset Käytä tekoälyn tekstiä.
+ai-improving-start = Lähetetään Claudelle…
+ai-improving = Claude lukee… { $chars } merkkiä
+ai-improving-mark = Claude lukee tätä sivua
+ai-mark = Claude on lukenut tämän sivun
+ai-compare = Vertaa tekoälyyn
+ai-compare-hide = Piilota tekoälyn teksti
+ai-compare-help = Näytä Clauden teksti sivun tekstin vieressä
+ai-page-text = Sivun teksti
+ai-text = Tekoälyn teksti
+ai-use = Käytä tekoälyn tekstiä
+ai-use-help = Korvaa sivun teksti tekoälyn tekstillä. Voit muokata sitä vielä jälkikäteen.
+ai-use-title = Korvataanko sivun { $number } teksti tekoälyn tekstillä?
+ai-use-detail = Sivun tekstiä on korjattu käsin, ja korjaukset korvautuvat.
+ai-replace = Korvaa
+ai-suggest = Paranna tekoälyllä
