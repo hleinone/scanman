@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use scanman_core::autosave::Autosave;
 use scanman_core::bin::Bin;
-use scanman_core::geometry::PageRect;
+use scanman_core::geometry::{PageRect, Rect};
 use scanman_core::model::{Edge, FitMethod, FittedRect, Severity};
 use scanman_core::set::Transfer;
 use scanman_core::{DocumentSet, Library, Page, TextLanguage, page_check};
@@ -27,6 +27,7 @@ use crate::settings::Settings;
 use crate::views::*;
 
 mod ai;
+mod gaps;
 
 /// Where events go (the UI adapter forwards them).
 pub type Sink = Arc<dyn Fn(Event) + Send + Sync>;
@@ -123,6 +124,8 @@ struct State {
     ai_running: usize,
     /// The key Improve All uses while its queue lasts.
     ai_key: Option<String>,
+    /// Rows of writing found on pages, for Fill Gaps: by page, for its image version and area.
+    rows: HashMap<Uuid, (u32, PageRect, Arc<Vec<Rect>>)>,
 }
 
 enum ScanMsg {
@@ -343,6 +346,7 @@ impl App {
                 ai_queue: VecDeque::new(),
                 ai_running: 0,
                 ai_key: None,
+                rows: HashMap::new(),
             }),
             work: Condvar::new(),
             sink,

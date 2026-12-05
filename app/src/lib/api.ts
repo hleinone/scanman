@@ -110,6 +110,10 @@ export type ErrorCode =
   | "aiPageChanged" | "aiRefused" | "aiTooLong" | "aiBadResponse" | "aiCancelled" | "aiKeyring";
 
 /** AI assist's key: whether one is saved, and whether the Swift version's can be taken over. */
+export interface Rect { x: number; y: number; width: number; height: number }
+/** Where a gap probably is on the page area: shares, origin top-left. */
+export interface GapLocation { row: Rect; focus: { x: number; y: number }; approximate: boolean }
+
 export interface AiKeyView { saved: boolean }
 
 export interface AppError { code: ErrorCode; page: number | null; detail: string }
@@ -166,6 +170,8 @@ export const api = {
   improveWithAi: (set: SetId, page: string) => invoke<void>("improve_with_ai", { set, page }),
   improveAllWithAi: (set: SetId, again: boolean) => invoke<number>("improve_all_with_ai", { set, again }),
   stopImprovingAll: (set: SetId) => invoke<void>("stop_improving_all", { set }),
+  locateGap: (set: SetId, page: string, text: string, line: number, column: number) =>
+    invoke<GapLocation>("locate_gap", { set, page, text, line, column }),
   cancelAi: (set: SetId, page: string) => invoke<void>("cancel_ai", { set, page }),
   useAiText: (set: SetId, page: string) => invoke<void>("use_ai_text", { set, page }),
   openLink: (link: "console" | "billing" | "keys") => invoke<void>("open_link", { link }),

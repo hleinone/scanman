@@ -234,6 +234,22 @@ async fn stop_improving_all(app: State<'_, App>, set: String) -> AppResult<()> {
     Ok(())
 }
 
+/// The first time for a page, its image is loaded: on a blocking thread.
+#[tauri::command]
+async fn locate_gap(
+    app: State<'_, App>,
+    set: String,
+    page: Uuid,
+    text: String,
+    line: usize,
+    column: usize,
+) -> AppResult<scanman_app::views::GapLocation> {
+    let app = app.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || app.locate_gap(&set, page, &text, line, column))
+        .await
+        .unwrap_or_else(|e| Err(scanman_app::AppError::new(scanman_app::ErrorCode::ImageFailed, e)))
+}
+
 #[tauri::command]
 async fn cancel_ai(app: State<'_, App>, set: String, page: Uuid) -> AppResult<()> {
     app.cancel_ai(&set, page);
@@ -405,6 +421,7 @@ fn main() {
             improve_all_with_ai,
             stop_improving_all,
             cancel_ai,
+            locate_gap,
             use_ai_text,
             open_link,
         ])

@@ -615,3 +615,20 @@ fn improve_all_skips_pages_with_ai_text_unless_asked_and_stops_on_a_bad_key() {
     assert!(h.events().iter().any(|e| matches!(e, Event::Error(e) if e.code == ErrorCode::AiInvalidKey)));
     assert_eq!(h.app.page(&set, pages[0]).unwrap().ai_text.as_deref(), Some("Kaikki"), "earlier AI text stays");
 }
+
+#[test]
+fn a_gap_is_located_on_the_page() {
+    let h = Harness::new();
+    let set = h.set("Aukot");
+    let page = h.scan(&set);
+    h.wait("the page to be read", || h.statuses(&set) == [PageStatus::Ok]);
+    // The fake scan's rows of writing are wherever its made-up pixels make them: this checks
+    // only that a place is found on its row (`gaps::locate` itself is tested in the core).
+    let text = "Ensimmäinen rivi\nToinen [?]";
+    let at = h.app.locate_gap(&set, page, text, 1, 7).unwrap();
+    assert!(
+        at.focus.x > at.row.x && at.focus.x < at.row.max_x() && (at.focus.y - at.row.mid_y()).abs() < 1e-9,
+        "{at:?}"
+    );
+    assert_eq!(h.app.locate_gap(&set, page, text, 1, 7).unwrap(), at, "the rows are kept");
+}

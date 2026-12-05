@@ -272,3 +272,27 @@ ai-queue = { $count ->
 ai-stop = Stop
 ai-stop-help = Stop sending pages to Claude. Pages already read keep their AI text.
 ai-waiting = Waiting for Claude…
+
+# Fill Gaps
+gaps-fill = Fill Gaps ({ $count })
+gaps-fill-help = Fill in the words marked [?], with the matching part of the scan shown
+gaps-title = Fill Gaps
+gaps-counter = Gap { $number } of { $count }
+gaps-all-filled = All gaps filled
+gaps-view-help = Drag or scroll to move the page. Hold { $key } and scroll, or pinch, to zoom. Double-click to switch between the whole page and the gap.
+gaps-zoom-in = Zoom In
+gaps-zoom-out = Zoom Out
+gaps-back = Back to Gap
+gaps-whole = Whole Page
+gaps-approximate = Approximate location
+gaps-approximate-help = The place is estimated from the rows of writing on the scan. Move and zoom to find the exact spot.
+gaps-editor-help = Text around the gap. The [?] is selected: type to replace it, and correct other words too if needed.
+gaps-return-help = Return goes to the next gap. Shift-Return starts a new line.
+gaps-previous = Previous
+gaps-next = Next
+gaps-leave = Leave as [?]
+gaps-leave-help = Keep the [?] mark for this gap and go to the next one
+gaps-done = Done
+gaps-done-help = Save the filled text as the page's text (⌘S). Cancel discards all changes made here.
+ai-fill-gaps = Use and Fill Gaps ({ $count })
+ai-fill-gaps-help = Use the AI text as the page's text and fill in the words Claude marked [?]

@@ -500,3 +500,25 @@ for the whole ⌥-drag, even off the handle.
   rest of the queue isn't sent after the first such error. Other errors are told per page and
   the queue goes on.
 - The queue follows a renamed set, and forgets deleted sets and removed pages.
+
+## (d) Fill Gaps
+
+- **Where:** "Fill Gaps (N)" in the text pane's bar when the page's text has `[?]` marks, and
+  "Use and Fill Gaps (N)" next to Use AI Text when Claude's text has them (it uses the AI
+  text first, asking as Use AI Text does). The combined document's own Fill Gaps comes with
+  the document (Phase 4/5).
+- **The sheet** shows the page area (the straightened page, from a 2400 px thumbnail) zoomed
+  so the gap's row fills the view, the row outlined and the gap circled in AI purple. Drag
+  or scroll moves it, ⌘-scroll or a pinch zooms, a double-click switches between the whole
+  page and the gap. "Approximate location" shows when the gap's line wasn't matched to
+  recognized text.
+- **Editing:** the line before, the gap's line and the line after, with the `[?]` selected
+  so typing replaces it. Return goes to the next gap, Shift-Return makes a new line.
+  Previous, Leave as [?], Next; Done (⌘S) saves the text as the page's text; Cancel (Esc)
+  drops everything done in the sheet.
+- **Locating** is the Swift version's `ScanRows` and `Gaps.locate`, ported to the core
+  (`scan_rows`, `gaps::locate`) in shares of the page area with the origin top-left. Rows
+  of writing are found on the straightened page area scaled to 1400 px and kept per page
+  until its image or area changes. The text helpers the sheet needs as you type (finding,
+  next and previous, the context lines, the selection) are in `app/src/lib/gaps.ts`, with
+  tests; the core keeps its own for the application.

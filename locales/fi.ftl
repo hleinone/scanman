@@ -272,3 +272,27 @@ ai-queue = { $count ->
 ai-stop = Pysäytä
 ai-stop-help = Lopeta sivujen lähettäminen Claudelle. Jo luetut sivut säilyttävät tekoälyn tekstinsä.
 ai-waiting = Odottaa Claudea…
+
+# Täytä aukot
+gaps-fill = Täytä aukot ({ $count })
+gaps-fill-help = Täytä [?]-merkityt sanat; skannauksesta näytetään vastaava kohta
+gaps-title = Täytä aukot
+gaps-counter = Aukko { $number }/{ $count }
+gaps-all-filled = Kaikki aukot täytetty
+gaps-view-help = Siirrä sivua vetämällä tai vierittämällä. Zoomaa pitämällä { $key } pohjassa ja vierittämällä tai nipistämällä. Kaksoisosoitus vaihtaa koko sivun ja aukon välillä.
+gaps-zoom-in = Lähennä
+gaps-zoom-out = Loitonna
+gaps-back = Takaisin aukkoon
+gaps-whole = Koko sivu
+gaps-approximate = Likimääräinen sijainti
+gaps-approximate-help = Paikka on arvioitu skannauksen tekstirivien perusteella. Siirrä ja zoomaa löytääksesi tarkan kohdan.
+gaps-editor-help = Teksti aukon ympäriltä. [?] on valittuna: kirjoita sen tilalle, ja korjaa tarvittaessa muitakin sanoja.
+gaps-return-help = Return siirtyy seuraavaan aukkoon. Vaihto-Return aloittaa uuden rivin.
+gaps-previous = Edellinen
+gaps-next = Seuraava
+gaps-leave = Jätä [?]-merkiksi
+gaps-leave-help = Säilytä tämän aukon [?]-merkki ja siirry seuraavaan
+gaps-done = Valmis
+gaps-done-help = Tallenna täytetty teksti sivun tekstiksi (⌘S). Peruuta hylkää kaikki tässä tehdyt muutokset.
+ai-fill-gaps = Käytä ja täytä aukot ({ $count })
+ai-fill-gaps-help = Käytä tekoälyn tekstiä sivun tekstinä ja täytä sanat, jotka Claude merkitsi [?]

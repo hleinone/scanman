@@ -4,7 +4,7 @@
 use serde::Serialize;
 use uuid::Uuid;
 
-use scanman_core::geometry::PageRect;
+use scanman_core::geometry::{PageRect, Point, Rect};
 use scanman_core::model::{Edge, IssueKind, Severity};
 
 /// A set is known by its folder's name inside the library.
@@ -213,4 +213,16 @@ pub struct LanguageChoice {
 pub struct AiKeyView {
     /// A key is saved in the keyring.
     pub saved: bool,
+}
+
+/// Where a gap probably is on the page area (shares, origin top-left), for Fill Gaps.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GapLocation {
+    /// The row of writing the gap's line is estimated to be on.
+    pub row: Rect,
+    /// Estimated centre of the missing word.
+    pub focus: Point,
+    /// False only when the gap's own line was matched to recognized text.
+    pub approximate: bool,
 }

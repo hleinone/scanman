@@ -1,10 +1,12 @@
 //! The "[?]" marks Claude leaves for words it couldn't read: finding them, matching their
-//! line to recognized text, and editing around them. (Placing a gap on the scan needs the
-//! scan's text rows and comes with Fill Gaps.)
+//! line to recognized text, editing around them, and working out where on the page each one
+//! is (with the page's rows of writing, `scan_rows`).
 
 use std::ops::Range;
 
-use crate::text::{Utf16Range, char_len, utf16_len};
+use crate::geometry::{Point, Rect};
+use crate::scan_rows;
+use crate::text::{Utf16Range, char_len, median, utf16_len};
 
 pub const MARKER: &str = "[?]";
 
@@ -133,6 +135,78 @@ pub fn selection(gap: &Gap, lines: &[String], context_start: usize) -> Option<Ut
     Some(Utf16Range { start: before + utf16_len(&prefix), len: utf16_len(MARKER) })
 }
 
+/// Where a gap probably is on the page: shares of the page area, origin top-left.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Location {
+    /// The row of writing the gap's line is estimated to be on.
+    pub row: Rect,
+    /// Estimated centre of the missing word, for zooming in.
+    pub focus: Point,
+    /// False only when the gap's own line was matched to recognized text on the page.
+    pub approximate: bool,
+}
+
+/// Where a gap is on the page.
+/// - `text_lines`: lines of the text the gap is in; their breaks follow the paper.
+/// - `ocr_lines`: the page's recognized lines with their boxes.
+/// - `rows`: rows of writing found on the page (`scan_rows::detect`), top first. They give
+///   the extent of the writing, and an estimate snaps to one that is close enough.
+pub fn locate<S: AsRef<str>>(gap: &Gap, text_lines: &[S], ocr_lines: &[(String, Rect)], rows: &[Rect]) -> Location {
+    let written = scan_rows::written_lines(text_lines);
+    let ocr_boxes: Vec<Rect> = ocr_lines.iter().map(|(_, b)| *b).collect();
+    let extent: &[Rect] = if rows.is_empty() { &ocr_boxes } else { rows };
+    // Without ink rows the extent comes from recognized lines, which may miss some, so the
+    // spacing can't be used to doubt an anchor.
+    let Some(layout) = scan_rows::layout(text_lines, ocr_lines, extent, !rows.is_empty()) else {
+        let page = Rect::new(0.05, 0.05, 0.9, 0.9);
+        let from_top = (gap.line_index as f64 + 0.5) / text_lines.len().max(1) as f64;
+        let y = page.min_y() + from_top * page.height;
+        let row = Rect::new(page.min_x(), y - 0.02, page.width, 0.04);
+        return Location { row, focus: focus_in(&row, gap), approximate: true };
+    };
+    let position = written
+        .iter()
+        .position(|&i| i == gap.line_index)
+        .or_else(|| written.iter().position(|&i| i > gap.line_index))
+        .unwrap_or(written.len() - 1);
+    let pitch = layout.pitch();
+    let anchor = layout.anchors.iter().find(|(p, _)| *p == position).map(|(_, b)| *b);
+    let estimate = layout.center_y(position);
+
+    // Snap to a row of writing whose centre is close to the estimate.
+    let distance = |r: &Rect| (r.mid_y() - estimate).abs();
+    let snapped =
+        rows.iter().min_by(|a, b| distance(a).total_cmp(&distance(b))).filter(|r| distance(r) <= pitch * 0.35);
+
+    // Horizontal span: the snapped row's ink, else the page's typical line.
+    let typical_left = median(extent.iter().map(Rect::min_x)).unwrap_or(0.0);
+    let typical_width = median(extent.iter().map(|r| r.width)).unwrap_or(0.0);
+    let row = match (snapped, anchor) {
+        (Some(s), _) => Rect::new(s.min_x(), s.mid_y() - pitch / 2.0, s.width, pitch),
+        (None, Some(a)) => a,
+        (None, None) => Rect::new(typical_left, estimate - pitch / 2.0, typical_width, pitch),
+    };
+    let focus = if snapped.is_some() || anchor.is_some() {
+        // The row's ink is this line's writing: measure along it.
+        focus_in(&row, gap)
+    } else {
+        // No ink to measure: place the gap by characters at the page's typical letter width,
+        // so a short line isn't stretched over the full width.
+        let typical_chars = median(written.iter().map(|&i| char_len(text_lines[i].as_ref()) as f64)).unwrap_or(0.0);
+        let before = gap.column as f64 + char_len(MARKER) as f64 / 2.0;
+        let chars = typical_chars.max(char_len(&gap.line) as f64).max(1.0);
+        Point::new(typical_left + typical_width * (before / chars).min(1.0), row.mid_y())
+    };
+    Location { row, focus, approximate: anchor.is_none() }
+}
+
+/// The gap's character position in its line, measured along the row's ink.
+pub fn focus_in(row: &Rect, gap: &Gap) -> Point {
+    let length = char_len(&gap.line).max(1) as f64;
+    let fraction = ((gap.column as f64 + char_len(MARKER) as f64 / 2.0) / length).clamp(0.0, 1.0);
+    Point::new(row.min_x() + row.width * fraction, row.mid_y())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,5 +271,23 @@ mod tests {
         assert_eq!(range.slice(&lines.join("\n")).as_deref(), Some("[?]"));
         assert_eq!(selection(gap, &lines, 1), Some(Utf16Range { start: 7, len: 3 }));
         assert_eq!(selection(gap, &lines, 2), None);
+    }
+
+    #[test]
+    fn locates_a_gap_on_its_row() {
+        let lines: Vec<String> = TEXT.split('\n').map(str::to_owned).collect();
+        let rows = [Rect::new(0.1, 0.1, 0.5, 0.04), Rect::new(0.1, 0.2, 0.8, 0.04), Rect::new(0.1, 0.3, 0.4, 0.04)];
+        let ocr = vec![("kiitos pitkasta kirjeesta ja kuvista.".to_owned(), Rect::new(0.1, 0.2, 0.8, 0.04))];
+        let gaps = find(TEXT);
+        let at = locate(&gaps[0], &lines, &ocr, &rows);
+        assert!(!at.approximate, "its line was recognized");
+        assert!((at.row.mid_y() - 0.22).abs() < 1e-9 && (at.focus.y - 0.22).abs() < 1e-9);
+        assert!(at.focus.x > 0.1 && at.focus.x < 0.5, "early in the line: {at:?}");
+        let last = locate(&gaps[2], &lines, &ocr, &rows);
+        assert!(last.approximate);
+        assert!((last.row.mid_y() - 0.32).abs() < 1e-9, "snapped to the third row: {last:?}");
+        // Nothing known about the page: a guess by line number.
+        let guess = locate(&gaps[2], &lines, &[], &[]);
+        assert!(guess.approximate && guess.row.mid_y() > 0.7);
     }
 }

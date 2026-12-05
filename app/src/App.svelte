@@ -23,6 +23,8 @@
   import Sidebar from "./lib/Sidebar.svelte";
   import StatusIcon from "./lib/StatusIcon.svelte";
   import TextEditor from "./lib/TextEditor.svelte";
+  import GapFiller from "./lib/GapFiller.svelte";
+  import * as gaps from "./lib/gaps";
 
   let sets = $state<SetRow[]>([]);
   let languages = $state<LanguageChoice[]>([]);
@@ -41,10 +43,12 @@
     | { kind: "deleteSet"; set: SetRow }
     | { kind: "removePage"; page: PageRow }
     | { kind: "rescan"; page: PageRow }
-    | { kind: "useAi"; page: PageDetail }
+    | { kind: "useAi"; page: PageDetail; fill: boolean }
     | { kind: "improveAll"; again: boolean };
   let dialog = $state<DialogState | null>(null);
   let settingsOpen = $state(false);
+  /** Fill Gaps: the page and the text being filled. */
+  let filling = $state<{ page: PageDetail; text: string } | null>(null);
   /** Claude's text shown next to the page's. */
   let compare = $state(false);
   /** The page Claude was last seen reading: its text is shown for comparing once ready. */
@@ -281,6 +285,7 @@
           break;
         case "useAi":
           await api.useAiText(d.page.set, d.page.id);
+          if (d.fill && d.page.aiText !== null) filling = { page: d.page, text: d.page.aiText };
           break;
         case "improveAll":
           if (current) await api.improveAllWithAi(current.id, d.again);
@@ -293,13 +298,30 @@
     void run(() => api.improveWithAi(page.set, page.id));
   }
 
-  function useAi(page: PageDetail) {
-    if (page.edited) dialog = { kind: "useAi", page };
-    else void run(() => api.useAiText(page.set, page.id));
+  function useAi(page: PageDetail, fill = false) {
+    if (page.edited && page.text !== page.aiText) { dialog = { kind: "useAi", page, fill }; return; }
+    void run(async () => {
+      await api.useAiText(page.set, page.id);
+      if (fill && page.aiText !== null) filling = { page, text: page.aiText };
+    });
+  }
+
+  function fillGaps(page: PageDetail) {
+    filling = { page, text: page.text };
+  }
+
+  async function filled(text: string) {
+    const f = filling;
+    filling = null;
+    if (!f) return;
+    await run(async () => {
+      await api.editPageText(f.page.set, f.page.id, text);
+      await api.flushDrafts();
+    });
   }
 
   function key(e: KeyboardEvent) {
-    if (dialog || menu || settingsOpen || manager) return;
+    if (dialog || menu || settingsOpen || manager || filling) return;
     if (e.metaKey && e.shiftKey && e.key.toLowerCase() === "s") { e.preventDefault(); scan(); }
     const inList = (e.target as HTMLElement | null)?.closest?.(".pages");
     if (inList && (e.key === "Backspace" || e.key === "Delete") && selectedRow && !extra.length) {
@@ -431,6 +453,10 @@
               {/if}
               <div class="spacer"></div>
               {#if detail.edited}<span class="badge" title={t("text-saved-help")}>✎ {t("page-edited")}</span>{/if}
+              {#if gaps.count(detail.text) > 0}
+                <button title={t("gaps-fill-help")} disabled={detail.status.kind === "imageMissing"}
+                  onclick={() => fillGaps(detail!)}>{t("gaps-fill", { count: gaps.count(detail.text) })}</button>
+              {/if}
               {#if detail.improving !== null || detail.aiWaiting}
                 <span class="ai-progress"><span class="ai-spark">✦</span>
                   {detail.aiWaiting ? t("ai-waiting") : detail.improving ? t("ai-improving", { chars: detail.improving }) : t("ai-improving-start")}</span>
@@ -455,6 +481,10 @@
                 </div>
                 <div class="column ai-column">
                   <div class="column-head"><span class="ai-spark">✦</span> {t("ai-text")}<div class="spacer"></div>
+                    {#if gaps.count(detail.aiText ?? "") > 0 && detail.status.kind !== "imageMissing"}
+                      <button class="ai" title={t("ai-fill-gaps-help")} onclick={() => useAi(detail!, true)}>
+                        {t("ai-fill-gaps", { count: gaps.count(detail.aiText ?? "") })}</button>
+                    {/if}
                     <button class="ai-primary" title={t("ai-use-help")} disabled={detail.aiText === detail.text}
                       onclick={() => useAi(detail!)}>{t("ai-use")}</button></div>
                   <div class="ai-text">{detail.aiText}</div>
@@ -505,6 +535,10 @@
   <ManageLanguages {languages} {reading} preselect={manager.preselect}
     ondownload={(models) => models.forEach(download)} onremove={(model) => run(() => api.removeModel(model))}
     onclose={() => (manager = null)} />
+{/if}
+
+{#if filling}
+  <GapFiller page={filling.page} text={filling.text} ondone={filled} oncancel={() => (filling = null)} />
 {/if}
 
 {#if settingsOpen}
