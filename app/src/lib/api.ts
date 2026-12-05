@@ -136,6 +136,31 @@ export interface PageDetail {
   areas: Area[];
 }
 
+/** The document's details, written into the exports' metadata. Empty means the default. */
+export interface Details {
+  title: string;
+  author: string;
+  /** Stored form: "1987-03-14", "2022-07", "2001" or "". */
+  date: string;
+  /** BCP 47; empty means the set's text language. */
+  language: string;
+  description: string;
+  /** Separated by commas. */
+  keywords: string;
+  source: string;
+}
+export interface DetailsView { details: Details; defaultTitle: string; defaultLanguage: string }
+/** Suggested details that would replace written ones: shown to use or dismiss. */
+export interface SuggestedDetails {
+  description: string;
+  keywords: string[];
+  author: string | null;
+  date: string | null;
+  language: string | null;
+}
+export interface DetailsSuggestion { details: Details; leftover: SuggestedDetails | null }
+export type DatePrecision = "day" | "month" | "year" | "none";
+
 export interface Point { x: number; y: number }
 /** Four corners: top-left, top-right, bottom-right, bottom-left. */
 export interface Quad { topLeft: Point; topRight: Point; bottomRight: Point; bottomLeft: Point }
@@ -255,6 +280,15 @@ export const api = {
   removeFigure: (set: SetId, page: string, id: string) => invoke<void>("remove_figure", { set, page, id }),
   fitFigure: (set: SetId, page: string, id: string) => invoke<boolean>("fit_figure", { set, page, id }),
   undoArea: (set: SetId) => invoke<void>("undo_area", { set }),
+  details: (set: SetId) => invoke<DetailsView>("details", { set }),
+  setDetails: (set: SetId, details: Details) => invoke<void>("set_details", { set, details }),
+  suggestDetails: (set: SetId) => invoke<DetailsSuggestion>("suggest_details", { set }),
+  cancelSuggestDetails: () => invoke<void>("cancel_suggest_details"),
+  acceptDetailsSuggestion: (set: SetId, suggestion: SuggestedDetails) =>
+    invoke<Details>("accept_details_suggestion", { set, suggestion }),
+  dateFromTyped: (typed: string) => invoke<string | null>("date_from_typed", { typed }),
+  dateWithPrecision: (stored: string, precision: DatePrecision) =>
+    invoke<string>("date_with_precision", { stored, precision }),
   preview: (set: SetId, text: string) => invoke<string>("preview", { set, text }),
   scanPlaces: (set: SetId, text: string) => invoke<ScanPlace[]>("scan_places", { set, text }),
   undoDocument: (set: SetId) => invoke<void>("undo_document", { set }),

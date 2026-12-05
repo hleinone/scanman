@@ -25,6 +25,7 @@
   import TextEditor from "./lib/TextEditor.svelte";
   import GapFiller from "./lib/GapFiller.svelte";
   import Preview from "./lib/Preview.svelte";
+  import DetailsSheet from "./lib/DetailsSheet.svelte";
   import { follow, readingLine } from "./lib/scrollSync";
   import * as gaps from "./lib/gaps";
   import { markerLineOf } from "./lib/markers";
@@ -136,6 +137,8 @@
   }
   let pageEditor = $state<TextEditor>();
   let finishingScan = $state<ScanView>();
+  /** The Details sheet is open (Finishing). */
+  let showDetails = $state(false);
   let pageScan = $state<ScanView>();
 
   // MARK: Image areas
@@ -778,6 +781,7 @@
                 <button title={t("image-add-help")} onclick={() => addImage(documentEditor)}>{t("image-add")}</button>
                 <button title={t("find-and-replace-help")} onclick={() => documentEditor?.find()}>{t("find-and-replace")}</button>
               {/if}
+              <button title={t("details-help")} onclick={() => (showDetails = true)}>{t("details")}</button>
               <button class:on={showPreview} title={t("preview-help")} onclick={togglePreview}>{t("preview")}</button>
               {#if state?.undo}
                 <button title={t("document-undo-help")} onclick={() => documentChange(api.undoDocument)}>{t(undoNames[state.undo])}</button>
@@ -1055,6 +1059,10 @@
 {:else if dialog?.kind === "rescan"}
   <Dialog title={t("page-rescan-title", { number: dialog.page.number })} detail={t("page-rescan-detail")} confirm={t("rescan")}
     onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
+{/if}
+
+{#if showDetails && current}
+  <DetailsSheet set={current.id} onclose={() => (showDetails = false)} />
 {/if}
 
 <style>

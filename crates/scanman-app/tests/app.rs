@@ -856,3 +856,19 @@ fn image_areas_are_drawn_changed_removed_and_undone() {
     assert_eq!(h.app.page(&set, page).unwrap().text, "Ensimmäinen rivi\nToinen rivi (korjattu)");
     assert_eq!(h.app.set_view(&set).unwrap().area_undo, None);
 }
+
+#[test]
+fn the_details_sheet_reads_dates_and_knows_the_defaults() {
+    use scanman_core::document_date::Precision;
+
+    let h = Harness::new();
+    let set = h.set("Kirjeet");
+    let view = h.app.details_view(&set).unwrap();
+    assert_eq!(view.default_title, "Kirjeet");
+    assert!(view.details.title.is_empty());
+    assert_eq!(App::date_from_typed("14.3.1987").as_deref(), Some("1987-03-14"));
+    assert_eq!(App::date_from_typed("eilen"), None);
+    assert_eq!(App::date_with_precision("1987-03-14", Precision::Month), "1987-03");
+    assert_eq!(App::date_with_precision("1987", Precision::Day), "1987-01-01");
+    assert_eq!(App::date_with_precision("1987-03", Precision::None), "");
+}

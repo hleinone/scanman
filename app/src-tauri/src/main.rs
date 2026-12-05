@@ -10,11 +10,14 @@ use std::time::Duration;
 
 use scanman_ai::{Claude, SystemKeys};
 use scanman_app::views::{
-    AiKeyView, DocumentView, LanguageChoice, PageDetail, ReadingView, ScanPlace, ScannerView, SetId, SetRow, SetView,
+    AiKeyView, DetailsSuggestion, DetailsSuggestionView, DetailsView, DocumentView, LanguageChoice, PageDetail,
+    ReadingView, ScanPlace, ScannerView, SetId, SetRow, SetView,
 };
 use scanman_app::{App, AppConfig, AppResult, Event};
 use scanman_core::bin::SystemTrash;
+use scanman_core::document_date::Precision;
 use scanman_core::geometry::{PageRect, Quad};
+use scanman_core::metadata::DocumentMetadata;
 use scanman_core::stage::SetStage;
 use scanman_ocr::{ModelStore, Tesseract};
 use tauri::http::{Request, Response, StatusCode};
@@ -318,6 +321,45 @@ async fn set_document_section(app: State<'_, App>, set: String, page: Uuid, text
 }
 
 #[tauri::command]
+async fn details(app: State<'_, App>, set: String) -> AppResult<DetailsView> {
+    app.details_view(&set)
+}
+
+#[tauri::command]
+async fn set_details(app: State<'_, App>, set: String, details: DocumentMetadata) -> AppResult<()> {
+    app.set_details(&set, details)
+}
+
+#[tauri::command]
+async fn suggest_details(app: State<'_, App>, set: String) -> AppResult<DetailsSuggestion> {
+    app.suggest_details(&set)
+}
+
+#[tauri::command]
+fn cancel_suggest_details(app: State<'_, App>) {
+    app.cancel_suggest_details();
+}
+
+#[tauri::command]
+async fn accept_details_suggestion(
+    app: State<'_, App>,
+    set: String,
+    suggestion: DetailsSuggestionView,
+) -> AppResult<DocumentMetadata> {
+    app.accept_details_suggestion(&set, suggestion)
+}
+
+#[tauri::command]
+fn date_from_typed(typed: String) -> Option<String> {
+    App::date_from_typed(&typed)
+}
+
+#[tauri::command]
+fn date_with_precision(stored: String, precision: Precision) -> String {
+    App::date_with_precision(&stored, precision)
+}
+
+#[tauri::command]
 async fn add_figure(
     app: State<'_, App>,
     set: String,
@@ -553,6 +595,13 @@ fn main() {
             undo_document,
             preview,
             scan_places,
+            details,
+            set_details,
+            suggest_details,
+            cancel_suggest_details,
+            accept_details_suggestion,
+            date_from_typed,
+            date_with_precision,
             add_figure,
             update_figure,
             remove_figure,

@@ -6,12 +6,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use scanman_ai::details::source_text;
 use scanman_core::details::{Stated, Suggestion, check};
+use scanman_core::document_date::{DocumentDate, Precision};
 use scanman_core::markdown;
 use scanman_core::metadata::DocumentMetadata;
 
 use super::App;
 use crate::events::{AppResult, Event};
-use crate::views::{DetailsSuggestion, DetailsSuggestionView};
+use crate::views::{DetailsSuggestion, DetailsSuggestionView, DetailsView};
 
 impl App {
     /// Asks Claude for the set's details from its text (the combined document, else the
@@ -20,6 +21,8 @@ impl App {
     /// answers or `cancel_suggest_details` is called. Only ever called from a button press.
     pub fn suggest_details(&self, set: &str) -> AppResult<DetailsSuggestion> {
         let key = self.key()?;
+        // The text as typed so far.
+        self.flush_drafts();
         let cancel = Arc::new(AtomicBool::new(false));
         let (text, language) = {
             let mut state = self.lock();
@@ -81,6 +84,18 @@ impl App {
         Ok(self.lock().set(set)?.metadata().clone())
     }
 
+    /// The Details sheet: the details as written, and what an empty title and language mean.
+    pub fn details_view(&self, set: &str) -> AppResult<DetailsView> {
+        let state = self.lock();
+        let s = state.set(set)?;
+        let defaults = DocumentMetadata::default().resolved(s.name(), s.text_language());
+        Ok(DetailsView {
+            details: s.metadata().clone(),
+            default_title: defaults.title,
+            default_language: defaults.language,
+        })
+    }
+
     pub fn set_details(&self, set: &str, details: DocumentMetadata) -> AppResult<()> {
         self.lock().set_mut(set)?.set_metadata(details)?;
         Ok(())
@@ -97,6 +112,21 @@ impl App {
         let accepted = s.metadata().accepting(&suggestion.into());
         s.set_metadata(accepted.clone())?;
         Ok(accepted)
+    }
+}
+
+impl App {
+    /// A date typed in the Details sheet ("14.3.1987", "7.2022", "2001") in its stored form,
+    /// or `None` when it can't be read.
+    pub fn date_from_typed(typed: &str) -> Option<String> {
+        let date = DocumentDate::from_typed(typed);
+        (date != DocumentDate::None).then(|| date.stored())
+    }
+
+    /// The stored date `stored` made as exact as `precision`, what isn't known from today.
+    pub fn date_with_precision(stored: &str, precision: Precision) -> String {
+        let today = jiff::tz::TimeZone::system().to_datetime(jiff::Timestamp::now()).date();
+        DocumentDate::from_stored(stored).with_precision(precision, today).stored()
     }
 }
 

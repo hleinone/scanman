@@ -8,6 +8,7 @@ authors.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+jiff.workspace = true
 scanman-core = { path = "../scanman-core" }
 scanman-image = { path = "../scanman-image" }
 scanman-ocr = { path = "../scanman-ocr" }

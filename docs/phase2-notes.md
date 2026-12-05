@@ -674,3 +674,20 @@ for the whole ⌥-drag, even off the handle.
   starts drawing its area.
 - Finnish words follow the Swift version: kuva-alue, Sovita kulmat. Two old Finnish strings
   that said "rajaus" now say "kuva-alue" too.
+
+## (e) Details sheet
+
+- **Details** in the document's bar opens the sheet: title, author, date, language,
+  description, keywords and source, written into the exports' metadata and never into their
+  text. It saves shortly after typing stops and when it closes (Done, Escape or a click
+  outside). An empty title or language uses the set's name and the reading language, shown
+  as the placeholder and the menu's choice.
+- **Date**: precision Day, Month, Year or None. A day is typed (1.5.1950, 1950-05-01…, read
+  by the same Rust parser as before) or picked with **Calendar**; a month is chosen with its
+  year; changing the precision keeps what fits of the date (no day → the 1st, as the Swift
+  version did).
+- **Language**: a short menu of likely languages plus Other…, where any language code can be
+  typed.
+- **✦ Suggest** asks Claude (the f988564 engine, with the document's text up to date first):
+  empty fields are filled at once, and what would replace something already written is shown
+  in a box above the fields with **Use** and **Dismiss**. While it runs, Cancel stops it.

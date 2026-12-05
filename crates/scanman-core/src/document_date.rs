@@ -20,7 +20,8 @@ pub enum DocumentDate {
     Year(i16),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Precision {
     Day,
     Month,

@@ -354,6 +354,17 @@ pub struct DetailsSuggestion {
     pub leftover: Option<DetailsSuggestionView>,
 }
 
+/// The Details sheet: the details as written, and what an empty title and language mean.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DetailsView {
+    pub details: scanman_core::metadata::DocumentMetadata,
+    /// The set's name.
+    pub default_title: String,
+    /// The set's text language (BCP 47).
+    pub default_language: String,
+}
+
 /// Suggested details to show for accepting; empty or `None` where there's nothing.
 #[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
