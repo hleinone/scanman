@@ -347,3 +347,24 @@ section-fill-gaps-help = Täytä [?]-merkityt sanat tämän sivun osuudessa asia
 edit-in-document = Muokkaa asiakirjassa
 edit-in-document-help = Avaa asiakirjan teksti tämän sivun kohdalta
 error-not-combined = Sivuja ei ole vielä yhdistetty asiakirjan tekstiksi.
+
+# The editor: Find & Replace, Markdown
+find-and-replace = Etsi ja korvaa
+find-and-replace-help = Etsi tekstiä ja korvaa se (⌘F). ⌘G etsii seuraavan, ⇧⌘G edellisen.
+find-find = Etsi
+find-replace-field = Korvaa
+find-next = Seuraava
+find-previous = Edellinen
+find-all = Kaikki
+find-match-case = Sama kirjainkoko
+find-regexp = Säännöllinen lauseke
+find-by-word = Kokonaiset sanat
+find-replace = Korvaa
+find-replace-all = Korvaa kaikki
+find-current = nykyinen osuma
+find-on-line = rivillä
+find-replaced-count = Korvattiin { $n } osumaa
+find-replaced-on-line = Korvattiin osuma rivillä { $n }
+find-go-to-line = Siirry riville
+find-go = Siirry
+image-no-area-help = Tällä kuvalla ei ole vielä rajausta. Kun kursori on tässä, rajaa kuva vetämällä skannauksen päällä.

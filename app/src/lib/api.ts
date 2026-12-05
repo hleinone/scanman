@@ -70,7 +70,12 @@ export interface SetView {
 }
 
 /** The combined document text; marker line N is page `pages[N - 1]`'s. */
-export interface DocumentView { text: string; pages: string[] }
+export interface DocumentView {
+  text: string;
+  pages: string[];
+  /** The ids of the set's image areas: a tag of another has no area. */
+  figures: string[];
+}
 
 export interface IssueView {
   index: number;

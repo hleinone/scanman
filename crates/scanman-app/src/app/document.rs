@@ -70,8 +70,13 @@ impl App {
     /// The combined document, with typing not saved yet.
     pub fn document(&self, set: &str) -> AppResult<DocumentView> {
         let state = self.lock();
-        let doc = state.set(set)?.document().ok_or_else(|| not_combined(set))?;
-        Ok(DocumentView { text: state.document_text(set, doc).to_owned(), pages: doc.page_ids.clone() })
+        let s = state.set(set)?;
+        let doc = s.document().ok_or_else(|| not_combined(set))?;
+        Ok(DocumentView {
+            text: state.document_text(set, doc).to_owned(),
+            pages: doc.page_ids.clone(),
+            figures: s.pages().iter().flat_map(|p| p.figures.iter().map(|f| f.id.clone())).collect(),
+        })
     }
 
     /// Text typed in the document editor, saved shortly after typing stops (`tick`) or when

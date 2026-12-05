@@ -7,10 +7,13 @@
   import { EditorView, keymap, highlightActiveLine, placeholder } from "@codemirror/view";
   import { EditorState, type Extension } from "@codemirror/state";
   import { defaultKeymap, history, historyKeymap, undo } from "@codemirror/commands";
+  import { openSearchPanel, search, searchKeymap } from "@codemirror/search";
   import { pageMarkers } from "./markers";
+  import { markdownStyle } from "./markdownStyle";
+  import { t } from "./i18n";
 
   let {
-    pageKey, text, empty, onchange, readonly = false, markers, oncursor, jump, revision = 0, onundo,
+    pageKey, text, empty, onchange, readonly = false, markers, oncursor, jump, revision = 0, onundo, figures,
   }: {
     pageKey: string;
     text: string;
@@ -28,7 +31,26 @@
     revision?: number;
     /** ⌘Z with nothing left to undo in the editor: the last whole-document change. */
     onundo?: () => void;
+    /** The ids of the image areas there are: a tag of another shows red. */
+    figures?: string[];
   } = $props();
+
+  /** Find & Replace (⌘F). */
+  export function find() {
+    if (view) openSearchPanel(view);
+  }
+
+  /** CodeMirror's own words, in the UI's language. */
+  function phrases(): Record<string, string> {
+    const ids: Record<string, string> = {
+      "Find": "find-find", "Replace": "find-replace-field", "next": "find-next", "previous": "find-previous",
+      "all": "find-all", "match case": "find-match-case", "regexp": "find-regexp", "by word": "find-by-word",
+      "replace": "find-replace", "replace all": "find-replace-all", "close": "close",
+      "current match": "find-current", "on line": "find-on-line", "replaced $ matches": "find-replaced-count",
+      "replaced match on line $": "find-replaced-on-line", "Go to line": "find-go-to-line", "go": "find-go",
+    };
+    return Object.fromEntries(Object.entries(ids).map(([phrase, id]) => [phrase, t(id, { n: "$" })]));
+  }
 
   let host: HTMLDivElement;
   let view: EditorView | undefined;
@@ -44,9 +66,13 @@
       history(),
       keymap.of([
         { key: "Mod-z", run: (v) => undo(v) || (onundo ? (onundo(), true) : false), preventDefault: true },
+        ...searchKeymap,
         ...defaultKeymap,
         ...historyKeymap,
       ]),
+      search({ top: true }),
+      EditorState.phrases.of(phrases()),
+      markdownStyle(figures ? new Set(figures) : undefined, t("image-no-area-help")),
       EditorView.lineWrapping,
       placeholder(empty),
       EditorState.readOnly.of(readonly),
@@ -69,6 +95,10 @@
         ".cm-placeholder": { color: "#8e8e93" },
         ".cm-page-marker": { color: "#8e8e93", fontFamily: "-apple-system, system-ui, sans-serif", fontSize: "12px",
           letterSpacing: "0.02em", userSelect: "none" },
+        ".cm-panels": { background: "#f6f6f8", color: "inherit" },
+        ".cm-panels-top": { borderBottom: "1px solid #d8d8dc" },
+        ".cm-search": { fontSize: "12px", padding: "4px 8px" },
+        ".cm-search input, .cm-search button": { fontSize: "12px" },
         ".cm-page-marker-line": { textAlign: "center", backgroundColor: "#f2f2f5" },
       }),
     ];

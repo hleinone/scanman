@@ -113,6 +113,8 @@
   let followed: string | null = null;
   /** A page to go to once the document is there (Edit in Document). */
   let pendingJump: string | null = null;
+  let documentEditor = $state<TextEditor>();
+  let pageEditor = $state<TextEditor>();
 
   const finishing = $derived(current?.stage === "finishing" && current.combined);
 
@@ -601,6 +603,7 @@
             <div class="page-bar">
               <strong>{t("document-title")}</strong>
               <div class="spacer"></div>
+              <button title={t("find-and-replace-help")} onclick={() => documentEditor?.find()}>{t("find-and-replace")}</button>
               {#if state?.undo}
                 <button title={t("document-undo-help")} onclick={() => documentChange(api.undoDocument)}>{t(undoNames[state.undo])}</button>
               {/if}
@@ -626,7 +629,8 @@
             {/if}
             <div class="text-area">
               {#if doc && doc.set === current.id}
-                <TextEditor pageKey={`document/${doc.set}`} text={doc.view.text} empty={t("document-empty")}
+                <TextEditor bind:this={documentEditor} pageKey={`document/${doc.set}`} text={doc.view.text} empty={t("document-empty")}
+                  figures={doc.view.figures}
                   markers={(number) => t("document-page-marker", { number })} oncursor={cursorPage}
                   jump={docJump} revision={docRevision}
                   onundo={state?.undo ? () => documentChange(api.undoDocument) : undefined}
@@ -693,6 +697,10 @@
               {/if}
               <div class="spacer"></div>
               {#if detail.edited}<span class="badge" title={t("text-saved-help")}>✎ {t("page-edited")}</span>{/if}
+              {#if !showAi}
+                <button class="plain icon" title={t("find-and-replace-help")} aria-label={t("find-and-replace")}
+                  onclick={() => pageEditor?.find()}>⌕</button>
+              {/if}
               {#if gaps.count(detail.text) > 0}
                 <button title={t("gaps-fill-help")} disabled={detail.status.kind === "imageMissing"}
                   onclick={() => fillGaps(detail!)}>{t("gaps-fill", { count: gaps.count(detail.text) })}</button>
@@ -732,7 +740,7 @@
               </div>
             {:else}
               <div class="text-area">
-                <TextEditor pageKey={`${detail.set}/${detail.id}`} text={detail.text} empty={t("text-empty")}
+                <TextEditor bind:this={pageEditor} pageKey={`${detail.set}/${detail.id}`} text={detail.text} empty={t("text-empty")}
                   onchange={(text) => run(() => api.editPageText(detail!.set, detail!.id, text))} />
               </div>
             {/if}

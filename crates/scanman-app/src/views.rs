@@ -108,6 +108,8 @@ pub struct DocumentView {
     pub text: String,
     /// Marker line N is page `pages[N - 1]`'s; the text before the first marker is page 1's.
     pub pages: Vec<Uuid>,
+    /// The ids of the set's image areas: a tag of another has no area.
+    pub figures: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

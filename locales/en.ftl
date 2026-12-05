@@ -347,3 +347,24 @@ section-fill-gaps-help = Fill in the words marked [?] in this page's section of 
 edit-in-document = Edit in Document
 edit-in-document-help = Open the document text at this page
 error-not-combined = The pages haven't been combined into a document text yet.
+
+# The editor: Find & Replace, Markdown
+find-and-replace = Find & Replace
+find-and-replace-help = Find text and replace it (⌘F). ⌘G finds the next one, ⇧⌘G the one before.
+find-find = Find
+find-replace-field = Replace
+find-next = Next
+find-previous = Previous
+find-all = All
+find-match-case = Match case
+find-regexp = Regular expression
+find-by-word = Whole words
+find-replace = Replace
+find-replace-all = Replace All
+find-current = current match
+find-on-line = on line
+find-replaced-count = Replaced { $n } matches
+find-replaced-on-line = Replaced the match on line { $n }
+find-go-to-line = Go to line
+find-go = Go
+image-no-area-help = This image has no area yet. With the cursor here, drag on the scan to mark it.
