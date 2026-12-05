@@ -6,7 +6,7 @@
   import { onMount } from "svelte";
   import type { EdgeMarks, PageFit, PageRect } from "./api";
   import { t } from "./i18n";
-  import { WheelSorter } from "./wheel";
+  import { wheelAction, zoomKey } from "./wheel";
 
   let {
     src, alt, edges, rect, fit, onrect, onreset,
@@ -84,14 +84,13 @@
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
-  // A mouse wheel zooms at the pointer, a trackpad's two-finger scroll pans, a pinch zooms.
-  const wheels = new WheelSorter();
+  // Scrolling pans; with ⌘ (Ctrl elsewhere) held, or a pinch, it zooms at the pointer.
   function wheel(e: WheelEvent) {
     e.preventDefault();
     const p = local(e);
     const legacy = (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY;
-    const action = wheels.action({ deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, ctrlKey: e.ctrlKey,
-      metaKey: e.metaKey, wheelDeltaY: legacy }, e.timeStamp);
+    const action = wheelAction({ deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, ctrlKey: e.ctrlKey,
+      metaKey: e.metaKey, wheelDeltaY: legacy });
     if (action.kind === "zoom") zoomAt(action.factor, p.x, p.y);
     else panBy(action.dx, action.dy);
   }
@@ -342,7 +341,7 @@
 <svelte:window onkeydown={key} />
 
 <div class="scan" bind:this={box} onwheel={wheel} onpointerdown={(e) => down(e)} onpointermove={move} onpointerup={up}
-  ondblclick={() => (fitMode === "page" ? fitWidth() : fitPage())} role="presentation" title={t("scan-view-help")}>
+  ondblclick={() => (fitMode === "page" ? fitWidth() : fitPage())} role="presentation" title={t("scan-view-help", { key: zoomKey })}>
   <div class="page" style="transform: translate({view.x}px, {view.y}px) scale({view.scale}); width: {natural.w}px; height: {natural.h}px">
     <img {src} {alt} onload={loaded} draggable="false" />
     {#if shown}
@@ -393,7 +392,7 @@
   <div class="tools" role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
     <button class="plain" class:on={fitMode === "page"} onclick={fitPage}>{t("fit-page")}</button>
     <button class="plain" class:on={fitMode === "width"} onclick={fitWidth}>{t("fit-width")}</button>
-    <span>{Math.round(view.scale * 100)} %</span>
+    <span title={t("scan-view-help", { key: zoomKey })}>{Math.round(view.scale * 100)} %</span>
     <span class="divider"></span>
     <button class="plain" class:on={editing} class:check={fit === "text" && !editing} title={fitText} disabled={!shown}
       onclick={() => (editing = !editing)}>

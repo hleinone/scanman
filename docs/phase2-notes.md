@@ -295,21 +295,17 @@ This replaces the earlier "one language control, downloads on demand" design.
   no printer or scanner at all. It had been unplugged. The application picks a scanner up by
   itself when it appears, so nothing changed here.
 
-## Mouse wheel zoom (Hannu's feedback)
+## Zooming with ⌘ and scroll (Hannu's choice)
 
-- **Cause**: the Phase 0 spike zoomed on every wheel event. The step 5 window made a plain
-  wheel pan, for the trackpad's two-finger scroll, so a mouse wheel panned instead of zooming.
-- **Now** (`app/src/lib/wheel.ts`, tested with `node --test tests/`, part of `npm run check`):
-  - A mouse wheel zooms at the pointer, ×1.2 a notch (at most 4 notches an event), within the
-    pan limit.
-  - A trackpad's two-finger scroll pans.
-  - A pinch (ctrlKey wheel events) and WebKit's gesture events zoom smoothly.
-- **Telling them apart**: there's no device in a wheel event, so this goes by how it looks.
-  - A notch is deltaMode line or page.
-  - Or it's WebKit/Chromium's legacy `wheelDeltaY` as a whole multiple of 120 with no
-    deltaX.
-  - Without `wheelDeltaY`, a whole vertical-only pixel delta of at least 50 counts as a notch.
-  - For 250 ms after a trackpad-like event everything counts as trackpad, so a stray
-    notch-like event in a gesture (deltaY 40 gives wheelDeltaY 120) doesn't zoom.
-  - A mouse with free-spinning or smooth scrolling, or a Magic Mouse, sends trackpad-like
-    events and pans.
+- **Scrolling pans**, with a mouse wheel and with a trackpad's two fingers alike.
+- **⌘ held (Ctrl on Windows and Linux) zooms at the pointer**, within the pan limit, and so does
+  a pinch, which arrives as a wheel event with ctrlKey. Hannu preferred this to a plain wheel
+  zooming. That was tried in f72c6cd, which this replaces.
+- With the key held:
+  - A mouse wheel notch zooms ×1.2 (at most 4 notches an event).
+  - A notch is deltaMode line or page, or WebKit/Chromium's legacy `wheelDeltaY` as a whole
+    multiple of 120 with no deltaX.
+  - Anything else (a pinch, a trackpad) zooms smoothly by its pixel delta.
+- The logic is in `app/src/lib/wheel.ts`, tested with `node --test tests/` (part of
+  `npm run check`).
+- The hint, on the scan and on the zoom percentage, names the key for the platform.
