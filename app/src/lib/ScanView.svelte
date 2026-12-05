@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The scan, to pan and zoom, with the page's rectangle on it: outside it is dimmed, and a
-  // mark runs along each of its sides where the page check found text or ink running into it
-  // (the worst issue not dismissed there). "Page Area" lets the rectangle be moved, resized
-  // and turned; reading and the check use only its straightened inside.
+  // The page, to pan and zoom: the straightened inside of its area on the scan, as reading
+  // sees it, with a mark along each side where the page check found text or ink running into
+  // it (the worst issue not dismissed there). "Page Area" shows the whole scan instead, with
+  // the area on it to move, resize and turn.
   import { onMount } from "svelte";
   import type { EdgeMarks, PageFit, PageRect } from "./api";
   import { t } from "./i18n";
@@ -50,15 +50,15 @@
     if (!natural.w) return;
     const { top, bottom } = covered();
     const room = Math.max(box.clientHeight - top - bottom, box.clientHeight * 0.3);
-    const s = Math.min(box.clientWidth / natural.w, room / natural.h) * 0.94;
-    const y = top + (room - natural.h * s) / 2;
-    view = { scale: s, x: (box.clientWidth - natural.w * s) / 2, y };
+    const s = Math.min(box.clientWidth / content.w, room / content.h) * 0.94;
+    const y = top + (room - content.h * s) / 2;
+    view = { scale: s, x: (box.clientWidth - content.w * s) / 2, y };
     fitMode = "page";
   }
 
   function fitWidth() {
     if (!natural.w) return;
-    const s = (box.clientWidth * 0.98) / natural.w;
+    const s = (box.clientWidth * 0.98) / content.w;
     view = { scale: s, x: box.clientWidth * 0.01, y: box.clientWidth * 0.01 };
     fitMode = "width";
   }
@@ -83,8 +83,8 @@
     };
     return {
       scale: v.scale,
-      x: axis(v.x, natural.w * v.scale, W, HANDLE_ROOM, HANDLE_ROOM),
-      y: axis(v.y, natural.h * v.scale, H, top + HANDLE_ROOM, bottom + HANDLE_ROOM),
+      x: axis(v.x, content.w * v.scale, W, HANDLE_ROOM, HANDLE_ROOM),
+      y: axis(v.y, content.h * v.scale, H, top + HANDLE_ROOM, bottom + HANDLE_ROOM),
     };
   }
 
@@ -142,6 +142,7 @@
     return [{ x: Math.cos(a), y: Math.sin(a) }, { x: -Math.sin(a), y: Math.cos(a) }];
   }
   const at = (c: Pt, u: Pt, v: Pt, a: number, b: number): Pt => ({ x: c.x + u.x * a + v.x * b, y: c.y + u.y * a + v.y * b });
+  const at_ = at;
   const dot = (p: Pt, d: Pt) => p.x * d.x + p.y * d.y;
   const minus = (p: Pt, q: Pt): Pt => ({ x: p.x - q.x, y: p.y - q.y });
 
@@ -193,13 +194,46 @@
   /** Starts or stops editing the page area; the scan is fitted between the bars, or kept in
    * the tighter limit once editing stops. */
   function setEditing(on: boolean) {
+    if (on === editing) return;
+    // The point in the middle of the view stays there, in the page or on the scan.
+    const middle = { x: box.clientWidth / 2, y: box.clientHeight / 2 };
+    let at = { x: (middle.x - view.x) / view.scale, y: (middle.y - view.y) / view.scale };
+    if (shown) {
+      const [u, v] = axes(shown.angle);
+      const c0 = corners(shown)[0];
+      if (on) at = at_(c0, u, v, at.x, at.y);
+      else { const d = minus(at, c0); at = { x: dot(d, u), y: dot(d, v) }; }
+    }
     editing = on;
     requestAnimationFrame(() => {
-      if (fitMode === "page") fitPage(); else view = kept(view);
+      if (fitMode) refit();
+      else view = kept({ scale: view.scale, x: middle.x - at.x * view.scale, y: middle.y - at.y * view.scale });
     });
   }
   const shown = $derived<Box | null>(natural.w ? (pending ?? toBox(rect)) : null);
   const shownCorners = $derived(shown ? corners(shown) : []);
+  /** What is shown: the whole scan while the area is edited, else only the page. */
+  const pageOnly = $derived(!editing && shown !== null);
+  const content = $derived(pageOnly && shown ? { w: shown.w, h: shown.h } : { w: natural.w, h: natural.h });
+  /** The page drawn upright: the scan turned back and moved so the area's top-left corner is
+   * at the origin (a scan point P lands at R(−angle)(P − corner)). */
+  const pageTransform = $derived(
+    pageOnly && shown ? `rotate(${-shown.angle}deg) translate(${-shownCorners[0].x}px, ${-shownCorners[0].y}px)` : "",
+  );
+  /** The sides marks are drawn along, in what is shown. */
+  const drawnCorners = $derived(
+    pageOnly ? [{ x: 0, y: 0 }, { x: content.w, y: 0 }, { x: content.w, y: content.h }, { x: 0, y: content.h }] : shownCorners,
+  );
+
+  // A new or reset area changes what is shown outside Page Area: fit it again.
+  $effect(() => {
+    void rect;
+    if (!editing) requestAnimationFrame(refit);
+  });
+
+  function refit() {
+    if (fitMode === "page") fitPage(); else if (fitMode === "width") fitWidth(); else view = kept(view);
+  }
 
   function commit(b: Box) {
     pending = b;
@@ -361,7 +395,7 @@
   );
   /** Side `side` (0 top, 1 right, 2 bottom, 3 left) moved `out` pixels outwards. */
   function sideLine(side: number, out: number): [Pt, Pt] {
-    const c = shownCorners;
+    const c = drawnCorners;
     const [a, b] = [c[side], c[(side + 1) % 4]];
     const mid = { x: (c[0].x + c[2].x) / 2, y: (c[0].y + c[2].y) / 2 };
     const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -397,12 +431,17 @@
 
 <div class="scan" bind:this={box} onwheel={wheel} onpointerdown={(e) => down(e)} onpointermove={move} onpointerup={up}
   ondblclick={() => (fitMode === "page" ? fitWidth() : fitPage())} role="presentation" title={t("scan-view-help", { key: zoomKey })}>
-  <div class="page" style="transform: translate({view.x}px, {view.y}px) scale({view.scale}); width: {natural.w}px; height: {natural.h}px">
-    <img {src} {alt} onload={loaded} draggable="false" />
+  <div class="page" style="transform: translate({view.x}px, {view.y}px) scale({view.scale}); width: {content.w}px; height: {content.h}px">
+    <div class="clip">
+      <img {src} {alt} onload={loaded} draggable="false"
+        style={natural.w ? `width: ${natural.w}px; height: ${natural.h}px; transform: ${pageTransform}` : ""} />
+    </div>
     {#if shown}
-      <svg viewBox="0 0 {natural.w} {natural.h}" width={natural.w} height={natural.h} class:editing>
-        <path class="outside" fill-rule="evenodd"
-          d="M0 0H{natural.w}V{natural.h}H0Z M{shownCorners.map((p) => `${p.x} ${p.y}`).join(' L')}Z" />
+      <svg viewBox="0 0 {content.w} {content.h}" width={content.w} height={content.h} class:editing>
+        {#if editing}
+          <path class="outside" fill-rule="evenodd"
+            d="M0 0H{natural.w}V{natural.h}H0Z M{shownCorners.map((p) => `${p.x} ${p.y}`).join(' L')}Z" />
+        {/if}
         {#each marks as m (m.edge)}
           {@const [a, b] = sideLine(m.side, px(3 + thickness / 2))}
           <line class="mark {m.severity}" x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke-width={px(thickness)} />
@@ -424,8 +463,6 @@
             <circle class="handle" cx={p.x} cy={p.y} r={px(7)} stroke-width={px(1.5)}
               style="cursor: {cornerCursor(corner)}" onpointerdown={(e) => down(e, { corner })} role="presentation" />
           {/each}
-        {:else}
-          <polygon class="outline" points={shownCorners.map((p) => `${p.x},${p.y}`).join(" ")} stroke-width={px(1)} />
         {/if}
       </svg>
     {/if}
@@ -461,12 +498,12 @@
   .scan:active { cursor: grabbing; }
   .page { position: absolute; left: 0; top: 0; transform-origin: 0 0; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.45); background: white; }
   img, svg { position: absolute; left: 0; top: 0; display: block; }
-  img { width: 100%; height: 100%; }
+  img { transform-origin: 0 0; max-width: none; }
+  .clip { position: absolute; inset: 0; overflow: hidden; }
   svg { overflow: visible; pointer-events: none; }
   svg.editing .area, svg.editing .handle { pointer-events: all; }
   .outside { fill: rgba(40, 40, 46, 0.38); }
   svg.editing .outside { fill: rgba(40, 40, 46, 0.5); }
-  .outline { fill: none; stroke: rgba(255, 255, 255, 0.7); stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
   .area { fill: rgba(31, 111, 214, 0.06); stroke: var(--accent); cursor: move; }
   .stem { stroke: var(--accent); }
   .handle { fill: white; stroke: var(--accent); }

@@ -323,3 +323,48 @@ This replaces the earlier "one language control, downloads on demand" design.
   or off.
 - **Dragging a handle within 32 px of the view's edge** (or of a bar) scrolls the scan along, up
   to 12 px a frame, so the handle can be taken past what was in view.
+
+## Only the page outside Page Area (Hannu's suggestion)
+
+- **Outside Page Area, the view shows only the page**: the straightened inside of its area, as
+  reading sees it.
+  - The scan is turned back and moved under a clipping box: a scan point P is drawn at
+    R(−angle)(P − the area's top-left corner).
+  - Fit Page, Fit Width, the zoom percentage and the pan limit all go by the page.
+  - The edge marks run along the page's sides.
+- **Page Area shows the whole scan with the area on it**, as before.
+  - Switching keeps the point in the middle of the view where it was, on the page or the scan.
+  - Fit Page and Fit Width fit again when they were chosen.
+  - A new or reset area is fitted again.
+
+## Why a small turn changed the recognized text (diagnosis)
+
+Hannu's test page, read locally at several angles and areas (counts only, nothing kept), is
+mostly a picture with a little print.
+
+**What it showed:**
+- The main line of print was read in every case.
+- What changed from angle to angle were small fragments: small print, sideways print and
+  barcode digits, and junk lines from the picture and barcode, often at low confidence. Each
+  read found 1–9 lines.
+
+**No bug in the pipeline was found:**
+- 0° and 0.001° give identical results, so bilinear resampling isn't the cause (an unturned
+  area is cut out exactly).
+- Nothing is scaled down.
+- The scan's 300 dpi is passed to Tesseract for the cut-out too.
+- Lines are dropped only when they have no letter or digit, and nothing is filtered by the
+  area.
+
+**The cause is inherent to the page:**
+- On such a page, Tesseract's automatic layout analysis (PSM_AUTO) decides by small margins
+  which bits are text and which are picture, so turning by a fraction of a degree tips some
+  of them either way.
+- A line that runs into a dark paper edge left inside the area also picks up stray `|`/`=`
+  characters.
+- Pages of ordinary text don't behave like this.
+
+**Possible follow-ups:**
+- Drop very short low-confidence lines as picture noise.
+- Fit to the paper's edge on dark covers: this page's paper wasn't found, because its white
+  parts don't stand out from the lid, so it was fitted around the ink.
