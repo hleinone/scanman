@@ -365,6 +365,27 @@ mostly a picture with a little print.
 - Pages of ordinary text don't behave like this.
 
 **Possible follow-ups:**
-- Drop very short low-confidence lines as picture noise.
+- Drop very short low-confidence lines as picture noise. Hannu: "Not yet", a later idea.
 - Fit to the paper's edge on dark covers: this page's paper wasn't found, because its white
   parts don't stand out from the lid, so it was fitted around the ink.
+
+## Edges: only where the scanner may have cut the page off (Hannu's feedback)
+
+The ink-at-edge warning showed on most edges of most pages: the lid's shadow, a dark scanner
+rim and pictures printed to the paper's edge all counted. Its point is to catch a page the
+scanner cut off, so:
+- **An edge can warn only where the page area reaches the scan's border** on that side,
+  within 0.4% of the scan's shorter side (about 10 px at 300 dpi). Where the area sits inside
+  the scan with a margin, the whole page is on the glass, and that edge never warns, for text
+  or for ink.
+- **Real ink across a meaningful length:** the share of the side's length with dark pixels in
+  a band just inside the edge, past a 1.2% rim (the scanner's dark rim, the lid's shadow),
+  must be over 5%.
+- Text from OCR touching such an edge is still the stronger warning (error).
+- Wording: "The page may continue past the scanner's {edge} edge. Check that nothing is cut
+  off, and move the page if needed." The "widen the page area" advice is gone: widening the
+  area can't bring back what the scanner never saw.
+- Only edges that warn get marks in the view (as before: marks come from the issues).
+- Existing pages get the new check on Read Again.
+- Tests (made-up images): a page inside the glass with a picture running to its edge gives no
+  warning; print running off the glass is flagged on that side.

@@ -1193,9 +1193,11 @@ fn read_and_check(ocr: &dyn Ocr, path: &Path, placed: Placed, language: &TextLan
     };
     let rect = placed.crop.or(placed.fitted.or(fitted).map(|f| f.rect)).unwrap_or(PageRect::FULL);
     let page = scanman_image::straighten(&image, rect);
+    let size = (image.width(), image.height());
     drop(image);
     let reading = ocr.read(&page.to_luma8(), dpi, language).map_err(ReadError::Ocr)?;
     let small = scanman_image::grayscale(&page, scanman_image::measure::MEASURE_SIDE);
-    let measurements = scanman_image::measurements(&small, &reading.lines);
+    let open = page_check::open_edges(&rect, f64::from(size.0), f64::from(size.1));
+    let measurements = scanman_image::measurements(&small, &reading.lines, open);
     Ok(ReadPage { reading, measurements, fitted })
 }

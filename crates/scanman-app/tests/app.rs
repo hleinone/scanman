@@ -356,7 +356,11 @@ fn issues_mark_edges_and_can_be_dismissed() {
     *h.ocr.at_edge.lock().unwrap() = true;
     let set = h.set("Reuna");
     let page = h.scan(&set);
-    h.wait("reading", || h.statuses(&set) == [PageStatus::Error]);
+    // Text at the top of an area inside the scan is no warning: nothing is cut off there.
+    h.wait("reading", || h.statuses(&set) == [PageStatus::Ok]);
+    // The area reaching the scan's border, text right at it is.
+    h.app.set_page_rect(&set, page, PageRect::FULL).unwrap();
+    h.wait("reading again", || h.statuses(&set) == [PageStatus::Error]);
     let detail = h.app.page(&set, page).unwrap();
     assert_eq!(detail.edges.top, Some(Severity::Error));
     assert_eq!(detail.issues.len(), 1);

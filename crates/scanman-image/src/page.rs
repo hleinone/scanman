@@ -339,6 +339,46 @@ mod tests {
         }
     }
 
+    /// The page check's flagged sides for a made-up scan, read without OCR (no text lines).
+    fn flagged(image: GrayImage) -> std::collections::BTreeSet<scanman_core::model::Edge> {
+        let (w, h) = (f64::from(image.width()), f64::from(image.height()));
+        let image = DynamicImage::ImageLuma8(image);
+        let fitted = fit_page(&image);
+        let page = crate::grayscale(&straighten(&image, fitted.rect), crate::measure::MEASURE_SIDE);
+        let open = scanman_core::page_check::open_edges(&fitted.rect, w, h);
+        let m = crate::measurements(&page, &[], open);
+        scanman_core::page_check::evaluate(&m).flagged_edges()
+    }
+
+    #[test]
+    fn a_picture_running_to_the_edge_of_a_page_inside_the_glass_is_fine() {
+        let (mut image, sheet) = scan(250, 222, 1.0);
+        // A dark picture across the sheet's right third, to its edge.
+        let (u, v) = sheet.axes();
+        let tl = sheet.corners(1200.0, 1650.0)[0];
+        let (sw, sh) = sheet.size_px(1200.0, 1650.0);
+        for (x, y, p) in image.enumerate_pixels_mut() {
+            let (dx, dy) = (f64::from(x) - tl.x, f64::from(y) - tl.y);
+            let (a, b) = (dx * u.x + dy * u.y, dx * v.x + dy * v.y);
+            if a > 0.66 * sw && a <= sw && b > 0.1 * sh && b < 0.6 * sh {
+                *p = Luma([40]);
+            }
+        }
+        assert!(flagged(image).is_empty());
+    }
+
+    #[test]
+    fn print_cut_off_by_the_glass_is_flagged() {
+        // White paper on a white lid, its print running past the scan's right border.
+        let image = GrayImage::from_fn(1200, 1650, |x, y| {
+            let row = (f64::from(y) / 1650.0 - 0.1) / 0.03;
+            let in_row = (0.0..25.0).contains(&row) && row.fract() < 0.35;
+            let in_word = x > 300 && !(x / 13).is_multiple_of(5);
+            Luma([if in_row && in_word { 25 } else { 247 }])
+        });
+        assert_eq!(flagged(image), std::collections::BTreeSet::from([scanman_core::model::Edge::Right]));
+    }
+
     #[test]
     fn a_blank_scan_is_the_whole_scan() {
         let fitted = fit_page(&DynamicImage::ImageLuma8(GrayImage::from_pixel(800, 1100, Luma([247]))));

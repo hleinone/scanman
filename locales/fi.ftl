@@ -101,23 +101,23 @@ image-missing-detail = Tämän sivun kuvatiedostoa ei ole kokoelman pages-kansio
 ## Page check
 
 check-title = Tarkistus
-check-fine = Teksti tai muste ei ulotu sivun alueen reunoihin.
+check-fine = Mikään ei jatku skannerin reunojen yli.
 check-not-read = Sivu tarkistetaan, kun se on luettu.
 issue-dismiss = Kuittaa
 issue-dismiss-help = Kuittaa: tarkistin tämän, ja se on kunnossa
 issue-restore = Palauta
 issue-dismissed = Kuitattu
 issue-text-at-edge = { $edge ->
-    [top] Teksti ulottuu yläreunaan asti, joten osa sivusta on luultavasti rajautunut pois. Laajenna sivun aluetta, tai siirrä sivua ja skannaa uudelleen.
-    [bottom] Teksti ulottuu alareunaan asti, joten osa sivusta on luultavasti rajautunut pois. Laajenna sivun aluetta, tai siirrä sivua ja skannaa uudelleen.
-    [left] Teksti ulottuu vasempaan reunaan asti, joten osa sivusta on luultavasti rajautunut pois. Laajenna sivun aluetta, tai siirrä sivua ja skannaa uudelleen.
-   *[right] Teksti ulottuu oikeaan reunaan asti, joten osa sivusta on luultavasti rajautunut pois. Laajenna sivun aluetta, tai siirrä sivua ja skannaa uudelleen.
+    [top] Teksti ulottuu skannerin yläreunaan asti, joten osa sivusta on luultavasti rajautunut pois. Siirrä sivua ja skannaa uudelleen.
+    [bottom] Teksti ulottuu skannerin alareunaan asti, joten osa sivusta on luultavasti rajautunut pois. Siirrä sivua ja skannaa uudelleen.
+    [left] Teksti ulottuu skannerin vasempaan reunaan asti, joten osa sivusta on luultavasti rajautunut pois. Siirrä sivua ja skannaa uudelleen.
+   *[right] Teksti ulottuu skannerin oikeaan reunaan asti, joten osa sivusta on luultavasti rajautunut pois. Siirrä sivua ja skannaa uudelleen.
 }
 issue-ink-at-edge = { $edge ->
-    [top] Aivan yläreunassa on mustetta. Tarkista, ettei sieltä ole rajautunut mitään pois.
-    [bottom] Aivan alareunassa on mustetta. Tarkista, ettei sieltä ole rajautunut mitään pois.
-    [left] Aivan vasemmassa reunassa on mustetta. Tarkista, ettei sieltä ole rajautunut mitään pois.
-   *[right] Aivan oikeassa reunassa on mustetta. Tarkista, ettei sieltä ole rajautunut mitään pois.
+    [top] Sivu saattaa jatkua skannerin yläreunan yli. Tarkista, ettei mitään ole rajautunut pois, ja siirrä sivua tarvittaessa.
+    [bottom] Sivu saattaa jatkua skannerin alareunan yli. Tarkista, ettei mitään ole rajautunut pois, ja siirrä sivua tarvittaessa.
+    [left] Sivu saattaa jatkua skannerin vasemman reunan yli. Tarkista, ettei mitään ole rajautunut pois, ja siirrä sivua tarvittaessa.
+   *[right] Sivu saattaa jatkua skannerin oikean reunan yli. Tarkista, ettei mitään ole rajautunut pois, ja siirrä sivua tarvittaessa.
 }
 issue-tilted = Teksti on noin { $degrees }° vinossa. Käännä sivun alue sen mukaiseksi, tai suorista sivu lasilla ja skannaa uudelleen.
 issue-blank = Sivu näyttää tyhjältä. Tarkista, että se on asetettu tekstipuoli alaspäin.

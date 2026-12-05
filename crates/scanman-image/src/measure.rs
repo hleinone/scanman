@@ -3,7 +3,9 @@
 
 use image::{DynamicImage, GrayImage, imageops::FilterType};
 use scanman_core::geometry::Rect;
-use scanman_core::model::TextLine;
+use std::collections::BTreeSet;
+
+use scanman_core::model::{Edge, TextLine};
 use scanman_core::page_check::{self, Measurements};
 
 /// The longest side of the grey copy the measurements are made on.
@@ -33,16 +35,17 @@ pub fn grayscale(image: &DynamicImage, max_side: u32) -> GrayImage {
     image::imageops::resize(&gray, nw, nh, FilterType::Triangle)
 }
 
-/// Everything the page check needs from one page: the recognized lines' boxes and confidence,
-/// and from the pixels the ink along the edges, the dark share and (with at least three lines
-/// of text) the tilt.
-pub fn measurements(gray: &GrayImage, lines: &[TextLine]) -> Measurements {
+/// Everything the page check needs from one page (`gray`, the straightened inside of its
+/// area): the recognized lines' boxes and confidence, and from the pixels the ink along the
+/// sides, the dark share and (with at least three lines of text) the tilt. `open_edges` are
+/// the sides where the area reaches the scan's border (`page_check::open_edges`).
+pub fn measurements(gray: &GrayImage, lines: &[TextLine], open_edges: BTreeSet<Edge>) -> Measurements {
     let (edge_ink, dark_ratio) = page_check::ink_stats(gray.as_raw(), gray.width() as usize, gray.height() as usize);
     let boxes: Vec<Rect> = lines.iter().map(|l| l.bbox).collect();
     let mean_confidence =
         (!lines.is_empty()).then(|| lines.iter().map(|l| l.confidence).sum::<f64>() / lines.len() as f64);
     let skew_degrees = if lines.len() >= 3 { tilt_degrees(gray, &boxes) } else { None };
-    Measurements { text_boxes: boxes, mean_confidence, edge_ink, dark_ratio, skew_degrees }
+    Measurements { text_boxes: boxes, mean_confidence, open_edges, edge_ink, dark_ratio, skew_degrees }
 }
 
 /// Grey level below which a pixel counts as ink for the tilt estimate (a little lighter than
@@ -121,7 +124,6 @@ pub fn tilt_degrees(gray: &GrayImage, regions: &[Rect]) -> Option<f64> {
 mod tests {
     use super::*;
     use image::{Luma, Rgba, RgbaImage};
-    use scanman_core::model::Edge;
 
     /// A made-up text page: `rows` rows of word-like dark blocks, turned `degrees` clockwise
     /// around the page's centre. Returns the page and the rows' boxes.
@@ -165,13 +167,14 @@ mod tests {
     #[test]
     fn measurements_of_a_tilted_page_with_ink_at_an_edge() {
         let (mut page, boxes) = text_page(900, 1200, 20, 3.0);
+        // A picture running into the left side, wider than the rim left out.
         for y in 0..1200 {
-            for x in 0..6 {
+            for x in 0..40 {
                 page.put_pixel(x, y, Luma([0]));
             }
         }
         let lines: Vec<TextLine> = boxes.iter().map(|b| TextLine::new("rivi", *b, 0.9)).collect();
-        let m = measurements(&page, &lines);
+        let m = measurements(&page, &lines, Edge::ALL.into_iter().collect());
         assert!(m.edge_ink[&Edge::Left] > 0.5);
         assert!(m.edge_ink[&Edge::Right] < 0.01);
         assert!((m.skew_degrees.unwrap() - 3.0).abs() < 0.3);
@@ -181,7 +184,7 @@ mod tests {
         use scanman_core::model::IssueKind;
         assert_eq!(kinds, [IssueKind::InkAtEdge, IssueKind::Tilted]);
 
-        let two = measurements(&page, &lines[..2]);
+        let two = measurements(&page, &lines[..2], BTreeSet::new());
         assert_eq!(two.skew_degrees, None, "too few lines to judge the tilt");
     }
 

@@ -101,23 +101,23 @@ image-missing-detail = The image file of this page isn't in the set's pages fold
 ## Page check
 
 check-title = Check
-check-fine = No text or ink touches the edges of the page area.
+check-fine = Nothing runs past the scanner's edges.
 check-not-read = The page is checked when it has been read.
 issue-dismiss = Dismiss
 issue-dismiss-help = Dismiss: I've checked this and it's fine
 issue-restore = Restore
 issue-dismissed = Dismissed
 issue-text-at-edge = { $edge ->
-    [top] Text runs into the top edge, so part of the page is probably cut off. Widen the page area, or move the page and rescan.
-    [bottom] Text runs into the bottom edge, so part of the page is probably cut off. Widen the page area, or move the page and rescan.
-    [left] Text runs into the left edge, so part of the page is probably cut off. Widen the page area, or move the page and rescan.
-   *[right] Text runs into the right edge, so part of the page is probably cut off. Widen the page area, or move the page and rescan.
+    [top] Text runs into the scanner's top edge, so part of the page is probably cut off. Move the page and rescan.
+    [bottom] Text runs into the scanner's bottom edge, so part of the page is probably cut off. Move the page and rescan.
+    [left] Text runs into the scanner's left edge, so part of the page is probably cut off. Move the page and rescan.
+   *[right] Text runs into the scanner's right edge, so part of the page is probably cut off. Move the page and rescan.
 }
 issue-ink-at-edge = { $edge ->
-    [top] There is ink right at the top edge. Check that nothing is cut off there.
-    [bottom] There is ink right at the bottom edge. Check that nothing is cut off there.
-    [left] There is ink right at the left edge. Check that nothing is cut off there.
-   *[right] There is ink right at the right edge. Check that nothing is cut off there.
+    [top] The page may continue past the scanner's top edge. Check that nothing is cut off, and move the page if needed.
+    [bottom] The page may continue past the scanner's bottom edge. Check that nothing is cut off, and move the page if needed.
+    [left] The page may continue past the scanner's left edge. Check that nothing is cut off, and move the page if needed.
+   *[right] The page may continue past the scanner's right edge. Check that nothing is cut off, and move the page if needed.
 }
 issue-tilted = The text is tilted by about { $degrees }°. Turn the page area to match, or straighten the page on the glass and rescan.
 issue-blank = The page looks blank. Check it was placed face down.
