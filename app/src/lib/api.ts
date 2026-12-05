@@ -38,13 +38,20 @@ export interface PageRow {
   detectedLanguage: string | null;
   ai: boolean;
   improving: boolean;
+  /** In the combined document: Read Again, Improve with AI and Rescan replace its section. */
+  inDocument: boolean;
 }
 
 /** Pages (scan, check, read) or Finishing (the combined document). */
 export type SetStage = "pages" | "finishing";
 
 /** A change to the whole document text, undone in one step. */
-export type DocumentAction = "combineAgain" | "addToDocument" | "removeFromDocument" | "reorderDocument" | "fillGaps";
+export type DocumentAction =
+  | "combineAgain" | "addToDocument" | "removeFromDocument" | "reorderDocument" | "fillGaps"
+  | "readAgain" | "rescan" | "improveWithAi";
+
+/** The text around a page marker to check after its section was replaced (UTF-16 offsets). */
+export interface BoundaryCheck { page: number; from: number; to: number; n: number }
 
 /** The combined document against the pages, for Finishing's banners. */
 export interface DocumentState {
@@ -53,6 +60,7 @@ export interface DocumentState {
   orderChanged: boolean;
   /** The last whole-document change, while it can be undone. */
   undo: DocumentAction | null;
+  boundary: BoundaryCheck | null;
 }
 
 export interface SetView {

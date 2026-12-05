@@ -584,4 +584,49 @@ for the whole ⌥-drag, even off the handle.
 - **Banners** in Finishing say when pages were added, removed or moved after combining, each
   with its button: all three were simple enough to do here rather than in (c).
 - **Until (c)**: Read Again, Improve with AI and Rescan of a combined page change only the
-  page's own text, and the AI compare is hidden for a page shown read-only.
+  page's own text, and the AI compare is hidden for a page shown read-only. (Done in (c).)
+
+## Feedback after (a): Read Again by Improve with AI
+
+- Hannu: Read Again and Improve with AI are two ways to the same thing, so both are in the
+  text view's bar, side by side; the toolbar keeps the scan's own buttons.
+- The "corrected by hand" mark (✎) is gone from the page list and the page: it showed after
+  Improve with AI too. A page now has a `typed` flag, set only by typing in its text and
+  cleared by Read Again, Rescan, Use AI Text and Fill Gaps. It only decides whether Read
+  Again and Rescan ask first ("your typed text is replaced").
+- The page list has one readable status mark per row.
+
+## (b) The editor: styling, Find & Replace, preview
+
+- **Styling**: headings, bold, italic, underline, strikethrough, lists, tables and image tags
+  are styled in place (CodeMirror decorations); the Markdown marks stay visible and dimmed.
+  An image tag whose area isn't there is red.
+- **Find & Replace**: CodeMirror's search panel with the application's own words (⌘F, ⌘G,
+  ⌥⌘F), in both languages.
+- **Preview**: the text rendered by the application (`scanman-export`, comrak), with the
+  image areas' pictures (perspective taken out, cached) and the page markers. Raw HTML in the
+  text is shown as text, never run; `<u>` alone is kept. Each block knows its lines, so the
+  preview opens where the text was and the text where the preview was. Links don't open.
+
+## (c) A page's section replaced
+
+- **Read Again, Rescan and Improve with AI** on a page in the document always ask first, then
+  replace only that page's section (between its markers) with the page's new text, joined
+  into paragraphs. The rest of the document text stays as edited. In Pages, the read-only
+  section has Read Again and ✦ Improve with AI in its bar, as other pages have.
+- **Undo**: the document before the replace is kept like the whole-document changes, and the
+  Undo button names what it takes back ("Undo Read Again", "Undo Rescan", "Undo Improve with
+  AI").
+- **A paragraph running across the page break**: when the previous page's last paragraph
+  goes on in the new text's first line, the lines around the marker are selected in the
+  document so the join can be checked (Swift: the boundary check). Nothing is joined across
+  the marker by itself.
+- If the reading or Claude fails, or the page's text was changed meanwhile, the document is
+  left as it was.
+
+## Scroll sync: the light way (decided)
+
+- Hannu chose the light way: Rust works out once per page where each paragraph, heading and
+  image of the page sits on its scan, tested in `scanman-app`; a small piece of TypeScript
+  moves the scan as the text scrolls. No `scanman-view` crate and no WebAssembly for now (the
+  plan's §3.1 notes this).

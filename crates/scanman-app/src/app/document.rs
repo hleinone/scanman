@@ -2,20 +2,20 @@
 //! it, and the whole-document changes (Combine Again, Add to / Remove from Document, Reorder
 //! Document, a page's section filled), each undone in one step.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use scanman_core::DocumentSet;
 use scanman_core::autosave::Autosave;
 use scanman_core::document_text::{self, CombinedDocument};
 use scanman_core::geometry::{PageRect, Quad};
+use scanman_core::line_joining;
 use scanman_core::stage::SetStage;
 use uuid::Uuid;
 
-use std::sync::Arc;
-
-use super::{App, Draft, State};
+use super::{App, Draft, Job, State};
 use crate::events::{AppError, AppResult, ErrorCode, Event};
-use crate::views::{DocumentAction, DocumentView, FigureRef};
+use crate::views::{BoundaryCheck, DocumentAction, DocumentView, FigureRef};
 
 /// A whole-document change and the document before it.
 pub(super) struct Undo {
@@ -41,7 +41,77 @@ fn not_combined(set: &str) -> AppError {
     AppError::new(ErrorCode::NotCombined, set)
 }
 
+/// Where a combined page's new text comes from, to replace its section of the document text
+/// when it arrives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Refresh {
+    /// Read Again, or a rescan being read.
+    Reading,
+    /// Improve with AI.
+    Ai,
+}
+
+/// A page whose new text goes into the document: from where, as which undoable change, and
+/// the page's text before (to tell whether a paragraph ran across its start).
+pub(super) struct Pending {
+    kind: Refresh,
+    action: DocumentAction,
+    before: String,
+}
+
 impl State {
+    /// After combining, page `job`'s next text from `kind` replaces its section of the
+    /// document text (if it has one).
+    pub(super) fn expect_refresh(&mut self, job: &Job, kind: Refresh, action: DocumentAction) {
+        let Ok((s, p)) = self.page(&job.set, job.page) else { return };
+        let in_document = s.document().is_some_and(|d| d.page_ids.contains(&job.page));
+        if in_document {
+            let before = p.text();
+            self.document_refreshes.insert(job.clone(), Pending { kind, action, before });
+        }
+    }
+
+    /// Page `job`'s new text from `kind` arrived (it's the page's text now): into its section
+    /// of the document, as asked. True if the document changed.
+    pub(super) fn refresh_document(&mut self, job: &Job, kind: Refresh) -> Result<bool, AppError> {
+        if self.document_refreshes.get(job).is_none_or(|p| p.kind != kind) {
+            return Ok(false);
+        }
+        let pending = self.document_refreshes.remove(job).expect("found above");
+        let s = self.set_mut(&job.set)?;
+        let Some(doc) = s.document().cloned() else { return Ok(false) };
+        let Some(number) = doc.page_ids.iter().position(|p| *p == job.page).map(|i| i + 1) else { return Ok(false) };
+        let crossing = number > 1
+            && s.document_sections()
+                .get(&doc.page_ids[number - 2])
+                .is_some_and(|previous| document_text::paragraph_continues_from_previous(&pending.before, previous));
+        let text = s.page(job.page).map(|p| line_joining::join(&p.text())).unwrap_or_default();
+        let Some(after) = s.replacing_section(job.page, &text).filter(|a| *a != doc) else { return Ok(false) };
+        let boundary = crossing.then(|| document_text::boundary_range(number, &after.text)).flatten();
+        s.set_document(Some(after))?;
+        self.document_drafts.remove(&job.set);
+        self.push_undo(&job.set, pending.action, doc);
+        if let Some(range) = boundary {
+            let n = self.boundary.get(&job.set).map_or(1, |b| b.n + 1);
+            self.boundary
+                .insert(job.set.clone(), BoundaryCheck { page: number, from: range.start, to: range.end(), n });
+        }
+        Ok(true)
+    }
+
+    /// A page's new text won't come (failed, cancelled): its section stays.
+    pub(super) fn drop_refresh(&mut self, job: &Job) {
+        self.document_refreshes.remove(job);
+    }
+
+    fn push_undo(&mut self, set: &str, action: DocumentAction, before: CombinedDocument) {
+        let undo = self.document_undo.entry(set.to_owned()).or_default();
+        undo.push(Undo { action, before });
+        if undo.len() > UNDO_LIMIT {
+            undo.remove(0);
+        }
+    }
+
     /// The document text as the editor has it: typing not saved yet, else the saved text.
     fn document_text<'a>(&'a self, set: &str, saved: &'a CombinedDocument) -> &'a str {
         self.document_drafts.get(set).map_or(saved.text.as_str(), |d| d.text.as_str())
@@ -239,11 +309,7 @@ impl App {
         let before = s.document().cloned().ok_or_else(|| not_combined(set))?;
         let Some(after) = change(s).filter(|after| *after != before) else { return Ok(()) };
         s.set_document(Some(after))?;
-        let undo = state.document_undo.entry(set.to_owned()).or_default();
-        undo.push(Undo { action, before });
-        if undo.len() > UNDO_LIMIT {
-            undo.remove(0);
-        }
+        state.push_undo(set, action, before);
         drop(state);
         self.emit(Event::Set { set: set.to_owned() });
         self.emit(Event::Document { set: set.to_owned() });

@@ -13,7 +13,7 @@
   import { t } from "./i18n";
 
   let {
-    pageKey, text, empty, onchange, readonly = false, markers, oncursor, jump, revision = 0, onundo, figures,
+    pageKey, text, empty, onchange, readonly = false, markers, oncursor, jump, revision = 0, onundo, figures, select,
   }: {
     pageKey: string;
     text: string;
@@ -33,7 +33,20 @@
     onundo?: () => void;
     /** The ids of the image areas there are: a tag of another shows red. */
     figures?: string[];
+    /** Selects this range (UTF-16 offsets) and shows it; `n` tells one request from the next. */
+    select?: { from: number; to: number; n: number } | null;
   } = $props();
+
+  let shownSelect = 0;
+  $effect(() => {
+    const r = select;
+    if (!view || !r || r.n === shownSelect) return;
+    shownSelect = r.n;
+    const length = view.state.doc.length;
+    const from = Math.min(r.from, length), to = Math.min(r.to, length);
+    view.dispatch({ selection: { anchor: from, head: to }, effects: EditorView.scrollIntoView(from, { y: "center" }) });
+    view.focus();
+  });
 
   /** Find & Replace (⌘F). */
   export function find() {

@@ -769,3 +769,36 @@ fn read_again_goes_back_to_the_recognized_text_and_filling_gaps_isnt_typing() {
     h.app.fill_page_gaps(&set, page, "Ensimmäinen rivi\nToinen rivi täytetty").unwrap();
     assert!(!h.app.page(&set, page).unwrap().typed, "filling gaps isn't typing");
 }
+
+#[test]
+fn read_again_after_combining_replaces_only_that_pages_section() {
+    use scanman_app::views::DocumentAction;
+    use scanman_core::stage::SetStage;
+
+    let h = Harness::new();
+    let set = h.set("Osuudet");
+    let first = h.scan(&set);
+    let second = h.scan(&set);
+    h.wait("the pages to be read", || h.statuses(&set) == [PageStatus::Ok, PageStatus::Ok]);
+    h.app.edit_page_text(&set, first, "# Alku\n\nEnsimmäinen sivu.".into()).unwrap();
+    h.app.edit_page_text(&set, second, "# Loppu\n\nToinen sivu.".into()).unwrap();
+    h.app.set_stage(&set, SetStage::Finishing).unwrap();
+    let typed = h.app.document(&set).unwrap().text.replace("Ensimmäinen sivu.", "Ensimmäinen sivu, korjattu.");
+    h.app.edit_document_text(&set, typed).unwrap();
+    h.app.flush_drafts();
+
+    h.app.read_page(&set, second).unwrap();
+    h.wait("the section to be replaced", || {
+        h.app.document(&set).unwrap().text.ends_with("Ensimmäinen rivi Toinen rivi")
+    });
+    let text = h.app.document(&set).unwrap().text;
+    assert!(text.contains("korjattu") && !text.contains("# Loppu"), "only page 2's section: {text:?}");
+    assert_eq!(h.app.set_view(&set).unwrap().document.unwrap().undo, Some(DocumentAction::ReadAgain));
+    h.app.undo_document(&set).unwrap();
+    assert!(h.app.document(&set).unwrap().text.ends_with("# Loppu\n\nToinen sivu."));
+
+    // A page read again for another reason (turned) leaves the document alone.
+    h.app.rotate_page(&set, first, true).unwrap();
+    h.wait("reading", || h.statuses(&set) == [PageStatus::Ok, PageStatus::Ok]);
+    assert!(h.app.document(&set).unwrap().text.contains("korjattu"));
+}

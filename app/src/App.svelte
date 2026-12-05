@@ -46,6 +46,7 @@
     | { kind: "removePage"; page: PageRow }
     | { kind: "rescan"; page: PageRow }
     | { kind: "readAgain"; page: PageRow }
+    | { kind: "intoDocument"; what: "readAgain" | "rescan" | "ai"; page: PageRow }
     | { kind: "useAi"; page: PageDetail; fill: boolean }
     | { kind: "improveAll"; again: boolean }
     | { kind: "combine" }
@@ -204,7 +205,22 @@
     removeFromDocument: "document-undo-remove",
     reorderDocument: "document-undo-reorder",
     fillGaps: "document-undo-fill-gaps",
+    readAgain: "document-undo-read-again",
+    rescan: "document-undo-rescan",
+    improveWithAi: "document-undo-improve",
   };
+
+  /** The boundary last selected, so each check is selected once. */
+  let boundaryShown = 0;
+  let selectRange = $state<{ from: number; to: number; n: number } | null>(null);
+  $effect(() => {
+    // A section replaced while a paragraph ran across its start: select the text around it.
+    const b = current?.document?.boundary;
+    if (!finishing || !b || b.n === boundaryShown || doc?.set !== current?.id) return;
+    boundaryShown = b.n;
+    if (showPreview) void togglePreview();
+    selectRange = { from: b.from, to: b.to, n: b.n };
+  });
 
   // MARK: Errors
 
@@ -406,13 +422,15 @@
   /** Read Again: the recognized text replaces the page's own, after asking if it was typed. */
   function readAgain(page: PageRow) {
     if (!current) return;
-    if (page.typed) dialog = { kind: "readAgain", page };
+    if (page.inDocument) dialog = { kind: "intoDocument", what: "readAgain", page };
+    else if (page.typed) dialog = { kind: "readAgain", page };
     else void run(() => api.readPage(current!.id, page.id));
   }
 
   function rescan(page: PageRow) {
     if (!current) return;
-    if (page.typed) dialog = { kind: "rescan", page };
+    if (page.inDocument) dialog = { kind: "intoDocument", what: "rescan", page };
+    else if (page.typed) dialog = { kind: "rescan", page };
     else void run(() => api.scan(current!.id, page.id));
   }
 
@@ -452,6 +470,12 @@
         case "readAgain":
           if (current) await api.readPage(current.id, d.page.id);
           break;
+        case "intoDocument":
+          if (!current) break;
+          if (d.what === "readAgain") await api.readPage(current.id, d.page.id);
+          else if (d.what === "rescan") await api.scan(current.id, d.page.id);
+          else await api.improveWithAi(current.id, d.page.id);
+          break;
         case "useAi":
           await api.useAiText(d.page.set, d.page.id);
           if (d.fill && d.page.aiText !== null) filling = { page: d.page, text: d.page.aiText };
@@ -470,7 +494,9 @@
   }
 
   function improve(page: PageDetail) {
-    void run(() => api.improveWithAi(page.set, page.id));
+    const row = current?.pages.find((p) => p.id === page.id);
+    if (row?.inDocument) dialog = { kind: "intoDocument", what: "ai", page: row };
+    else void run(() => api.improveWithAi(page.set, page.id));
   }
 
   function useAi(page: PageDetail, fill = false) {
@@ -670,7 +696,7 @@
                 <TextEditor bind:this={documentEditor} pageKey={`document/${doc.set}`} text={doc.view.text} empty={t("document-empty")}
                   figures={doc.view.figures.map((f) => f.id)}
                   markers={(number) => t("document-page-marker", { number })} oncursor={cursorPage}
-                  jump={docJump} revision={docRevision}
+                  jump={docJump} revision={docRevision} select={selectRange}
                   onundo={state?.undo ? () => documentChange(api.undoDocument) : undefined}
                   onchange={(text) => { docText = text; const set = doc!.set; void run(() => api.editDocumentText(set, text)); }} />
                 </div>
@@ -720,6 +746,16 @@
                 {#if gaps.count(detail.section) > 0}
                   <button title={t("section-fill-gaps-help")} disabled={detail.status.kind === "imageMissing"}
                     onclick={() => fillGaps(detail!)}>{t("gaps-fill", { count: gaps.count(detail.section) })}</button>
+                {/if}
+                {#if detail.improving !== null}
+                  <span class="ai-progress"><span class="ai-spark">✦</span>
+                    {detail.improving ? t("ai-improving", { chars: detail.improving }) : t("ai-improving-start")}</span>
+                  <button onclick={() => run(() => api.cancelAi(detail!.set, detail!.id))}>{t("cancel")}</button>
+                {:else}
+                  <button title={t("section-read-again-help")} disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
+                    onclick={() => readAgain(selectedRow!)}>{t("page-read-again")}</button>
+                  <button class="ai" title={t("section-improve-help")} disabled={detail.status.kind === "imageMissing"}
+                    onclick={() => improve(detail!)}>✦ {t("ai-improve")}</button>
                 {/if}
                 <button class="primary" title={t("edit-in-document-help")} onclick={() => editInDocument(detail!)}>{t("edit-in-document")}</button>
               </div>
@@ -881,6 +917,12 @@
 {:else if dialog?.kind === "combineAgain"}
   <Dialog title={t("combine-again-title")} detail={t("combine-again-detail")} confirm={t("document-combine-again")}
     confirmKind="danger" onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
+{:else if dialog?.kind === "intoDocument"}
+  {@const number = dialog.page.number}
+  <Dialog title={t(`into-document-${dialog.what === "ai" ? "ai" : dialog.what === "rescan" ? "rescan" : "read"}-title`, { number })}
+    detail={t(`into-document-${dialog.what === "ai" ? "ai" : dialog.what === "rescan" ? "rescan" : "read"}-detail`, { number })}
+    confirm={dialog.what === "ai" ? t("ai-send") : dialog.what === "rescan" ? t("rescan") : t("page-read-again")}
+    onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
 {:else if dialog?.kind === "readAgain"}
   <Dialog title={t("page-read-again-title", { number: dialog.page.number })} detail={t("page-read-again-detail")} confirm={t("ai-replace")}
     onconfirm={confirmDialog} oncancel={() => (dialog = null)} />

@@ -134,6 +134,10 @@ struct State {
     document_drafts: HashMap<SetId, Draft>,
     /// Whole-document changes that can be undone, by set, the last one last.
     document_undo: HashMap<SetId, Vec<document::Undo>>,
+    /// Combined pages whose new text goes into their section of the document when it comes.
+    document_refreshes: HashMap<Job, document::Pending>,
+    /// The last page boundary to check after a section was replaced, by set.
+    boundary: HashMap<SetId, BoundaryCheck>,
 }
 
 enum ScanMsg {
@@ -348,6 +352,8 @@ impl App {
                 drafts: HashMap::new(),
                 document_drafts: HashMap::new(),
                 document_undo: HashMap::new(),
+                document_refreshes: HashMap::new(),
+                boundary: HashMap::new(),
                 devices: config.scanner.devices(),
                 scanner: ScannerStatus::Looking,
                 looked_long_enough: false,
@@ -537,6 +543,14 @@ impl App {
             if state.running.iter().any(|j| state.current(j.clone()).set == id) {
                 state.renamed.insert(id.to_owned(), new_id.clone());
             }
+            let pending: Vec<Job> = state.document_refreshes.keys().filter(|j| j.set == id).cloned().collect();
+            for job in pending {
+                let entry = state.document_refreshes.remove(&job).unwrap();
+                state.document_refreshes.insert(Job { set: new_id.clone(), page: job.page }, entry);
+            }
+            if let Some(boundary) = state.boundary.remove(id) {
+                state.boundary.insert(new_id.clone(), boundary);
+            }
             if let Some(draft) = state.document_drafts.remove(id) {
                 state.document_drafts.insert(new_id.clone(), draft);
             }
@@ -565,6 +579,8 @@ impl App {
         state.drafts.retain(|j, _| !gone(j));
         state.document_drafts.remove(id);
         state.document_undo.remove(id);
+        state.document_refreshes.retain(|j, _| !gone(j));
+        state.boundary.remove(id);
         if state.settings.stages.remove(id).is_some() {
             self.save_settings(&state.settings);
         }
@@ -649,6 +665,7 @@ impl App {
                         let job = Job { set: id.clone(), page: p.id };
                         state.improving.contains_key(&job) || state.ai_queue.contains(&job)
                     },
+                    in_document: set.document().is_some_and(|d| d.page_ids.contains(&p.id)),
                 })
                 .collect(),
             stage: scanman_core::stage::SetStage::initial(state.settings.stages.get(&id).copied(), set.is_combined()),
@@ -667,6 +684,7 @@ impl App {
                 removed_pages: set.removed_pages_in_document().len(),
                 order_changed: set.page_order_changed(),
                 undo: state.document_undo.get(&id).and_then(|u| u.last()).map(|u| u.action),
+                boundary: state.boundary.get(&id).copied(),
             }),
         })
     }
@@ -754,6 +772,9 @@ impl App {
     pub fn read_page(&self, set: &str, page: Uuid) -> AppResult<()> {
         self.flush_drafts();
         let mut state = self.lock();
+        let job = Job { set: set.to_owned(), page };
+        state.page(set, page)?;
+        state.expect_refresh(&job, document::Refresh::Reading, DocumentAction::ReadAgain);
         state.set_mut(set)?.use_recognized_text(page)?;
         if state.enqueue(Job { set: set.to_owned(), page }) {
             self.shared.work.notify_one();
@@ -911,6 +932,7 @@ impl App {
     pub fn remove_page(&self, set: &str, page: Uuid) -> AppResult<()> {
         let mut state = self.lock();
         state.forget(&Job { set: set.to_owned(), page });
+        state.drop_refresh(&Job { set: set.to_owned(), page });
         state.set_mut(set)?.remove_page(page)?;
         state.ai_queue.retain(|j| j.set != set || j.page != page);
         if let Some(improving) = state.improving.remove(&Job { set: set.to_owned(), page }) {
@@ -1037,6 +1059,7 @@ impl App {
             state.renamed.clear();
         }
         let number = state.set(&job.set).ok().and_then(|s| s.list_number(job.page));
+        let mut document_changed = false;
         match state.page(&job.set, job.page).map(|(_, p)| (p.image_version, Placed::of(p))) {
             // Removed meanwhile: the result is of no use.
             Err(_) => {}
@@ -1061,6 +1084,10 @@ impl App {
                         self.emit(Event::Error(AppError::from(e)));
                     }
                     state.done += 1;
+                    match state.refresh_document(&job, document::Refresh::Reading) {
+                        Ok(changed) => document_changed = changed,
+                        Err(e) => self.emit(Event::Error(e)),
+                    }
                 }
                 Err(ReadError::Ocr(OcrError::ModelMissing(language))) => {
                     // Read once the language pack is downloaded (it's never fetched unasked).
@@ -1072,12 +1099,18 @@ impl App {
                 {
                     state.waiting.push((language, job.clone()));
                 }
-                Err(e) => self.emit(Event::Error(e.into_app_error().on_page(number))),
+                Err(e) => {
+                    state.drop_refresh(&job);
+                    self.emit(Event::Error(e.into_app_error().on_page(number)));
+                }
             },
         }
         self.emit_reading(&state);
         drop(state);
         self.emit(Event::Page { set: job.set.clone(), page: job.page });
+        if document_changed {
+            self.emit(Event::Document { set: job.set.clone() });
+        }
         self.emit(Event::Set { set: job.set });
     }
 
@@ -1113,6 +1146,13 @@ impl App {
         }
         if state.scanner_busy() {
             return Err(AppError::new(ErrorCode::ScannerBusy, "a scan is in progress"));
+        }
+        if let Some(page) = replace {
+            state.expect_refresh(
+                &Job { set: set.to_owned(), page },
+                document::Refresh::Reading,
+                DocumentAction::Rescan,
+            );
         }
         let Some(device) = state.chosen_device() else {
             return Err(AppError::new(ErrorCode::NoScanner, "no scanner found"));
@@ -1213,6 +1253,11 @@ impl App {
         let mut state = self.lock();
         state.scan_cancel = None;
         state.scanner = state.idle_scanner();
+        if let Some(page) = replace
+            && result.is_err()
+        {
+            state.drop_refresh(&Job { set: set.clone(), page });
+        }
         let added = match result {
             Ok(scanned) => {
                 let stored = match state.set_mut(set) {

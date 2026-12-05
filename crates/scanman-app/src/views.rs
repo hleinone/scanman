@@ -56,6 +56,8 @@ pub struct PageRow {
     pub ai: bool,
     /// Claude is reading the page, or it waits in Improve All's queue.
     pub improving: bool,
+    /// In the combined document: Read Again, Improve with AI and Rescan replace its section.
+    pub in_document: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -89,6 +91,19 @@ pub struct DocumentState {
     pub order_changed: bool,
     /// The last whole-document change, while it can be undone.
     pub undo: Option<DocumentAction>,
+    /// A page's section was replaced while a paragraph ran across its start: the text around
+    /// its marker, to check (a new `n` asks again).
+    pub boundary: Option<BoundaryCheck>,
+}
+
+/// The text around page `page`'s marker (UTF-16 offsets `from`..`to`) to check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoundaryCheck {
+    pub page: usize,
+    pub from: usize,
+    pub to: usize,
+    pub n: u32,
 }
 
 /// A change to the whole document text, undone in one step.
@@ -100,6 +115,10 @@ pub enum DocumentAction {
     RemoveFromDocument,
     ReorderDocument,
     FillGaps,
+    /// A page read again, rescanned or read by Claude: its section replaced.
+    ReadAgain,
+    Rescan,
+    ImproveWithAi,
 }
 
 /// The combined document text (with typing not saved yet) and its pages.

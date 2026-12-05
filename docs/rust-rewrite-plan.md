@@ -221,6 +221,10 @@ matures) means rewriting the views and nothing else:
   `FigureEditing` and `FigureSelection` go into a `scanman-view` crate, compiled to
   WebAssembly for the Tauri frontend (called synchronously, so scrolling has no IPC delay)
   and natively for any later Rust UI. They keep UTF-16 offsets, which CodeMirror also uses.
+  *Decided in Phase 4 (Hannu, December 2026): the light way for scroll sync. Rust works out
+  once per page where each paragraph, heading and image of the page sits on its scan (in
+  `scanman-app`, tested), and a small piece of TypeScript moves the scan while the text
+  scrolls. No `scanman-view` crate and no WebAssembly for now.*
 - **Translations in Fluent** (`.ftl`), read by `fluent-rs` in Rust and `@fluent/bundle` in the
   frontend, so the same files serve any UI.
 
