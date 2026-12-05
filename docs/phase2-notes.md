@@ -389,3 +389,28 @@ scanner cut off, so:
 - Existing pages get the new check on Read Again.
 - Tests (made-up images): a page inside the glass with a picture running to its edge gives no
   warning; print running off the glass is flagged on that side.
+
+## Editing the page area: one Done, ⌥ to turn, Reset (Hannu's feedback)
+
+- **No moving by dragging inside the area:** it got in the way. Dragging anywhere pans the
+  scan, inside the area too; the area changes only by its handles.
+- **One way to confirm:** while editing, the zoom bar's Page Area button becomes a filled
+  "Done" (fixed accent colour), and the Done in the page-area bar is gone. Esc cancels: an
+  area set by hand goes back to how it was, an area that was fitted is fitted again.
+- **Turning:** drag a corner with ⌥ (Option; Alt elsewhere) held to turn the area around its
+  centre; Shift as well snaps to half degrees. The round turn handle is gone. The Angle field
+  and ⌥-←/→ stay. The bar says "Drag a corner with ⌥ held to turn".
+- **Reset** is a real (bordered) button in the page-area bar, with the tooltip "Fit to the
+  detected page again". "Set by hand." stays as status text.
+
+### Why edge warnings showed with the area inside the scan
+
+Hannu's hand-set area on the dark cover (numbers only were read):
+- **Left:** stale. The page's check was kept while it was read again with the new area, so
+  the warning from the fitted area (which reached the scan's left border) showed meanwhile.
+  Now setting or resetting the area forgets the check; the new one comes with the reading.
+- **Top:** the hand-set area's top was about 10 px from the scan's top, turned −0.6°, so one
+  corner touched the border, and the old rule counted the nearest corner within 0.4%
+  (10 px). The dark cover then counted as ink there. Now a side counts by its middle, within
+  0.2% (about 5 px at 300 dpi): a turned area whose corner alone touches the border is
+  inside. Checked against that area: neither side reaches the border now.

@@ -34,9 +34,9 @@ pub struct Measurements {
 pub const EDGE_MARGIN: f64 = 0.006;
 /// Share of a side's length with ink just inside it above which the page may go on past it.
 pub const EDGE_INK_THRESHOLD: f64 = 0.05;
-/// An area side this close to the scan's border (as a share of the scan's shorter side; about
-/// 10 px at 300 dpi) reaches it.
-pub const OPEN_EDGE_TOLERANCE: f64 = 0.004;
+/// An area side whose middle is this close to the scan's border (as a share of the scan's
+/// shorter side; about 5 px at 300 dpi) reaches it.
+pub const OPEN_EDGE_TOLERANCE: f64 = 0.002;
 /// Left out along a side when looking for ink (as a share of the page's shorter side): the
 /// lid's shadow and the glass's dark rim lie there.
 pub const EDGE_RIM: f64 = 0.012;
@@ -101,15 +101,17 @@ pub fn evaluate(m: &Measurements) -> PageCheck {
 }
 
 /// The page's sides where its area on a `w` × `h` scan reaches the scan's border. The page's
-/// top is the side nearest the scan's top, and so on (the area turns at most 45°).
+/// top is the side nearest the scan's top, and so on (the area turns at most 45°). A side
+/// counts by its middle: a turned area whose corner alone touches the border is inside.
 pub fn open_edges(rect: &PageRect, w: f64, h: f64) -> BTreeSet<Edge> {
     let tolerance = OPEN_EDGE_TOLERANCE * w.min(h);
     let c = rect.corners(w, h);
+    let mid = |a: usize, b: usize| ((c[a].x + c[b].x) / 2.0, (c[a].y + c[b].y) / 2.0);
     [
-        (Edge::Top, c[0].y.min(c[1].y) <= tolerance),
-        (Edge::Right, c[1].x.max(c[2].x) >= w - tolerance),
-        (Edge::Bottom, c[2].y.max(c[3].y) >= h - tolerance),
-        (Edge::Left, c[0].x.min(c[3].x) <= tolerance),
+        (Edge::Top, mid(0, 1).1 <= tolerance),
+        (Edge::Right, mid(1, 2).0 >= w - tolerance),
+        (Edge::Bottom, mid(2, 3).1 >= h - tolerance),
+        (Edge::Left, mid(3, 0).0 <= tolerance),
     ]
     .into_iter()
     .filter_map(|(edge, open)| open.then_some(edge))
@@ -215,11 +217,15 @@ mod tests {
         assert_eq!(open_edges(&PageRect::FULL, w, h), Edge::ALL.into_iter().collect());
         let inside = PageRect { x: 0.5, y: 0.5, width: 0.8, height: 0.8, angle: 2.0 };
         assert!(open_edges(&inside, w, h).is_empty());
-        // Pushed against the top-left corner, and turned so only one corner touches the top.
-        let corner = PageRect::from_rect(Rect::new(0.0, 0.002, 0.7, 0.7));
+        // Pushed against the top-left corner.
+        let corner = PageRect::from_rect(Rect::new(0.0, 0.001, 0.7, 0.7));
         assert_eq!(open_edges(&corner, w, h), BTreeSet::from([Edge::Top, Edge::Left]));
-        let turned = PageRect { angle: 1.0, ..PageRect::from_rect(Rect::new(0.2, 0.004, 0.6, 0.7)) };
+        // Turned, its top's middle at the border.
+        let turned = PageRect { angle: 1.0, ..PageRect::from_rect(Rect::new(0.2, 0.001, 0.6, 0.7)) };
         assert_eq!(open_edges(&turned, w, h), BTreeSet::from([Edge::Top]));
+        // Turned so that only a corner touches the top: inside.
+        let touching = PageRect { angle: 1.0, ..PageRect::from_rect(Rect::new(0.2, 0.004, 0.6, 0.7)) };
+        assert!(open_edges(&touching, w, h).is_empty());
     }
 
     #[test]

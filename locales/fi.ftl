@@ -91,10 +91,12 @@ page-area-hand = Asetettu käsin.
 page-area-whole = Mitään sovitettavaa ei löytynyt: koko skannaus.
 page-area-not-yet = Sovitetaan, kun sivu luetaan.
 page-area-angle = Kulma
-page-area-angle-help = Käännä aluetta: vedä sen yläpuolella olevaa pyöreää kahvaa, kirjoita asteet tai paina Optio-← ja Optio-→ (vaihtonäppäimen kanssa kokonaisin astein).
-page-area-rotate = Käännä aluetta vetämällä
-page-area-reset = Palauta tunnistettu
+page-area-angle-help = Käännä aluetta: vedä kulmaa { $key }-näppäin painettuna, kirjoita asteet tai paina { $key }-← ja { $key }-→ (vaihtonäppäimen kanssa kokonaisin astein).
+page-area-reset = Palauta
 page-area-done = Valmis
+page-area-turn-hint = Käännä vetämällä kulmaa { $key }-näppäin painettuna
+page-area-reset-help = Sovita uudelleen tunnistettuun sivuun
+page-area-done-help = Sivun alue valmis (Esc peruu muutokset)
 page-image-alt = Sivun { $number } skannaus
 image-missing-detail = Tämän sivun kuvatiedostoa ei ole kokoelman pages-kansiossa. Sivu ja sen teksti säilyvät. Palauta tiedosto tai skannaa sivu uudelleen.
 

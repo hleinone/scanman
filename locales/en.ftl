@@ -91,10 +91,12 @@ page-area-hand = Set by hand.
 page-area-whole = Nothing found to fit to: the whole scan.
 page-area-not-yet = Fitted when the page is read.
 page-area-angle = Angle
-page-area-angle-help = Turn the area: drag the round handle above it, type the degrees, or press Option-← and Option-→ (with Shift for whole degrees).
-page-area-rotate = Drag to turn the area
-page-area-reset = Reset to Detected
+page-area-angle-help = Turn the area: drag a corner with { $key } held, type the degrees, or press { $key }-← and { $key }-→ (with Shift for whole degrees).
+page-area-reset = Reset
 page-area-done = Done
+page-area-turn-hint = Drag a corner with { $key } held to turn
+page-area-reset-help = Fit to the detected page again
+page-area-done-help = Done editing the page area (Esc cancels the changes)
 page-image-alt = Scan of page { $number }
 image-missing-detail = The image file of this page isn't in the set's pages folder. The page and its text are kept. Put the file back, or rescan the page.
 

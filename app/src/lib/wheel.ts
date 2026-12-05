@@ -43,3 +43,5 @@ export function wheelAction(e: WheelInput): WheelAction {
 
 /** The key held to zoom: ⌘ on a Mac, Ctrl elsewhere. */
 export const zoomKey = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘" : "Ctrl";
+/** The key held to turn the page area by dragging a corner: Option on a Mac. */
+export const turnKey = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌥" : "Alt";

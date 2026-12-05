@@ -2,11 +2,11 @@
   // The page, to pan and zoom: the straightened inside of its area on the scan, as reading
   // sees it, with a mark along each side where the page check found text or ink running into
   // it (the worst issue not dismissed there). "Page Area" shows the whole scan instead, with
-  // the area on it to move, resize and turn.
+  // the area on it to resize and turn (a corner dragged with Option held turns it).
   import { onMount } from "svelte";
   import type { EdgeMarks, PageFit, PageRect } from "./api";
   import { t } from "./i18n";
-  import { wheelAction, zoomKey } from "./wheel";
+  import { turnKey, wheelAction, zoomKey } from "./wheel";
 
   let {
     src, alt, edges, rect, fit, onrect, onreset,
@@ -180,6 +180,29 @@
     return { cx: centre.x, cy: centre.y, w: d[0] + d[1], h: d[2] + d[3], angle };
   }
 
+  /** The area when editing started, which Esc goes back to. */
+  let before: { rect: PageRect; hand: boolean } | null = null;
+
+  /** Stops editing and puts the area back as it was: by hand as it was set, else fitted again. */
+  function cancelEditing() {
+    clearTimeout(saveTimer);
+    const was = before;
+    setEditing(false);
+    if (!was) return;
+    const r = pending ? toRect(pending) : rect;
+    const same = (["x", "y", "width", "height", "angle"] as const).every((k) => Math.abs(r[k] - was.rect[k]) < 1e-6);
+    if (same) return;
+    pending = null;
+    if (was.hand) onrect(was.rect); else onreset();
+  }
+
+  /** Stops editing, saving a turn typed or keyed in and not saved yet. */
+  function finishEditing() {
+    clearTimeout(saveTimer);
+    if (pending) commit(pending);
+    setEditing(false);
+  }
+
   /** Changed here and not saved yet (or saved, until the new rectangle comes back). */
   let pending = $state<Box | null>(null);
   $effect(() => {
@@ -195,6 +218,7 @@
    * the tighter limit once editing stops. */
   function setEditing(on: boolean) {
     if (on === editing) return;
+    if (on) before = { rect, hand: fit === "hand" };
     // The point in the middle of the view stays there, in the page or on the scan.
     const middle = { x: box.clientWidth / 2, y: box.clientHeight / 2 };
     let at = { x: (middle.x - view.x) / view.scale, y: (middle.y - view.y) / view.scale };
@@ -250,7 +274,7 @@
     return { x: (p.x - view.x) / view.scale, y: (p.y - view.y) / view.scale };
   }
 
-  type Grip = "move" | "rotate" | { corner: number } | { side: number };
+  type Grip = "rotate" | { corner: number } | { side: number };
   // Every move works from where the drag started, so the rectangle stays under the pointer
   // and a turn that pulls it in at the scan's edge springs back when turned back.
   let drag:
@@ -265,6 +289,8 @@
     // it twice, once from the handle and once bubbled.
     box.setPointerCapture(e.pointerId);
     const p = local(e);
+    // A corner dragged with Option (Alt) held turns the area around its centre.
+    if (grip && typeof grip === "object" && "corner" in grip && e.altKey) grip = "rotate";
     if (grip && shown) {
       drag = { kind: "rect", grip, from: toImage(p), start: { ...shown }, moved: false, last: p, fine: e.shiftKey };
       if (!scrolling) { scrolling = true; requestAnimationFrame(edgeScroll); }
@@ -317,7 +343,6 @@
     const c = { x: start.cx, y: start.cy };
     const d = minus(to, from);
     const min = 0.05 * Math.min(natural.w, natural.h);
-    if (grip === "move") return { ...start, cx: start.cx + d.x, cy: start.cy + d.y };
     if (grip === "rotate") {
       const a0 = Math.atan2(from.y - c.y, from.x - c.x), a1 = Math.atan2(to.y - c.y, to.x - c.x);
       let angle = start.angle + ((a1 - a0) * 180) / Math.PI;
@@ -361,11 +386,18 @@
     saveTimer = setTimeout(() => commit(b), 500);
   }
 
+  /** Option (Alt) is held: corners turn the area. */
+  let turning = $state(false);
+  function modifiers(e: KeyboardEvent) {
+    turning = e.altKey;
+  }
+
   function key(e: KeyboardEvent) {
+    modifiers(e);
     if (!editing || !shown) return;
     const target = e.target instanceof Element ? e.target : null;
     if (target?.closest("input, textarea, [contenteditable='true'], .cm-editor")) return;
-    if (e.key === "Escape") { setEditing(false); return; }
+    if (e.key === "Escape") { cancelEditing(); return; }
     // Option (Alt) + ←/→ turns by a tenth of a degree; with Shift, by a whole one.
     if (!e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
     e.preventDefault();
@@ -408,12 +440,6 @@
     const q = shownCorners[(i + 1) % 4];
     return { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
   }));
-  const rotateHandle = $derived.by(() => {
-    if (!shown) return null;
-    const [, v] = axes(shown.angle);
-    const top = sideMids[0];
-    return top ? { from: top, at: { x: top.x - v.x * px(30), y: top.y - v.y * px(30) } } : null;
-  });
   const sideCursor = (side: number) => (side % 2 === 0 ? "ns-resize" : "ew-resize");
   const cornerCursor = (corner: number) => (corner % 2 === 0 ? "nwse-resize" : "nesw-resize");
 
@@ -427,7 +453,7 @@
   const angleText = $derived(shown ? (Math.round(shown.angle * 10) / 10).toString() : "0");
 </script>
 
-<svelte:window onkeydown={key} />
+<svelte:window onkeydown={key} onkeyup={modifiers} onblur={() => (turning = false)} />
 
 <div class="scan" bind:this={box} onwheel={wheel} onpointerdown={(e) => down(e)} onpointermove={move} onpointerup={up}
   ondblclick={() => (fitMode === "page" ? fitWidth() : fitPage())} role="presentation" title={t("scan-view-help", { key: zoomKey })}>
@@ -447,21 +473,15 @@
           <line class="mark {m.severity}" x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke-width={px(thickness)} />
         {/each}
         {#if editing}
-          <polygon class="area" points={shownCorners.map((p) => `${p.x},${p.y}`).join(" ")} stroke-width={px(1.5)}
-            onpointerdown={(e) => down(e, "move")} role="presentation" />
-          {#if rotateHandle}
-            <line class="stem" x1={rotateHandle.from.x} y1={rotateHandle.from.y} x2={rotateHandle.at.x} y2={rotateHandle.at.y}
-              stroke-width={px(1.5)} />
-            <circle class="handle rotate" cx={rotateHandle.at.x} cy={rotateHandle.at.y} r={px(7)} stroke-width={px(1.5)}
-              onpointerdown={(e) => down(e, "rotate")} role="presentation"><title>{t("page-area-rotate")}</title></circle>
-          {/if}
+          <polygon class="area" points={shownCorners.map((p) => `${p.x},${p.y}`).join(" ")} stroke-width={px(1.5)} />
           {#each sideMids as p, side}
             <rect class="handle" x={p.x - px(5)} y={p.y - px(5)} width={px(10)} height={px(10)} stroke-width={px(1.5)}
               style="cursor: {sideCursor(side)}" onpointerdown={(e) => down(e, { side })} role="presentation" />
           {/each}
           {#each shownCorners as p, corner}
             <circle class="handle" cx={p.x} cy={p.y} r={px(7)} stroke-width={px(1.5)}
-              style="cursor: {cornerCursor(corner)}" onpointerdown={(e) => down(e, { corner })} role="presentation" />
+              style="cursor: {turning ? 'grab' : cornerCursor(corner)}" onpointerdown={(e) => down(e, { corner })}
+              role="presentation"><title>{t("page-area-turn-hint", { key: turnKey })}</title></circle>
           {/each}
         {/if}
       </svg>
@@ -471,13 +491,15 @@
   {#if editing}
     <div class="area-tools" bind:this={areaBar} role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
       <span class="fit" class:check={fit === "text"}>{fitText}</span>
-      <label class="angle" title={t("page-area-angle-help")}>
+      <label class="angle" title={t("page-area-angle-help", { key: turnKey })}>
         {t("page-area-angle")}
         <input type="number" step="0.1" min="-45" max="45" value={angleText}
           onchange={(e) => turnTo(parseFloat((e.currentTarget as HTMLInputElement).value))} />°
       </label>
-      <button class="plain" onclick={() => { pending = null; onreset(); }}>{t("page-area-reset")}</button>
-      <button class="primary" onclick={() => setEditing(false)}>{t("page-area-done")}</button>
+      <span class="hint">{t("page-area-turn-hint", { key: turnKey })}</span>
+      <button class="reset" title={t("page-area-reset-help")} onclick={() => { clearTimeout(saveTimer); pending = null; onreset(); }}>
+        {t("page-area-reset")}
+      </button>
     </div>
   {/if}
 
@@ -486,10 +508,13 @@
     <button class="plain" class:on={fitMode === "width"} onclick={fitWidth}>{t("fit-width")}</button>
     <span title={t("scan-view-help", { key: zoomKey })}>{Math.round(view.scale * 100)} %</span>
     <span class="divider"></span>
-    <button class="plain" class:on={editing} class:check={fit === "text" && !editing} title={fitText} disabled={!shown}
-      onclick={() => setEditing(!editing)}>
-      {t("page-area")}{#if fit === "text" && !editing}&nbsp;⚠︎{/if}
-    </button>
+    {#if editing}
+      <button class="primary done" title={t("page-area-done-help")} onclick={finishEditing}>{t("page-area-done")}</button>
+    {:else}
+      <button class="plain" class:check={fit === "text"} title={fitText} disabled={!shown} onclick={() => setEditing(true)}>
+        {t("page-area")}{#if fit === "text"}&nbsp;⚠︎{/if}
+      </button>
+    {/if}
   </div>
 </div>
 
@@ -501,13 +526,12 @@
   img { transform-origin: 0 0; max-width: none; }
   .clip { position: absolute; inset: 0; overflow: hidden; }
   svg { overflow: visible; pointer-events: none; }
-  svg.editing .area, svg.editing .handle { pointer-events: all; }
+  svg.editing .handle { pointer-events: all; }
   .outside { fill: rgba(40, 40, 46, 0.38); }
   svg.editing .outside { fill: rgba(40, 40, 46, 0.5); }
-  .area { fill: rgba(31, 111, 214, 0.06); stroke: var(--accent); cursor: move; }
-  .stem { stroke: var(--accent); }
+  .area { fill: rgba(31, 111, 214, 0.06); stroke: var(--accent); }
+  svg.editing .area { pointer-events: none; }
   .handle { fill: white; stroke: var(--accent); }
-  .handle.rotate { cursor: grab; fill: var(--accent-soft); }
   .mark { stroke-linecap: round; }
   .mark.warning { stroke: var(--warning); }
   .mark.error { stroke: var(--error); }
@@ -520,7 +544,9 @@
   .tools .divider { width: 1px; height: 16px; background: var(--line); margin: 0 4px 0 8px; }
   .tools .on { color: var(--accent); font-weight: 600; }
   .tools .check { color: var(--warning); }
-  .fit { color: var(--muted); }
+  .fit, .hint { color: var(--muted); }
+  .hint { font-size: 0.92em; }
+  .tools .done { padding: 3px 10px; }
   .fit.check { color: var(--warning); }
   .angle { display: flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--muted); }
   .angle input { width: 52px; font: inherit; padding: 2px 4px; border: 1px solid var(--line); border-radius: 5px; text-align: right; }

@@ -285,7 +285,7 @@ impl DocumentSet {
     }
 
     /// Sets the page's rectangle on its `size` (pixels) scan, kept inside it. Returns whether
-    /// it changed: then the page needs reading again.
+    /// it changed: then its check is forgotten and the page needs reading again.
     pub fn set_crop(&mut self, id: Uuid, crop: PageRect, size: (u32, u32)) -> Result<bool> {
         let index = self.index(id).ok_or(Error::NoPage(id))?;
         let page = &mut self.manifest.pages[index];
@@ -294,16 +294,20 @@ impl DocumentSet {
             return Ok(false);
         }
         page.crop = Some(crop);
+        // Its warnings were for the old area; the new ones come with the next reading.
+        page.check = None;
         self.save()?;
         Ok(true)
     }
 
-    /// Forgets the hand-set and the fitted rectangle, so the next reading fits it again.
+    /// Forgets the hand-set and the fitted rectangle (and the check made with them), so the
+    /// next reading fits it again.
     pub fn reset_crop(&mut self, id: Uuid) -> Result<()> {
         let index = self.index(id).ok_or(Error::NoPage(id))?;
         let page = &mut self.manifest.pages[index];
         page.crop = None;
         page.fitted = None;
+        page.check = None;
         self.save()
     }
 
@@ -552,7 +556,9 @@ pub(crate) mod tests {
         let id = set.add_page(&f.scan("a.png"), Transfer::Move).unwrap();
         let size = (1000, 1400);
         let wanted = PageRect { x: 0.1, y: 0.5, width: 0.4, height: 0.5, angle: 0.0 };
+        set.update_page(id, |p| p.check = Some(PageCheck::default())).unwrap();
         assert!(set.set_crop(id, wanted, size).unwrap());
+        assert!(set.page(id).unwrap().check.is_none(), "the old area's warnings go");
         let kept = set.page(id).unwrap().crop.unwrap();
         assert!((kept.x - 0.15).abs() < 1e-9 && (kept.width - 0.3).abs() < 1e-9, "{kept:?}");
         assert!(!set.set_crop(id, kept, size).unwrap(), "unchanged");
