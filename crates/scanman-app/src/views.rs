@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use scanman_core::geometry::{PageRect, Point, Rect};
 use scanman_core::model::{Edge, IssueKind, Severity};
+use scanman_core::stage::SetStage;
 
 /// A set is known by its folder's name inside the library.
 pub type SetId = String;
@@ -65,6 +66,48 @@ pub struct SetView {
     pub pages: Vec<PageRow>,
     /// Pages Claude is reading or that wait in Improve All's queue.
     pub ai_left: usize,
+    /// Pages (scan, check, read) or Finishing (the combined document).
+    pub stage: SetStage,
+    /// The pages have been combined into the document text: their texts are edited there.
+    pub combined: bool,
+    /// Every page is read and fine (or its warnings dismissed): ready for Finishing.
+    pub all_checked: bool,
+    /// Once combined: how the document text and the pages differ, and what can be undone.
+    pub document: Option<DocumentState>,
+}
+
+/// The combined document's state against the pages, for the banners in Finishing.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentState {
+    /// Pages added after combining, not in the document text yet.
+    pub new_pages: usize,
+    /// Pages removed after combining whose text is still in the document.
+    pub removed_pages: usize,
+    /// The pages were moved after combining.
+    pub order_changed: bool,
+    /// The last whole-document change, while it can be undone.
+    pub undo: Option<DocumentAction>,
+}
+
+/// A change to the whole document text, undone in one step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DocumentAction {
+    CombineAgain,
+    AddToDocument,
+    RemoveFromDocument,
+    ReorderDocument,
+    FillGaps,
+}
+
+/// The combined document text (with typing not saved yet) and its pages.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentView {
+    pub text: String,
+    /// Marker line N is page `pages[N - 1]`'s; the text before the first marker is page 1's.
+    pub pages: Vec<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -121,6 +164,9 @@ pub struct PageDetail {
     pub edges: EdgeMarks,
     /// What the editor shows: unsaved typing, else the edited text, else the recognized one.
     pub text: String,
+    /// Once combined, for a page in the document: its section of the document text, shown
+    /// read-only (the text is edited in the document).
+    pub section: Option<String>,
     /// Text corrected by hand (or taken from Claude): rescanning loses it.
     pub edited: bool,
     /// Claude's transcription, kept apart until Use AI Text: turning the page or rescanning

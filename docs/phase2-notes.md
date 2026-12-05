@@ -552,3 +552,36 @@ for the whole ⌥-drag, even off the handle.
   and accept (`accepting`). Title and source are never touched.
 - **The Details sheet and its ✦ Suggest button come in Phase 4**, with combining (Hannu's
   choice): Phase 3 builds and tests only the engine. Until then nothing calls it.
+
+# Phase 4: Finishing
+
+## (a) Pages | Finishing, combining
+
+- **The switch** is in the toolbar, next to the set's name. The stage is kept per set in the
+  application's settings (`stages`, by set id; it follows a rename and goes with a delete),
+  as the Swift version kept it per folder. A set opens in its last stage, else Finishing once
+  combined (`SetStage::initial`).
+- **Combining** asks first ("Move to Finishing?"), then joins the pages' texts line by line
+  with a marker line before each page after the first, and joins the lines into paragraphs
+  (`DocumentSet::combined_pages`; no spell checker yet: that comes with the helper in (f)).
+  A "Go to Finishing" button shows under the page list once every page is read and checked.
+- **Page markers** are kept in the text as a private-use character and the page's number,
+  shown in the editor as a grey "— Page N —" line. The cursor skips over it, and no typing,
+  deleting or pasting touches it or the line breaks around it (a CodeMirror change filter);
+  a whole-text change from the application isn't held back.
+- **After combining**, a page in the document shows its section of the document text
+  read-only in Pages, with **Edit in Document** (opens Finishing at its marker) and Fill
+  Gaps, which fills the section. A page added later is edited as before until it's added
+  (the Swift version made it read-only too, with nothing to edit it in).
+- **Finishing** shows the scan of the page the cursor is in on the left and the document
+  text on the right, with the same divider. Choosing a page in the list goes to its marker.
+  Typing is saved like a page's text (`Autosave`).
+- **Whole-document changes** (Combine Again, which always asks, Add to Document, Remove from
+  Document, Reorder Document, a section's gaps filled) keep the document before them; Undo
+  (the button, or ⌘Z when the editor has nothing left to undo) takes the last one back, up to
+  20. Typing in the text ends them: the Undo button then goes, so an undo never throws away
+  what was typed after.
+- **Banners** in Finishing say when pages were added, removed or moved after combining, each
+  with its button: all three were simple enough to do here rather than in (c).
+- **Until (c)**: Read Again, Improve with AI and Rescan of a combined page change only the
+  page's own text, and the AI compare is hidden for a page shown read-only.

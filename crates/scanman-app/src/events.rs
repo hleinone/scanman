@@ -20,6 +20,10 @@ pub enum Event {
         set: SetId,
         page: Uuid,
     },
+    /// The set's combined document text changed (not by typing in it).
+    Document {
+        set: SetId,
+    },
     /// A scan added page `page`; `select` for a set's first page.
     Scanned {
         set: SetId,
@@ -80,6 +84,8 @@ pub enum ErrorCode {
     AiCancelled,
     /// The keyring couldn't be used.
     AiKeyring,
+    /// The set's pages haven't been combined into a document yet.
+    NotCombined,
 }
 
 /// An error for the UI: a code it words in its language, the page it concerns (its number)

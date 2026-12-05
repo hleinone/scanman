@@ -1,66 +1,129 @@
 <script lang="ts">
-  // The page's text. Each change goes to the application, which saves it shortly after
-  // typing stops. Text from outside (a new reading) replaces the document only when it
-  // differs from what was typed, and starts a fresh undo history when the page changes.
+  // A page's text, or the set's document text. Each change goes to the application, which
+  // saves it shortly after typing stops. Text from outside (a new reading) replaces the
+  // document only when it differs from what was typed, and starts a fresh undo history when
+  // the page changes; a new `revision` (a whole-document change) always replaces it.
   import { onMount } from "svelte";
   import { EditorView, keymap, highlightActiveLine, placeholder } from "@codemirror/view";
-  import { EditorState } from "@codemirror/state";
-  import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+  import { EditorState, type Extension } from "@codemirror/state";
+  import { defaultKeymap, history, historyKeymap, undo } from "@codemirror/commands";
+  import { pageMarkers } from "./markers";
 
-  let { pageKey, text, empty, onchange }: { pageKey: string; text: string; empty: string; onchange: (text: string) => void } = $props();
+  let {
+    pageKey, text, empty, onchange, readonly = false, markers, oncursor, jump, revision = 0, onundo,
+  }: {
+    pageKey: string;
+    text: string;
+    empty: string;
+    onchange?: (text: string) => void;
+    readonly?: boolean;
+    /** Shows page marker lines with this label, and keeps them whole. */
+    markers?: (page: number) => string;
+    /** The page (marker number) the cursor is in, when it changes. */
+    oncursor?: (page: number) => void;
+    /** Brings this line (0-based) to the top, with the cursor at its start; `n` tells
+     * one request from the next. */
+    jump?: { line: number; n: number } | null;
+    /** Changes when the text was replaced as a whole: it's shown even while editing. */
+    revision?: number;
+    /** ⌘Z with nothing left to undo in the editor: the last whole-document change. */
+    onundo?: () => void;
+  } = $props();
 
   let host: HTMLDivElement;
   let view: EditorView | undefined;
   let shownKey = "";
+  let shownRevision = 0;
+  let shownJump = 0;
   /** Set while the document is replaced from outside, so that isn't sent back. */
   let replacing = false;
 
   function state(doc: string): EditorState {
-    return EditorState.create({
-      doc,
-      extensions: [
-        highlightActiveLine(),
-        history(),
-        keymap.of([...defaultKeymap, ...historyKeymap]),
-        EditorView.lineWrapping,
-        placeholder(empty),
-        // The webview's own spellchecker stays off; spelling comes later from our helper.
-        EditorView.contentAttributes.of({ spellcheck: "false", autocorrect: "off", autocapitalize: "off" }),
-        EditorView.updateListener.of((u) => { if (u.docChanged && !replacing) onchange(u.state.doc.toString()); }),
-        EditorView.theme({
-          "&": { height: "100%", background: "white" },
-          "&.cm-focused": { outline: "none" },
-          // Monospace, so spacing and columns in the text show as they are.
-          ".cm-scroller": {
-            fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace',
-            fontSize: "13.5px",
-            lineHeight: "1.6",
-            cursor: "text",
-          },
-          ".cm-content": { padding: "14px 18px", userSelect: "text", cursor: "text" },
-          ".cm-activeLine": { backgroundColor: "rgba(31, 111, 214, 0.06)" },
-          ".cm-placeholder": { color: "#8e8e93" },
-        }),
-      ],
-    });
+    const extensions: Extension[] = [
+      highlightActiveLine(),
+      history(),
+      keymap.of([
+        { key: "Mod-z", run: (v) => undo(v) || (onundo ? (onundo(), true) : false), preventDefault: true },
+        ...defaultKeymap,
+        ...historyKeymap,
+      ]),
+      EditorView.lineWrapping,
+      placeholder(empty),
+      EditorState.readOnly.of(readonly),
+      EditorView.editable.of(!readonly),
+      // The webview's own spellchecker stays off; spelling comes later from our helper.
+      EditorView.contentAttributes.of({ spellcheck: "false", autocorrect: "off", autocapitalize: "off" }),
+      EditorView.updateListener.of((u) => { if (u.docChanged && !replacing) onchange?.(u.state.doc.toString()); }),
+      EditorView.theme({
+        "&": { height: "100%", background: readonly ? "#fafafb" : "white" },
+        "&.cm-focused": { outline: "none" },
+        // Monospace, so spacing and columns in the text show as they are.
+        ".cm-scroller": {
+          fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace',
+          fontSize: "13.5px",
+          lineHeight: "1.6",
+          cursor: "text",
+        },
+        ".cm-content": { padding: "14px 18px", userSelect: "text", cursor: "text" },
+        ".cm-activeLine": { backgroundColor: readonly ? "transparent" : "rgba(31, 111, 214, 0.06)" },
+        ".cm-placeholder": { color: "#8e8e93" },
+        ".cm-page-marker": { color: "#8e8e93", fontFamily: "-apple-system, system-ui, sans-serif", fontSize: "12px",
+          letterSpacing: "0.02em", userSelect: "none" },
+        ".cm-page-marker-line": { textAlign: "center", backgroundColor: "#f2f2f5" },
+      }),
+    ];
+    if (markers) extensions.push(pageMarkers(markers, oncursor));
+    return EditorState.create({ doc, extensions });
+  }
+
+  /** The whole text replaced from outside, the cursor kept where it was if it still fits. */
+  function replace(incoming: string, fresh: boolean) {
+    if (!view) return;
+    const head = Math.min(view.state.selection.main.head, incoming.length);
+    replacing = true;
+    if (fresh) {
+      const scroll = view.scrollDOM.scrollTop;
+      view.setState(state(incoming));
+      view.dispatch({ selection: { anchor: head } });
+      view.scrollDOM.scrollTop = scroll;
+    } else {
+      // Not held back by the markers' protection: this is the application's text.
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: incoming }, filter: false });
+    }
+    replacing = false;
   }
 
   $effect(() => {
-    const key = pageKey, incoming = text;
+    const key = pageKey, incoming = text, rev = revision;
     if (!view) return;
     if (key !== shownKey) {
       shownKey = key;
+      shownRevision = rev;
       view.setState(state(incoming));
+    } else if (rev !== shownRevision) {
+      shownRevision = rev;
+      if (incoming !== view.state.doc.toString()) replace(incoming, true);
     } else if (incoming !== view.state.doc.toString() && !view.hasFocus) {
-      replacing = true;
-      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: incoming } });
-      replacing = false;
+      replace(incoming, false);
     }
   });
 
+  function goTo(j: { line: number; n: number } | null | undefined) {
+    if (!view || !j || j.n === shownJump) return;
+    shownJump = j.n;
+    const doc = view.state.doc;
+    const line = doc.line(Math.min(Math.max(j.line + 1, 1), doc.lines));
+    view.dispatch({ selection: { anchor: line.from }, effects: EditorView.scrollIntoView(line.from, { y: "start", yMargin: 8 }) });
+    if (!readonly) view.focus();
+  }
+
+  $effect(() => goTo(jump));
+
   onMount(() => {
     shownKey = pageKey;
+    shownRevision = revision;
     view = new EditorView({ parent: host, state: state(text) });
+    goTo(jump);
     return () => view?.destroy();
   });
 </script>

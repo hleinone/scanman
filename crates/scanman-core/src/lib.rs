@@ -21,6 +21,7 @@ pub mod page_check;
 pub mod recognized_text;
 pub mod scan_rows;
 pub mod set;
+pub mod set_document;
 pub mod stage;
 pub mod tables;
 pub mod text;

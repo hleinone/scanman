@@ -298,3 +298,52 @@ ai-fill-gaps = Käytä ja täytä aukot ({ $count })
 ai-fill-gaps-help = Käytä tekoälyn tekstiä sivun tekstinä ja täytä sanat, jotka Claude merkitsi [?]
 
 split-help = Vedä muuttaaksesi skannauksen ja tekstin leveyksiä. Kaksoisosoitus tasaa leveydet.
+
+# Stages and the document text (Finishing)
+stage-label = Vaihe
+stage-pages = Sivut
+stage-finishing = Viimeistely
+stage-pages-help = Skannaa, tarkista ja lue sivut.
+stage-finishing-help = Sivut yhdistettynä yhdeksi asiakirjan tekstiksi, jossa rakenne laitetaan kohdalleen, kirjoitusvirheet korjataan ja asiakirja viedään.
+stage-continue = Siirry viimeistelyyn
+stage-continue-help = Kaikki sivut on luettu ja tarkistettu: yhdistä ne yhdeksi asiakirjan tekstiksi
+combine-title = Siirrytäänkö viimeistelyyn?
+combine-detail = Sivut yhdistetään yhdeksi asiakirjan tekstiksi. Tästä eteenpäin tekstiä muokataan Viimeistelyssä, ja sivujen tekstit Sivut-vaiheessa ovat vain luettavia.
+combine-confirm = Yhdistä ja jatka
+combine-again-title = Yhdistetäänkö sivut uudelleen?
+combine-again-detail = Asiakirjan teksti tehdään uudelleen sivuista. Kaikki asiakirjan tekstiin tekemäsi muutokset (otsikot, kappaleet, kuvat, korjaukset) korvataan. Kumoa (⌘Z) tuo ne takaisin.
+document-title = Asiakirjan teksti
+document-empty = Asiakirjan teksti on tyhjä.
+document-page-marker = — Sivu { $number } —
+document-markers-help = Harmaat ”— Sivu —” -rivit merkitsevät, mistä kukin skannattu sivu alkaa. Tekstistä tehdyistä vienneistä ne jätetään pois.
+document-page-not-in = ei vielä asiakirjan tekstissä
+document-combine-again = Yhdistä uudelleen
+document-combine-again-help = Tee asiakirjan teksti uudelleen sivujen teksteistä. Kysyy ensin; Kumoa palauttaa entisen tekstin.
+document-undo-help = Kumoa viimeisin koko asiakirjan tekstiin tehty muutos (⌘Z). Tekstiin kirjoittaminen päättää sen.
+document-undo-combine-again = Kumoa uudelleen yhdistäminen
+document-undo-add = Kumoa asiakirjaan lisääminen
+document-undo-remove = Kumoa asiakirjasta poistaminen
+document-undo-reorder = Kumoa asiakirjan järjestäminen
+document-undo-fill-gaps = Kumoa aukkojen täyttö
+document-new-pages = { $count ->
+    [one] 1 uusi sivu ei ole vielä asiakirjassa
+   *[other] { $count } uutta sivua ei ole vielä asiakirjassa
+}
+document-add = Lisää asiakirjaan
+document-add-help = Lisää uusien sivujen tekstit asiakirjan tekstiin, kukin edeltävän sivunsa jälkeen sivumerkintöineen. Kumoa (⌘Z) poistaa ne taas.
+document-removed-pages = { $count ->
+    [one] 1 poistetun sivun teksti on yhä asiakirjassa
+   *[other] { $count } poistetun sivun teksti on yhä asiakirjassa
+}
+document-remove = Poista asiakirjasta
+document-remove-help = Poista poistettujen sivujen osuudet sivumerkintöineen asiakirjan tekstistä. Kumoa (⌘Z) palauttaa ne.
+document-order-changed = Sivujen järjestys on muuttunut yhdistämisen jälkeen
+document-reorder = Järjestä asiakirja
+document-reorder-help = Järjestä sivujen osuudet asiakirjan tekstissä sivujen uuteen järjestykseen ja numeroi sivumerkinnät uudelleen. Kumoa (⌘Z) palauttaa entisen järjestyksen.
+section-caption = vain luettava: muokataan asiakirjan tekstissä
+section-help = Tekstiä muokataan nyt asiakirjan tekstissä. Tämä on tämän sivun osuus siitä.
+section-empty = Tällä sivulla ei ole omaa osuutta asiakirjan tekstissä: sen sivumerkintä on poistettu, joten sen teksti on edeltävän sivun osuudessa.
+section-fill-gaps-help = Täytä [?]-merkityt sanat tämän sivun osuudessa asiakirjan tekstiä; skannauksesta näytetään vastaava kohta
+edit-in-document = Muokkaa asiakirjassa
+edit-in-document-help = Avaa asiakirjan teksti tämän sivun kohdalta
+error-not-combined = Sivuja ei ole vielä yhdistetty asiakirjan tekstiksi.

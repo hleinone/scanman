@@ -1,9 +1,11 @@
 //! The settings scanning needs, kept as JSON in the application's configuration folder.
 //! (The full Settings window is Phase 6.)
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use scanman_core::TextLanguage;
+use scanman_core::stage::SetStage;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -18,11 +20,20 @@ pub struct Settings {
     pub last_language: TextLanguage,
     /// The scan pane's share of the page view's width; the text pane has the rest.
     pub split: f64,
+    /// The stage each set was last in, by set id: it opens in it again.
+    pub stages: BTreeMap<String, SetStage>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { dpi: 300, color: false, scanner: None, last_language: TextLanguage::default_for_new_sets(), split: 0.5 }
+        Self {
+            dpi: 300,
+            color: false,
+            scanner: None,
+            last_language: TextLanguage::default_for_new_sets(),
+            split: 0.5,
+            stages: BTreeMap::new(),
+        }
     }
 }
 
@@ -57,6 +68,7 @@ mod tests {
             scanner: Some("x".into()),
             last_language: TextLanguage::detect(),
             split: 0.4,
+            stages: [("Kirjeet".to_owned(), SetStage::Finishing)].into(),
         };
         settings.save(&path).unwrap();
         assert_eq!(Settings::load(&path), settings);

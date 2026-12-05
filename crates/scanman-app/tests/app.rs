@@ -673,3 +673,68 @@ fn suggested_details_fill_the_empty_ones_and_the_rest_is_shown() {
     assert!(user.contains("<document>\nKirje\n\nHämeenlinna 14.3.1987"), "plain text, no heading marks: {user}");
     assert_eq!(h.app.accept_details_suggestion(&set, leftover).unwrap().description, "Kirje ystävälle.");
 }
+
+#[test]
+fn finishing_combines_the_pages_and_keeps_the_document_in_step() {
+    use scanman_app::views::DocumentAction;
+    use scanman_core::stage::SetStage;
+
+    let h = Harness::new();
+    let set = h.set("Kirjeet");
+    let first = h.scan(&set);
+    let second = h.scan(&set);
+    h.wait("the pages to be read", || h.statuses(&set) == [PageStatus::Ok, PageStatus::Ok]);
+    h.app.edit_page_text(&set, first, "Hyvä Liisa,\n\nkiitos kirjees-\ntä.".into()).unwrap();
+    h.app.edit_page_text(&set, second, "# Terveiset\n\nAino".into()).unwrap();
+    let view = h.app.set_view(&set).unwrap();
+    assert_eq!((view.stage, view.combined, view.document.is_none()), (SetStage::Pages, false, true));
+    assert_eq!(h.app.document(&set).unwrap_err().code, ErrorCode::NotCombined);
+
+    // Entering Finishing combines (typing still unsaved is saved first).
+    h.app.set_stage(&set, SetStage::Finishing).unwrap();
+    let doc = h.app.document(&set).unwrap();
+    assert_eq!(doc.pages, vec![first, second]);
+    assert_eq!(doc.text, "Hyvä Liisa,\n\nkiitos kirjeestä.\n\n\u{E000}2\n\n# Terveiset\n\nAino");
+    let page = h.app.page(&set, second).unwrap();
+    assert_eq!(page.section.as_deref(), Some("# Terveiset\n\nAino"), "read-only section");
+
+    // Typing in the document, saved; the stage is kept.
+    h.app.edit_document_text(&set, doc.text.replace("Aino", "Aino Esimerkki")).unwrap();
+    h.app.flush_drafts();
+    assert!(h.app.document(&set).unwrap().text.ends_with("Aino Esimerkki"));
+    assert_eq!(h.app.set_view(&set).unwrap().stage, SetStage::Finishing);
+
+    // A page scanned later: Add to Document, and Undo.
+    let third = h.scan(&set);
+    h.wait("the page to be read", || h.statuses(&set).len() == 3 && h.statuses(&set)[2] == PageStatus::Ok);
+    let state = h.app.set_view(&set).unwrap().document.unwrap();
+    assert_eq!((state.new_pages, state.undo), (1, None));
+    assert_eq!(h.app.page(&set, third).unwrap().section, None, "not in the document: edited as before");
+    h.app.add_to_document(&set).unwrap();
+    let doc = h.app.document(&set).unwrap();
+    assert_eq!(doc.pages, vec![first, second, third]);
+    assert!(doc.text.ends_with("\u{E000}3\n\nEnsimmäinen rivi Toinen rivi\n"), "{:?}", doc.text);
+    let state = h.app.set_view(&set).unwrap().document.unwrap();
+    assert_eq!((state.new_pages, state.undo), (0, Some(DocumentAction::AddToDocument)));
+    h.app.undo_document(&set).unwrap();
+    assert_eq!(h.app.document(&set).unwrap().pages, vec![first, second]);
+
+    // Combine Again loses the typing; Undo brings it back, and typing ends Undo.
+    h.app.combine_again(&set).unwrap();
+    let doc = h.app.document(&set).unwrap();
+    assert!(!doc.text.contains("Esimerkki") && doc.pages.len() == 3);
+    h.app.undo_document(&set).unwrap();
+    assert!(h.app.document(&set).unwrap().text.contains("Esimerkki"));
+    h.app.combine_again(&set).unwrap();
+    h.app.edit_document_text(&set, "Uusi teksti".into()).unwrap();
+    assert_eq!(h.app.set_view(&set).unwrap().document.unwrap().undo, None);
+
+    // A page's section filled in; leaving for Pages keeps the document.
+    h.app.flush_drafts();
+    h.app.combine_again(&set).unwrap();
+    h.app.set_document_section(&set, second, "# Terveiset\n\nAino [korjattu]").unwrap();
+    assert_eq!(h.app.page(&set, second).unwrap().section.as_deref(), Some("# Terveiset\n\nAino [korjattu]"));
+    h.app.set_stage(&set, SetStage::Pages).unwrap();
+    let view = h.app.set_view(&set).unwrap();
+    assert_eq!((view.stage, view.combined), (SetStage::Pages, true));
+}

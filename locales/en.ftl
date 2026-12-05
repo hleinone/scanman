@@ -298,3 +298,52 @@ ai-fill-gaps = Use and Fill Gaps ({ $count })
 ai-fill-gaps-help = Use the AI text as the page's text and fill in the words Claude marked [?]
 
 split-help = Drag to change the widths of the scan and the text. Double-click for equal widths.
+
+# Stages and the document text (Finishing)
+stage-label = Stage
+stage-pages = Pages
+stage-finishing = Finishing
+stage-pages-help = Scan, check and read the pages.
+stage-finishing-help = The pages combined into one document text, to put its structure in place, fix spelling and export.
+stage-continue = Go to Finishing
+stage-continue-help = Every page is read and checked: combine them into one document text
+combine-title = Move to Finishing?
+combine-detail = The pages are combined into one document text. From now on the text is edited in Finishing, and the pages' texts in Pages are read-only.
+combine-confirm = Combine and Continue
+combine-again-title = Combine the pages again?
+combine-again-detail = The document text is made anew from the pages. Everything you have edited in the document text (headings, paragraphs, images, corrections) is replaced. Undo (⌘Z) brings it back.
+document-title = Document Text
+document-empty = The document text is empty.
+document-page-marker = — Page { $number } —
+document-markers-help = Grey “— Page —” lines mark where each scanned page starts. Exports made from the text leave them out.
+document-page-not-in = not in the document text yet
+document-combine-again = Combine Again
+document-combine-again-help = Make the document text again from the pages' texts. Asks first; Undo brings the old text back.
+document-undo-help = Undo the last change to the whole document text (⌘Z). Typing in the text ends it.
+document-undo-combine-again = Undo Combine Again
+document-undo-add = Undo Add to Document
+document-undo-remove = Undo Remove from Document
+document-undo-reorder = Undo Reorder Document
+document-undo-fill-gaps = Undo Fill Gaps
+document-new-pages = { $count ->
+    [one] 1 new page isn't in the document yet
+   *[other] { $count } new pages aren't in the document yet
+}
+document-add = Add to Document
+document-add-help = Add the new pages' texts to the document text, each after the page before it, with its page marker. Undo (⌘Z) takes them out again.
+document-removed-pages = { $count ->
+    [one] The text of 1 removed page is still in the document
+   *[other] The text of { $count } removed pages is still in the document
+}
+document-remove = Remove from Document
+document-remove-help = Remove the removed pages' sections, with their page markers, from the document text. Undo (⌘Z) brings them back.
+document-order-changed = The page order has changed since combining
+document-reorder = Reorder Document
+document-reorder-help = Put the pages' sections of the document text in the pages' new order, with their page markers numbered anew. Undo (⌘Z) puts them back.
+section-caption = read-only: edited in the document text
+section-help = The text is now edited in the document text. This is this page's section of it.
+section-empty = This page has no text of its own in the document text: its page marker was deleted, so its text is in the page before it.
+section-fill-gaps-help = Fill in the words marked [?] in this page's section of the document text, with the matching part of the scan shown
+edit-in-document = Edit in Document
+edit-in-document-help = Open the document text at this page
+error-not-combined = The pages haven't been combined into a document text yet.

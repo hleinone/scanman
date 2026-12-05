@@ -6,8 +6,8 @@
   import { listen } from "@tauri-apps/api/event";
   import {
     api, isAppError, onEvent, pageImageUrl,
-    type AppError, type AppEvent, type LanguageChoice, type PageDetail, type PageRow,
-    type ReadingView, type ScannerView, type SetId, type SetRow, type SetView,
+    type AppError, type AppEvent, type DocumentAction, type DocumentView, type LanguageChoice, type PageDetail,
+    type PageRow, type ReadingView, type ScannerView, type SetId, type SetRow, type SetStage, type SetView,
   } from "./lib/api";
   import { errorMessage, languageName, locale, megabytes, t } from "./lib/i18n";
   import { statusText } from "./lib/issues";
@@ -25,6 +25,7 @@
   import TextEditor from "./lib/TextEditor.svelte";
   import GapFiller from "./lib/GapFiller.svelte";
   import * as gaps from "./lib/gaps";
+  import { markerLineOf } from "./lib/markers";
 
   let sets = $state<SetRow[]>([]);
   let languages = $state<LanguageChoice[]>([]);
@@ -44,7 +45,9 @@
     | { kind: "removePage"; page: PageRow }
     | { kind: "rescan"; page: PageRow }
     | { kind: "useAi"; page: PageDetail; fill: boolean }
-    | { kind: "improveAll"; again: boolean };
+    | { kind: "improveAll"; again: boolean }
+    | { kind: "combine" }
+    | { kind: "combineAgain" };
   let dialog = $state<DialogState | null>(null);
   let settingsOpen = $state(false);
   /** The scan pane's share of the page view's width (the text pane has the rest). */
@@ -84,8 +87,8 @@
     void run(() => api.setSplit(split));
   }
 
-  /** Fill Gaps: the page and the text being filled. */
-  let filling = $state<{ page: PageDetail; text: string } | null>(null);
+  /** Fill Gaps: the page and the text being filled (`section`: its section of the document). */
+  let filling = $state<{ page: PageDetail; text: string; section?: boolean } | null>(null);
   /** Claude's text shown next to the page's. */
   let compare = $state(false);
   /** The page Claude was last seen reading: its text is shown for comparing once ready. */
@@ -93,6 +96,93 @@
 
   /** The page shown in each set, to come back to it. */
   const shownPages = new Map<SetId, string>();
+
+  // MARK: Finishing
+
+  /** The combined document of the set shown in Finishing. */
+  let doc = $state<{ set: SetId; view: DocumentView } | null>(null);
+  /** Goes up when the document was changed as a whole: the editor shows it even if focused. */
+  let docRevision = $state(0);
+  /** The document text as last typed (the editor's), to find page markers in. */
+  let docText = "";
+  /** Brings a line to the top of the document editor. */
+  let docJump = $state<{ line: number; n: number } | null>(null);
+  let jumps = 0;
+  /** The page the editor's cursor is in, shown in the scan pane: the list's selection
+   * follows it, and choosing a page in the list goes to its place in the text. */
+  let followed: string | null = null;
+  /** A page to go to once the document is there (Edit in Document). */
+  let pendingJump: string | null = null;
+
+  const finishing = $derived(current?.stage === "finishing" && current.combined);
+
+  async function loadDocument(whole: boolean) {
+    if (!current?.combined) { doc = null; return; }
+    const set = current.id;
+    const view = await api.document(set);
+    if (current?.id !== set) return;
+    doc = { set, view };
+    docText = view.text;
+    if (whole) docRevision++;
+    if (pendingJump) { const id = pendingJump; pendingJump = null; jumpTo(id); }
+  }
+
+  $effect(() => {
+    // Entering Finishing, or another set in it: its document.
+    if (finishing && current && doc?.set !== current.id) void run(() => loadDocument(false));
+  });
+
+  /** Goes to page `id`'s marker in the document text. */
+  function jumpTo(id: string) {
+    if (!doc) return;
+    const number = doc.view.pages.indexOf(id) + 1;
+    const line = number ? markerLineOf(docText.split("\n"), number) : null;
+    followed = id;
+    if (line !== null) docJump = { line, n: ++jumps };
+  }
+
+  /** The cursor went into marker `number`'s section: the scan shows that page. */
+  function cursorPage(number: number) {
+    const id = doc?.view.pages[number - 1];
+    if (!id || !current?.pages.some((p) => p.id === id)) return;
+    followed = id;
+    selected = id;
+    extra = [];
+  }
+
+  $effect(() => {
+    // A page chosen in the list while in Finishing: go to its place in the text.
+    if (finishing && selected && selected !== followed && doc?.set === current?.id) jumpTo(selected);
+  });
+
+  function switchStage(stage: SetStage) {
+    if (!current || stage === current.stage) return;
+    if (stage === "finishing" && !current.combined) { dialog = { kind: "combine" }; return; }
+    const set = current.id;
+    void run(() => api.setStage(set, stage));
+  }
+
+  /** From a page's read-only section in Pages to its place in the document text. */
+  function editInDocument(page: PageDetail) {
+    pendingJump = page.id;
+    followed = page.id;
+    void run(async () => {
+      await api.setStage(page.set, "finishing");
+      if (doc?.set === page.set) { pendingJump = null; jumpTo(page.id); }
+    });
+  }
+
+  function documentChange(change: (set: SetId) => Promise<void>) {
+    if (current) { const set = current.id; void run(() => change(set)); }
+  }
+
+  const undoNames: Record<DocumentAction, string> = {
+    combineAgain: "document-undo-combine-again",
+    addToDocument: "document-undo-add",
+    removeFromDocument: "document-undo-remove",
+    reorderDocument: "document-undo-reorder",
+    fillGaps: "document-undo-fill-gaps",
+  };
 
   // MARK: Errors
 
@@ -124,6 +214,9 @@
 
   async function openSet(id: SetId | null) {
     await api.flushDrafts();
+    doc = null;
+    followed = null;
+    pendingJump = null;
     if (id === null) { current = null; selected = null; extra = []; return; }
     const view = await api.openSet(id);
     current = view;
@@ -179,6 +272,12 @@
         break;
       case "page":
         if (e.set === current?.id && e.page === selected) void loadDetail();
+        break;
+      case "document":
+        if (e.set === current?.id) {
+          if (doc?.set === e.set) void run(() => loadDocument(true));
+          void loadDetail();
+        }
         break;
       case "improving":
         if (detail && e.set === detail.set && e.page === detail.id && detail.improving !== null) detail.improving = e.chars;
@@ -327,6 +426,12 @@
         case "improveAll":
           if (current) await api.improveAllWithAi(current.id, d.again);
           break;
+        case "combine":
+          if (current) await api.setStage(current.id, "finishing");
+          break;
+        case "combineAgain":
+          if (current) await api.combineAgain(current.id);
+          break;
       }
     });
   }
@@ -344,7 +449,7 @@
   }
 
   function fillGaps(page: PageDetail) {
-    filling = { page, text: page.text };
+    filling = page.section !== null ? { page, text: page.section, section: true } : { page, text: page.text };
   }
 
   async function filled(text: string) {
@@ -352,6 +457,7 @@
     filling = null;
     if (!f) return;
     await run(async () => {
+      if (f.section) { await api.setDocumentSection(f.page.set, f.page.id, text); return; }
       await api.editPageText(f.page.set, f.page.id, text);
       await api.flushDrafts();
     });
@@ -418,11 +524,23 @@
           <p class="muted">{t("no-pages-help")}</p>
         </div>
       {/if}
+      {#if current.stage === "pages" && current.allChecked && !current.combined}
+        <div class="finish">
+          <button class="primary" title={t("stage-continue-help")} onclick={() => switchStage("finishing")}>{t("stage-continue")} →</button>
+        </div>
+      {/if}
     </section>
 
     <main>
       <header class="toolbar">
         <h2 title={current.name}>{current.name}</h2>
+        <div class="stages" role="tablist" aria-label={t("stage-label")}>
+          <button role="tab" aria-selected={current.stage === "pages"} class:on={current.stage === "pages"}
+            title={t("stage-pages-help")} onclick={() => switchStage("pages")}>{t("stage-pages")}</button>
+          <button role="tab" aria-selected={current.stage === "finishing"} class:on={current.stage === "finishing"}
+            title={t("stage-finishing-help")} disabled={!current.pages.length && !current.combined}
+            onclick={() => switchStage("finishing")}>{t("stage-finishing")}</button>
+        </div>
         <label class="language" title={t("text-language-help")}>
           <span class="muted">{t("text-language")}</span>
           <LanguagePicker {languages} value={current.language} onmanage={() => (manager = {})}
@@ -435,15 +553,19 @@
           <span class="hint-inline" class:warn={downloaded.length < 2} title={detectHint}>{detectHint}</span>
         {/if}
         <div class="spacer"></div>
-        {#if current.aiLeft > 0}
+        {#if finishing}
+          <!-- Exports come in Phase 5. -->
+        {:else if current.aiLeft > 0}
           <span class="ai-progress"><span class="ai-spark">✦</span> {t("ai-queue", { count: current.aiLeft })}</span>
           <button title={t("ai-stop-help")} onclick={() => run(() => api.stopImprovingAll(current!.id))}>{t("ai-stop")}</button>
         {:else}
           <button class="ai" title={t("ai-improve-all-help")} disabled={!aiCounts.need && !aiCounts.done}
             onclick={() => (dialog = { kind: "improveAll", again: false })}>✦ {t("ai-improve-all")}</button>
         {/if}
-        <ScanButton {scanner} hasPages={current.pages.length > 0} onscan={scan} oncancel={() => run(api.cancelScan)}
-          onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} />
+        {#if !finishing}
+          <ScanButton {scanner} hasPages={current.pages.length > 0} onscan={scan} oncancel={() => run(api.cancelScan)}
+            onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} />
+        {/if}
       </header>
 
       {#each errors as error (error.id)}
@@ -453,7 +575,72 @@
         </div>
       {/each}
 
-      {#if detail && selectedRow}
+      {#if finishing}
+        {@const state = current.document}
+        <div class="page" class:splitting bind:this={pageView}
+          style:grid-template-columns="minmax(0, {split}fr) minmax(0, {1 - split}fr)">
+          <section class="scan-pane">
+            <div class="page-bar">
+              {#if detail && selectedRow}
+                {@const marker = doc ? doc.view.pages.indexOf(detail.id) + 1 : 0}
+                <StatusIcon status={detail.status} />
+                <strong>{t("page-number", { number: marker || detail.number })}</strong>
+                {#if !marker}<span class="muted status">{t("document-page-not-in")}</span>{/if}
+              {/if}
+            </div>
+            <div class="scan-area">
+              {#if detail && selectedRow && detail.status.kind !== "imageMissing"}
+                <ScanView src={pageImageUrl(detail.set, detail.id, detail.version)} alt={t("page-image-alt", { number: detail.number })}
+                  edges={null} rect={detail.rect} fit={detail.fit} areaEditable={false} onrect={() => {}} onreset={() => {}} />
+              {:else if detail}
+                <div class="placeholder"><p class="muted">{t("image-missing-detail")}</p></div>
+              {/if}
+            </div>
+          </section>
+          <section class="text-pane">
+            <div class="page-bar">
+              <strong>{t("document-title")}</strong>
+              <div class="spacer"></div>
+              {#if state?.undo}
+                <button title={t("document-undo-help")} onclick={() => documentChange(api.undoDocument)}>{t(undoNames[state.undo])}</button>
+              {/if}
+              <button title={t("document-combine-again-help")} onclick={() => (dialog = { kind: "combineAgain" })}>{t("document-combine-again")}</button>
+            </div>
+            {#if state?.newPages}
+              <div class="banner">
+                <span>{t("document-new-pages", { count: state.newPages })}</span>
+                <button title={t("document-add-help")} onclick={() => documentChange(api.addToDocument)}>{t("document-add")}</button>
+              </div>
+            {/if}
+            {#if state?.removedPages}
+              <div class="banner">
+                <span>{t("document-removed-pages", { count: state.removedPages })}</span>
+                <button title={t("document-remove-help")} onclick={() => documentChange(api.removeFromDocument)}>{t("document-remove")}</button>
+              </div>
+            {/if}
+            {#if state?.orderChanged}
+              <div class="banner">
+                <span>{t("document-order-changed")}</span>
+                <button title={t("document-reorder-help")} onclick={() => documentChange(api.reorderDocument)}>{t("document-reorder")}</button>
+              </div>
+            {/if}
+            <div class="text-area">
+              {#if doc && doc.set === current.id}
+                <TextEditor pageKey={`document/${doc.set}`} text={doc.view.text} empty={t("document-empty")}
+                  markers={(number) => t("document-page-marker", { number })} oncursor={cursorPage}
+                  jump={docJump} revision={docRevision}
+                  onundo={state?.undo ? () => documentChange(api.undoDocument) : undefined}
+                  onchange={(text) => { docText = text; const set = doc!.set; void run(() => api.editDocumentText(set, text)); }} />
+              {/if}
+            </div>
+            <p class="caption muted">{t("document-markers-help")}</p>
+          </section>
+          <div class="divider" style:left="{split * 100}%" role="separator" aria-orientation="vertical"
+            aria-valuenow={Math.round(split * 100)} title={t("split-help")}
+            onpointerdown={splitDown} onpointermove={splitMove} onpointerup={splitUp} onpointercancel={splitUp}
+            ondblclick={resetSplit}></div>
+        </div>
+      {:else if detail && selectedRow}
         <div class="page" class:splitting bind:this={pageView}
           style:grid-template-columns="minmax(0, {split}fr) minmax(0, {1 - split}fr)">
           <section class="scan-pane">
@@ -484,6 +671,21 @@
               onimprove={() => improve(detail!)} />
           </section>
           <section class="text-pane">
+            {#if detail.section !== null}
+              <div class="page-bar">
+                <strong>{t("text-title")}</strong>
+                <span class="muted status" title={t("section-help")}>{t("section-caption")}</span>
+                <div class="spacer"></div>
+                {#if gaps.count(detail.section) > 0}
+                  <button title={t("section-fill-gaps-help")} disabled={detail.status.kind === "imageMissing"}
+                    onclick={() => fillGaps(detail!)}>{t("gaps-fill", { count: gaps.count(detail.section) })}</button>
+                {/if}
+                <button class="primary" title={t("edit-in-document-help")} onclick={() => editInDocument(detail!)}>{t("edit-in-document")}</button>
+              </div>
+              <div class="text-area">
+                <TextEditor pageKey={`section/${detail.set}/${detail.id}`} text={detail.section} empty={t("section-empty")} readonly />
+              </div>
+            {:else}
             <div class="page-bar">
               <strong>{t("text-title")}</strong>
               {#if detail.detectedLanguage}
@@ -533,6 +735,7 @@
                 <TextEditor pageKey={`${detail.set}/${detail.id}`} text={detail.text} empty={t("text-empty")}
                   onchange={(text) => run(() => api.editPageText(detail!.set, detail!.id, text))} />
               </div>
+            {/if}
             {/if}
           </section>
           <div class="divider" style:left="{split * 100}%" role="separator" aria-orientation="vertical"
@@ -626,6 +829,12 @@
 {:else if dialog?.kind === "useAi"}
   <Dialog title={t("ai-use-title", { number: dialog.page.number })} detail={t("ai-use-detail")} confirm={t("ai-replace")}
     onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
+{:else if dialog?.kind === "combine"}
+  <Dialog title={t("combine-title")} detail={t("combine-detail")} confirm={t("combine-confirm")}
+    onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
+{:else if dialog?.kind === "combineAgain"}
+  <Dialog title={t("combine-again-title")} detail={t("combine-again-detail")} confirm={t("document-combine-again")}
+    confirmKind="danger" onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
 {:else if dialog?.kind === "rescan"}
   <Dialog title={t("page-rescan-title", { number: dialog.page.number })} detail={t("page-rescan-detail")} confirm={t("rescan")}
     onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
@@ -678,4 +887,13 @@
   .field span { font-weight: 600; }
   .check { display: flex; gap: 6px; align-items: center; }
   .hint { margin: 0; font-size: 12px; line-height: 1.35; }
+  .stages { display: flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; flex: none; }
+  .stages button { border: none; border-radius: 0; background: transparent; padding: 3px 12px; }
+  .stages button + button { border-left: 1px solid var(--line); }
+  .stages button.on { background: var(--accent); color: white; }
+  .finish { padding: 10px; border-top: 1px solid var(--line); display: flex; justify-content: center; }
+  .banner { display: flex; align-items: center; gap: 8px; margin: 6px 10px 0; padding: 4px 6px 4px 10px; border-radius: 6px;
+    background: var(--panel); border: 1px solid var(--line); font-size: 12px; }
+  .banner span { flex: 1; }
+  .caption { margin: 0; padding: 4px 10px 6px; font-size: 11px; border-top: 1px solid var(--line); }
 </style>

@@ -28,6 +28,7 @@ use crate::views::*;
 
 mod ai;
 mod details;
+mod document;
 mod gaps;
 
 /// Where events go (the UI adapter forwards them).
@@ -129,6 +130,10 @@ struct State {
     rows: HashMap<Uuid, (u32, PageRect, Arc<Vec<Rect>>)>,
     /// Asking Claude for details: its cancel flag.
     suggesting: Option<Arc<AtomicBool>>,
+    /// Typing in sets' document texts, not saved yet.
+    document_drafts: HashMap<SetId, Draft>,
+    /// Whole-document changes that can be undone, by set, the last one last.
+    document_undo: HashMap<SetId, Vec<document::Undo>>,
 }
 
 enum ScanMsg {
@@ -339,6 +344,8 @@ impl App {
                 failed: HashMap::new(),
                 done: 0,
                 drafts: HashMap::new(),
+                document_drafts: HashMap::new(),
+                document_undo: HashMap::new(),
                 devices: config.scanner.devices(),
                 scanner: ScannerStatus::Looking,
                 looked_long_enough: false,
@@ -527,6 +534,16 @@ impl App {
             if state.running.iter().any(|j| state.current(j.clone()).set == id) {
                 state.renamed.insert(id.to_owned(), new_id.clone());
             }
+            if let Some(draft) = state.document_drafts.remove(id) {
+                state.document_drafts.insert(new_id.clone(), draft);
+            }
+            if let Some(undo) = state.document_undo.remove(id) {
+                state.document_undo.insert(new_id.clone(), undo);
+            }
+            if let Some(stage) = state.settings.stages.remove(id) {
+                state.settings.stages.insert(new_id.clone(), stage);
+                self.save_settings(&state.settings);
+            }
         }
         drop(state);
         self.emit(Event::Library);
@@ -543,6 +560,11 @@ impl App {
         state.queue.retain(|j| !gone(j));
         state.waiting.retain(|(_, j)| !gone(j));
         state.drafts.retain(|j, _| !gone(j));
+        state.document_drafts.remove(id);
+        state.document_undo.remove(id);
+        if state.settings.stages.remove(id).is_some() {
+            self.save_settings(&state.settings);
+        }
         state.ai_queue.retain(|j| !gone(j));
         state.improving.retain(|j, i| {
             if gone(j) {
@@ -626,6 +648,23 @@ impl App {
                     },
                 })
                 .collect(),
+            stage: scanman_core::stage::SetStage::initial(state.settings.stages.get(&id).copied(), set.is_combined()),
+            combined: set.is_combined(),
+            all_checked: {
+                let reading: BTreeSet<Uuid> = set
+                    .pages()
+                    .iter()
+                    .map(|p| p.id)
+                    .filter(|&page| state.is_reading(&Job { set: id.clone(), page }))
+                    .collect();
+                set.all_pages_checked(&reading)
+            },
+            document: set.is_combined().then(|| DocumentState {
+                new_pages: set.pages_not_in_document().len(),
+                removed_pages: set.removed_pages_in_document().len(),
+                order_changed: set.page_order_changed(),
+                undo: state.document_undo.get(&id).and_then(|u| u.last()).map(|u| u.action),
+            }),
         })
     }
 
@@ -678,6 +717,7 @@ impl App {
                 .collect(),
             edges,
             text: state.drafts.get(&job).map(|d| d.text.clone()).unwrap_or_else(|| p.text()),
+            section: state.document_section(set, page),
             edited: p.edited_text.is_some() || state.drafts.get(&job).is_some_and(|d| d.text != p.recognized_text()),
             ai_text: p.ai_text.clone(),
             improving: state.improving.get(&job).map(|i| i.chars),
@@ -767,6 +807,7 @@ impl App {
                 Err(e) => self.emit(Event::Error(AppError::from(e))),
             }
         }
+        self.save_document_drafts(&mut state, now);
         drop(state);
         for job in changed {
             self.emit(Event::Page { set: job.set.clone(), page: job.page });

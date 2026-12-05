@@ -9,10 +9,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use scanman_ai::{Claude, SystemKeys};
-use scanman_app::views::{AiKeyView, LanguageChoice, PageDetail, ReadingView, ScannerView, SetId, SetRow, SetView};
+use scanman_app::views::{
+    AiKeyView, DocumentView, LanguageChoice, PageDetail, ReadingView, ScannerView, SetId, SetRow, SetView,
+};
 use scanman_app::{App, AppConfig, AppResult, Event};
 use scanman_core::bin::SystemTrash;
 use scanman_core::geometry::PageRect;
+use scanman_core::stage::SetStage;
 use scanman_ocr::{ModelStore, Tesseract};
 use tauri::http::{Request, Response, StatusCode};
 use tauri::menu::{Menu, MenuItem, MenuItemKind};
@@ -272,6 +275,53 @@ async fn use_ai_text(app: State<'_, App>, set: String, page: Uuid) -> AppResult<
     app.use_ai_text(&set, page)
 }
 
+// MARK: Finishing
+
+#[tauri::command]
+async fn set_stage(app: State<'_, App>, set: String, stage: SetStage) -> AppResult<()> {
+    app.set_stage(&set, stage)
+}
+
+#[tauri::command]
+async fn document(app: State<'_, App>, set: String) -> AppResult<DocumentView> {
+    app.document(&set)
+}
+
+#[tauri::command]
+async fn edit_document_text(app: State<'_, App>, set: String, text: String) -> AppResult<()> {
+    app.edit_document_text(&set, text)
+}
+
+#[tauri::command]
+async fn combine_again(app: State<'_, App>, set: String) -> AppResult<()> {
+    app.combine_again(&set)
+}
+
+#[tauri::command]
+async fn add_to_document(app: State<'_, App>, set: String) -> AppResult<()> {
+    app.add_to_document(&set)
+}
+
+#[tauri::command]
+async fn remove_from_document(app: State<'_, App>, set: String) -> AppResult<()> {
+    app.remove_from_document(&set)
+}
+
+#[tauri::command]
+async fn reorder_document(app: State<'_, App>, set: String) -> AppResult<()> {
+    app.reorder_document(&set)
+}
+
+#[tauri::command]
+async fn set_document_section(app: State<'_, App>, set: String, page: Uuid, text: String) -> AppResult<()> {
+    app.set_document_section(&set, page, &text)
+}
+
+#[tauri::command]
+async fn undo_document(app: State<'_, App>, set: String) -> AppResult<()> {
+    app.undo_document(&set)
+}
+
 // MARK: Images: scanman://localhost/page/<set>/<page>?v=… and /thumb/<set>/<page>?size=…&v=…
 
 fn percent_decode(s: &str) -> String {
@@ -436,6 +486,15 @@ fn main() {
             cancel_ai,
             locate_gap,
             use_ai_text,
+            set_stage,
+            document,
+            edit_document_text,
+            combine_again,
+            add_to_document,
+            remove_from_document,
+            reorder_document,
+            set_document_section,
+            undo_document,
             open_link,
         ])
         .build(tauri::generate_context!())

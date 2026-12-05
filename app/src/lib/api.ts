@@ -39,6 +39,21 @@ export interface PageRow {
   improving: boolean;
 }
 
+/** Pages (scan, check, read) or Finishing (the combined document). */
+export type SetStage = "pages" | "finishing";
+
+/** A change to the whole document text, undone in one step. */
+export type DocumentAction = "combineAgain" | "addToDocument" | "removeFromDocument" | "reorderDocument" | "fillGaps";
+
+/** The combined document against the pages, for Finishing's banners. */
+export interface DocumentState {
+  newPages: number;
+  removedPages: number;
+  orderChanged: boolean;
+  /** The last whole-document change, while it can be undone. */
+  undo: DocumentAction | null;
+}
+
 export interface SetView {
   id: SetId;
   name: string;
@@ -46,7 +61,16 @@ export interface SetView {
   pages: PageRow[];
   /** Pages Claude is reading or that wait in Improve All's queue. */
   aiLeft: number;
+  stage: SetStage;
+  /** The pages are combined into the document text, where their texts are edited. */
+  combined: boolean;
+  /** Every page is read and fine: ready for Finishing. */
+  allChecked: boolean;
+  document: DocumentState | null;
 }
+
+/** The combined document text; marker line N is page `pages[N - 1]`'s. */
+export interface DocumentView { text: string; pages: string[] }
 
 export interface IssueView {
   index: number;
@@ -70,6 +94,8 @@ export interface PageDetail {
   issues: IssueView[];
   edges: EdgeMarks;
   text: string;
+  /** Once combined, for a page in the document: its section of the document text, read-only. */
+  section: string | null;
   edited: boolean;
   /** Claude's transcription, kept apart until Use AI Text. */
   aiText: string | null;
@@ -107,13 +133,13 @@ export type ErrorCode =
   | "scannerDisconnected" | "scanFailed" | "readFailed" | "unsupportedLanguage"
   | "unsupportedScript" | "noDetectionModels" | "noDetectionLanguages" | "downloadFailed" | "imageFailed"
   | "aiNoKey" | "aiInvalidKey" | "aiForbidden" | "aiRateLimited" | "aiOverloaded" | "aiApi" | "aiConnection"
-  | "aiPageChanged" | "aiRefused" | "aiTooLong" | "aiBadResponse" | "aiCancelled" | "aiKeyring";
+  | "aiPageChanged" | "aiRefused" | "aiTooLong" | "aiBadResponse" | "aiCancelled" | "aiKeyring" | "notCombined";
 
-/** AI assist's key: whether one is saved, and whether the Swift version's can be taken over. */
 export interface Rect { x: number; y: number; width: number; height: number }
 /** Where a gap probably is on the page area: shares, origin top-left. */
 export interface GapLocation { row: Rect; focus: { x: number; y: number }; approximate: boolean }
 
+/** AI assist's key: whether one is saved. */
 export interface AiKeyView { saved: boolean }
 
 export interface AppError { code: ErrorCode; page: number | null; detail: string }
@@ -122,6 +148,7 @@ export type AppEvent =
   | { type: "library" }
   | { type: "set"; set: SetId }
   | { type: "page"; set: SetId; page: string }
+  | { type: "document"; set: SetId }
   | { type: "improving"; set: SetId; page: string; chars: number }
   | { type: "scanned"; set: SetId; page: string; select: boolean }
   | ({ type: "scanner" } & ScannerView)
@@ -176,6 +203,15 @@ export const api = {
     invoke<GapLocation>("locate_gap", { set, page, text, line, column }),
   cancelAi: (set: SetId, page: string) => invoke<void>("cancel_ai", { set, page }),
   useAiText: (set: SetId, page: string) => invoke<void>("use_ai_text", { set, page }),
+  setStage: (set: SetId, stage: SetStage) => invoke<void>("set_stage", { set, stage }),
+  document: (set: SetId) => invoke<DocumentView>("document", { set }),
+  editDocumentText: (set: SetId, text: string) => invoke<void>("edit_document_text", { set, text }),
+  combineAgain: (set: SetId) => invoke<void>("combine_again", { set }),
+  addToDocument: (set: SetId) => invoke<void>("add_to_document", { set }),
+  removeFromDocument: (set: SetId) => invoke<void>("remove_from_document", { set }),
+  reorderDocument: (set: SetId) => invoke<void>("reorder_document", { set }),
+  setDocumentSection: (set: SetId, page: string, text: string) => invoke<void>("set_document_section", { set, page, text }),
+  undoDocument: (set: SetId) => invoke<void>("undo_document", { set }),
   openLink: (link: "console" | "billing" | "keys") => invoke<void>("open_link", { link }),
 };
 

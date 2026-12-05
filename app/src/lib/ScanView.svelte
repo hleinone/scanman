@@ -9,7 +9,7 @@
   import { turnKey, wheelAction, zoomKey } from "./wheel";
 
   let {
-    src, alt, edges, rect, fit, onrect, onreset,
+    src, alt, edges, rect, fit, onrect, onreset, areaEditable = true,
   }: {
     src: string;
     alt: string;
@@ -18,6 +18,8 @@
     fit: PageFit;
     onrect: (rect: PageRect) => void;
     onreset: () => void;
+    /** Page Area can be opened (not in Finishing, where only the page is shown). */
+    areaEditable?: boolean;
   } = $props();
 
   let box: HTMLDivElement;
@@ -538,10 +540,10 @@
     <button class="plain" class:on={fitMode === "page"} onclick={fitPage}>{t("fit-page")}</button>
     <button class="plain" class:on={fitMode === "width"} onclick={fitWidth}>{t("fit-width")}</button>
     <span title={t("scan-view-help", { key: zoomKey })}>{Math.round(view.scale * 100)} %</span>
-    <span class="divider"></span>
+    {#if editing || areaEditable}<span class="divider"></span>{/if}
     {#if editing}
       <button class="primary done" title={t("page-area-done-help")} onclick={finishEditing}>{t("page-area-done")}</button>
-    {:else}
+    {:else if areaEditable}
       <button class="plain" class:check={fit === "text"} title={fitText} disabled={!shown} onclick={() => setEditing(true)}>
         {t("page-area")}{#if fit === "text"}&nbsp;⚠︎{/if}
       </button>
@@ -572,6 +574,7 @@
   .area-tools { left: 50%; top: 10px; transform: translateX(-50%); padding: 4px 4px 4px 10px; gap: 4px 8px; width: max-content;
     max-width: calc(100% - 20px); flex-wrap: wrap; justify-content: center; }
   .tools span { margin-left: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tools > span:last-child { margin-right: 6px; }
   .tools .divider { width: 1px; height: 16px; background: var(--line); margin: 0 4px 0 8px; }
   .tools .on { color: var(--accent); font-weight: 600; }
   .tools .check { color: var(--warning); }
