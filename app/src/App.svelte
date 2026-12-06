@@ -127,8 +127,6 @@
   /** The page the editor's cursor is in, shown in the scan pane: the list's selection
    * follows it, and choosing a page in the list goes to its place in the text. */
   let followed: string | null = null;
-  /** A page to go to once the document is there (Edit in Document). */
-  let pendingJump: string | null = null;
   let documentEditor = $state<TextEditor>();
   let preview = $state<Preview>();
   /** The document shown rendered (the text stays open underneath), and from which line. */
@@ -255,7 +253,6 @@
     docText = view.text;
     if (whole) docRevision++;
     refreshPlaces(true);
-    if (pendingJump) { const id = pendingJump; pendingJump = null; jumpTo(id); }
   }
 
   $effect(() => {
@@ -293,16 +290,6 @@
     if (stage === "finishing" && !current.combined) { dialog = { kind: "combine" }; return; }
     const set = current.id;
     void run(() => api.setStage(set, stage));
-  }
-
-  /** From a page's read-only section in Pages to its place in the document text. */
-  function editInDocument(page: PageDetail) {
-    pendingJump = page.id;
-    followed = page.id;
-    void run(async () => {
-      await api.setStage(page.set, "finishing");
-      if (doc?.set === page.set) { pendingJump = null; jumpTo(page.id); }
-    });
   }
 
   function documentChange(change: (set: SetId) => Promise<void>) {
@@ -436,7 +423,6 @@
     doc = null;
     showPreview = false;
     followed = null;
-    pendingJump = null;
     if (id === null) { current = null; selected = null; extra = []; return; }
     const view = await api.openSet(id);
     current = view;
@@ -847,6 +833,10 @@
         <div class="finish">
           <button class="primary" title={t("stage-continue-help")} onclick={() => switchStage("finishing")}>{t("stage-continue")} →</button>
         </div>
+      {:else if current.stage === "pages" && current.combined && current.pages.length}
+        <div class="finish">
+          <button title={t("document-combine-again-help")} onclick={() => (dialog = { kind: "combineAgain" })}>⟲ {t("document-combine-again")}</button>
+        </div>
       {/if}
     </section>
 
@@ -932,8 +922,6 @@
                 </div>
               {/if}
               <button class:on={showPreview} title={t("preview-help")} aria-label={t("preview")} onclick={togglePreview}>{@render label("◫", t("preview"))}</button>
-              <button title={t("document-combine-again-help")} aria-label={t("document-combine-again")}
-                onclick={() => (dialog = { kind: "combineAgain" })}>{@render label("⟲", t("document-combine-again"))}</button>
             </div>
             {#if state?.newPages}
               <div class="banner">
@@ -1037,8 +1025,6 @@
                       onclick={() => improve(detail!)}>✦ <span class="label">{t("ai-improve")}</span></button>
                   </div>
                 {/if}
-                <button class="primary" title={t("edit-in-document-help")} aria-label={t("edit-in-document")}
-                  onclick={() => editInDocument(detail!)}>{@render label("→", t("edit-in-document"))}</button>
               </div>
               <div class="text-area">
                 <TextEditor bind:this={sectionEditor} pageKey={`section/${detail.set}/${detail.id}`} text={detail.section} empty={t("section-empty")} readonly />

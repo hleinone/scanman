@@ -347,8 +347,6 @@ section-caption = vain luettava: muokataan asiakirjan tekstissä
 section-help = Tekstiä muokataan nyt asiakirjan tekstissä. Tämä on tämän sivun osuus siitä.
 section-empty = Tällä sivulla ei ole omaa osuutta asiakirjan tekstissä: sen sivumerkintä on poistettu, joten sen teksti on edeltävän sivun osuudessa.
 section-fill-gaps-help = Täytä [?]-merkityt sanat tämän sivun osuudessa asiakirjan tekstiä; skannauksesta näytetään vastaava kohta
-edit-in-document = Muokkaa asiakirjassa
-edit-in-document-help = Avaa asiakirjan teksti tämän sivun kohdalta
 error-not-combined = Sivuja ei ole vielä yhdistetty asiakirjan tekstiksi.
 
 # The editor: Find & Replace, Markdown

@@ -347,8 +347,6 @@ section-caption = read-only: edited in the document text
 section-help = The text is now edited in the document text. This is this page's section of it.
 section-empty = This page has no text of its own in the document text: its page marker was deleted, so its text is in the page before it.
 section-fill-gaps-help = Fill in the words marked [?] in this page's section of the document text, with the matching part of the scan shown
-edit-in-document = Edit in Document
-edit-in-document-help = Open the document text at this page
 error-not-combined = The pages haven't been combined into a document text yet.
 
 # The editor: Find & Replace, Markdown

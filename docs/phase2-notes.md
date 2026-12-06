@@ -967,3 +967,12 @@ with AI writes italics); a `*` with spaces on both sides, between digits or esca
 - Import Images… and Manage Languages… are no longer in the menu bar (Hannu): importing is in
   the Scan button's menu (⇧⌘I still works in the window), managing languages in Settings and
   the language picker.
+
+## Fewer buttons in Finishing
+
+- **Combine Again** moved from the document's bar to the bottom of the page list in Pages,
+  where Go to Finishing is before the pages are combined; it still asks first.
+- **Edit in Document** (the section's bar in Pages) is gone: switching to Finishing goes to the
+  page chosen in the list anyway.
+- **Details** sits next to Export in the toolbar; **Add Image** is gone (Add Image Area does
+  the same).
