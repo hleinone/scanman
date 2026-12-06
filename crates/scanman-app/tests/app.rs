@@ -989,4 +989,10 @@ fn exports_go_into_one_folder_named_after_the_title() {
     let info = h.app.export_info(&set).unwrap();
     assert_eq!(info.formats, [Format::Markdown, Format::Website]);
     assert_eq!(info.destination, out.path().to_string_lossy());
+
+    // The text as a PDF, with its image.
+    h.app.export(&set, &[Format::TextPdf], out.path(), &words).unwrap();
+    let pdf = std::fs::read(folder.join("Kirje- Liisalle.pdf")).unwrap();
+    assert!(pdf.starts_with(b"%PDF-"));
+    assert!(pdf.windows(b"/DCTDecode".len()).any(|w| w == b"/DCTDecode"), "the crop is in it");
 }

@@ -5,9 +5,11 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use image::DynamicImage;
 use scanman_core::geometry::{PageRect, Quad};
 use scanman_core::metadata::DocumentMetadata;
 use scanman_core::model::Severity;
+use scanman_export::text_pdf::{Picture, text_pdf};
 use scanman_export::{Format, Plan, Resolved, Words};
 use serde::Serialize;
 
@@ -127,6 +129,9 @@ impl App {
     }
 }
 
+/// The longest side of an image in the text's PDF, in pixels.
+const PDF_IMAGE_SIDE: u32 = 1800;
+
 /// Writes every chosen format; the first failure stops it.
 fn write(source: &ExportSource, plan: &Plan, words: &Words) -> Result<(), String> {
     let failed = |what: &Path, e: &dyn std::fmt::Display| format!("{}: {e}", what.display());
@@ -138,15 +143,18 @@ fn write(source: &ExportSource, plan: &Plan, words: &Words) -> Result<(), String
         .into_iter()
         .filter(|(_, r)| source.pages[r.page].image.is_some())
         .collect();
+    let cut = if resolved.is_empty() { Vec::new() } else { crops(source, &resolved)? };
     if let Some(images) = plan.images_folder() {
         // Only this export's crops: earlier ones may be of areas since removed.
         if images.exists() {
             std::fs::remove_dir_all(&images).map_err(|e| failed(&images, &e))?;
         }
-        if !resolved.is_empty() {
+        if !cut.is_empty() {
             std::fs::create_dir_all(&images).map_err(|e| failed(&images, &e))?;
         }
-        for (path, jpeg) in crops(source, &resolved, &images)? {
+        for (id, picture, from) in &cut {
+            let path = images.join(&resolved[id].file_name);
+            let jpeg = scanman_image::jpeg(picture, 90, from).map_err(|e| e.to_string())?;
             std::fs::write(&path, jpeg).map_err(|e| failed(&path, &e))?;
         }
     }
@@ -161,33 +169,46 @@ fn write(source: &ExportSource, plan: &Plan, words: &Words) -> Result<(), String
                 scanman_export::website::html(&source.text, &resolved, &source.metadata, &words.default_caption)
                     .into_bytes()
             }
-            Format::TextPdf | Format::ScansPdf => return Err(format!("{format:?} isn't there yet")),
+            Format::TextPdf => {
+                let mut pictures = BTreeMap::new();
+                for (id, picture, from) in &cut {
+                    // Enough for print at the size the PDF shows it, without the scan's bulk.
+                    let small = if picture.width().max(picture.height()) > PDF_IMAGE_SIDE {
+                        picture.resize(PDF_IMAGE_SIDE, PDF_IMAGE_SIDE, image::imageops::FilterType::Lanczos3)
+                    } else {
+                        picture.clone()
+                    };
+                    let jpeg = scanman_image::jpeg(&small, 85, from).map_err(|e| e.to_string())?;
+                    pictures.insert(id.clone(), Picture { jpeg, width: small.width(), height: small.height() });
+                }
+                text_pdf(&source.text, &resolved, &pictures, &source.metadata, words)?
+            }
+            Format::ScansPdf => return Err(format!("{format:?} isn't there yet")),
         };
         std::fs::write(&file, bytes).map_err(|e| failed(&file, &e))?;
     }
     Ok(())
 }
 
-/// The resolved areas cut out of their straightened pages as JPEGs, each page loaded once.
+/// The resolved areas cut out of their straightened pages, by area id, with the file each
+/// came from; each page is loaded once.
 fn crops(
     source: &ExportSource,
     resolved: &BTreeMap<String, Resolved>,
-    folder: &Path,
-) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
-    let mut by_page: BTreeMap<usize, Vec<(&str, &Resolved)>> = BTreeMap::new();
+) -> Result<Vec<(String, DynamicImage, PathBuf)>, String> {
+    let mut by_page: BTreeMap<usize, Vec<&str>> = BTreeMap::new();
     for (id, r) in resolved {
-        by_page.entry(r.page).or_default().push((id, r));
+        by_page.entry(r.page).or_default().push(id);
     }
     let mut out = Vec::new();
-    for (index, items) in by_page {
+    for (index, ids) in by_page {
         let page = &source.pages[index];
         let Some(path) = &page.image else { continue };
         let image = scanman_image::load(path).map_err(|e| e.to_string())?;
         let straight = scanman_image::straighten(&image, page.rect);
-        for (id, r) in items {
+        for id in ids {
             let Some((_, quad)) = page.figures.iter().find(|(f, _)| f == id) else { continue };
-            let picture = scanman_image::figure_image(&straight, quad);
-            out.push((folder.join(&r.file_name), scanman_image::jpeg(&picture, 90, path).map_err(|e| e.to_string())?));
+            out.push((id.to_owned(), scanman_image::figure_image(&straight, quad), path.clone()));
         }
     }
     Ok(out)

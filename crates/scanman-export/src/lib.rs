@@ -7,6 +7,7 @@ pub mod figures;
 pub mod markdown;
 pub mod plan;
 pub mod preview;
+pub mod text_pdf;
 pub mod website;
 
 pub use figures::{Resolved, resolve};

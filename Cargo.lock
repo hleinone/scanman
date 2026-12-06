@@ -4952,8 +4952,13 @@ name = "scanman-export"
 version = "0.1.0"
 dependencies = [
  "comrak",
+ "image",
  "scanman-core",
  "serde",
+ "typst",
+ "typst-as-lib",
+ "typst-assets",
+ "typst-pdf",
 ]
 
 [[package]]

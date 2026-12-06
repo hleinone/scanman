@@ -11,6 +11,14 @@ rust-version.workspace = true
 comrak = { version = "1", default-features = false }
 scanman-core = { path = "../scanman-core" }
 serde.workspace = true
+# The PDF from the document text, with the fonts that come with Typst.
+typst = "0.15"
+typst-as-lib = "0.18"
+typst-assets = { version = "0.15", features = ["fonts"] }
+typst-pdf = "0.15"
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 
 [lints]
 workspace = true
