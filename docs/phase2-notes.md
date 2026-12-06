@@ -998,3 +998,19 @@ with AI writes italics); a `*` with spaces on both sides, between digits or esca
 - Combine Again uses rotate-ccw and Read Again uses rotate-cw. The rotate buttons use rotate-ccw-square and rotate-cw-square.
 - They're drawn on Lucide's 24 grid with the stroke scaled to match the other icons.
 - Lucide is ISC-licensed. It's listed in About, and the licence text is in Icon.svelte.
+
+## Details: faster dates
+
+- The Calendar button opens the application's own calendar instead of the system's.
+  - Its header has ‹ › for a month back or on, and menus for the month and the year.
+  - The year menu lists every year from next year back to year 1, newest first. A scroll or a typed year gets there, so going back decades is one menu.
+  - Hannu asked for this instead of month, year and decade grids.
+- Keys:
+  - Arrows move a day or a week.
+  - PageUp/PageDown move a month, and with Shift a year.
+  - Home/End go to the week's start and end.
+  - Enter chooses.
+- Esc closes the calendar only, not the sheet. A click outside closes it without changing the date and without reaching what's under it.
+- The first day of the week comes from the system's region.
+- The day field takes the date in the UI's format: "14.3.1987" in Finnish, "Mar 14, 1987" in English. Both are read in either language, as are "14 March 1987", "March 1987" and the stored form. Early years can be written short ("14.3.50").
+- Partial dates were already there: Day, Month (month menu and year), Year (a year), or No Date. Unchanged.

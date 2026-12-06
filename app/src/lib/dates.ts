@@ -18,10 +18,17 @@ const pad = (n: number, width: number) => String(n).padStart(width, "0");
 export function storedMonth(year: number, month: number): string { return `${pad(year, 4)}-${pad(month, 2)}`; }
 export function storedYear(year: number): string { return pad(year, 4); }
 
-/** As typed in the day field: "14.3.1987". */
-export function typedDay(stored: string): string {
-  const p = parts(stored);
-  return p.precision === "day" ? `${p.day}.${p.month}.${p.year}` : "";
+/** As typed in the day field, as `displayed` shows it: "14.3.1987" in Finnish, "Mar 14, 1987"
+ * in English (`api.dateFromTyped` reads both, in either language). */
+export function typedDay(stored: string, locale: string): string {
+  return parts(stored).precision === "day" ? displayed(stored, locale) : "";
+}
+
+/** A UTC noon on a day, years 1–99 included (Date.UTC reads those as 1900–1999). */
+function utc(year: number, month: number, day: number): Date {
+  const date = new Date(Date.UTC(2000, month - 1, day, 12));
+  date.setUTCFullYear(year);
+  return date;
 }
 
 /** Month `month`'s (1–12) name standing alone in `locale`'s language ("heinäkuu", "July"). */
@@ -40,6 +47,6 @@ export function displayed(stored: string, locale: string): string {
     case "day":
       if (locale.split("-")[0] === "fi") return `${p.day}.${p.month}.${p.year}`;
       return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" })
-        .format(new Date(Date.UTC(p.year, p.month - 1, p.day, 12)));
+        .format(utc(p.year, p.month, p.day));
   }
 }

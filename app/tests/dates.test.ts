@@ -10,7 +10,10 @@ test("a stored date taken apart", () => {
   assert.equal(parts("eilen").precision, "none");
   assert.equal(storedMonth(950, 3), "0950-03");
   assert.equal(storedYear(1950), "1950");
-  assert.equal(typedDay("1987-03-14"), "14.3.1987");
+  assert.equal(typedDay("1987-03-14", "fi"), "14.3.1987");
+  assert.equal(typedDay("1987-03-14", "en"), "Mar 14, 1987");
+  assert.equal(typedDay("0050-03-14", "en"), "Mar 14, 50", "not 1950");
+  assert.equal(typedDay("1987-03", "en"), "");
 });
 
 test("shown in the UI's language", () => {

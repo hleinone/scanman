@@ -3,6 +3,7 @@
   // their text. Saved shortly after typing stops, and when the sheet closes. ✦ Suggest asks
   // Claude: empty fields are filled, and what would replace written ones is shown to use.
   import { onDestroy, onMount } from "svelte";
+  import DatePicker from "./DatePicker.svelte";
   import Icon from "./Icon.svelte";
   import { api, isAppError, type DatePrecision, type Details, type SetId, type SuggestedDetails } from "./api";
   import { displayed, monthName, parts, storedMonth, storedYear, typedDay } from "./dates";
@@ -24,7 +25,12 @@
   /** What was typed in the day or year field couldn't be read. */
   let invalid = $state("");
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
-  let picker = $state<HTMLInputElement>();
+  let calendarOpen = $state(false);
+  let calendarButton = $state<HTMLButtonElement>();
+  function closeCalendar() {
+    calendarOpen = false;
+    calendarButton?.focus();
+  }
 
   onMount(async () => {
     const view = await api.details(set);
@@ -182,13 +188,17 @@
             </select>
             {#if date.precision === "day"}
               {#key draft.date}
-                <input class="day" value={typedDay(draft.date)} placeholder="1.1.1950" aria-label={t("details-date")}
+                <input class="day" value={typedDay(draft.date, locale())} placeholder={t("details-date-placeholder")}
+                  title={t("details-date-typed-help")} aria-label={t("details-date")}
                   onchange={(e) => typedDate(e.currentTarget.value)} />
               {/key}
               <span class="picker-holder">
-                <input class="picker" type="date" tabindex="-1" aria-hidden="true" value={draft.date} bind:this={picker}
-                  onchange={(e) => { if (e.currentTarget.value && draft) { invalid = ""; draft.date = e.currentTarget.value; } }} />
-                <button title={t("details-date-pick")} onclick={() => picker?.showPicker()}>{t("details-date-calendar")}</button>
+                <button bind:this={calendarButton} title={t("details-date-pick")} aria-expanded={calendarOpen}
+                  onclick={() => (calendarOpen = !calendarOpen)}>{t("details-date-calendar")}</button>
+                {#if calendarOpen}
+                  <DatePicker value={draft.date} locale={locale()} onclose={closeCalendar}
+                    onpick={(picked) => { if (draft) { invalid = ""; draft.date = picked; } closeCalendar(); }} />
+                {/if}
               </span>
             {:else if date.precision === "month"}
               <select value={date.month} aria-label={t("details-date-month")}
@@ -261,7 +271,6 @@
   .year { width: 72px; }
   .code { width: 80px; }
   .picker-holder { position: relative; }
-  .picker { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
   .suggestion { border: 1px solid #dcc0ec; background: var(--ai-soft); border-radius: 8px; padding: 8px 10px; margin: 0 0 12px; }
   .suggestion p { margin: 0 0 4px; line-height: 1.4; }
   .suggestion-head { color: var(--ai); font-weight: 600; margin-bottom: 4px; }
