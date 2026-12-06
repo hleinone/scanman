@@ -556,7 +556,10 @@
     guides = [];
     if (drag?.kind === "rect" && drag.moved && pending) commit(pending);
     if (drag?.kind === "draw") stopDrawing(drawn && isBigEnough(drawn) ? drawn : null);
-    if (drag?.kind === "area" && drag.moved && moving) onareachange?.(moving.id, moving.quad);
+    // The last shape shown while dragging: always a usable one (an unusable step isn't shown).
+    if (drag?.kind === "area" && drag.moved && moving?.id === drag.id && moving.quad !== drag.start) {
+      onareachange?.(moving.id, moving.quad);
+    }
     if (drag?.kind === "pan" && drag.deselect && Math.hypot(drag.last.x - drag.from.x, drag.last.y - drag.from.y) < 4) {
       onareaselect?.(null);
     }

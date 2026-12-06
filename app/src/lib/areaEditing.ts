@@ -24,11 +24,13 @@ export function boundingBox(q: Quad): { x: number; y: number; width: number; hei
 
 const cross = (o: Pt, a: Pt, b: Pt) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
 
-/** Convex: every turn along the corners goes the same way. */
+/** Convex with its corners in order, as the application checks it (`Quad::is_convex`): every
+ * turn along the corners goes clockwise on screen (top-left, top-right, bottom-right,
+ * bottom-left). A mirrored area (an edge pushed past the opposite one) is convex but turns
+ * the other way, and the application refuses it. */
 export function isConvex(q: Quad): boolean {
   const p = points(q);
-  const turns = p.map((_, i) => cross(p[i], p[(i + 1) % 4], p[(i + 2) % 4]));
-  return turns.every((t) => t > 0) || turns.every((t) => t < 0);
+  return p.every((_, i) => cross(p[i], p[(i + 1) % 4], p[(i + 2) % 4]) >= 1e-9);
 }
 
 export function area(q: Quad): number {
@@ -44,10 +46,12 @@ export function contains(q: Quad, pt: Pt): boolean {
   return turns.every((t) => t >= 0) || turns.every((t) => t <= 0);
 }
 
-/** Convex and big enough. */
+/** On the page, convex with its corners in order, and big enough: the application's own rule
+ * (`figures::is_usable`), so an area shown while dragging is one that saves. */
 export function isUsable(q: Quad): boolean {
   const b = boundingBox(q);
-  return isConvex(q) && b.width >= MIN_SIZE && b.height >= MIN_SIZE && area(q) >= MIN_SIZE * MIN_SIZE;
+  const onPage = points(q).every((p) => p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1);
+  return onPage && isConvex(q) && b.width >= MIN_SIZE && b.height >= MIN_SIZE && area(q) >= MIN_SIZE * MIN_SIZE;
 }
 
 /** The part of `q` at `pt`: a corner or an edge within `grab` (the handle's size in shares of
@@ -155,6 +159,8 @@ export type Guide = [Pt, Pt];
 const toPx = (p: Pt, s: Size): Pt => ({ x: p.x * s.w, y: p.y * s.h });
 const toShare = (p: Pt, s: Size): Pt => ({ x: p.x / s.w, y: p.y / s.h });
 const DEG = Math.PI / 180;
+/** Rounding slack at the page's edges taken off. */
+const onto = (q: Quad) => quadOf(points(q).map((p) => ({ x: clamp01(p.x), y: clamp01(p.y) })));
 const onPage = (q: Quad) => points(q).every((p) => p.x >= -1e-9 && p.x <= 1 + 1e-9 && p.y >= -1e-9 && p.y <= 1 + 1e-9);
 
 /** The middle of the corners. */
@@ -203,7 +209,7 @@ export function turned(q: Quad, from: Pt, to: Pt, s: Size, snap: boolean): { qua
     }
   }
   const quad = rotated(q, by, s);
-  return onPage(quad) && isUsable(quad) ? { quad, guide } : null;
+  return onPage(quad) && isUsable(onto(quad)) ? { quad: onto(quad), guide } : null;
 }
 
 /** A place a Shift-dragged corner sticks to: a line, or the circle its neighbours see each
@@ -277,8 +283,9 @@ export function snappedCorner(q: Quad, index: number, to: Pt, s: Size, reach: nu
   held = targets.filter((x) => held.includes(x) || distanceTo(x, at) < 1e-6);
   const out = [...p];
   out[index] = at;
-  const quad = quadOf(out.map((x) => toShare(x, s)));
-  if (!onPage(quad) || !isUsable(quad)) return null;
+  const placed = quadOf(out.map((x) => toShare(x, s)));
+  const quad = onto(placed);
+  if (!onPage(placed) || !isUsable(quad)) return null;
   const guide: Guide[] = [];
   for (const x of held) {
     if (x.kind !== "right") {

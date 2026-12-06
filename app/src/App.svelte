@@ -374,6 +374,8 @@
   function report(e: unknown) {
     const error: AppError = isAppError(e) ? e : { code: "library", page: null, detail: String(e) };
     console.error(error);
+    // The same error again isn't shown twice.
+    if (errors.some((x) => x.code === error.code && x.page === error.page && x.detail === error.detail)) return;
     errors = [...errors.slice(-3), { ...error, id: ++errorIds }];
   }
 

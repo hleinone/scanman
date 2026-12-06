@@ -30,6 +30,13 @@ test("usable and drawn areas", () => {
   assert.ok(isUsable(square));
   assert.ok(!isUsable(rectQuad({ x: 0.2, y: 0.2 }, { x: 0.21, y: 0.5 })));
   assert.ok(!isUsable(quadOf([{ x: 0.1, y: 0.1 }, { x: 0.3, y: 0.3 }, { x: 0.3, y: 0.1 }, { x: 0.1, y: 0.3 }])));
+  // Mirrored (corners turning the other way): convex, but the application refuses it, so
+  // the drag doesn't show it. This was the "That image area isn't there…" banner.
+  const mirrored = quadOf([square.topRight, square.topLeft, square.bottomLeft, square.bottomRight]);
+  assert.ok(!isUsable(mirrored));
+  assert.equal(dragged(square, { kind: "edge", index: 0 }, 0, 0.5), null, "⌥ skewing the top edge past the bottom one");
+  assert.equal(dragged(square, { kind: "corner", index: 0 }, 0.6, 0), null, "a corner past its neighbour");
+  assert.ok(!isUsable(quadOf([{ x: 0.2, y: 0.2 }, { x: 1.0000001, y: 0.2 }, { x: 1, y: 0.5 }, { x: 0.2, y: 0.5 }])), "off the page");
   assert.ok(!isBigEnough(rectQuad({ x: 0.2, y: 0.2 }, { x: 0.205, y: 0.21 })), "a click");
   assert.deepEqual(rectQuad({ x: 0.5, y: 1.2 }, { x: 0.3, y: 0.4 }).bottomRight, { x: 0.5, y: 1 });
 });
