@@ -250,20 +250,39 @@ function meeting(a: Target, b: Target): Pt[] {
 
 /** Shift-dragging corner `index` to `to`: the corner moves freely but sticks, within `reach`
  * pixels, to where its angle is a right angle, where it's level with a neighbouring corner
- * and where it's plumb with one, and to where two of those meet. The guides: a line to each
- * corner it's level or plumb with, a right-angle mark at the corner. Null if it would leave
- * the page or be unusable. */
+ * and where it's plumb with one, and to where two of those meet. Past the page's edge the
+ * corner stays on the edge and sticks to those places along it: it's the corner that
+ * decides, not the pointer. The guides: a line to each corner it's level or plumb with, a
+ * right-angle mark at the corner. Null if it would be unusable. */
 export function snappedCorner(q: Quad, index: number, to: Pt, s: Size, reach: number): { quad: Quad; guide: Guide[] } | null {
   const p = points(q).map((x) => toPx(x, s));
   const a = p[(index + 3) % 4], b = p[(index + 1) % 4];
-  const t = toPx(to, s);
+  const pointer = toPx(to, s);
+  // The corner can go no further than the page's edge.
+  const t = { x: Math.min(Math.max(pointer.x, 0), s.w), y: Math.min(Math.max(pointer.y, 0), s.h) };
   const targets: Target[] = [
     { kind: "right", centre: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, radius: Math.hypot(b.x - a.x, b.y - a.y) / 2 },
     ...[a, b].flatMap((n): Target[] => [{ kind: "level", at: n.y, with: n }, { kind: "plumb", at: n.x, with: n }]),
   ];
-  const near = targets.filter((x) => distanceTo(x, t) <= reach);
+  const edges: Line[] = [];
+  if (t.x !== pointer.x) edges.push({ kind: "plumb", at: t.x, with: t });
+  if (t.y !== pointer.y) edges.push({ kind: "level", at: t.y, with: t });
   let at = t;
   let held: Target[] = [];
+  if (edges.length) {
+    // Held on an edge (or in a page corner, where it can't move): the places on it.
+    if (edges.length === 1) {
+      let best = Infinity;
+      for (const x of targets) {
+        for (const m of meeting(edges[0], x)) {
+          const d = Math.hypot(m.x - t.x, m.y - t.y);
+          if (d <= reach && d < best) { best = d; at = m; held = [x]; }
+        }
+      }
+    }
+    return placedCorner(p, index, at, targets, held, a, b, s, reach);
+  }
+  const near = targets.filter((x) => distanceTo(x, t) <= reach);
   // Two targets meeting within reach win over one.
   let best = Infinity;
   for (let i = 0; i < near.length; i++) {
@@ -279,6 +298,14 @@ export function snappedCorner(q: Quad, index: number, to: Pt, s: Size, reach: nu
     at = nearestOn(one, t);
     held = [one];
   }
+  return placedCorner(p, index, at, targets, held, a, b, s, reach);
+}
+
+/** The quad with corner `index` (of `p`, in pixels) at `at`, and the guides of the targets
+ * it holds to. */
+function placedCorner(
+  p: Pt[], index: number, at: Pt, targets: Target[], held: Target[], a: Pt, b: Pt, s: Size, reach: number,
+): { quad: Quad; guide: Guide[] } | null {
   // Also every other target the corner ended up on (level with A and plumb with B at once…).
   held = targets.filter((x) => held.includes(x) || distanceTo(x, at) < 1e-6);
   const out = [...p];

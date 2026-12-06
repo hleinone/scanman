@@ -100,8 +100,40 @@ test("a corner dragged with Shift sticks to a right angle, level and plumb", () 
   // Just beyond reach: no snap.
   const beyond = snappedCorner(q, 2, { x: 0.68, y: 0.509 }, s, reach)!;
   assert.deepEqual(beyond.quad.bottomRight, { x: 0.68, y: 0.509 });
-  // Off the page: no.
-  assert.equal(snappedCorner(q, 2, { x: 1.2, y: 0.5 }, s, reach), null);
+  // Past the page's edge the corner stays on it, and still sticks.
+  const out = snappedCorner(q, 2, { x: 1.2, y: 0.5 }, s, reach)!;
+  assert.deepEqual(out.quad.bottomRight, { x: 1, y: 0.5 });
+  assert.equal(out.guide.length, 1);
+});
+
+test("a Shift-dragged corner held on the page's edge sticks along it, wherever the pointer is", () => {
+  const s = { w: 1000, h: 1000 };
+  const near = (a: number, b: number, e = 1e-9) => Math.abs(a - b) < e;
+  const reach = 8;
+  const q = quadOf([{ x: 0, y: 0.25 }, { x: 0.5, y: 0.2 }, { x: 0.55, y: 0.6 }, { x: 0.05, y: 0.65 }]);
+  // Left edge, the pointer far out: level with the top-right corner.
+  const level = snappedCorner(q, 0, { x: -0.4, y: 0.205 }, s, reach)!;
+  assert.ok(near(level.quad.topLeft.x, 0) && near(level.quad.topLeft.y, 0.2));
+  assert.equal(level.guide.length, 1);
+  // Left edge: where the right-angle circle crosses it.
+  const right = snappedCorner(q, 0, { x: -0.4, y: 0.262 }, s, reach)!;
+  const c = right.quad.topLeft, b = q.topRight, a = q.bottomLeft;
+  const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, r = Math.hypot(b.x - a.x, b.y - a.y) / 2;
+  assert.ok(near(c.x, 0) && near(c.y, m.y - Math.sqrt(r * r - m.x * m.x)), JSON.stringify(c));
+  assert.ok(near((b.x - c.x) * (a.x - c.x) + (b.y - c.y) * (a.y - c.y), 0, 1e-12), "a right angle");
+  assert.equal(right.guide.length, 2, "the right-angle mark");
+  // Nothing near along the edge: the corner just stays on it.
+  const free = snappedCorner(q, 0, { x: -0.4, y: 0.23 }, s, reach)!;
+  assert.deepEqual(free.quad.topLeft, { x: 0, y: 0.23 });
+  assert.equal(free.guide.length, 0);
+  // Top edge, the pointer well above the page: plumb with the bottom-right corner.
+  const plumb = snappedCorner(q, 1, { x: 0.545, y: -0.4 }, s, reach)!;
+  assert.ok(near(plumb.quad.topRight.x, 0.55) && near(plumb.quad.topRight.y, 0));
+  assert.equal(plumb.guide.length, 1);
+  // Bottom edge, the pointer well below: plumb with the top-left corner.
+  const below = snappedCorner(q, 3, { x: 0.006, y: 1.5 }, s, reach)!;
+  assert.ok(near(below.quad.bottomLeft.x, 0) && near(below.quad.bottomLeft.y, 1));
+  assert.ok(below.guide.length >= 1);
 });
 
 test("without handles only the inside is the area", () => {
