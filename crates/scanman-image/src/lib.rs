@@ -14,4 +14,4 @@ pub use figure::figure_image;
 pub use file::{Error, Result, dimensions, dpi, load, rotate_file, write_png};
 pub use measure::{grayscale, measurements, tilt_degrees};
 pub use page::{fit_page, straighten};
-pub use thumbnail::ThumbnailCache;
+pub use thumbnail::{ThumbnailCache, jpeg};

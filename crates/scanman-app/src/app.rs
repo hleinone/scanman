@@ -27,10 +27,13 @@ use crate::events::{AppError, AppResult, ErrorCode, Event};
 use crate::settings::Settings;
 use crate::views::*;
 
+pub use export::{ExportInfo, ExportWarning};
+
 mod ai;
 mod areas;
 mod details;
 mod document;
+mod export;
 mod gaps;
 mod history;
 mod spelling;

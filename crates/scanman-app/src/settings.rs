@@ -2,10 +2,11 @@
 //! (The full Settings window is Phase 6.)
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use scanman_core::TextLanguage;
 use scanman_core::stage::SetStage;
+use scanman_export::Format;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -22,6 +23,10 @@ pub struct Settings {
     pub split: f64,
     /// The stage each set was last in, by set id: it opens in it again.
     pub stages: BTreeMap<String, SetStage>,
+    /// The formats last exported, for every set.
+    pub export_formats: Vec<Format>,
+    /// The folder last exported into; none until one was chosen (the set's own folder then).
+    pub export_destination: Option<PathBuf>,
 }
 
 impl Default for Settings {
@@ -33,6 +38,8 @@ impl Default for Settings {
             last_language: TextLanguage::default_for_new_sets(),
             split: 0.5,
             stages: BTreeMap::new(),
+            export_formats: vec![Format::TextPdf],
+            export_destination: None,
         }
     }
 }
@@ -69,6 +76,8 @@ mod tests {
             last_language: TextLanguage::detect(),
             split: 0.4,
             stages: [("Kirjeet".to_owned(), SetStage::Finishing)].into(),
+            export_formats: vec![Format::Markdown, Format::ScansPdf],
+            export_destination: Some("/tmp/vienti".into()),
         };
         settings.save(&path).unwrap();
         assert_eq!(Settings::load(&path), settings);

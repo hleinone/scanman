@@ -28,6 +28,7 @@
   import GapFiller from "./lib/GapFiller.svelte";
   import Preview from "./lib/Preview.svelte";
   import DetailsSheet from "./lib/DetailsSheet.svelte";
+  import ExportDialog from "./lib/ExportDialog.svelte";
   import { follow, readingLine } from "./lib/scrollSync";
   import * as gaps from "./lib/gaps";
   import { markerLineOf } from "./lib/markers";
@@ -147,6 +148,8 @@
   let finishingScan = $state<ScanView>();
   /** The Details sheet is open (Finishing). */
   let showDetails = $state(false);
+  /** The export dialog is open (Finishing). */
+  let exportOpen = $state(false);
   let pageScan = $state<ScanView>();
 
   // MARK: Image areas
@@ -344,7 +347,7 @@
   });
 
   /** Whether a sheet or dialog is over the window: its fields undo their own typing only. */
-  const covered = () => !!(dialog || menu || settingsOpen || manager || filling || showDetails);
+  const covered = () => !!(dialog || menu || settingsOpen || manager || filling || showDetails || exportOpen);
 
   setAppHistory({
     undo: () => { if (current?.undo && !covered()) documentChange(api.undo); },
@@ -806,7 +809,7 @@
         {/if}
         <div class="spacer"></div>
         {#if finishing}
-          <!-- Exports come in Phase 5. -->
+          <button class="primary" title={t("export-help")} aria-label={t("export")} onclick={() => (exportOpen = true)}>{@render label("↗", t("export"))}</button>
         {:else if current.aiLeft > 0}
           <span class="ai-progress"><span class="ai-spark">✦</span> {t("ai-queue", { count: current.aiLeft })}</span>
           <button title={t("ai-stop-help")} onclick={() => run(() => api.stopImprovingAll(current!.id))}>{t("ai-stop")}</button>
@@ -1153,6 +1156,10 @@
 {:else if dialog?.kind === "rescan"}
   <Dialog title={t("page-rescan-title", { number: dialog.page.number })} detail={t("page-rescan-detail")} confirm={t("rescan")}
     onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
+{/if}
+
+{#if exportOpen && current}
+  <ExportDialog set={current.id} onclose={() => (exportOpen = false)} />
 {/if}
 
 {#if showDetails && current}

@@ -228,6 +228,20 @@ export type AppEvent =
   | ({ type: "reading" } & ReadingView)
   | ({ type: "error" } & AppError);
 
+/** What a set can be exported as, in the order they're listed. */
+export type ExportFormat = "scansPdf" | "textPdf" | "markdown" | "website";
+export type ExportWarning = { kind: "imageMissing" | "reading" | "cutOff"; page: number };
+export interface ExportInfo {
+  title: string;
+  destination: string;
+  formats: ExportFormat[];
+  warnings: ExportWarning[];
+  date: string;
+  source: string;
+}
+/** The UI's words for what an export names and writes. */
+export interface ExportWords { untitled: string; original: string; defaultCaption: string; date: string; source: string }
+
 export function isAppError(e: unknown): e is AppError {
   return typeof e === "object" && e !== null && "code" in e && "detail" in e;
 }
@@ -290,6 +304,12 @@ export const api = {
   updateFigure: (set: SetId, page: string, id: string, quad: Quad) => invoke<void>("update_figure", { set, page, id, quad }),
   removeFigure: (set: SetId, page: string, id: string) => invoke<void>("remove_figure", { set, page, id }),
   fitFigure: (set: SetId, page: string, id: string) => invoke<boolean>("fit_figure", { set, page, id }),
+  exportInfo: (set: SetId) => invoke<ExportInfo>("export_info", { set }),
+  /** Writes the export and shows its folder; the folder's path. */
+  exportSet: (set: SetId, formats: ExportFormat[], destination: string, words: ExportWords) =>
+    invoke<string>("export", { set, formats, destination, words }),
+  /** The folder picker; null when cancelled. */
+  chooseFolder: (start: string, prompt: string) => invoke<string | null>("choose_folder", { start, prompt }),
   details: (set: SetId) => invoke<DetailsView>("details", { set }),
   setDetails: (set: SetId, details: Details) => invoke<void>("set_details", { set, details }),
   suggestDetails: (set: SetId) => invoke<DetailsSuggestion>("suggest_details", { set }),

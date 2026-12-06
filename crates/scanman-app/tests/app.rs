@@ -938,3 +938,55 @@ fn the_details_sheet_reads_dates_and_knows_the_defaults() {
     assert_eq!(App::date_with_precision("1987", Precision::Day), "1987-01-01");
     assert_eq!(App::date_with_precision("1987-03", Precision::None), "");
 }
+
+#[test]
+fn exports_go_into_one_folder_named_after_the_title() {
+    use scanman_app::ExportWarning;
+    use scanman_core::geometry::Quad;
+    use scanman_core::metadata::DocumentMetadata;
+    use scanman_core::stage::SetStage;
+    use scanman_export::{Format, Words};
+
+    let h = Harness::new();
+    let set = h.set("Vientiä");
+    let page = h.scan(&set);
+    h.wait("the page to be read", || h.statuses(&set) == [PageStatus::Ok]);
+    h.app.edit_page_text(&set, page, "# Kirje\n\nHyvä Liisa,\nkiitos.".into()).unwrap();
+    let id = h.app.add_figure(&set, page, Quad::from_rect(Rect::new(0.2, 0.42, 0.4, 0.2)), None, "Kortti").unwrap();
+    assert_eq!(h.app.export_info(&set).unwrap_err().code, ErrorCode::NotCombined, "only once combined");
+    h.app.set_stage(&set, SetStage::Finishing).unwrap();
+    let details =
+        DocumentMetadata { title: "Kirje: Liisalle".into(), author: "Aino".into(), ..DocumentMetadata::default() };
+    h.app.set_details(&set, details).unwrap();
+
+    let info = h.app.export_info(&set).unwrap();
+    assert_eq!(info.title, "Kirje: Liisalle");
+    assert_eq!(info.formats, [Format::TextPdf], "the default");
+    assert!(info.destination.ends_with("Vientiä"), "the set's own folder: {}", info.destination);
+    assert_eq!(info.warnings, Vec::<ExportWarning>::new());
+
+    let out = tempfile::tempdir().unwrap();
+    let words = Words {
+        untitled: "Nimetön".into(),
+        original: "{name} (alkuperäinen)".into(),
+        default_caption: "Kuva".into(),
+        ..Words::default()
+    };
+    let folder = h.app.export(&set, &[Format::Website, Format::Markdown], out.path(), &words).unwrap();
+    assert_eq!(folder, out.path().join("Kirje- Liisalle"));
+    let md = std::fs::read_to_string(folder.join("Kirje- Liisalle.md")).unwrap();
+    assert!(md.starts_with("---\ntitle: \"Kirje: Liisalle\"\nauthor: \"Aino\"\n"), "{md}");
+    assert!(md.contains("![Kortti](images/p1-fig1.jpg)") && !md.contains(&id), "{md}");
+    let html = std::fs::read_to_string(folder.join("index.html")).unwrap();
+    assert!(
+        html.contains("<img src=\"images/p1-fig1.jpg\" alt=\"Kortti\" /><figcaption>Kortti</figcaption>"),
+        "{html}"
+    );
+    let crop = image::open(folder.join("images/p1-fig1.jpg")).unwrap();
+    assert!(crop.width() > 10 && crop.height() > 10);
+
+    // Remembered for the next time.
+    let info = h.app.export_info(&set).unwrap();
+    assert_eq!(info.formats, [Format::Markdown, Format::Website]);
+    assert_eq!(info.destination, out.path().to_string_lossy());
+}

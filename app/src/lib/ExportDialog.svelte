@@ -1,0 +1,142 @@
+<script lang="ts">
+  // Export (Finishing): which formats, and where their folder goes. Everything goes into one
+  // folder named after the document's title; the Markdown and the web page share its images
+  // folder. The choices and the folder are remembered. When it's written, the folder is shown
+  // in the file manager.
+  import { onMount } from "svelte";
+  import { api, isAppError, type ExportFormat, type ExportInfo, type ExportWarning, type SetId } from "./api";
+  import { displayed } from "./dates";
+  import { errorMessage, locale, t } from "./i18n";
+
+  let { set, onclose }: { set: SetId; onclose: () => void } = $props();
+
+  /** The formats this version writes, in the order they're listed. */
+  const FORMATS: ExportFormat[] = ["markdown", "website"];
+  const ids: Record<ExportFormat, string> = { scansPdf: "scans-pdf", textPdf: "text-pdf", markdown: "markdown", website: "website" };
+
+  let info = $state<ExportInfo | null>(null);
+  let chosen = $state<ExportFormat[]>([]);
+  let destination = $state("");
+  let exporting = $state(false);
+  let problem = $state("");
+  let sheet = $state<HTMLDivElement>();
+
+  onMount(async () => {
+    try {
+      const i = await api.exportInfo(set);
+      info = i;
+      destination = i.destination;
+      const kept = i.formats.filter((f) => FORMATS.includes(f));
+      chosen = kept.length ? kept : [FORMATS[0]];
+    } catch (e) { show(e); }
+  });
+
+  $effect(() => { if (info) sheet?.querySelector<HTMLButtonElement>("button.default")?.focus(); });
+
+  function show(e: unknown) {
+    problem = isAppError(e) ? errorMessage(e) : String(e);
+  }
+
+  /** The last part of the path, as the file manager names it. */
+  const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+
+  function toggle(format: ExportFormat, on: boolean) {
+    chosen = FORMATS.filter((f) => (f === format ? on : chosen.includes(f)));
+  }
+
+  async function choose() {
+    try {
+      const picked = await api.chooseFolder(destination, t("export-choose-prompt"));
+      if (picked) destination = picked;
+    } catch (e) { show(e); }
+  }
+
+  function warning(w: ExportWarning): string | null {
+    if (w.kind === "imageMissing") return chosen.includes("scansPdf") ? t("export-warning-image-missing", { page: w.page }) : null;
+    return t(w.kind === "reading" ? "export-warning-reading" : "export-warning-cut-off", { page: w.page });
+  }
+  const warnings = $derived(info ? info.warnings.map(warning).filter((w): w is string => !!w) : []);
+
+  async function run() {
+    if (!info || !chosen.length || exporting) return;
+    exporting = true;
+    problem = "";
+    try {
+      await api.exportSet(set, chosen, destination, {
+        untitled: t("export-untitled"),
+        original: t("export-original-file", { name: "{name}" }),
+        defaultCaption: t("image-area-caption"),
+        date: info.date ? t("export-date", { date: displayed(info.date, locale) }) : "",
+        source: info.source ? t("export-source", { source: info.source }) : "",
+      });
+      onclose();
+    } catch (e) {
+      show(e);
+    } finally {
+      exporting = false;
+    }
+  }
+
+  function key(e: KeyboardEvent) {
+    if (e.key === "Escape" && !exporting) { e.preventDefault(); onclose(); }
+    if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); void run(); }
+  }
+</script>
+
+<div class="backdrop" role="presentation" onkeydown={key}>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label={t("export-title", { title: info?.title ?? "" })} bind:this={sheet}>
+    <h2>{t("export-title", { title: info?.title ?? "" })}</h2>
+    {#if info}
+      <div class="where">
+        <span class="muted">{t("export-location")}</span>
+        <span class="folder" title={destination}>📁 {folderName(destination)}</span>
+        <button onclick={choose} disabled={exporting}>{t("export-choose")}</button>
+      </div>
+      <p class="muted note">{t("export-folder-note")}</p>
+      <div class="formats">
+        {#each FORMATS as format (format)}
+          <label>
+            <input type="checkbox" checked={chosen.includes(format)} disabled={exporting}
+              onchange={(e) => toggle(format, e.currentTarget.checked)} />
+            <span>
+              <span>{t(`export-${ids[format]}`)}</span>
+              <span class="muted help">{t(`export-${ids[format]}-help`)}</span>
+            </span>
+          </label>
+        {/each}
+      </div>
+      {#if warnings.length}
+        <div class="attention">
+          <strong>⚠︎ {t("export-attention")}</strong>
+          {#each warnings as w (w)}<span>{w}</span>{/each}
+        </div>
+      {/if}
+    {/if}
+    {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+    <div class="buttons">
+      {#if exporting}<span class="muted progress">{t("export-exporting")}</span>{/if}
+      <button onclick={onclose} disabled={exporting}>{t("cancel")}</button>
+      <button class="primary default" disabled={!info || !chosen.length || exporting} onclick={run}>{t("export-confirm")}</button>
+    </div>
+  </div>
+</div>
+
+<style>
+  .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.2); display: flex; justify-content: center; align-items: flex-start; z-index: 100; }
+  .sheet { margin-top: 90px; width: 480px; max-width: calc(100vw - 40px); background: white; border-radius: 10px; padding: 18px 20px 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); }
+  h2 { margin: 0 0 14px; font-size: 15px; overflow-wrap: anywhere; }
+  .where { display: flex; align-items: center; gap: 8px; }
+  .folder { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .note { margin: 6px 0 12px; font-size: 12px; }
+  .formats { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
+  label { display: flex; gap: 8px; align-items: flex-start; }
+  label input { margin-top: 2px; }
+  label > span { display: grid; gap: 2px; }
+  .help { font-size: 12px; line-height: 1.35; }
+  .attention { display: grid; gap: 2px; margin-top: 12px; font-size: 12px; }
+  .attention strong { color: #b25000; font-size: 13px; }
+  .problem { color: var(--error); margin: 12px 0 0; }
+  .buttons { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 16px; }
+  .progress { margin-right: auto; }
+  .muted { color: var(--muted); }
+</style>

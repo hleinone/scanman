@@ -78,14 +78,27 @@ impl ThumbnailCache {
 pub fn thumbnail_jpeg(image: &DynamicImage, max_side: u32, path: &Path) -> Result<Vec<u8>> {
     let small =
         if image.width().max(image.height()) > max_side { image.thumbnail(max_side, max_side) } else { image.clone() };
-    let small = match small {
-        DynamicImage::ImageLuma8(_) => small,
-        other if other.color().has_color() => DynamicImage::ImageRgb8(other.to_rgb8()),
-        other => DynamicImage::ImageLuma8(other.to_luma8()),
+    jpeg(&small, 82, path)
+}
+
+/// The image as a JPEG of `quality` (1–100): grey stays grey. `path`: the file it came from,
+/// for the error.
+pub fn jpeg(image: &DynamicImage, quality: u8, path: &Path) -> Result<Vec<u8>> {
+    let converted;
+    let image = match image {
+        DynamicImage::ImageLuma8(_) | DynamicImage::ImageRgb8(_) => image,
+        other if other.color().has_color() => {
+            converted = DynamicImage::ImageRgb8(other.to_rgb8());
+            &converted
+        }
+        other => {
+            converted = DynamicImage::ImageLuma8(other.to_luma8());
+            &converted
+        }
     };
     let mut bytes = Vec::new();
-    JpegEncoder::new_with_quality(&mut bytes, 82)
-        .encode_image(&small)
+    JpegEncoder::new_with_quality(&mut bytes, quality)
+        .encode_image(image)
         .map_err(|e| Error::Encode { path: path.to_owned(), message: e.to_string() })?;
     Ok(bytes)
 }

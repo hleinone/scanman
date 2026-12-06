@@ -90,6 +90,8 @@ pub enum ErrorCode {
     NoArea,
     /// Spelling isn't there for the text's language, or the spelling helper failed.
     Spelling,
+    /// An export couldn't be written; the detail says what failed.
+    ExportFailed,
 }
 
 /// An error for the UI: a code it words in its language, the page it concerns (its number)

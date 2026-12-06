@@ -201,6 +201,54 @@ async fn remove_ai_key(app: State<'_, App>) -> AppResult<()> {
     app.remove_ai_key()
 }
 
+// MARK: Export
+
+#[tauri::command]
+async fn export_info(app: State<'_, App>, set: String) -> AppResult<scanman_app::ExportInfo> {
+    app.export_info(&set)
+}
+
+/// Writes the export on a blocking thread (PDFs take a while), then shows its folder.
+#[tauri::command]
+async fn export(
+    app: State<'_, App>,
+    set: String,
+    formats: Vec<scanman_export::Format>,
+    destination: PathBuf,
+    words: scanman_export::Words,
+) -> AppResult<String> {
+    let app = app.inner().clone();
+    let folder = tauri::async_runtime::spawn_blocking(move || app.export(&set, &formats, &destination, &words))
+        .await
+        .unwrap_or_else(|e| Err(scanman_app::AppError::new(scanman_app::ErrorCode::ExportFailed, e)))?;
+    reveal(&folder);
+    Ok(folder.to_string_lossy().into_owned())
+}
+
+/// The folder picker, starting in `start`; None when cancelled.
+#[tauri::command]
+async fn choose_folder(window: tauri::WebviewWindow, start: PathBuf, prompt: String) -> Option<String> {
+    let mut dialog = rfd::AsyncFileDialog::new().set_directory(&start).set_can_create_directories(true);
+    if !prompt.is_empty() {
+        dialog = dialog.set_title(&prompt);
+    }
+    dialog.set_parent(&window).pick_folder().await.map(|f| f.path().to_string_lossy().into_owned())
+}
+
+/// Shows `path` selected in the file manager.
+fn reveal(path: &std::path::Path) {
+    let shown = if cfg!(target_os = "macos") {
+        std::process::Command::new("open").arg("-R").arg(path).status()
+    } else if cfg!(windows) {
+        std::process::Command::new("explorer").arg(format!("/select,{}", path.display())).status()
+    } else {
+        std::process::Command::new("xdg-open").arg(path.parent().unwrap_or(path)).status()
+    };
+    if let Err(e) = shown {
+        eprintln!("couldn't show {}: {e}", path.display());
+    }
+}
+
 /// Opens one of the Claude Console's pages in the browser (only these).
 #[tauri::command]
 async fn open_link(link: String) -> AppResult<()> {
@@ -702,6 +750,9 @@ fn main() {
             fit_figure,
             fill_page_gaps,
             open_link,
+            export_info,
+            export,
+            choose_folder,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Tauri application");
