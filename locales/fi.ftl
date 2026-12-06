@@ -138,7 +138,7 @@ scan-page = Skannaa sivu
 scan-page-help = Skannaa sivu ja lisää se loppuun
 scan-first-page = Skannaa ensimmäinen sivu
 scan-cancel = Keskeytä skannaus
-scan-settings = Skannausasetukset
+scan-more = Kuvien tuonti ja skannausasetukset
 scanner = Skanneri
 scanner-looking = Etsitään skannereita…
 scanner-none = Skannereita ei löytynyt
@@ -496,9 +496,6 @@ error-export-failed = Vientiä ei voitu kirjoittaa: { $detail }
 settings-general = Yleiset
 settings-ui-language = Sovelluksen kieli
 settings-ui-language-system = Järjestelmän kieli
-settings-set-language = Uusien kokoelmien tekstin kieli
-settings-set-language-help = Uudet kokoelmat alkavat tällä kielellä. Myös kielen valitseminen uudelle kokoelmalle muuttaa sitä.
-settings-scanning = Skannaus
 settings-language-packs-help = Lataa kielet, joilla asiakirjasi on kirjoitettu, tai poista ne, joita et enää tarvitse.
 
 ## Menu bar ({ $app } is the application's name)

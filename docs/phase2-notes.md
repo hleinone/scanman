@@ -922,7 +922,7 @@ Hannu: no Undo buttons in the UI; ⌘Z and the menus are enough. So:
 
 ## Importing images and Next Unknown Word (brought back from Swift)
 
-- **Import Images…** (File menu, ⇧⌘I, and ＋ above the page list) and **dropping image files**
+- **Import Images…** (File menu, ⇧⌘I, and the Scan button's menu) and **dropping image files**
   on the window add them as pages, read and checked like scans. Dropped on the page list they
   go where the drop line shows; elsewhere, and from the menu, at the end. The files are copied.
   PNG, JPEG and TIFF are taken as they are; HEIC is turned into JPEG first with macOS's `sips`
@@ -935,3 +935,13 @@ Hannu: no Undo buttons in the UI; ⌘Z and the menus are enough. So:
   shows how many there are ("3 unknown words", "abc 3" when the bar is tight); clicking it does
   the same. In Finishing it goes through the whole document. To count them, the spelling now
   checks the whole text: what's shown first, then the rest.
+
+## Scan split button, and a shorter Settings
+
+- The toolbar's **Scan Page** is a split button: the main part scans; the chevron opens a menu
+  with Import Images… (⇧⌘I) and the scan settings (scanner, resolution, colour). The chevron
+  works with no scanner too, so importing is always at hand. The ＋ above the page list is gone.
+- **Settings** no longer has "Text language for new sets" or the scan resolution and colour:
+  a new set starts in the language last chosen for a set (when one was created or switched),
+  if its pack is still downloaded; the scan settings live only in the Scan button's menu.
+  Settings is now General (the application's language), Language packs and AI assist.

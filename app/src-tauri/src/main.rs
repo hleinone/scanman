@@ -557,11 +557,6 @@ async fn set_ui_language(app: State<'_, App>, language: Option<String>) -> AppRe
     Ok(())
 }
 
-#[tauri::command]
-async fn set_last_language(app: State<'_, App>, language: String) -> AppResult<()> {
-    app.set_last_language(&language)
-}
-
 // MARK: Images: scanman://localhost/page/<set>/<page>?v=…, /thumb/<set>/<page>?size=…&v=…
 // and /figure/<set>/<page>/<id>?size=…&v=…
 
@@ -742,7 +737,6 @@ fn main() {
             set_menus,
             ui_language,
             set_ui_language,
-            set_last_language,
             preview,
             scan_places,
             details,

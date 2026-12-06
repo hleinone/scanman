@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Scan Page, the scanner's state, and the scan settings (scanner, resolution, colour).
+  // Scan Page, the scanner's state, and a split button's menu: Import Images… and the scan
+  // settings (scanner, resolution, colour). The menu opens with no scanner too.
   import type { ScannerView } from "./api";
   import { t } from "./i18n";
 
@@ -9,12 +10,14 @@
     onscan,
     oncancel,
     onsettings,
+    onimport,
   }: {
     scanner: ScannerView | null;
     hasPages: boolean;
     onscan: () => void;
     oncancel: () => void;
     onsettings: (dpi: number, color: boolean, scanner: string | null) => void;
+    onimport: () => void;
   } = $props();
 
   let open = $state(false);
@@ -42,19 +45,27 @@
       <div class="bar"><div style="width: {Math.round(status.progress * 100)}%"></div></div>
     {/if}
   </div>
-  {#if busy}
-    <button onclick={oncancel}>{t("scan-cancel")}</button>
-  {:else}
-    <button class="primary" disabled={status.kind !== "ready"} onclick={onscan} title={t("scan-page-help") + " (⇧⌘S)"}>
-      {hasPages ? t("scan-page") : t("scan-first-page")}
+  <div class="split" role="group" aria-label={t("scan-page")}>
+    {#if busy}
+      <button onclick={oncancel}>{t("scan-cancel")}</button>
+    {:else}
+      <button class="primary" disabled={status.kind !== "ready"} onclick={onscan} title={t("scan-page-help") + " (⇧⌘S)"}>
+        {hasPages ? t("scan-page") : t("scan-first-page")}
+      </button>
+    {/if}
+    <button class="more" class:primary={!busy} aria-label={t("scan-more")} title={t("scan-more")} aria-haspopup="dialog" aria-expanded={open}
+      onclick={() => (open = !open)}>
+      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path fill="currentColor" d="M1 3h8l-4 5z" /></svg>
     </button>
-  {/if}
-  <button class="plain settings" aria-label={t("scan-settings")} title={t("scan-settings")} aria-expanded={open} onclick={() => (open = !open)}>
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 5h10l-5 6z" /></svg>
-  </button>
-  {#if open && scanner}
+  </div>
+  {#if open}
     <div class="cover" role="presentation" onpointerdown={() => (open = false)}></div>
-    <div class="popover" role="dialog" aria-label={t("scan-settings")} tabindex="-1" onkeydown={(e) => e.key === "Escape" && (open = false)}>
+    <div class="popover" role="dialog" aria-label={t("scan-more")} tabindex="-1" onkeydown={(e) => e.key === "Escape" && (open = false)}>
+      <button class="item" title={t("import-images-help")} onclick={() => { open = false; onimport(); }}>
+        <span>{t("import-images")}</span><span class="keys">⇧⌘I</span>
+      </button>
+      {#if scanner}
+      <hr />
       <label>
         <span>{t("scanner")}</span>
         {#if scanner.scanners.length}
@@ -77,6 +88,7 @@
         <label class="choice"><input type="radio" name="color" checked={!scanner.color} onchange={() => onsettings(scanner.dpi, false, null)} /> {t("color-gray")}</label>
         <label class="choice"><input type="radio" name="color" checked={scanner.color} onchange={() => onsettings(scanner.dpi, true, null)} /> {t("color-color")}</label>
       </fieldset>
+      {/if}
     </div>
   {/if}
 </div>
@@ -89,7 +101,17 @@
   .ready, .none { width: 8px; height: 8px; border-radius: 50%; flex: none; }
   .ready { background: var(--ok); }
   .none { background: #b0b0b5; }
-  .settings { padding: 3px 3px; }
+  /* The scan button and its menu's chevron, joined. */
+  .split { display: inline-flex; }
+  .split > button:first-child { border-radius: 6px 0 0 6px; }
+  .split > .more { border-radius: 0 6px 6px 0; margin-left: -1px; padding: 4px 6px; display: inline-flex; align-items: center; }
+  .split > .more.primary { margin-left: 0; border-left: 1px solid rgba(255, 255, 255, 0.35); }
+  .split > .more svg { display: block; }
+  .item { display: flex; justify-content: space-between; gap: 16px; width: 100%; border: none; background: none; padding: 5px 8px; margin: -4px -6px; width: calc(100% + 12px); border-radius: 6px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+  .item:hover { background: var(--accent); color: white; }
+  .item:hover .keys { color: white; }
+  .keys { color: var(--muted); }
+  hr { border: none; border-top: 1px solid var(--line); margin: 0; width: 100%; }
   .cover { position: fixed; inset: 0; z-index: 40; }
   .popover { position: absolute; right: 0; top: calc(100% + 6px); z-index: 41; width: 280px; background: white; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2); display: grid; gap: 10px; outline: none; }
   .popover > label { display: grid; gap: 4px; }

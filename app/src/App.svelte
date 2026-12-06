@@ -845,7 +845,6 @@
     <section class="pages" class:file-drop={fileDrop !== null}>
       <div class="pages-header">
         <span class="muted" title={t("drag-help")}>{t("set-pages", { count: current.pages.length })}</span>
-        <button class="plain import" title={t("import-images-help")} aria-label={t("import-images")} onclick={chooseImages}>＋</button>
       </div>
       {#if current.pages.length}
         <PageList set={current.id} pages={current.pages} bind:selected bind:extra fileDropAt={fileDrop?.at ?? null}
@@ -896,7 +895,7 @@
         {/if}
         {#if !finishing}
           <ScanButton {scanner} hasPages={current.pages.length > 0} onscan={scan} oncancel={() => run(api.cancelScan)}
-            onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} />
+            onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} onimport={chooseImages} />
         {/if}
       </header>
 
@@ -1179,7 +1178,7 @@
 {/if}
 
 {#if settingsOpen}
-  <Settings {scanner} {languages} onclose={() => (settingsOpen = false)}
+  <Settings onclose={() => (settingsOpen = false)}
     onmanage={() => { settingsOpen = false; manager = {}; }} />
 {/if}
 
@@ -1255,7 +1254,6 @@
   .window:has(> main:nth-child(2)) { grid-template-columns: 230px 1fr; }
   .pages { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--panel); }
   .pages-header { padding: 10px 10px 4px 14px; font-size: 12px; display: flex; align-items: center; justify-content: space-between; min-height: 22px; }
-  .pages-header .import { font-size: 14px; line-height: 1; padding: 2px 6px; color: var(--accent); }
   .pages.file-drop { box-shadow: inset 0 0 0 2px var(--accent); }
   .pages :global(.list) { flex: 1; min-height: 0; }
   main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }

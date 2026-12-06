@@ -252,7 +252,6 @@ export const api = {
   libraryRoot: () => invoke<string>("library_root"),
   languages: () => invoke<LanguageChoice[]>("languages"),
   lastLanguage: () => invoke<string>("last_language"),
-  setLastLanguage: (language: string) => invoke<void>("set_last_language", { language }),
   uiLanguage: () => invoke<string | null>("ui_language"),
   setUiLanguage: (language: string | null) => invoke<void>("set_ui_language", { language }),
   setMenus: (words: Record<string, string>) => invoke<void>("set_menus", { words }),

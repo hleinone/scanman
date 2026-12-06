@@ -138,7 +138,7 @@ scan-page = Scan Page
 scan-page-help = Scan a page and add it to the end
 scan-first-page = Scan First Page
 scan-cancel = Cancel Scan
-scan-settings = Scan settings
+scan-more = Import images and scan settings
 scanner = Scanner
 scanner-looking = Looking for scanners…
 scanner-none = No scanners found
@@ -496,9 +496,6 @@ error-export-failed = The export couldn't be written: { $detail }
 settings-general = General
 settings-ui-language = Application language
 settings-ui-language-system = System default
-settings-set-language = Text language for new sets
-settings-set-language-help = New sets start in this language. Choosing a language for a new set changes it too.
-settings-scanning = Scanning
 settings-language-packs-help = Download the languages your documents are in, or remove ones you no longer need.
 
 ## Menu bar ({ $app } is the application's name)

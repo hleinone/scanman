@@ -1,24 +1,20 @@
 <script lang="ts">
-  // Settings: the application's language (switched at once), the language new sets start in,
-  // the scan settings, the language packs, and AI assist: how to get an Anthropic API key, the
+  // Settings: the application's language (switched at once), the language packs, and AI assist: how to get an Anthropic API key, the
   // key itself (saved in the system's keychain, never shown again), and a test that costs
   // nothing.
   import { onMount } from "svelte";
-  import { api, isAppError, type AiKeyView, type LanguageChoice, type ScannerView } from "./api";
-  import { errorMessage, languageName, locale, ownName, t, UI_LANGUAGES, useLanguage } from "./i18n";
+  import { api, isAppError, type AiKeyView } from "./api";
+  import { errorMessage, ownName, t, UI_LANGUAGES, useLanguage } from "./i18n";
 
-  let { scanner, languages, onmanage, onclose }: {
-    scanner: ScannerView | null;
-    languages: LanguageChoice[];
+  let { onmanage, onclose }: {
     /** Opens Manage Languages (instead of Settings). */
     onmanage: () => void;
     onclose: () => void;
   } = $props();
 
   let uiLanguage = $state("");
-  let newSetLanguage = $state("");
   onMount(async () => {
-    [uiLanguage, newSetLanguage] = await Promise.all([api.uiLanguage().then((l) => l ?? ""), api.lastLanguage()]);
+    uiLanguage = (await api.uiLanguage()) ?? "";
   });
 
   function chooseUiLanguage(language: string) {
@@ -26,20 +22,6 @@
     useLanguage(language || null);
     void api.setUiLanguage(language || null);
   }
-
-  /** What new sets can start in: the downloaded languages, and detecting among two or more. */
-  const setLanguages = $derived.by(() => {
-    const downloaded = languages.filter((l) => l.tag !== "und" && l.downloaded)
-      .map((l) => l.tag).sort((a, b) => languageName(a).localeCompare(languageName(b), locale()));
-    return downloaded.length >= 2 ? ["und", ...downloaded] : downloaded;
-  });
-
-  function chooseSetLanguage(language: string) {
-    newSetLanguage = language;
-    void api.setLastLanguage(language);
-  }
-
-  const scan = (dpi: number, color: boolean) => void api.setScanSettings(dpi, color, null);
 
   let key = $state<AiKeyView>({ saved: false });
   let draft = $state("");
@@ -95,39 +77,6 @@
         {/each}
       </select>
     </label>
-    <label class="choose">
-      {t("settings-set-language")}
-      {#if setLanguages.length}
-        <select value={newSetLanguage} onchange={(e) => chooseSetLanguage(e.currentTarget.value)}>
-          {#if newSetLanguage && !setLanguages.includes(newSetLanguage)}<option value={newSetLanguage} disabled>{t("language-missing", { language: languageName(newSetLanguage) })}</option>{/if}
-          {#each setLanguages as tag (tag)}
-            <option value={tag}>{languageName(tag)}</option>
-          {/each}
-        </select>
-      {:else}
-        <span class="muted">{t("language-none")}</span>
-      {/if}
-    </label>
-    <p>{t("settings-set-language-help")}</p>
-
-    <h3>{t("settings-scanning")}</h3>
-    {#if scanner}
-      <div class="choose">
-        {t("resolution")}
-        <span class="options">
-          {#each [150, 300, 600] as dpi (dpi)}
-            <label><input type="radio" name="settings-dpi" checked={scanner.dpi === dpi} onchange={() => scan(dpi, scanner!.color)} /> {t(`dpi-${dpi}`)}</label>
-          {/each}
-        </span>
-      </div>
-      <div class="choose">
-        {t("color-mode")}
-        <span class="options">
-          <label><input type="radio" name="settings-color" checked={!scanner.color} onchange={() => scan(scanner!.dpi, false)} /> {t("color-gray")}</label>
-          <label><input type="radio" name="settings-color" checked={scanner.color} onchange={() => scan(scanner!.dpi, true)} /> {t("color-color")}</label>
-        </span>
-      </div>
-    {/if}
 
     <h3>{t("languages-title")}</h3>
     <div class="row">
@@ -194,10 +143,6 @@
   h2 + h3 { border-top: none; padding-top: 0; }
   .choose { display: grid; grid-template-columns: 190px 1fr; align-items: center; gap: 8px; }
   .choose select { font: inherit; justify-self: start; max-width: 100%; }
-  .options { display: grid; gap: 3px; }
-  div.choose { align-items: start; }
-  .options label { display: flex; align-items: center; gap: 6px; }
-  input[type="radio"] { accent-color: var(--accent); margin: 0; }
   .ai { color: var(--ai); }
   p { margin: 0; color: var(--muted); line-height: 1.4; }
   .steps { line-height: 1.45; }
