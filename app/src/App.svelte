@@ -873,6 +873,7 @@
         {/if}
         <div class="spacer"></div>
         {#if finishing}
+          <button title={t("details-help")} aria-label={t("details")} onclick={() => (showDetails = true)}>{@render label("ⓘ", t("details"))}</button>
           <button class="primary" title={t("export-help")} aria-label={t("export")} onclick={() => (exportOpen = true)}>{@render label("↗", t("export"))}</button>
         {:else if current.aiLeft > 0}
           <span class="ai-progress"><span class="ai-spark">✦</span> {t("ai-queue", { count: current.aiLeft })}</span>
@@ -930,7 +931,6 @@
                   {@render findButton(() => documentEditor)}{@render unknownButton(docUnknown, () => documentEditor)}
                 </div>
               {/if}
-              <button title={t("details-help")} aria-label={t("details")} onclick={() => (showDetails = true)}>{@render label("ⓘ", t("details"))}</button>
               <button class:on={showPreview} title={t("preview-help")} aria-label={t("preview")} onclick={togglePreview}>{@render label("◫", t("preview"))}</button>
               <button title={t("document-combine-again-help")} aria-label={t("document-combine-again")}
                 onclick={() => (dialog = { kind: "combineAgain" })}>{@render label("⟲", t("document-combine-again"))}</button>
@@ -1271,6 +1271,7 @@
   .page-bar:global(.compact) .label { display: none; }
   .toolbar:global(.tight) .language > .muted, .toolbar:global(.tight) .hint-inline:not(.warn) { display: none; }
   .toolbar:global(.compact) .label, .toolbar:global(.compact) :global(.status .line) { display: none; }
+  .toolbar:global(.compact) .ic { display: inline; }
   .icon { font-size: 16px; padding: 1px 6px; }
   .scan-area { flex: 1; position: relative; min-height: 120px; }
   .scan-pane :global(.issues) { border-top: 1px solid var(--line); flex: none; }
