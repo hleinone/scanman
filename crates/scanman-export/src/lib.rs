@@ -12,7 +12,7 @@ pub mod text_pdf;
 pub mod website;
 
 pub use figures::{Resolved, resolve};
-pub use plan::{Format, Plan, Words};
+pub use plan::{Existing, Format, Plan, Words};
 
 /// The comrak options every export parses the document text with: CommonMark with GitHub's
 /// tables, task lists, strikethrough and autolinks, raw HTML kept as text.

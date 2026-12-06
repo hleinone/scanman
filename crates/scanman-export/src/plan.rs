@@ -61,6 +61,20 @@ pub struct Plan {
     words: Words,
 }
 
+/// What's already where an export's folder goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Existing {
+    /// No folder of that name: it's made.
+    New,
+    /// The folder is there, empty or with an earlier export of this name in it: the export
+    /// goes into it, replacing the files it writes.
+    Update,
+    /// A folder of that name is there with other things in it: the export goes into a new
+    /// folder with a number added ("Title 2").
+    Numbered,
+}
+
 impl Plan {
     /// `destination`: where the folder goes. The formats are kept in their listed order.
     pub fn new(formats: &[Format], destination: &Path, title: &str, words: &Words) -> Plan {
@@ -75,22 +89,56 @@ impl Plan {
         }
     }
 
+    /// Looks at what's already on the disk and moves the folder to a numbered one when a
+    /// folder of its name holds something else, so nothing that isn't an export of this name
+    /// is replaced or removed.
+    pub fn settle(&mut self) -> Existing {
+        let Some(destination) = self.folder.parent().map(Path::to_owned) else { return Existing::New };
+        if !self.folder.exists() {
+            return Existing::New;
+        }
+        if self.is_ours(&self.folder) {
+            return Existing::Update;
+        }
+        for n in 2.. {
+            let folder = destination.join(format!("{} {n}", self.name));
+            if !folder.exists() || self.is_ours(&folder) {
+                self.folder = folder;
+                return Existing::Numbered;
+            }
+        }
+        unreachable!()
+    }
+
+    /// An empty folder, or one with a file an export of this name writes.
+    fn is_ours(&self, folder: &Path) -> bool {
+        if !folder.is_dir() {
+            return false;
+        }
+        let empty = std::fs::read_dir(folder).map(|mut d| d.next().is_none()).unwrap_or(false);
+        empty || Format::ALL.into_iter().any(|f| folder.join(self.file_name(f)).is_file())
+    }
+
     /// The file a format is written to.
     pub fn file(&self, format: Format) -> PathBuf {
-        let name = match format {
+        self.folder.join(self.file_name(format))
+    }
+
+    fn file_name(&self, format: Format) -> String {
+        match format {
             Format::ScansPdf => {
                 let original = if self.words.original.contains("{name}") {
                     self.words.original.replace("{name}", &self.name)
                 } else {
                     format!("{} (original)", self.name)
                 };
-                format!("{}.pdf", file_name(&original))
+                // The name is short enough already; cutting again could make it the text's.
+                format!("{}.pdf", tidy(&original))
             }
             Format::TextPdf => format!("{}.pdf", self.name),
             Format::Markdown => format!("{}.md", self.name),
             Format::Website => "index.html".to_owned(),
-        };
-        self.folder.join(name)
+        }
     }
 
     /// The shared images folder, when a chosen format links to images.
@@ -99,14 +147,28 @@ impl Plan {
     }
 }
 
-/// Longest name kept, in characters: well under every file system's limit with ".pdf" and a
-/// suffix added.
-const MAX_NAME: usize = 120;
+/// Longest name kept, in UTF-8 bytes: file systems allow 255 (macOS, Linux) or 255 UTF-16
+/// units (Windows), and this leaves room for " (original).pdf" in any language and a number.
+const MAX_NAME: usize = 150;
 
-/// A safe file name for `title`: no path separators, characters Windows refuses or control
-/// characters (each becomes "-"), one line, no leading or trailing dots and spaces, no name
-/// Windows reserves, and not too long.
+/// A safe file and folder name for `title` on macOS, Linux and Windows: no path separators,
+/// characters Windows refuses or control characters (each becomes "-"), one line, no leading
+/// or trailing dots and spaces, no name Windows reserves, and at most `MAX_NAME` bytes.
+/// Letters of any language are kept. Empty when nothing is left.
 pub fn file_name(title: &str) -> String {
+    let mut name = String::new();
+    for c in tidy(title).chars() {
+        if name.len() + c.len_utf8() > MAX_NAME {
+            break;
+        }
+        name.push(c);
+    }
+    let name = trim(&name).to_owned();
+    if is_reserved(&name) { format!("_{name}") } else { name }
+}
+
+/// `file_name` without the length cap.
+fn tidy(title: &str) -> String {
     let replaced: String = title
         .chars()
         .map(|c| match c {
@@ -117,17 +179,24 @@ pub fn file_name(title: &str) -> String {
         })
         .collect();
     let spaced = replaced.split(' ').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
-    let mut name: String = spaced.chars().take(MAX_NAME).collect();
-    name = name.trim_matches(|c: char| c.is_whitespace() || c == '.').to_owned();
-    let stem = name.split('.').next().unwrap_or_default().to_ascii_uppercase();
-    let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || (stem.len() == 4
-            && (stem.starts_with("COM") || stem.starts_with("LPT"))
-            && stem.as_bytes()[3].is_ascii_digit());
-    if reserved {
-        name.insert(0, '_');
-    }
-    name
+    let name = trim(&spaced);
+    if is_reserved(name) { format!("_{name}") } else { name.to_owned() }
+}
+
+fn trim(name: &str) -> &str {
+    name.trim_matches(|c: char| c.is_whitespace() || c == '.')
+}
+
+/// Names Windows keeps for devices, with or without an extension ("CON", "com1.txt").
+fn is_reserved(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or_default().trim_end().to_uppercase();
+    let numbered = |prefix: &str| {
+        stem.strip_prefix(prefix).is_some_and(|n| {
+            let mut chars = n.chars();
+            matches!((chars.next(), chars.next()), (Some('0'..='9' | '¹' | '²' | '³'), None))
+        })
+    };
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$") || numbered("COM") || numbered("LPT")
 }
 
 #[cfg(test)]
@@ -159,11 +228,72 @@ mod tests {
     fn safe_names() {
         assert_eq!(file_name("  ..Muistio.  "), "Muistio");
         assert_eq!(file_name("rivi\nkaksi\ttab"), "rivi kaksi tab");
+        assert_eq!(file_name(r#"a/b\c:d*e?f"g<h>i|j"#), "a-b-c-d-e-f-g-h-i-j");
+        assert_eq!(file_name("Äidin ja Öljyn kirjeet – 1950"), "Äidin ja Öljyn kirjeet – 1950", "letters kept");
+        assert_eq!(file_name(".piilo"), "piilo", "not hidden");
+        assert_eq!(file_name("Loppu... "), "Loppu");
+        assert_eq!(file_name("..."), "");
         assert_eq!(file_name("con"), "_con");
         assert_eq!(file_name("COM1.txt"), "_COM1.txt");
+        assert_eq!(file_name("lpt9"), "_lpt9");
+        assert_eq!(file_name("CONOUT$"), "_CONOUT$");
+        assert_eq!(file_name("com²"), "_com²");
         assert_eq!(file_name("Comet"), "Comet");
-        assert_eq!(file_name(&"ä".repeat(300)).chars().count(), MAX_NAME);
+        assert_eq!(file_name("COM10"), "COM10");
         assert_eq!(Plan::new(&[Format::Markdown], Path::new("/x"), " / ", &words()).name, "-");
         assert_eq!(Plan::new(&[Format::Markdown], Path::new("/x"), "  ", &words()).name, "Nimetön");
+        assert_eq!(Plan::new(&[Format::Markdown], Path::new("/x"), "?", &Words::default()).name, "-");
+        assert_eq!(Plan::new(&[Format::Markdown], Path::new("/x"), "", &Words::default()).name, "Scanman");
+    }
+
+    #[test]
+    fn long_names_fit_in_bytes_and_stay_apart() {
+        let long = file_name(&"ä".repeat(300));
+        assert_eq!(long.len(), MAX_NAME, "cut at a letter's edge");
+        assert_eq!(
+            file_name(&format!("{} loppu", "a".repeat(MAX_NAME - 1))),
+            "a".repeat(MAX_NAME - 1),
+            "no trailing space"
+        );
+        let plan = Plan::new(&[Format::ScansPdf, Format::TextPdf], Path::new("/x"), &"ö".repeat(300), &words());
+        let scans = plan.file(Format::ScansPdf);
+        let text = plan.file(Format::TextPdf);
+        assert_ne!(scans, text);
+        for file in [scans, text] {
+            assert!(file.file_name().unwrap().len() <= 255, "{}", file.display());
+        }
+    }
+
+    #[test]
+    fn an_existing_folder_is_reused_only_when_it_is_an_export() {
+        let root = std::env::temp_dir().join(format!("scanman-plan-{}", std::process::id()));
+        _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let plan = || Plan::new(&[Format::Markdown], &root, "Muistio", &words());
+
+        let mut p = plan();
+        assert_eq!(p.settle(), Existing::New);
+        assert_eq!(p.folder, root.join("Muistio"));
+
+        std::fs::create_dir(root.join("Muistio")).unwrap();
+        let mut p = plan();
+        assert_eq!(p.settle(), Existing::Update, "empty");
+
+        std::fs::write(root.join("Muistio/index.html"), "").unwrap();
+        let mut p = plan();
+        assert_eq!(p.settle(), Existing::Update, "an earlier export");
+        assert_eq!(p.folder, root.join("Muistio"));
+
+        std::fs::create_dir(root.join("Muut")).unwrap();
+        std::fs::write(root.join("Muut/lista.txt"), "").unwrap();
+        let mut p = Plan::new(&[Format::Markdown], &root, "Muut", &words());
+        assert_eq!(p.settle(), Existing::Numbered);
+        assert_eq!(p.folder, root.join("Muut 2"));
+        std::fs::create_dir(root.join("Muut 2")).unwrap();
+        std::fs::write(root.join("Muut 2/Muut.md"), "").unwrap();
+        let mut p = Plan::new(&[Format::Markdown], &root, "Muut", &words());
+        assert_eq!(p.settle(), Existing::Numbered, "its earlier numbered export");
+        assert_eq!(p.folder, root.join("Muut 2"));
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

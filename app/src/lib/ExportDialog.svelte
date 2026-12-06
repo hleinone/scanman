@@ -4,7 +4,7 @@
   // folder. The choices and the folder are remembered. When it's written, the folder is shown
   // in the file manager.
   import { onMount } from "svelte";
-  import { api, isAppError, type ExportFormat, type ExportInfo, type ExportWarning, type SetId } from "./api";
+  import { api, isAppError, type ExportFolder, type ExportFormat, type ExportInfo, type ExportWarning, type SetId } from "./api";
   import { displayed } from "./dates";
   import { errorMessage, locale, t } from "./i18n";
 
@@ -17,6 +17,8 @@
   let info = $state<ExportInfo | null>(null);
   let chosen = $state<ExportFormat[]>([]);
   let destination = $state("");
+  /** The folder the export goes into, as it will be named. */
+  let folder = $state<ExportFolder | null>(null);
   let exporting = $state(false);
   let problem = $state("");
   let sheet = $state<HTMLDivElement>();
@@ -37,8 +39,12 @@
     problem = isAppError(e) ? errorMessage(e) : String(e);
   }
 
-  /** The last part of the path, as the file manager names it. */
-  const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+  // Again whenever the destination changes (and the title with the dialog).
+  $effect(() => {
+    if (!info || !destination) return;
+    const asked = destination;
+    api.exportFolder(set, asked, t("export-untitled")).then((f) => { if (asked === destination) folder = f; }, show);
+  });
 
   function toggle(format: ExportFormat, on: boolean) {
     chosen = FORMATS.filter((f) => (f === format ? on : chosen.includes(f)));
@@ -89,10 +95,16 @@
     {#if info}
       <div class="where">
         <span class="muted">{t("export-location")}</span>
-        <span class="folder" title={destination}>📁 {folderName(destination)}</span>
+        <span class="folder" title={folder?.path ?? destination}>
+          <span class="parent">{folder?.parent ?? destination}</span><span class="name">{folder ? `${folder.name}/` : ""}</span>
+        </span>
         <button onclick={choose} disabled={exporting}>{t("export-choose")}</button>
       </div>
-      <p class="muted note">{t("export-folder-note")}</p>
+      <p class="muted note">
+        {#if folder?.existing === "update"}{t("export-folder-update", { name: folder.name })}
+        {:else if folder?.existing === "numbered"}{t("export-folder-numbered", { taken: folder.taken ?? "", name: folder.name })}
+        {:else}{t("export-folder-note")}{/if}
+      </p>
       <div class="formats">
         {#each FORMATS as format (format)}
           <label>
@@ -126,7 +138,10 @@
   .sheet { margin-top: 90px; width: 480px; max-width: calc(100vw - 40px); background: white; border-radius: 10px; padding: 18px 20px 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); }
   h2 { margin: 0 0 14px; font-size: 15px; overflow-wrap: anywhere; }
   .where { display: flex; align-items: center; gap: 8px; }
-  .folder { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Cut in the middle: the path up to the folder gives way first, then the folder's name. */
+  .folder { flex: 1; min-width: 0; display: flex; white-space: nowrap; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  .parent { flex: 0 1 auto; min-width: 1.5em; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+  .name { flex: none; max-width: 75%; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
   .note { margin: 6px 0 12px; font-size: 12px; }
   .formats { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
   label { display: flex; gap: 8px; align-items: flex-start; }

@@ -976,3 +976,13 @@ with AI writes italics); a `*` with spaces on both sides, between digits or esca
   page chosen in the list anyway.
 - **Details** sits next to Export in the toolbar; **Add Image** is gone (Add Image Area does
   the same).
+
+## Export folder: whole path, safe names, existing folders
+
+- Location shows the whole path of the folder the export makes, home as "~", the folder's own name in bold. A long path is cut in the middle (the path up to the folder gives way first). The whole path is in the tooltip. It's asked again whenever the destination changes.
+- Names are safe on macOS, Linux and Windows. `/ \ : * ? " < > |` and control characters become "-". Leading and trailing dots and spaces are trimmed. CON, PRN, AUX, NUL, CONIN$, CONOUT$, COM0–9/¹²³ and LPT0–9/¹²³ get "_" in front. Letters of any language are kept. An empty result becomes "Untitled", then "Scanman".
+- The cap is 150 UTF-8 bytes (it was 120 characters, which could go over 255 bytes with ä/ö). "(original)" is no longer cut again, so a long title no longer gives the scans' PDF the same name as the text's.
+- Existing folder, decided:
+  - When it's empty, or has a file this export writes (an earlier export of the same title), the export goes into it and replaces those files, as before.
+  - When it holds other things, the export goes into "Title 2" (or the first free number, or a numbered folder that is itself an earlier export). This way someone else's images/ is never removed.
+  - The dialog says which case applies.

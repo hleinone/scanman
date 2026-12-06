@@ -215,6 +215,16 @@ async fn export_info(app: State<'_, App>, set: String) -> AppResult<scanman_app:
     app.export_info(&set)
 }
 
+#[tauri::command]
+async fn export_folder(
+    app: State<'_, App>,
+    set: String,
+    destination: PathBuf,
+    untitled: String,
+) -> AppResult<scanman_app::ExportFolder> {
+    app.export_folder(&set, &destination, &untitled)
+}
+
 /// Writes the export on a blocking thread (PDFs take a while), then shows its folder.
 #[tauri::command]
 async fn export(
@@ -757,6 +767,7 @@ fn main() {
             fill_page_gaps,
             open_link,
             export_info,
+            export_folder,
             export,
             choose_folder,
             choose_images,

@@ -27,7 +27,7 @@ use crate::events::{AppError, AppResult, ErrorCode, Event};
 use crate::settings::Settings;
 use crate::views::*;
 
-pub use export::{ExportInfo, ExportWarning};
+pub use export::{ExportFolder, ExportInfo, ExportWarning};
 
 mod ai;
 mod areas;

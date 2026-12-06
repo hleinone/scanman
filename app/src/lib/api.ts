@@ -232,6 +232,17 @@ export type AppEvent =
 /** What a set can be exported as, in the order they're listed. */
 export type ExportFormat = "scansPdf" | "textPdf" | "markdown" | "website";
 export type ExportWarning = { kind: "imageMissing" | "reading" | "cutOff"; page: number };
+/** Where an export's folder goes: made, reused (empty or an earlier export), or numbered
+ * because a folder of the title's name (`taken`) holds something else. */
+export interface ExportFolder {
+  path: string;
+  /** Up to the folder, home as "~", ending in a separator. */
+  parent: string;
+  name: string;
+  existing: "new" | "update" | "numbered";
+  taken: string | null;
+}
+
 export interface ExportInfo {
   title: string;
   destination: string;
@@ -309,6 +320,8 @@ export const api = {
   removeFigure: (set: SetId, page: string, id: string) => invoke<void>("remove_figure", { set, page, id }),
   fitFigure: (set: SetId, page: string, id: string) => invoke<boolean>("fit_figure", { set, page, id }),
   exportInfo: (set: SetId) => invoke<ExportInfo>("export_info", { set }),
+  exportFolder: (set: SetId, destination: string, untitled: string) =>
+    invoke<ExportFolder>("export_folder", { set, destination, untitled }),
   /** Writes the export and shows its folder; the folder's path. */
   exportSet: (set: SetId, formats: ExportFormat[], destination: string, words: ExportWords) =>
     invoke<string>("export", { set, formats, destination, words }),

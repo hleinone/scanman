@@ -12,7 +12,7 @@ use scanman_core::metadata::DocumentMetadata;
 use scanman_core::model::Severity;
 use scanman_export::scan_pdf::{ScanPage, page_size, scan_pdf};
 use scanman_export::text_pdf::{Picture, text_pdf};
-use scanman_export::{Format, Plan, Resolved, Words};
+use scanman_export::{Existing, Format, Plan, Resolved, Words};
 use serde::Serialize;
 
 use super::{App, Job};
@@ -45,6 +45,22 @@ pub enum ExportWarning {
     Reading { page: usize },
     /// Its check found text or ink cut off at an edge, not dismissed.
     CutOff { page: usize },
+}
+
+/// Where an export's folder goes, as the dialog shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportFolder {
+    /// The whole path of the folder.
+    pub path: String,
+    /// The path up to it, the home folder as "~", ending in a separator.
+    pub parent: String,
+    /// The folder's own name, exactly as it will be.
+    pub name: String,
+    /// Whether it's made, reused or numbered.
+    pub existing: Existing,
+    /// The name the title gives, when the folder is numbered instead.
+    pub taken: Option<String>,
 }
 
 /// One page of the document, as the exports need it.
@@ -99,8 +115,28 @@ impl App {
         })
     }
 
-    /// Writes the chosen formats into a folder named after the title in `destination`, and
-    /// remembers the choices. Returns the folder.
+    /// The folder an export into `destination` would write; `untitled` names it when the
+    /// title gives no name.
+    pub fn export_folder(&self, set: &str, destination: &Path, untitled: &str) -> AppResult<ExportFolder> {
+        let title = self.lock().set(set)?.export_metadata().title;
+        let words = Words { untitled: untitled.to_owned(), ..Words::default() };
+        let mut plan = Plan::new(&[], destination, &title, &words);
+        let existing = plan.settle();
+        let name = plan.folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let parent = plan.folder.parent().map(shown).unwrap_or_default();
+        let separator = std::path::MAIN_SEPARATOR_STR;
+        Ok(ExportFolder {
+            path: plan.folder.to_string_lossy().into_owned(),
+            parent: if parent.ends_with(separator) { parent } else { format!("{parent}{separator}") },
+            taken: (existing == Existing::Numbered).then(|| plan.name.clone()),
+            name,
+            existing,
+        })
+    }
+
+    /// Writes the chosen formats into a folder named after the title in `destination` (or a
+    /// numbered one when that holds something else), and remembers the choices. Returns the
+    /// folder.
     pub fn export(&self, set: &str, formats: &[Format], destination: &Path, words: &Words) -> AppResult<PathBuf> {
         self.flush_drafts();
         let (source, plan) = {
@@ -122,7 +158,8 @@ impl App {
                 })
                 .collect();
             let metadata = s.export_metadata();
-            let plan = Plan::new(formats, destination, &metadata.title, words);
+            let mut plan = Plan::new(formats, destination, &metadata.title, words);
+            plan.settle();
             let source = ExportSource { text: doc.text.clone(), metadata, pages };
             if plan.formats.is_empty() {
                 return Err(AppError::new(ErrorCode::ExportFailed, "no formats"));
@@ -136,6 +173,15 @@ impl App {
         };
         write(&source, &plan, words).map_err(|e| AppError::new(ErrorCode::ExportFailed, e))?;
         Ok(plan.folder)
+    }
+}
+
+/// `path` with the home folder as "~".
+fn shown(path: &Path) -> String {
+    match dirs::home_dir().and_then(|home| path.strip_prefix(&home).ok().map(Path::to_owned)) {
+        Some(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
+        Some(rest) => format!("~{}{}", std::path::MAIN_SEPARATOR, rest.display()),
+        None => path.to_string_lossy().into_owned(),
     }
 }
 

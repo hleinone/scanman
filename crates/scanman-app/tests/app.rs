@@ -996,8 +996,14 @@ fn exports_go_into_one_folder_named_after_the_title() {
         default_caption: "Kuva".into(),
         ..Words::default()
     };
+    use scanman_export::Existing;
+    let planned = h.app.export_folder(&set, out.path(), "Nimetön").unwrap();
+    assert_eq!((planned.name.as_str(), planned.existing), ("Kirje- Liisalle", Existing::New));
+    assert!(planned.parent.ends_with(std::path::MAIN_SEPARATOR), "{}", planned.parent);
     let folder = h.app.export(&set, &[Format::Website, Format::Markdown], out.path(), &words).unwrap();
     assert_eq!(folder, out.path().join("Kirje- Liisalle"));
+    assert_eq!(folder.to_string_lossy(), planned.path);
+    assert_eq!(h.app.export_folder(&set, out.path(), "Nimetön").unwrap().existing, Existing::Update);
     let md = std::fs::read_to_string(folder.join("Kirje- Liisalle.md")).unwrap();
     assert!(md.starts_with("---\ntitle: \"Kirje: Liisalle\"\nauthor: \"Aino\"\n"), "{md}");
     assert!(md.contains("![Kortti](images/p1-fig1.jpg)") && !md.contains(&id), "{md}");
@@ -1024,6 +1030,17 @@ fn exports_go_into_one_folder_named_after_the_title() {
     h.app.export(&set, &[Format::ScansPdf], out.path(), &words).unwrap();
     let pdf = std::fs::read(folder.join("Kirje- Liisalle (alkuperäinen).pdf")).unwrap();
     assert!(pdf.starts_with(b"%PDF-") && pdf.windows(b"/Count 1".len()).any(|w| w == b"/Count 1"));
+
+    // A folder of the same name with other things in it is left alone.
+    let other = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(other.path().join("Kirje- Liisalle/images")).unwrap();
+    std::fs::write(other.path().join("Kirje- Liisalle/images/oma.jpg"), b"x").unwrap();
+    let numbered = h.app.export_folder(&set, other.path(), "Nimetön").unwrap();
+    assert_eq!((numbered.name.as_str(), numbered.existing), ("Kirje- Liisalle 2", Existing::Numbered));
+    assert_eq!(numbered.taken.as_deref(), Some("Kirje- Liisalle"));
+    let written = h.app.export(&set, &[Format::Website], other.path(), &words).unwrap();
+    assert_eq!(written, other.path().join("Kirje- Liisalle 2"));
+    assert!(other.path().join("Kirje- Liisalle/images/oma.jpg").exists());
 }
 
 #[test]
