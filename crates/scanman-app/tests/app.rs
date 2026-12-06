@@ -924,6 +924,30 @@ fn image_areas_are_drawn_changed_removed_and_undone() {
 }
 
 #[test]
+fn a_moved_area_gives_the_document_a_new_picture_address() {
+    use scanman_core::geometry::Quad;
+    use scanman_core::stage::SetStage;
+
+    let h = Harness::new();
+    let set = h.set("Alueet");
+    let page = h.scan(&set);
+    h.wait("the page to be read", || h.statuses(&set) == [PageStatus::Ok]);
+    let id = h.app.add_figure(&set, page, Quad::from_rect(Rect::new(0.2, 0.42, 0.4, 0.02)), None, "Kuva").unwrap();
+    h.app.set_stage(&set, SetStage::Finishing).unwrap();
+    let key = |h: &Harness| h.app.document(&set).unwrap().figures.iter().find(|f| f.id == id).unwrap().key.clone();
+    let before = key(&h);
+    h.events();
+    // Moved: the text stays, so only the page says so; the document's address for the
+    // picture changes (the preview loads it again), and Undo changes it back.
+    h.app.update_figure(&set, page, &id, Quad::from_rect(Rect::new(0.25, 0.42, 0.4, 0.03))).unwrap();
+    let events = h.events();
+    assert!(events.iter().any(|e| matches!(e, Event::Page { page: p, .. } if *p == page)), "{events:?}");
+    assert_ne!(key(&h), before);
+    h.app.undo(&set).unwrap();
+    assert_eq!(key(&h), before);
+}
+
+#[test]
 fn the_details_sheet_reads_dates_and_knows_the_defaults() {
     use scanman_core::document_date::Precision;
 

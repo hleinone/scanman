@@ -105,21 +105,30 @@
       return;
     }
     await tick();
-    const byId = new Map(figures.map((f) => [f.id, f]));
     for (const m of scroller.querySelectorAll<HTMLElement>(".page-marker")) {
       m.textContent = t("document-page-marker", { number: parseInt(m.dataset.page!, 10) });
     }
-    for (const img of scroller.querySelectorAll<HTMLImageElement>("img[data-figure]")) {
-      const f = byId.get(img.dataset.figure!);
-      if (f) img.src = figureUrl(set, f, 1600);
-    }
+    showFigures(figures);
     for (const missing of scroller.querySelectorAll<HTMLElement>(".missing-figure")) missing.title = t("preview-missing-figure");
     rendered = blocks();
     scrollToLine(startLine);
     scrolled();
   }
 
+  /** The pictures at their areas' addresses, which change with the areas. */
+  function showFigures(refs: FigureRef[]) {
+    const byId = new Map(refs.map((f) => [f.id, f]));
+    for (const img of scroller.querySelectorAll<HTMLImageElement>("img[data-figure]")) {
+      const f = byId.get(img.dataset.figure!);
+      const src = f ? figureUrl(set, f, 1600) : null;
+      if (src && img.getAttribute("src") !== src) img.src = src;
+    }
+  }
+
   onMount(() => { void render(); });
+
+  // An image area changed (moved, turned, undone…): its picture again.
+  $effect(() => { if (html) showFigures(figures); });
 </script>
 
 <div class="preview" bind:this={scroller} onscroll={scrolled} onclick={clicked} role="presentation">

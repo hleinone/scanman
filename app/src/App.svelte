@@ -255,6 +255,17 @@
     refreshPlaces(true);
   }
 
+  /** A page's image areas changed: the document's pictures (their addresses) again, the text
+   * left as it is. */
+  async function refreshFigures() {
+    const set = doc?.set;
+    if (!set) return;
+    const view = await api.document(set);
+    if (doc?.set === set && JSON.stringify(doc.view.figures) !== JSON.stringify(view.figures)) {
+      doc = { set, view: { ...doc.view, figures: view.figures } };
+    }
+  }
+
   $effect(() => {
     // Entering Finishing, or another set in it: its document.
     if (finishing && current && doc?.set !== current.id) void run(() => loadDocument(false));
@@ -478,6 +489,7 @@
         break;
       case "page":
         if (e.set === current?.id && e.page === selected) void loadDetail();
+        if (doc?.set === e.set) void run(refreshFigures);
         break;
       case "document":
         if (e.set === current?.id) {
