@@ -1,9 +1,10 @@
 <script lang="ts">
-  // The Details sheet's calendar, under its Calendar button: a month's days, ‹ › a month back
-  // or on, and the month and the year as menus (the year's lists every year from next year
-  // back to year 1, newest first, so old years are a scroll or a typed year away). The keys:
-  // arrows, PageUp/PageDown (a month, with Shift a year), Home/End, Enter to choose. Esc or a
-  // click outside closes it without a change.
+  // The Details sheet's calendar, under its Calendar button: ‹ › (a month back or on), the
+  // month and the year as menus (the year's lists every year from next year back to year 1,
+  // newest first, so old years are a scroll or a typed year away), and the month's days. Only
+  // the chosen day is marked; the keyboard's place shows only when moving with the keys. The
+  // keys: arrows, PageUp/PageDown (a month, with Shift a year), Home/End, Enter to choose. Esc
+  // or a click outside closes it without a change.
   import { onMount, tick } from "svelte";
   import { type Day, MIN_YEAR, addMonths, daysInMonth, monthGrid, moved, same, stored } from "./calendar";
   import { parts } from "./dates";
@@ -75,7 +76,8 @@
 <div class="outside" role="presentation" onmousedown={(e) => e.preventDefault()} onclick={(e) => { e.stopPropagation(); onclose(); }}></div>
 <div class="calendar" role="dialog" aria-label={t("details-date-pick")} tabindex="-1" bind:this={popup} onkeydown={key}>
   <div class="head">
-    <button class="nav" title={t("calendar-previous-month")} aria-label={t("calendar-previous-month")} onclick={() => go(addMonths(cursor, -1))}>‹</button>
+    <button class="nav" title={t("calendar-previous-month")} aria-label={t("calendar-previous-month")} onclick={() => go(addMonths(cursor, -1), false)}>‹</button>
+    <button class="nav" title={t("calendar-next-month")} aria-label={t("calendar-next-month")} onclick={() => go(addMonths(cursor, 1), false)}>›</button>
     <select class="month" value={cursor.month} aria-label={t("details-date-month")}
       onchange={(e) => go(at(cursor.year, parseInt(e.currentTarget.value, 10)), false)}>
       {#each months as m (m.value)}<option value={m.value}>{m.name}</option>{/each}
@@ -84,7 +86,6 @@
       onchange={(e) => go(at(parseInt(e.currentTarget.value, 10), cursor.month), false)}>
       {#each years as y (y)}<option value={y}>{y}</option>{/each}
     </select>
-    <button class="nav" title={t("calendar-next-month")} aria-label={t("calendar-next-month")} onclick={() => go(addMonths(cursor, 1))}>›</button>
   </div>
 
   <div class="days" role="grid" tabindex="-1" onkeydown={gridKey}>
@@ -104,6 +105,7 @@
   .calendar { position: absolute; right: 0; top: calc(100% + 4px); z-index: 121; width: 260px; padding: 8px; outline: none;
     background: white; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22); }
   .head { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
+  .nav + .nav { margin-right: 4px; }
   .nav { width: 26px; padding: 2px 0; font-size: 15px; line-height: 1; }
   .head select { font-weight: 600; padding: 2px 4px; }
   .month { flex: 1; min-width: 0; }
@@ -115,5 +117,4 @@
   .cell.chosen { background: var(--accent); border-color: var(--accent); color: white; }
   .cell.chosen:hover { background: var(--accent-hover); }
   .cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
-  .cell[data-cursor]:not(.chosen) { border-color: var(--line); }
 </style>
