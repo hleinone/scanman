@@ -5,13 +5,14 @@
     /** ✦ AI assist. */
     sparkle: { dy: 0.6, fill: "M8 1.2c.5 3.6 1.8 5 5.6 5.6v.4c-3.8.6-5.1 2-5.6 5.6h-.4C7 9.2 5.8 7.8 2 7.2v-.4C5.8 6.2 7 4.8 7.6 1.2z" },
     /** ⟳ Read Again. */
-    again: { dy: 0.3, stroke: "M13.2 8.5A5.2 5.2 0 1 1 11.6 4.2 M12.6 1.8v3h-3" },
+    again: { dy: 0.9, stroke: "M13.12 7.3A5.2 5.2 0 1 1 9.78 3.31 M7.05 4.31 9.78 3.31 8.33 0.8" },
     /** ⟲ Combine Again. */
-    combine: { dy: 0.3, stroke: "M2.8 8.5A5.2 5.2 0 1 0 4.4 4.2 M3.4 1.8v3h3" },
-    /** ↺ Rotate left: a page and an arrow over it. */
-    rotateLeft: { dy: 0.45, stroke: "M6 6.5h6.5v7H6z M2.5 9V6.2A3.2 3.2 0 0 1 5.7 3H9 M7 1l2 2-2 2" },
+    combine: { dy: 0.9, stroke: "M2.88 7.3A5.2 5.2 0 1 0 6.22 3.31 M8.95 4.31 6.22 3.31 7.67 0.8" },
+    /** ↺ Rotate left: a page and an arrow turning anticlockwise over it. The arrowheads are
+     * chevrons on the arc's tangent at its end, their tip where the arc ends. */
+    rotateLeft: { stroke: "M3 8.6h6v5.4H3z M13.32 9.34A5.4 5.4 0 0 0 4.18 4.58 M6.77 4.36 4.18 4.58 4.41 1.99" },
     /** ↻ Rotate right. */
-    rotateRight: { dy: 0.45, stroke: "M3.5 6.5H10v7H3.5z M13.5 9V6.2A3.2 3.2 0 0 0 10.3 3H7 M9 1 7 3l2 2" },
+    rotateRight: { stroke: "M13 8.6H7v5.4h6z M2.68 9.34A5.4 5.4 0 0 1 11.82 4.58 M9.23 4.36 11.82 4.58 11.59 1.99" },
     /** ✕ Remove. */
     close: { stroke: "M3.5 3.5l9 9 M12.5 3.5l-9 9" },
     /** ↗ Export. */
