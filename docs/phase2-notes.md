@@ -945,3 +945,10 @@ Hannu: no Undo buttons in the UI; ⌘Z and the menus are enough. So:
   a new set starts in the language last chosen for a set (when one was created or switched),
   if its pack is still downloaded; the scan settings live only in the Scan button's menu.
   Settings is now General (the application's language), Language packs and AI assist.
+
+## Emphasis marking: brought back, then rolled back
+
+Swift's experimental emphasis marking (bold, italic and underline found from a scan's pixels)
+was ported and then reverted at Hannu's request (2026-12-06): it isn't wanted. What stayed: the
+scans' PDF and the text sent to Claude drop single `*` italic marks too, not just `**` (Improve
+with AI writes italics); a `*` with spaces on both sides, between digits or escaped stays.
