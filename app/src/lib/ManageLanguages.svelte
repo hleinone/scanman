@@ -5,6 +5,7 @@
   // named under it). A pack that can be read but misses its spelling part offers that.
   import type { LanguageChoice, ReadingView } from "./api";
   import { languageName, locale, megabytes, t } from "./i18n";
+  import { licenceWords } from "./licence";
 
   let {
     languages,
@@ -54,7 +55,7 @@
               onchange={(e) => (ticked = e.currentTarget.checked ? [...ticked, l.tag] : ticked.filter((x) => x !== l.tag))} />
             <span class="name">
               {languageName(l.tag)}
-              {#if l.spelling}<span class="licence">{t("language-spelling", { licence: l.spelling })}</span>{/if}
+              {#if l.spelling}<span class="licence">{t("language-spelling", { licence: licenceWords(l.spelling, { and: t("licence-and"), or: t("licence-or") }) })}</span>{/if}
             </span>
           </label>
           {#if p?.downloading != null}
