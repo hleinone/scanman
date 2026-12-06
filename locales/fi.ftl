@@ -559,7 +559,6 @@ import-images-help = Lisää kuvatiedostoja sivuiksi kokoelman loppuun (⇧⌘I)
 import-images-prompt = Valitse sivuiksi lisättävät kuvat
 import-images-kind = Kuvat
 error-import-unsupported = Näitä tiedostoja ei voi lisätä sivuiksi: { $detail }. PNG-, JPEG-, TIFF- ja HEIC-kuvia voi.
-menu-import-images = Tuo kuvia…
 
 ## Next Unknown Word
 

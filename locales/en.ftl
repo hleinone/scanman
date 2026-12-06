@@ -559,7 +559,6 @@ import-images-help = Add image files as pages at the end of the set (⇧⌘I). Y
 import-images-prompt = Choose images to add as pages
 import-images-kind = Images
 error-import-unsupported = These files can't be added as pages: { $detail }. PNG, JPEG, TIFF and HEIC images can.
-menu-import-images = Import Images…
 
 ## Next Unknown Word
 

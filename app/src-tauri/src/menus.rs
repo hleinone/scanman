@@ -42,7 +42,6 @@ const ENGLISH: &[(&str, &str)] = &[
     ("quit", "Quit {app}"),
     ("file", "File"),
     ("new-set", "New Set…"),
-    ("import-images", "Import Images…"),
     ("close-window", "Close Window"),
     ("edit", "Edit"),
     ("undo", "Undo"),
@@ -65,18 +64,8 @@ const ENGLISH: &[(&str, &str)] = &[
 ];
 
 /// The ids of the items that go to the UI (as `scanman-menu` events) when chosen.
-pub const UI_ITEMS: &[&str] = &[
-    "about",
-    "settings",
-    "manage-languages",
-    "new-set",
-    "import-images",
-    "undo",
-    "redo",
-    "find",
-    "next-unknown-word",
-    "website",
-];
+pub const UI_ITEMS: &[&str] =
+    &["about", "settings", "manage-languages", "new-set", "undo", "redo", "find", "next-unknown-word", "website"];
 
 /// The menu bar in `words` (by id; any missing in English).
 pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<Menu<Wry>> {
@@ -113,7 +102,6 @@ pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<
         true,
         &[
             &item("new-set", Some("CmdOrCtrl+N"))?,
-            &item("import-images", Some("CmdOrCtrl+Shift+I"))?,
             &sep()?,
             &PredefinedMenuItem::close_window(app, Some(&w("close-window")))?,
         ],

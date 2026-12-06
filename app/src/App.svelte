@@ -352,7 +352,7 @@
   /** The menu bar's items, by id; each one's words are `menu-<id>`. */
   const MENU_ITEMS = [
     "about", "settings", "manage-languages", "services", "hide", "hide-others", "show-all", "quit",
-    "file", "new-set", "import-images", "close-window", "edit", "undo", "redo", "cut", "copy", "paste", "select-all", "find", "spelling", "next-unknown-word",
+    "file", "new-set", "close-window", "edit", "undo", "redo", "cut", "copy", "paste", "select-all", "find", "spelling", "next-unknown-word",
     "view", "fullscreen", "window", "minimize", "zoom", "bring-all-to-front", "help", "website",
   ];
   // The menu bar follows the UI's language; `{app}` is filled in with the application's name.
@@ -558,7 +558,6 @@
       if (e.payload === "new-set" && !covered()) void newSet();
       if (e.payload === "undo" || e.payload === "redo") menuUndo(e.payload === "redo");
       if (e.payload === "find") findHere();
-      if (e.payload === "import-images" && !covered()) void chooseImages();
       if (e.payload === "next-unknown-word") nextUnknownWord();
     });
     const drops = getCurrentWebview().onDragDropEvent((e) => fileDrag(e.payload));
@@ -778,6 +777,7 @@
     }
     if (dialog || menu || settingsOpen || aboutOpen || manager || filling) return;
     if (e.metaKey && e.shiftKey && e.key.toLowerCase() === "s") { e.preventDefault(); scan(); }
+    if (e.metaKey && e.shiftKey && e.key.toLowerCase() === "i" && current) { e.preventDefault(); void chooseImages(); }
     const inList = (e.target as HTMLElement | null)?.closest?.(".pages");
     if (inList && (e.key === "Backspace" || e.key === "Delete") && selectedRow && !extra.length) {
       e.preventDefault();

@@ -922,7 +922,7 @@ Hannu: no Undo buttons in the UI; ⌘Z and the menus are enough. So:
 
 ## Importing images and Next Unknown Word (brought back from Swift)
 
-- **Import Images…** (File menu, ⇧⌘I, and the Scan button's menu) and **dropping image files**
+- **Import Images…** (the Scan button's menu, ⇧⌘I; not in the File menu, at Hannu's word) and **dropping image files**
   on the window add them as pages, read and checked like scans. Dropped on the page list they
   go where the drop line shows; elsewhere, and from the menu, at the end. The files are copied.
   PNG, JPEG and TIFF are taken as they are; HEIC is turned into JPEG first with macOS's `sips`
