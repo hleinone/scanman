@@ -25,12 +25,28 @@ pub struct TextLine {
     /// to find headings. Missing until measured.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stroke: Option<f64>,
+    /// The text with the emphasis seen on the scan (`**bold**`, `*italic*`, `<u>underline</u>`),
+    /// when the line has some and marking it was on when the page was read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub styled: Option<String>,
 }
 
 impl TextLine {
     pub fn new(text: impl Into<String>, bbox: Rect, confidence: f64) -> Self {
-        Self { text: text.into(), bbox, confidence, stroke: None }
+        Self { text: text.into(), bbox, confidence, stroke: None, styled: None }
     }
+
+    /// Its text, with its emphasis marked when it has some.
+    pub fn marked_text(&self) -> &str {
+        self.styled.as_deref().unwrap_or(&self.text)
+    }
+}
+
+/// A recognized word and its box (normalized, origin top-left), for measuring how it's printed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Word {
+    pub text: String,
+    pub bbox: Rect,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

@@ -5,7 +5,7 @@
 
 use image::GrayImage;
 use scanman_core::TextLanguage;
-use scanman_core::model::TextLine;
+use scanman_core::model::{TextLine, Word};
 
 pub mod detect;
 pub mod languages;
@@ -24,6 +24,8 @@ pub struct Reading {
     pub lines: Vec<TextLine>,
     /// The language found when reading with `und`.
     pub detected: Option<TextLanguage>,
+    /// Each line's words with their boxes, line by line (empty when not known).
+    pub words: Vec<Vec<Word>>,
 }
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]

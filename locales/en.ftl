@@ -496,6 +496,8 @@ error-export-failed = The export couldn't be written: { $detail }
 settings-general = General
 settings-ui-language = Application language
 settings-ui-language-system = System default
+settings-mark-emphasis = Mark emphasis (experimental)
+settings-mark-emphasis-help = Bold, italic and underlined words seen on a scan are marked in the text read from it. Takes effect when pages are read next: Read Again a page to mark its text.
 settings-language-packs-help = Download the languages your documents are in, or remove ones you no longer need.
 
 ## Menu bar ({ $app } is the application's name)

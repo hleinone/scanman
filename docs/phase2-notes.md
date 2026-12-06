@@ -896,8 +896,7 @@ Hannu: no Undo buttons in the UI; ⌘Z and the menus are enough. So:
   text language new sets start in), Scanning (resolution, colour: the same settings as the
   scan button's), Language packs (opens Manage Languages) and AI assist. The language for new
   sets is the same setting that choosing a language for a new set changes, as in Swift.
-  Swift's "Mark bold, italic and underlined words (experimental)" isn't here: the Rust reading
-  doesn't mark them.
+  Swift's "Mark bold, italic and underlined words (experimental)" came back later (below).
 - **The menu bar** is built by the window from the UI's words (`menu-*` messages; until the
   page has loaded, English): the application menu (About, Settings…, Manage Languages…,
   Services, Hide, Quit), File (New Set… ⌘N, Close Window), Edit (Undo and Redo as before,
@@ -945,3 +944,30 @@ Hannu: no Undo buttons in the UI; ⌘Z and the menus are enough. So:
   a new set starts in the language last chosen for a set (when one was created or switched),
   if its pack is still downloaded; the scan settings live only in the Scan button's menu.
   Settings is now General (the application's language), Language packs and AI assist.
+
+## Marking emphasis (brought back from Swift, experimental)
+
+- **Settings > General > Mark emphasis (experimental)**, off by default as in Swift. With it on,
+  pages read from then on get bold, italic and underlined words marked in their text
+  (`**bold**`, `*italic*`, `<u>underline</u>`); pages already read keep theirs until Read Again.
+  Swift kept the marks of every page and showed or hid them as the setting changed.
+- `scanman_image::emphasis` is Swift's `TextStyleAnalysis` with its rules and thresholds: a word
+  is bold when its strokes (mean horizontal ink run, over the line's height) are 1.35 × the
+  page's typical word, italic when it leans 0.15 more (x per unit of height) than the typical
+  word, underlined when an unbroken rule of ink runs under 80 % of it. Bold needs 2 letters,
+  italic 4, underline 3; a line all in bold gets no bold (headings). Next words in the same
+  style share one span; punctuation stays outside. The words and boxes are Tesseract's (its
+  own font attributes aren't there with the LSTM engine); a word is measured across its line's
+  height. Changes from Swift: the slant is found from the strokes' edges in steps of 0.025
+  instead of all ink in steps of 0.05 (Swift's missed italics on blurred copies), and rules
+  are left out of the stroke and slant measures and must be unbroken (an underline made words
+  look bold; baseline serifs looked like an underline).
+- **Stroke thickness for headings** is now measured for every line, as Swift did: bold short
+  lines can become headings again (it was planned for Phase 4 and left out).
+- Exports: Markdown, the website and the text PDF already handled the marks (Improve with AI
+  makes them). The scans' PDF and the text sent to Claude now drop single `*` marks too (only
+  `**` went before): `*` with spaces on both sides, between digits or escaped stays.
+- Tests use a generated page (`scanman-ocr/tests/fixtures/page-emphasis.*`, made-up Finnish in
+  Georgia): with the drawn word boxes every mark is found, on the page and on a blurred, greyer
+  copy at 200 dpi; with Tesseract's boxes all 8 marked words on the clean page and 7 of 8 on
+  the worse copy (one italic word missed), nothing marked wrongly.

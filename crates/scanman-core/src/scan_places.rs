@@ -182,7 +182,7 @@ mod tests {
     use crate::geometry::Rect;
 
     fn line(text: &str, top: f64) -> TextLine {
-        TextLine { text: text.into(), bbox: Rect::new(0.1, top, 0.8, 0.03), confidence: 0.9, stroke: None }
+        TextLine::new(text, Rect::new(0.1, top, 0.8, 0.03), 0.9)
     }
 
     #[test]

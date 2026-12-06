@@ -496,6 +496,8 @@ error-export-failed = Vientiä ei voitu kirjoittaa: { $detail }
 settings-general = Yleiset
 settings-ui-language = Sovelluksen kieli
 settings-ui-language-system = Järjestelmän kieli
+settings-mark-emphasis = Merkitse korostukset (kokeellinen)
+settings-mark-emphasis-help = Skannauksessa näkyvät lihavoidut, kursivoidut ja alleviivatut sanat merkitään siitä luettuun tekstiin. Koskee seuraavaksi luettavia sivuja: lue sivu uudelleen, niin sen tekstiin tulevat merkinnät.
 settings-language-packs-help = Lataa kielet, joilla asiakirjasi on kirjoitettu, tai poista ne, joita et enää tarvitse.
 
 ## Menu bar ({ $app } is the application's name)

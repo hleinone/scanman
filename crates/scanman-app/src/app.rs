@@ -517,6 +517,18 @@ impl App {
         self.lock().settings.last_language.to_string()
     }
 
+    /// Whether pages are read with their emphasis marked (Settings, experimental).
+    pub fn mark_emphasis(&self) -> bool {
+        self.lock().settings.mark_emphasis
+    }
+
+    /// Marks emphasis (or not) from the next reading on; pages already read keep their text.
+    pub fn set_mark_emphasis(&self, mark: bool) {
+        let mut state = self.lock();
+        state.settings.mark_emphasis = mark;
+        self.save_settings(&state.settings);
+    }
+
     /// The UI's language chosen in Settings; none to follow the system's.
     pub fn ui_language(&self) -> Option<String> {
         self.lock().settings.ui_language.clone()
@@ -1075,7 +1087,7 @@ impl App {
 
     fn read_loop(&self) {
         loop {
-            let (job, path, version, rect, language) = {
+            let (job, path, version, rect, language, mark) = {
                 let mut state = self.lock();
                 let job = loop {
                     if state.stopping {
@@ -1093,10 +1105,10 @@ impl App {
                     .map(|(s, p)| (s.image_path(p), p.image_version, Placed::of(p), s.text_language().clone()));
                 let Some((path, version, rect, language)) = found else { continue };
                 state.running.insert(job.clone());
-                (job, path, version, rect, language)
+                (job, path, version, rect, language, state.settings.mark_emphasis)
             };
             self.emit(Event::Set { set: job.set.clone() });
-            let outcome = read_and_check(self.shared.ocr.as_ref(), &path, rect, &language);
+            let outcome = read_and_check(self.shared.ocr.as_ref(), &path, rect, &language, mark);
             self.finish_reading(job, version, rect, outcome);
         }
     }
@@ -1421,8 +1433,15 @@ struct ReadPage {
 }
 
 /// Fits the page's rectangle if it has none yet, then reads its straightened inside and
-/// measures it for the page check. Runs without the lock.
-fn read_and_check(ocr: &dyn Ocr, path: &Path, placed: Placed, language: &TextLanguage) -> Result<ReadPage, ReadError> {
+/// measures it for the page check and its lines' print (stroke thickness, and with `mark` the
+/// emphasis). Runs without the lock.
+fn read_and_check(
+    ocr: &dyn Ocr,
+    path: &Path,
+    placed: Placed,
+    language: &TextLanguage,
+    mark: bool,
+) -> Result<ReadPage, ReadError> {
     let image = scanman_image::load(path).map_err(ReadError::Image)?;
     let dpi = scanman_image::dpi(path);
     let fitted = match (placed.crop, placed.fitted) {
@@ -1433,7 +1452,10 @@ fn read_and_check(ocr: &dyn Ocr, path: &Path, placed: Placed, language: &TextLan
     let page = scanman_image::straighten(&image, rect);
     let size = (image.width(), image.height());
     drop(image);
-    let reading = ocr.read(&page.to_luma8(), dpi, language).map_err(ReadError::Ocr)?;
+    let mut reading = ocr.read(&page.to_luma8(), dpi, language).map_err(ReadError::Ocr)?;
+    let print = scanman_image::grayscale(&page, scanman_image::emphasis::STYLE_SIDE);
+    scanman_image::emphasis::measure(&print, &mut reading.lines, &reading.words, mark);
+    drop(print);
     let small = scanman_image::grayscale(&page, scanman_image::measure::MEASURE_SIDE);
     let open = page_check::open_edges(&rect, f64::from(size.0), f64::from(size.1));
     let measurements = scanman_image::measurements(&small, &reading.lines, open);
