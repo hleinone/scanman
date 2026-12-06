@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   // Settings: the application's language (switched at once), the language packs, and AI assist: how to get an Anthropic API key, the
   // key itself (saved in the system's keychain, never shown again), and a test that costs
   // nothing.
@@ -94,7 +95,7 @@
           <li>
             {t(step.text)}
             {#if "link" in step}
-              <button class="link" onclick={() => api.openLink(step.link)}>{t(step.label)} ↗</button>
+              <button class="link" onclick={() => api.openLink(step.link)}>{t(step.label)} <Icon name="arrowUpRight" /></button>
             {/if}
           </li>
         {/each}

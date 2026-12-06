@@ -844,7 +844,7 @@
       {/if}
       {#if current.stage === "pages" && current.allChecked && !current.combined}
         <div class="finish">
-          <button class="primary" title={t("stage-continue-help")} onclick={() => switchStage("finishing")}>{t("stage-continue")} →</button>
+          <button class="primary" title={t("stage-continue-help")} onclick={() => switchStage("finishing")}>{t("stage-continue")} <Icon name="arrowRight" /></button>
         </div>
       {:else if current.stage === "pages" && current.combined && current.pages.length}
         <div class="finish">
@@ -894,7 +894,7 @@
       {#each errors as error (error.id)}
         <div class="error" role="alert" title={t("error-details", { detail: error.detail })}>
           <span>{errorText(error)}</span>
-          <button class="plain" aria-label={t("close")} onclick={() => (errors = errors.filter((x) => x.id !== error.id))}>✕</button>
+          <button class="plain" aria-label={t("close")} onclick={() => (errors = errors.filter((x) => x.id !== error.id))}><Icon name="x" /></button>
         </div>
       {/each}
 
@@ -964,14 +964,13 @@
                 <div class="editor-holder" class:hidden={showPreview}>
                 <TextEditor bind:this={documentEditor} pageKey={`document/${doc.set}`} text={doc.view.text} empty={t("document-empty")}
                   figures={doc.view.figures.map((f) => f.id)}
-                  markers={(number) => t("document-page-marker", { number })} oncursor={cursorPage} ontag={tagAtCursor}
+                  markers={(number) => t("document-page-marker", { number })} markerHelp={t("document-markers-help")} oncursor={cursorPage} ontag={tagAtCursor}
                   jump={docJump} revision={docRevision} select={selectRange} spelling={speller(doc.set, null)} onunknown={(n) => (docUnknown = n)}
                   onscroll={() => { if (!showPreview) syncScan(); }}
                   onchange={(text) => { docText = text; refreshPlaces(); const set = doc!.set; void run(() => api.editDocumentText(set, text)); }} />
                 </div>
               {/if}
             </div>
-            <p class="caption muted" title={t("document-markers-help")}>{t("document-markers-help")}</p>
           </section>
           <div class="divider" style:left="{split * 100}%" role="separator" aria-orientation="vertical"
             aria-valuenow={Math.round(split * 100)} title={t("split-help")}
@@ -1072,7 +1071,7 @@
                     <button class="ai" class:on={showAi} title={t("ai-compare-help")} aria-label={showAi ? t("ai-compare-hide") : t("ai-compare")}
                       onclick={() => (compare = !showAi)}><Icon name="sparkle" /> {@render label("compare", showAi ? t("ai-compare-hide") : t("ai-compare"))}</button>
                     <button class="ai more" title={t("ai-more")} aria-label={t("ai-more")} aria-haspopup="menu"
-                      onclick={(e) => aiMenu(detail!, e.currentTarget)}>▾</button>
+                      onclick={(e) => aiMenu(detail!, e.currentTarget)}><Icon name="chevronDown" /></button>
                   {:else}
                     <button class="ai" title={t("ai-improve-help")} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
                       onclick={() => improve(detail!)}><Icon name="sparkle" /> <span class="label">{t("ai-improve")}</span></button>
@@ -1133,7 +1132,7 @@
       {#each errors as error (error.id)}
         <div class="error" role="alert" title={t("error-details", { detail: error.detail })}>
           <span>{errorText(error)}</span>
-          <button class="plain" aria-label={t("close")} onclick={() => (errors = errors.filter((x) => x.id !== error.id))}>✕</button>
+          <button class="plain" aria-label={t("close")} onclick={() => (errors = errors.filter((x) => x.id !== error.id))}><Icon name="x" /></button>
         </div>
       {/each}
       <div class="placeholder">
@@ -1315,5 +1314,4 @@
   .editor-holder { position: absolute; inset: 0; }
   .editor-holder.hidden { display: none; }
   button.on { background: var(--accent-soft); border-color: var(--accent); }
-  .caption { margin: 0; padding: 4px 10px 6px; font-size: 11px; border-top: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>

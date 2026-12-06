@@ -8,6 +8,7 @@ import {
   SearchQuery, closeSearchPanel, findNext, findPrevious, getSearchQuery, replaceAll, replaceNext, setSearchQuery,
 } from "@codemirror/search";
 import { EditorView, type Panel, type ViewUpdate } from "@codemirror/view";
+import { iconElement, type IconName } from "./icons";
 import { packed } from "./packed";
 
 /** Counting stops here ("1000+"). */
@@ -122,14 +123,14 @@ export function searchPanel(view: EditorView): Panel {
   room.observe(optionsBox);
   const readOnly = view.state.readOnly;
   // A name, or its icon when tight (the name stays in the tooltip).
-  const labelled = (icon: string, name: string, action: () => void) =>
+  const labelled = (icon: IconName, name: string, action: () => void) =>
     button(make("span", { class: "sc-label" }, name), action, { class: "sc-named", title: name, "aria-label": name },
-      make("span", { class: "sc-icon", "aria-hidden": "true" }, icon));
+      make("span", { class: "sc-icon", "aria-hidden": "true" }, iconElement(icon)));
   // In read-only text Replace is there but off, its tooltip saying why and where to replace.
   const replaceRow = make("div", { class: "sc-row" },
     make("span", { class: "sc-field" }, replacement),
-    labelled("→", phrase("replace"), () => replaceNext(view)),
-    labelled("⇉", phrase("replace all"), () => replaceAll(view)));
+    labelled("replace", phrase("replace"), () => replaceNext(view)),
+    labelled("replaceAll", phrase("replace all"), () => replaceAll(view)));
   if (readOnly) {
     const why = phrase("read-only replace");
     replaceRow.title = why;
@@ -142,8 +143,8 @@ export function searchPanel(view: EditorView): Panel {
     make("div", { class: "sc-row" },
       make("span", { class: "sc-field" }, field, optionsBox),
       make("span", { class: "sc-group" },
-        button("‹", () => findPrevious(view), { title: phrase("previous"), "aria-label": phrase("previous") }),
-        button("›", () => findNext(view), { title: phrase("next"), "aria-label": phrase("next") })),
+        button(iconElement("chevronLeft"), () => findPrevious(view), { title: phrase("previous"), "aria-label": phrase("previous") }),
+        button(iconElement("chevronRight"), () => findNext(view), { title: phrase("next"), "aria-label": phrase("next") })),
       counter,
       make("span", { class: "sc-spacer" }),
       button(crossIcon(), close, { class: "sc-close", title: phrase("close"), "aria-label": phrase("close") })),
@@ -205,15 +206,15 @@ export const searchPanelTheme = EditorView.theme({
   ".sc-count.sc-none": { color: "#d1342c" },
   ".sc-row button": { height: "26px", boxSizing: "border-box", padding: "0 10px" },
   ".sc-group": { display: "inline-flex" },
-  ".sc-group button": { padding: "0 9px", fontSize: "15px", lineHeight: "1" },
+  ".sc-group button": { padding: "0 7px", display: "inline-flex", alignItems: "center" },
   ".sc-group button:first-child": { borderRadius: "6px 0 0 6px" },
   ".sc-group button:last-child": { borderRadius: "0 6px 6px 0", marginLeft: "-1px" },
   ".sc-spacer": { flex: "1" },
   // Tight: Replace and Replace All by their icons, the names in the tooltips.
   ".sc-named": { whiteSpace: "nowrap", flexShrink: "0" },
-  ".sc-icon": { display: "none", fontSize: "15px", lineHeight: "1" },
+  ".sc-icon": { display: "none" },
   ".sc-search.tight .sc-named .sc-label": { display: "none" },
-  ".sc-search.tight .sc-named .sc-icon": { display: "inline" },
+  ".sc-search.tight .sc-named .sc-icon": { display: "inline-flex" },
   ".sc-search.tight .sc-row .sc-named": { padding: "0 8px" },
   ".sc-group, .sc-row > .sc-count, .sc-close": { flexShrink: "0" },
   ".sc-row input[type=text]:disabled": { background: "#f2f2f4", color: "#9a9aa0" },

@@ -17,7 +17,7 @@ test("marker lines and the page each line is in", () => {
 });
 
 test("a marker line can't be typed into or deleted, around it can", () => {
-  const state = EditorState.create({ doc: TEXT, extensions: pageMarkers((n) => `— Page ${n} —`) });
+  const state = EditorState.create({ doc: TEXT, extensions: pageMarkers((n) => `— Page ${n} —`, "") });
   const marker = state.doc.line(4);
   const after = (from: number, to: number, insert = "") => state.update({ changes: { from, to, insert } }).state.doc.toString();
   assert.equal(after(marker.from, marker.from, "x"), TEXT, "typing before the marker");

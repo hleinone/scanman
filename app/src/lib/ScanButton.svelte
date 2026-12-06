@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   // Scan Page, the scanner's state, and a split button's menu: Import Images… and the scan
   // settings (scanner, resolution, colour). The menu opens with no scanner too.
   import type { ScannerView } from "./api";
@@ -55,7 +56,7 @@
     {/if}
     <button class="more" class:primary={!busy} aria-label={t("scan-more")} title={t("scan-more")} aria-haspopup="dialog" aria-expanded={open}
       onclick={() => (open = !open)}>
-      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path fill="currentColor" d="M1 3h8l-4 5z" /></svg>
+      <Icon name="chevronDown" />
     </button>
   </div>
   {#if open}
@@ -106,7 +107,7 @@
   .split > button:first-child { border-radius: 6px 0 0 6px; }
   .split > .more { border-radius: 0 6px 6px 0; margin-left: -1px; padding: 4px 6px; display: inline-flex; align-items: center; }
   .split > .more.primary { margin-left: 0; border-left: 1px solid rgba(255, 255, 255, 0.35); }
-  .split > .more svg { display: block; }
+  .split > .more :global(svg) { display: block; }
   .item { display: flex; justify-content: space-between; gap: 16px; width: 100%; border: none; background: none; padding: 5px 8px; margin: -4px -6px; width: calc(100% + 12px); border-radius: 6px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
   .item:hover { background: var(--accent); color: white; }
   .item:hover .keys { color: white; }

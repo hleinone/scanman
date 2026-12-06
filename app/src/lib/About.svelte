@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   // About: the application's name, version and licence, its website, what it's built with and
   // their licences, and every third-party crate and package in it (src/generated/notices.json,
   // written by scripts/notices.mjs).
@@ -36,7 +37,7 @@
     { name: "Tauri", role: "about-role-window", license: "MIT OR Apache-2.0" },
     { name: "CodeMirror", role: "about-role-editor", license: "MIT" },
     { name: "Svelte", role: "about-role-ui", license: "MIT" },
-    { name: "Lucide", role: "about-role-icons", license: "ISC", text: LUCIDE_LICENSE },
+    { name: "Lucide", role: "about-role-icons", license: "ISC, MIT", text: LUCIDE_LICENSE },
     { name: "Fluent", role: "about-role-translations", license: "Apache-2.0" },
   ];
   const all = [...notices.crates, ...notices.packages];
@@ -52,8 +53,8 @@
       <p>© 2026 Hannu Leinonen</p>
       <p>{t("about-license", { app: name })}</p>
       <p class="links">
-        <button class="link" onclick={() => api.openLink("license")}>{t("about-license-link")} ↗</button>
-        <button class="link" onclick={() => api.openLink("website")}>{t("about-website")} ↗</button>
+        <button class="link" onclick={() => api.openLink("license")}>{t("about-license-link")} <Icon name="arrowUpRight" /></button>
+        <button class="link" onclick={() => api.openLink("website")}>{t("about-website")} <Icon name="arrowUpRight" /></button>
       </p>
     </div>
 
@@ -65,7 +66,7 @@
             <td>{part.name}</td><td class="muted">{t(part.role)}</td>
             <td class="license">
               {#if part.text}
-                <button class="link" aria-expanded={shown === part.name} onclick={() => (shown = shown === part.name ? null : part.name)}>{part.license} {shown === part.name ? "▴" : "▾"}</button>
+                <button class="link" aria-expanded={shown === part.name} onclick={() => (shown = shown === part.name ? null : part.name)}>{part.license} <Icon name={shown === part.name ? "chevronUp" : "chevronDown"} /></button>
               {:else}{part.license}{/if}
             </td>
           </tr>

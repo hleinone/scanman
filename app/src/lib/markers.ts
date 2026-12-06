@@ -45,18 +45,21 @@ export function protectedRanges(doc: Text): number[] {
 
 class MarkerWidget extends WidgetType {
   readonly label: string;
-  constructor(label: string) { super(); this.label = label; }
-  eq(other: MarkerWidget) { return other.label === this.label; }
+  readonly help: string;
+  constructor(label: string, help: string) { super(); this.label = label; this.help = help; }
+  eq(other: MarkerWidget) { return other.label === this.label && other.help === this.help; }
   toDOM() {
     const span = document.createElement("span");
     span.className = "cm-page-marker";
     span.textContent = this.label;
+    // What the markers are for, as the system shows a tooltip: when the pointer rests on one.
+    if (this.help) span.title = this.help;
     return span;
   }
   ignoreEvent() { return false; }
 }
 
-function decorations(view: EditorView, label: (page: number) => string): DecorationSet {
+function decorations(view: EditorView, label: (page: number) => string, help: string): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   for (const { from, to } of view.visibleRanges) {
     for (let pos = from; pos <= to;) {
@@ -64,7 +67,7 @@ function decorations(view: EditorView, label: (page: number) => string): Decorat
       const page = pageOfMarkerLine(line.text);
       if (page !== null) {
         builder.add(line.from, line.from, Decoration.line({ class: "cm-page-marker-line" }));
-        builder.add(line.from, line.to, Decoration.replace({ widget: new MarkerWidget(label(page)) }));
+        builder.add(line.from, line.to, Decoration.replace({ widget: new MarkerWidget(label(page), help) }));
       }
       pos = line.to + 1;
     }
@@ -72,14 +75,15 @@ function decorations(view: EditorView, label: (page: number) => string): Decorat
   return builder.finish();
 }
 
-/** Marker lines shown as `label(page)`, kept whole; `oncursor` hears the page the cursor is in. */
-export function pageMarkers(label: (page: number) => string, oncursor?: (page: number) => void): Extension {
+/** Marker lines shown as `label(page)`, `help` their tooltip, kept whole; `oncursor` hears the
+ * page the cursor is in. */
+export function pageMarkers(label: (page: number) => string, help: string, oncursor?: (page: number) => void): Extension {
   const plugin = ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
-      constructor(view: EditorView) { this.decorations = decorations(view, label); }
+      constructor(view: EditorView) { this.decorations = decorations(view, label, help); }
       update(u: ViewUpdate) {
-        if (u.docChanged || u.viewportChanged) this.decorations = decorations(u.view, label);
+        if (u.docChanged || u.viewportChanged) this.decorations = decorations(u.view, label, help);
       }
     },
     {

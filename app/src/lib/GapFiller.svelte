@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   // Fill Gaps: steps through the "[?]" marks of a page's text. The page is shown zoomed to
   // where the gap's row probably is, and the lines around the gap are edited with the mark
   // selected, so typing replaces it. Done returns the edited text; Cancel drops it all.
@@ -186,8 +187,8 @@
     </div>
 
     <div class="tools">
-      <button class="plain" title={t("gaps-zoom-out")} aria-label={t("gaps-zoom-out")} onclick={() => zoomAt(1 / 1.4, ...middle())}>−</button>
-      <button class="plain" title={t("gaps-zoom-in")} aria-label={t("gaps-zoom-in")} onclick={() => zoomAt(1.4, ...middle())}>+</button>
+      <button class="plain" title={t("gaps-zoom-out")} aria-label={t("gaps-zoom-out")} onclick={() => zoomAt(1 / 1.4, ...middle())}><Icon name="minus" /></button>
+      <button class="plain" title={t("gaps-zoom-in")} aria-label={t("gaps-zoom-in")} onclick={() => zoomAt(1.4, ...middle())}><Icon name="plus" /></button>
       <button disabled={!location} onclick={focusGap}>{t("gaps-back")}</button>
       <button disabled={whole} onclick={fitWhole}>{t("gaps-whole")}</button>
       <span class="grow"></span>
@@ -203,9 +204,9 @@
     <p class="muted tiny">{t("gaps-return-help")}</p>
 
     <div class="buttons">
-      <button disabled={!previousGap} onclick={previous}>‹ {t("gaps-previous")}</button>
+      <button disabled={!previousGap} onclick={previous}><Icon name="chevronLeft" /> {t("gaps-previous")}</button>
       <button disabled={!nextGap} title={t("gaps-leave-help")} onclick={next}>{t("gaps-leave")}</button>
-      <button disabled={!nextGap} onclick={next}>{t("gaps-next")} ›</button>
+      <button disabled={!nextGap} onclick={next}>{t("gaps-next")} <Icon name="chevronRight" /></button>
       <span class="grow"></span>
       <button onclick={oncancel}>{t("cancel")}</button>
       <button class="primary" title={t("gaps-done-help")} onclick={() => ondone(joined)}>{t("gaps-done")}</button>

@@ -17,7 +17,7 @@
   import { keyUndo } from "./undoing";
 
   let {
-    pageKey, text, empty, onchange, readonly = false, markers, oncursor, jump, revision = 0, figures, select, onscroll, ontag,
+    pageKey, text, empty, onchange, readonly = false, markers, markerHelp = "", oncursor, jump, revision = 0, figures, select, onscroll, ontag,
     spelling, onunknown,
   }: {
     pageKey: string;
@@ -27,6 +27,8 @@
     readonly?: boolean;
     /** Shows page marker lines with this label, and keeps them whole. */
     markers?: (page: number) => string;
+    /** The markers' tooltip: what they're for. */
+    markerHelp?: string;
     /** The page (marker number) the cursor is in, when it changes. */
     oncursor?: (page: number) => void;
     /** Brings this line (0-based) to the top, with the cursor at its start; `n` tells
@@ -163,7 +165,7 @@
       markdownStyle(figures ? new Set(figures) : undefined, {
         missing: t("image-no-area-help"), uncaptioned: t("image-no-caption-help", { caption: t("image-area-caption") }), defaultCaption: t("image-area-caption"),
       }),
-      ...(markers ? [pageMarkers(markers, oncursor)] : []),
+      ...(markers ? [pageMarkers(markers, markerHelp, oncursor)] : []),
     ];
   }
 

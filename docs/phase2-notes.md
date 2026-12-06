@@ -1014,3 +1014,18 @@ with AI writes italics); a `*` with spaces on both sides, between digits or esca
 - The first day of the week comes from the system's region.
 - The day field takes the date in the UI's format: "14.3.1987" in Finnish, "Mar 14, 1987" in English. Both are read in either language, as are "14 March 1987", "March 1987" and the stored form. Early years can be written short ("14.3.50").
 - Partial dates were already there: Day, Month (month menu and year), Year (a year), or No Date. Unchanged.
+
+## No font symbols in buttons; page markers explain themselves
+
+- Every arrow, chevron, plus, minus and × in a button is now a Lucide icon drawn by icons.ts, through Icon.svelte, or iconElement for the Find bar:
+  - the calendar's ‹ ›
+  - the Find bar's ‹ › and its tight Replace and Replace All icons
+  - the scan button's and the AI button's menu chevrons
+  - Continue to Finishing's →
+  - the error bar's ×
+  - the gap filler's − +, ‹ Previous and Next ›
+  - the sidebar's ＋
+  - About's licence fold-out and its ↗ links, and Settings' ↗ links
+- Measured on generated buttons, every icon's middle is within 0.03 px of the capitals' middle.
+- The chevrons, arrows, plus, minus and x come from Feather (MIT). The licence text in About now has that part too.
+- Finishing's footer line about the "— Page —" markers is gone. Its text is the markers' own tooltip in the editor. The preview shows no markers.
