@@ -3,6 +3,7 @@
   // their text. Saved shortly after typing stops, and when the sheet closes. ✦ Suggest asks
   // Claude: empty fields are filled, and what would replace written ones is shown to use.
   import { onDestroy, onMount } from "svelte";
+  import Icon from "./Icon.svelte";
   import { api, isAppError, type DatePrecision, type Details, type SetId, type SuggestedDetails } from "./api";
   import { displayed, monthName, parts, storedMonth, storedYear, typedDay } from "./dates";
   import { errorMessage, languageName, locale, t } from "./i18n";
@@ -143,7 +144,7 @@
         <span class="muted">{t("details-suggesting")}</span>
         <button onclick={() => api.cancelSuggestDetails()}>{t("cancel")}</button>
       {:else}
-        <button class="ai" title={t("details-suggest-help")} disabled={!draft} onclick={suggest}><span class="glyph" aria-hidden="true">✦</span> {t("details-suggest")}</button>
+        <button class="ai" title={t("details-suggest-help")} disabled={!draft} onclick={suggest}><Icon name="sparkle" /> {t("details-suggest")}</button>
       {/if}
     </div>
     <p class="muted caption">{t("details-caption")}</p>

@@ -3,6 +3,7 @@
   // scan, check and text. All state lives in the application; this asks for its view models
   // again whenever an event says something changed.
   import { onMount, tick } from "svelte";
+  import Icon, { isIconName } from "./lib/Icon.svelte";
   import { listen } from "@tauri-apps/api/event";
   import { getCurrentWebview, type DragDropEvent } from "@tauri-apps/api/webview";
   import {
@@ -801,7 +802,7 @@
 
 </script>
 
-{#snippet label(icon: string, text: string)}<span class="ic glyph" aria-hidden="true">{icon}</span><span class="label">{text}</span>{/snippet}
+{#snippet label(icon: string, text: string)}<span class="ic">{#if isIconName(icon)}<Icon name={icon} />{:else}{icon}{/if}</span><span class="label">{text}</span>{/snippet}
 
 {#snippet unknownButton(count: number, editor: () => TextEditor | undefined)}
   {#if count > 0}
@@ -847,7 +848,7 @@
         </div>
       {:else if current.stage === "pages" && current.combined && current.pages.length}
         <div class="finish">
-          <button title={t("document-combine-again-help")} onclick={() => (dialog = { kind: "combineAgain" })}><span class="glyph" aria-hidden="true">⟲</span> {t("document-combine-again")}</button>
+          <button title={t("document-combine-again-help")} onclick={() => (dialog = { kind: "combineAgain" })}><Icon name="combine" /> {t("document-combine-again")}</button>
         </div>
       {/if}
     </section>
@@ -875,14 +876,14 @@
         {/if}
         <div class="spacer"></div>
         {#if finishing}
-          <button title={t("details-help")} aria-label={t("details")} onclick={() => (showDetails = true)}>{@render label("ⓘ", t("details"))}</button>
-          <button class="primary" title={t("export-help")} aria-label={t("export")} onclick={() => (exportOpen = true)}>{@render label("↗", t("export"))}</button>
+          <button title={t("details-help")} aria-label={t("details")} onclick={() => (showDetails = true)}>{@render label("info", t("details"))}</button>
+          <button class="primary" title={t("export-help")} aria-label={t("export")} onclick={() => (exportOpen = true)}>{@render label("export", t("export"))}</button>
         {:else if current.aiLeft > 0}
           <span class="ai-progress"><span class="ai-spark">✦</span> {t("ai-queue", { count: current.aiLeft })}</span>
           <button title={t("ai-stop-help")} onclick={() => run(() => api.stopImprovingAll(current!.id))}>{t("ai-stop")}</button>
         {:else}
           <button class="ai" title={t("ai-improve-all-help")} aria-label={t("ai-improve-all")} disabled={!aiCounts.need && !aiCounts.done}
-            onclick={() => (dialog = { kind: "improveAll", again: false })}><span class="glyph" aria-hidden="true">✦</span> <span class="label">{t("ai-improve-all")}</span></button>
+            onclick={() => (dialog = { kind: "improveAll", again: false })}><Icon name="sparkle" /> <span class="label">{t("ai-improve-all")}</span></button>
         {/if}
         {#if !finishing}
           <ScanButton {scanner} hasPages={current.pages.length > 0} onscan={scan} oncancel={() => run(api.cancelScan)}
@@ -933,7 +934,7 @@
                   {@render findButton(() => documentEditor)}{@render unknownButton(docUnknown, () => documentEditor)}
                 </div>
               {/if}
-              <button class:on={showPreview} title={t("preview-help")} aria-label={t("preview")} onclick={togglePreview}>{@render label("◫", t("preview"))}</button>
+              <button class:on={showPreview} title={t("preview-help")} aria-label={t("preview")} onclick={togglePreview}>{@render label("preview", t("preview"))}</button>
             </div>
             {#if state?.newPages}
               <div class="banner">
@@ -987,11 +988,11 @@
               {#if detail.status.kind !== "ok"}<span class="muted status">{statusText(detail.status)}</span>{/if}
               <div class="spacer"></div>
               <button class="plain icon" title={t("page-rotate-left")} aria-label={t("page-rotate-left")}
-                disabled={detail.status.kind === "imageMissing"} onclick={() => run(() => api.rotatePage(detail!.set, detail!.id, false))}>↺</button>
+                disabled={detail.status.kind === "imageMissing"} onclick={() => run(() => api.rotatePage(detail!.set, detail!.id, false))}><Icon name="rotateLeft" /></button>
               <button class="plain icon" title={t("page-rotate-right")} aria-label={t("page-rotate-right")}
-                disabled={detail.status.kind === "imageMissing"} onclick={() => run(() => api.rotatePage(detail!.set, detail!.id, true))}>↻</button>
+                disabled={detail.status.kind === "imageMissing"} onclick={() => run(() => api.rotatePage(detail!.set, detail!.id, true))}><Icon name="rotateRight" /></button>
               <button disabled={scanner?.status.kind !== "ready"} title={t("page-rescan")} aria-label={t("page-rescan")}
-                onclick={() => rescan(selectedRow!)}>{@render label("⎙", t("page-rescan"))}</button>
+                onclick={() => rescan(selectedRow!)}>{@render label("rescan", t("page-rescan"))}</button>
             </div>
             <div class="scan-area">
               {#if detail.status.kind === "imageMissing"}
@@ -1032,9 +1033,9 @@
                   <div class="group" role="group" aria-label={t("text-reading")}>
                     <button title={t("section-read-again-help")} aria-label={t("page-read-again")}
                       disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
-                      onclick={() => readAgain(selectedRow!)}>{@render label("⟳", t("page-read-again"))}</button>
+                      onclick={() => readAgain(selectedRow!)}>{@render label("again", t("page-read-again"))}</button>
                     <button class="ai" title={t("section-improve-help")} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
-                      onclick={() => improve(detail!)}><span class="glyph" aria-hidden="true">✦</span> <span class="label">{t("ai-improve")}</span></button>
+                      onclick={() => improve(detail!)}><Icon name="sparkle" /> <span class="label">{t("ai-improve")}</span></button>
                   </div>
                 {/if}
               </div>
@@ -1066,15 +1067,15 @@
                 <div class="group" role="group" aria-label={t("text-reading")}>
                   <button title={t("page-read-again-help")} aria-label={t("page-read-again")}
                     disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
-                    onclick={() => readAgain(selectedRow!)}>{@render label("⟳", t("page-read-again"))}</button>
+                    onclick={() => readAgain(selectedRow!)}>{@render label("again", t("page-read-again"))}</button>
                   {#if detail.aiText !== null}
                     <button class="ai" class:on={showAi} title={t("ai-compare-help")} aria-label={showAi ? t("ai-compare-hide") : t("ai-compare")}
-                      onclick={() => (compare = !showAi)}><span class="glyph" aria-hidden="true">✦</span> {@render label("⇆", showAi ? t("ai-compare-hide") : t("ai-compare"))}</button>
+                      onclick={() => (compare = !showAi)}><Icon name="sparkle" /> {@render label("compare", showAi ? t("ai-compare-hide") : t("ai-compare"))}</button>
                     <button class="ai more" title={t("ai-more")} aria-label={t("ai-more")} aria-haspopup="menu"
                       onclick={(e) => aiMenu(detail!, e.currentTarget)}>▾</button>
                   {:else}
                     <button class="ai" title={t("ai-improve-help")} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
-                      onclick={() => improve(detail!)}><span class="glyph" aria-hidden="true">✦</span> <span class="label">{t("ai-improve")}</span></button>
+                      onclick={() => improve(detail!)}><Icon name="sparkle" /> <span class="label">{t("ai-improve")}</span></button>
                   {/if}
                 </div>
               {/if}
@@ -1270,7 +1271,7 @@
   .toolbar:global(.tight) .language > .muted, .toolbar:global(.tight) .hint-inline:not(.warn) { display: none; }
   .toolbar:global(.compact) .label, .toolbar:global(.compact) :global(.status .line) { display: none; }
   .toolbar:global(.compact) .ic { display: inline; }
-  .icon { font-size: 16px; padding: 1px 6px; }
+  .icon { padding: 3px 6px; }
   .scan-area { flex: 1; position: relative; min-height: 120px; }
   .scan-pane :global(.issues) { border-top: 1px solid var(--line); flex: none; }
   .text-area { flex: 1; position: relative; min-height: 0; }
