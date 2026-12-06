@@ -4,6 +4,7 @@
   // again whenever an event says something changed.
   import { onMount, tick } from "svelte";
   import { listen } from "@tauri-apps/api/event";
+  import { getCurrentWebview, type DragDropEvent } from "@tauri-apps/api/webview";
   import {
     api, isAppError, onEvent, pageImageUrl,
     type AppError, type AppEvent, type DocumentAction, type DocumentView, type LanguageChoice, type PageDetail,
@@ -351,7 +352,7 @@
   /** The menu bar's items, by id; each one's words are `menu-<id>`. */
   const MENU_ITEMS = [
     "about", "settings", "manage-languages", "services", "hide", "hide-others", "show-all", "quit",
-    "file", "new-set", "close-window", "edit", "undo", "redo", "cut", "copy", "paste", "select-all", "find",
+    "file", "new-set", "import-images", "close-window", "edit", "undo", "redo", "cut", "copy", "paste", "select-all", "find", "spelling", "next-unknown-word",
     "view", "fullscreen", "window", "minimize", "zoom", "bring-all-to-front", "help", "website",
   ];
   // The menu bar follows the UI's language; `{app}` is filled in with the application's name.
@@ -369,6 +370,16 @@
   });
 
   /** Edit > Find: in the text with the focus, else the one shown. */
+  /** Unknown words in the page's text and in the document text, as their editors count them. */
+  let pageUnknown = $state(0);
+  let docUnknown = $state(0);
+
+  /** Next Unknown Word (⌘;): in the text being worked on, the next word the spelling doesn't know. */
+  function nextUnknownWord() {
+    if (covered()) return;
+    (finishing ? (showPreview ? undefined : documentEditor) : pageEditor)?.nextUnknown();
+  }
+
   function findHere() {
     const view = editorOf(document.activeElement);
     if (view) { openSearchPanel(view); return; }
@@ -547,10 +558,14 @@
       if (e.payload === "new-set" && !covered()) void newSet();
       if (e.payload === "undo" || e.payload === "redo") menuUndo(e.payload === "redo");
       if (e.payload === "find") findHere();
+      if (e.payload === "import-images" && !covered()) void chooseImages();
+      if (e.payload === "next-unknown-word") nextUnknownWord();
     });
+    const drops = getCurrentWebview().onDragDropEvent((e) => fileDrag(e.payload));
     return () => {
       void unlisten.then((f) => f());
       void menuEvents.then((f) => f());
+      void drops.then((f) => f());
     };
   });
 
@@ -598,6 +613,43 @@
         { label: t("page-remove"), action: () => (dialog = { kind: "removePage", page }), disabled: many, danger: true, separator: true },
       ],
     };
+  }
+
+  // MARK: Importing image files
+
+  /** Import Images…: the files chosen go to the end of the set. */
+  async function chooseImages() {
+    if (!current) return;
+    const set = current.id;
+    const paths = await api.chooseImages(t("import-images-prompt"), t("import-images-kind"));
+    if (paths.length) await run(() => api.importImages(set, paths, null));
+  }
+
+  /** Image files dragged over the window: where in the page list they'd go (null: the end). */
+  let fileDrop = $state<{ at: number | null } | null>(null);
+
+  function dropIndex(x: number, y: number): number | null {
+    const list = document.querySelector<HTMLElement>(".pages .list");
+    const r = list?.getBoundingClientRect();
+    if (!list || !r || x < r.left || x > r.right || y < r.top || y > r.bottom) return null;
+    const items = [...list.querySelectorAll<HTMLElement>("[data-page]")];
+    const i = items.findIndex((item) => { const b = item.getBoundingClientRect(); return y < b.top + b.height / 2; });
+    return i < 0 ? items.length : i;
+  }
+
+  function fileDrag(e: DragDropEvent) {
+    if (!current || covered()) { fileDrop = null; return; }
+    if (e.type === "leave") { fileDrop = null; return; }
+    // The position is in the window's physical pixels.
+    const at = e.type === "enter" || e.type === "over" || e.type === "drop"
+      ? dropIndex(e.position.x / devicePixelRatio, e.position.y / devicePixelRatio) : null;
+    if (e.type === "drop") {
+      fileDrop = null;
+      const set = current.id;
+      if (e.paths.length) void run(() => api.importImages(set, e.paths, at));
+    } else {
+      fileDrop = { at };
+    }
   }
 
   function scan() {
@@ -765,6 +817,14 @@
 
 {#snippet label(icon: string, text: string)}<span class="ic" aria-hidden="true">{icon}</span><span class="label">{text}</span>{/snippet}
 
+{#snippet unknownButton(count: number, editor: () => TextEditor | undefined)}
+  {#if count > 0}
+    <button class="unknown" title={t("spelling-next-help")} aria-label={t("spelling-unknown", { count })} onclick={() => editor()?.nextUnknown()}>
+      <span class="ic" aria-hidden="true"><span class="squiggle">abc</span> {count}</span><span class="label">{t("spelling-unknown", { count })}</span>
+    </button>
+  {/if}
+{/snippet}
+
 {#snippet findButton(editor: () => TextEditor | undefined)}
   <button class="find" title={t("find-help")} aria-label={t("find-and-replace")} onclick={() => editor()?.find()}>
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
@@ -782,12 +842,13 @@
     ondownload={download} />
 
   {#if current}
-    <section class="pages">
+    <section class="pages" class:file-drop={fileDrop !== null}>
       <div class="pages-header">
         <span class="muted" title={t("drag-help")}>{t("set-pages", { count: current.pages.length })}</span>
+        <button class="plain import" title={t("import-images-help")} aria-label={t("import-images")} onclick={chooseImages}>＋</button>
       </div>
       {#if current.pages.length}
-        <PageList set={current.id} pages={current.pages} bind:selected bind:extra
+        <PageList set={current.id} pages={current.pages} bind:selected bind:extra fileDropAt={fileDrop?.at ?? null}
           onmove={(from, to) => run(() => api.movePages(current!.id, from, to))} onmenu={pageMenu} />
       {:else}
         <div class="placeholder small">
@@ -879,7 +940,9 @@
               <div class="spacer"></div>
               {#if !showPreview}
                 <button title={t("image-add-help")} aria-label={t("image-add")} onclick={() => addImage(documentEditor)}>{@render label("＋▢", t("image-add"))}</button>
-                <div class="group" role="group" aria-label={t("text-correcting")}>{@render findButton(() => documentEditor)}</div>
+                <div class="group" role="group" aria-label={t("text-correcting")}>
+                  {@render findButton(() => documentEditor)}{@render unknownButton(docUnknown, () => documentEditor)}
+                </div>
               {/if}
               <button title={t("details-help")} aria-label={t("details")} onclick={() => (showDetails = true)}>{@render label("ⓘ", t("details"))}</button>
               <button class:on={showPreview} title={t("preview-help")} aria-label={t("preview")} onclick={togglePreview}>{@render label("◫", t("preview"))}</button>
@@ -915,7 +978,7 @@
                 <TextEditor bind:this={documentEditor} pageKey={`document/${doc.set}`} text={doc.view.text} empty={t("document-empty")}
                   figures={doc.view.figures.map((f) => f.id)}
                   markers={(number) => t("document-page-marker", { number })} oncursor={cursorPage} ontag={tagAtCursor}
-                  jump={docJump} revision={docRevision} select={selectRange} spelling={speller(doc.set, null)}
+                  jump={docJump} revision={docRevision} select={selectRange} spelling={speller(doc.set, null)} onunknown={(n) => (docUnknown = n)}
                   onscroll={() => { if (!showPreview) syncScan(); }}
                   onchange={(text) => { docText = text; refreshPlaces(); const set = doc!.set; void run(() => api.editDocumentText(set, text)); }} />
                 </div>
@@ -1003,7 +1066,7 @@
               <div class="spacer"></div>
               {#if !showAi || gaps.count(detail.text) > 0}
                 <div class="group" role="group" aria-label={t("text-correcting")}>
-                  {#if !showAi}{@render findButton(() => pageEditor)}{/if}
+                  {#if !showAi}{@render findButton(() => pageEditor)}{@render unknownButton(pageUnknown, () => pageEditor)}{/if}
                   {#if gaps.count(detail.text) > 0}
                     <button title={t("gaps-fill-help")} aria-label={t("gaps-fill", { count: gaps.count(detail.text) })}
                       disabled={detail.status.kind === "imageMissing"}
@@ -1037,8 +1100,8 @@
                 <div class="column">
                   <div class="column-head">{t("ai-page-text")}</div>
                   <div class="text-area">
-                    <TextEditor pageKey={`${detail.set}/${detail.id}`} text={detail.text} empty={t("text-empty")}
-                      spelling={speller(detail.set, detail.id)}
+                    <TextEditor bind:this={pageEditor} pageKey={`${detail.set}/${detail.id}`} text={detail.text} empty={t("text-empty")}
+                      spelling={speller(detail.set, detail.id)} onunknown={(n) => (pageUnknown = n)}
                       onchange={(text) => run(() => api.editPageText(detail!.set, detail!.id, text))} />
                   </div>
                 </div>
@@ -1056,7 +1119,7 @@
             {:else}
               <div class="text-area">
                 <TextEditor bind:this={pageEditor} pageKey={`${detail.set}/${detail.id}`} text={detail.text} empty={t("text-empty")}
-                  spelling={speller(detail.set, detail.id)}
+                  spelling={speller(detail.set, detail.id)} onunknown={(n) => (pageUnknown = n)}
                   figures={detail.areas.map((a) => a.id)} ontag={tagAtCursor}
                   onchange={(text) => run(() => api.editPageText(detail!.set, detail!.id, text))} />
               </div>
@@ -1191,7 +1254,9 @@
   .window { display: grid; grid-template-columns: 230px 180px 1fr; height: 100%; }
   .window:has(> main:nth-child(2)) { grid-template-columns: 230px 1fr; }
   .pages { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--panel); }
-  .pages-header { padding: 14px 14px 4px; font-size: 12px; }
+  .pages-header { padding: 10px 10px 4px 14px; font-size: 12px; display: flex; align-items: center; justify-content: space-between; min-height: 22px; }
+  .pages-header .import { font-size: 14px; line-height: 1; padding: 2px 6px; color: var(--accent); }
+  .pages.file-drop { box-shadow: inset 0 0 0 2px var(--accent); }
   .pages :global(.list) { flex: 1; min-height: 0; }
   main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .toolbar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); min-height: 34px; }
@@ -1214,6 +1279,7 @@
   /* A bar whose contents don't fit (packed.ts): buttons keep their icons (their names in the
      tooltips), and what's only said goes. */
   .ic { display: none; }
+  .squiggle { text-decoration: underline wavy #d1342c; text-underline-offset: 3px; text-decoration-skip-ink: none; }
   .page-bar .optional { flex-shrink: 0; }
   .page-bar:global(.tight) .optional { display: none; }
   .page-bar:global(.compact) .ic { display: inline; }

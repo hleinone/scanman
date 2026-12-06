@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { styles } from "../src/lib/markdownStyle.ts";
-import { wordsIn as words } from "../src/lib/spellingWords.ts";
+import { nextAfter, wordsIn as words } from "../src/lib/spellingWords.ts";
 
 const skipped = (text: string) => styles(text).filter((s) => s.kind === "dim" || s.kind === "missing");
 const wordsIn = (text: string, from?: number, to?: number) => words(text, skipped(text), from, to);
@@ -31,4 +31,15 @@ test("only the lines asked about", () => {
   assert.deepEqual(forms(text, 12, 14), ["kolme", "neljä"]);
   // A word broken at the end of the range is still joined.
   assert.deepEqual(forms("alku\nkirjoit-\ntamme loppu", 5, 6), ["kirjoittamme|kirjoit-tamme"]);
+});
+
+test("the next unknown word after the selection, then from the start again", () => {
+  const text = "Hyvä Lisa, kitos kortista ja tervesiä";
+  const unknown = wordsIn(text).filter((w) => ["Lisa", "kitos", "tervesiä"].includes(w.forms[0]));
+  const at = (pos: number) => { const w = nextAfter(unknown, pos); return w && text.slice(w.from, w.to); };
+  assert.equal(at(0), "Lisa");
+  assert.equal(at(text.indexOf("Lisa") + 4), "kitos", "past the selected word");
+  assert.equal(at(text.indexOf("ja")), "tervesiä");
+  assert.equal(at(text.length), "Lisa", "from the start again");
+  assert.equal(nextAfter([], 0), null);
 });

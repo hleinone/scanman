@@ -1,11 +1,12 @@
 // Spelling in the editor: the words of the text (not image tags, page markers, code or link
 // targets), checked by the application's spelling helper shortly after typing stops, and the
-// unknown ones underlined. Words broken over two lines ("kirjoit-" + "tamme") are checked
-// joined, and with their hyphen.
+// unknown ones underlined. What's shown is checked first, then the rest, so the unknown words
+// can be counted and gone through (Next Unknown Word) over the whole text. Words broken over
+// two lines ("kirjoit-" + "tamme") are checked joined, and with their hyphen.
 import { RangeSetBuilder, StateEffect, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { styles } from "./markdownStyle";
-import { wordsIn, type WordAt } from "./spellingWords";
+import { nextAfter, wordsIn, type WordAt } from "./spellingWords";
 
 export type { WordAt };
 
@@ -26,7 +27,7 @@ export interface Speller extends SpellSource {
 export const forgetSpelling = StateEffect.define<string[] | null>();
 
 const CHECK_AFTER_MS = 400;
-/** How far outside what's shown words are checked, in characters. */
+/** How far outside what's shown words are checked first, in characters. */
 const MARGIN = 3000;
 
 const misspelled = Decoration.mark({ class: "cm-misspelled" });
@@ -44,10 +45,13 @@ class Checker {
 
   readonly view: EditorView;
   readonly source: SpellSource;
+  readonly oncount: (count: number) => void;
+  lastCount = -1;
 
-  constructor(view: EditorView, source: SpellSource) {
+  constructor(view: EditorView, source: SpellSource, oncount: (count: number) => void) {
     this.view = view;
     this.source = source;
+    this.oncount = oncount;
     this.schedule(0);
   }
 
@@ -90,15 +94,19 @@ class Checker {
     const to = Math.min((ranges[ranges.length - 1]?.to ?? 0) + MARGIN, state.doc.length);
     const text = state.doc.toString();
     const skipped = styles(text).filter((s) => s.kind === "dim" || s.kind === "missing");
-    this.words = wordsIn(text, skipped, from, to);
-    const asked = [...new Set(this.words.flatMap((w) => w.forms))].filter((f) => !this.known.has(f));
-    if (asked.length) {
+    this.words = wordsIn(text, skipped, 0, text.length);
+    // What's shown first, then the rest.
+    const shown = this.words.filter((w) => w.to >= from && w.from <= to);
+    for (const part of [shown, this.words]) {
+      const asked = [...new Set(part.flatMap((w) => w.forms))].filter((f) => !this.known.has(f));
+      if (!asked.length) continue;
       const unknown = await this.source.check(asked);
       if (this.destroyed) return;
       if (unknown === null) {
         // No spelling for this language: nothing is marked until asked again.
         this.off = true;
         this.decorations = Decoration.none;
+        this.count(0);
         this.view.dispatch({});
         return;
       }
@@ -109,8 +117,21 @@ class Checker {
         this.schedule(CHECK_AFTER_MS);
         return;
       }
+      if (part === shown) this.build();
     }
     this.build();
+  }
+
+  count(n: number) {
+    if (n === this.lastCount) return;
+    this.lastCount = n;
+    this.oncount(n);
+  }
+
+  /** The unknown words in the text's order, not the one being typed. */
+  unknown(): WordAt[] {
+    return this.words.filter((w) => this.isWrong(w) &&
+      !(this.typing !== null && w.from <= this.typing && this.typing <= (w.rest?.to ?? w.to)));
   }
 
   isWrong(w: WordAt): boolean {
@@ -121,12 +142,12 @@ class Checker {
   build(dispatch = true) {
     const builder = new RangeSetBuilder<Decoration>();
     const marks: { from: number; to: number }[] = [];
-    for (const w of this.words) {
-      if (!this.isWrong(w)) continue;
-      if (this.typing !== null && w.from <= this.typing && this.typing <= (w.rest?.to ?? w.to)) continue;
+    const unknown = this.unknown();
+    for (const w of unknown) {
       marks.push({ from: w.from, to: w.to });
       if (w.rest) marks.push(w.rest);
     }
+    this.count(unknown.length);
     marks.sort((a, b) => a.from - b.from);
     for (const m of marks) builder.add(m.from, m.to, misspelled);
     this.decorations = builder.finish();
@@ -145,9 +166,14 @@ class Checker {
   }
 }
 
-/** Spelling for an editor, and a way to find the misspelled word at a place in it. */
-export function spellChecking(source: SpellSource): { extension: Extension; wordAt: (view: EditorView, pos: number) => WordAt | null } {
-  const plugin = ViewPlugin.define((view) => new Checker(view, source), { decorations: (c) => c.decorations });
+/** Spelling for an editor, a way to find the misspelled word at a place in it, and the next
+ * one after the selection. `oncount`: how many words are unknown, when that changes. */
+export function spellChecking(source: SpellSource, oncount: (count: number) => void = () => {}): {
+  extension: Extension;
+  wordAt: (view: EditorView, pos: number) => WordAt | null;
+  next: (view: EditorView) => WordAt | null;
+} {
+  const plugin = ViewPlugin.define((view) => new Checker(view, source, oncount), { decorations: (c) => c.decorations });
   return {
     extension: [
       plugin,
@@ -156,5 +182,8 @@ export function spellChecking(source: SpellSource): { extension: Extension; word
       }),
     ],
     wordAt: (view, pos) => view.plugin(plugin)?.wordAt(pos) ?? null,
+    next: (view) => {
+      return nextAfter(view.plugin(plugin)?.unknown() ?? [], view.state.selection.main.to);
+    },
   };
 }

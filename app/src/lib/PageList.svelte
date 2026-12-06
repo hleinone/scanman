@@ -15,6 +15,7 @@
     extra = $bindable(),
     onmove,
     onmenu,
+    fileDropAt = null,
   }: {
     set: SetId;
     pages: PageRow[];
@@ -24,7 +25,10 @@
     extra: string[];
     onmove: (from: number[], to: number) => void;
     onmenu: (page: PageRow, x: number, y: number) => void;
+    /** Where image files being dragged over the list would go. */
+    fileDropAt?: number | null;
   } = $props();
+
 
   let list: HTMLDivElement;
   let anchor: string | null = null;
@@ -64,6 +68,8 @@
   // Dragging: pointer events, not HTML drag and drop, which the webview may keep for files.
   let press: { id: string; y: number; pointer: number } | null = null;
   let dragging = $state<{ ids: string[]; to: number } | null>(null);
+  /** Where the drop line goes: the pages' own drag, or files dragged in. */
+  const dropAt = $derived(dragging ? dragging.to : fileDropAt);
 
   function down(e: PointerEvent, page: PageRow) {
     if (e.button !== 0 || e.metaKey || e.shiftKey) return;
@@ -110,7 +116,7 @@
 <div class="list" bind:this={list} tabindex="0" role="listbox" aria-multiselectable="true" onkeydown={key}
   onpointermove={move} onpointerup={up} onpointercancel={() => { press = null; dragging = null; }}>
   {#each pages as page, i (page.id)}
-    {#if dragging && dragging.to === i}<div class="drop"></div>{/if}
+    {#if dropAt === i}<div class="drop"></div>{/if}
     <!-- svelte-ignore a11y_click_events_have_key_events (the list handles the keys) -->
     <div class="page" class:selected={page.id === selected} class:chosen={chosen.has(page.id) && page.id !== selected}
       class:moving={dragging?.ids.includes(page.id)} data-page={page.id} role="option" aria-selected={chosen.has(page.id)} tabindex="-1"
@@ -131,7 +137,7 @@
       </div>
     </div>
   {/each}
-  {#if dragging && dragging.to === pages.length}<div class="drop"></div>{/if}
+  {#if dropAt === pages.length}<div class="drop"></div>{/if}
 </div>
 
 <style>

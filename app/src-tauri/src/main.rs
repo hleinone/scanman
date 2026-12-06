@@ -242,6 +242,35 @@ async fn choose_folder(window: tauri::WebviewWindow, start: PathBuf, prompt: Str
     dialog.set_parent(&window).pick_folder().await.map(|f| f.path().to_string_lossy().into_owned())
 }
 
+/// The image file picker (PNG, JPEG, TIFF, HEIC); empty when cancelled.
+#[tauri::command]
+async fn choose_images(window: tauri::WebviewWindow, prompt: String, kind: String) -> Vec<String> {
+    let mut dialog =
+        rfd::AsyncFileDialog::new().add_filter(kind, &["png", "jpg", "jpeg", "tif", "tiff", "heic", "heif"]);
+    if let Some(pictures) = dirs::picture_dir() {
+        dialog = dialog.set_directory(pictures);
+    }
+    if !prompt.is_empty() {
+        dialog = dialog.set_title(&prompt);
+    }
+    let files = dialog.set_parent(&window).pick_files().await.unwrap_or_default();
+    files.iter().map(|f| f.path().to_string_lossy().into_owned()).collect()
+}
+
+/// Adds image files as pages of `set` at index `at` (the end when none).
+#[tauri::command]
+async fn import_images(
+    app: State<'_, App>,
+    set: String,
+    paths: Vec<PathBuf>,
+    at: Option<usize>,
+) -> AppResult<Vec<Uuid>> {
+    let app = app.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || app.import_images(&set, &paths, at))
+        .await
+        .map_err(|e| scanman_app::AppError::new(scanman_app::ErrorCode::Library, e))?
+}
+
 /// Shows `path` selected in the file manager.
 fn reveal(path: &std::path::Path) {
     let shown = if cfg!(target_os = "macos") {
@@ -736,6 +765,8 @@ fn main() {
             export_info,
             export,
             choose_folder,
+            choose_images,
+            import_images,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Tauri application");

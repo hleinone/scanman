@@ -919,3 +919,19 @@ Hannu: no Undo buttons in the UI; ⌘Z and the menus are enough. So:
   image files as pages (and dropping files on the window), Show in Finder, Next Unknown Word
   and the unknown-word count, choosing the library folder, and the emphasis marking above.
   (Dismissed warnings stay listed with Restore instead of being hidden behind a Show button.)
+
+## Importing images and Next Unknown Word (brought back from Swift)
+
+- **Import Images…** (File menu, ⇧⌘I, and ＋ above the page list) and **dropping image files**
+  on the window add them as pages, read and checked like scans. Dropped on the page list they
+  go where the drop line shows; elsewhere, and from the menu, at the end. The files are copied.
+  PNG, JPEG and TIFF are taken as they are; HEIC is turned into JPEG first with macOS's `sips`
+  (the image crate can't read it). PDFs aren't taken: their pages would need a PDF renderer.
+  Files that can't be used are named in one error; the rest are added. A file's own resolution
+  is used; without one, reading assumes 300 dpi (as for any page) and the scans' PDF fits the
+  page to A4's height.
+- **Next Unknown Word** (Edit > Spelling, ⌘;) selects the next word the spelling doesn't know
+  after the selection, from the start again past the last one. The text bar's correcting group
+  shows how many there are ("3 unknown words", "abc 3" when the bar is tight); clicking it does
+  the same. In Finishing it goes through the whole document. To count them, the spelling now
+  checks the whole text: what's shown first, then the rest.

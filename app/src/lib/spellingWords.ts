@@ -54,3 +54,9 @@ export function wordsIn(text: string, skipped: { from: number; to: number }[], f
   // Single letters aren't checked.
   return out.filter((w) => w.forms[0].length > 1);
 }
+
+/** Next Unknown Word: the first of `unknown` (in the text's order) starting at or after `pos`,
+ * or past the last one, the first again. */
+export function nextAfter(unknown: WordAt[], pos: number): WordAt | null {
+  return unknown.find((w) => w.from >= pos) ?? unknown[0] ?? null;
+}

@@ -206,7 +206,8 @@ export type ErrorCode =
   | "scannerDisconnected" | "scanFailed" | "readFailed" | "unsupportedLanguage"
   | "unsupportedScript" | "noDetectionModels" | "noDetectionLanguages" | "downloadFailed" | "imageFailed"
   | "aiNoKey" | "aiInvalidKey" | "aiForbidden" | "aiRateLimited" | "aiOverloaded" | "aiApi" | "aiConnection"
-  | "aiPageChanged" | "aiRefused" | "aiTooLong" | "aiBadResponse" | "aiCancelled" | "aiKeyring" | "notCombined" | "noArea";
+  | "aiPageChanged" | "aiRefused" | "aiTooLong" | "aiBadResponse" | "aiCancelled" | "aiKeyring" | "notCombined" | "noArea"
+  | "spelling" | "exportFailed" | "importUnsupported";
 
 export interface Rect { x: number; y: number; width: number; height: number }
 /** Where a gap probably is on the page area: shares, origin top-left. */
@@ -314,6 +315,9 @@ export const api = {
     invoke<string>("export", { set, formats, destination, words }),
   /** The folder picker; null when cancelled. */
   chooseFolder: (start: string, prompt: string) => invoke<string | null>("choose_folder", { start, prompt }),
+  chooseImages: (prompt: string, kind: string) => invoke<string[]>("choose_images", { prompt, kind }),
+  /** Adds image files as pages at index `at` (the end when null); returns the new pages. */
+  importImages: (set: SetId, paths: string[], at: number | null) => invoke<string[]>("import_images", { set, paths, at }),
   details: (set: SetId) => invoke<DetailsView>("details", { set }),
   setDetails: (set: SetId, details: Details) => invoke<void>("set_details", { set, details }),
   suggestDetails: (set: SetId) => invoke<DetailsSuggestion>("suggest_details", { set }),

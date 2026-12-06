@@ -57,7 +57,7 @@ detected-language = Detected: { $language }
 
 page-number = Page { $number }
 no-pages = No pages yet
-no-pages-help = Place a page face down in the scanner's corner and click Scan Page.
+no-pages-help = Place a page face down in the scanner's corner and click Scan Page. You can also drag image files here.
 drag-help = Drag pages to change their order.
 no-page-selected = No page selected
 no-page-selected-help = Select a page to see the scan, the check result and the text.
@@ -554,3 +554,22 @@ about-role-translations = translations
 about-spelling = Spelling
 about-spelling-help = Spelling is checked by a separate program, the spelling helper, which is downloaded with the first language pack that has spelling. It and the Finnish dictionary (Voikko) are under the GNU General Public License, version 2 or later; the other dictionaries' licences are shown in Manage Languages. { $app } itself contains nothing under the GPL.
 about-all = All third-party components ({ $count })
+
+## Importing image files as pages
+
+import-images = Import Images…
+import-images-help = Add image files as pages at the end of the set (⇧⌘I). You can also drag them onto the page list.
+import-images-prompt = Choose images to add as pages
+import-images-kind = Images
+error-import-unsupported = These files can't be added as pages: { $detail }. PNG, JPEG, TIFF and HEIC images can.
+menu-import-images = Import Images…
+
+## Next Unknown Word
+
+menu-spelling = Spelling
+menu-next-unknown-word = Next Unknown Word
+spelling-unknown = { $count ->
+    [one] 1 unknown word
+   *[other] { $count } unknown words
+}
+spelling-next-help = Select the next word the spelling doesn't know (⌘;). Right-click it for suggestions, or to learn or ignore it.

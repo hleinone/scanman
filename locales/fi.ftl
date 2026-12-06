@@ -57,7 +57,7 @@ detected-language = Tunnistettu: { $language }
 
 page-number = Sivu { $number }
 no-pages = Ei vielä sivuja
-no-pages-help = Aseta sivu tekstipuoli alaspäin skannerin kulmaan ja klikkaa Skannaa sivu.
+no-pages-help = Aseta sivu tekstipuoli alaspäin skannerin kulmaan ja klikkaa Skannaa sivu. Voit myös vetää kuvatiedostoja tähän.
 drag-help = Muuta sivujen järjestystä vetämällä.
 no-page-selected = Ei valittua sivua
 no-page-selected-help = Valitse sivu, niin näet skannauksen, tarkistuksen tuloksen ja tekstin.
@@ -554,3 +554,22 @@ about-role-translations = käännökset
 about-spelling = Oikoluku
 about-spelling-help = Oikoluvun tekee erillinen ohjelma, oikolukuapuri, joka ladataan ensimmäisen oikoluvun sisältävän kielipaketin mukana. Se ja suomen sanakirja (Voikko) ovat GNU General Public License -lisenssin version 2 tai uudemman alaisia; muiden sanakirjojen lisenssit näkyvät kohdassa Hallitse kieliä. { $app } itse ei sisällä mitään GPL-lisenssin alaista.
 about-all = Kaikki kolmannen osapuolen osat ({ $count })
+
+## Importing image files as pages
+
+import-images = Tuo kuvia…
+import-images-help = Lisää kuvatiedostoja sivuiksi kokoelman loppuun (⇧⌘I). Voit myös vetää niitä sivuluetteloon.
+import-images-prompt = Valitse sivuiksi lisättävät kuvat
+import-images-kind = Kuvat
+error-import-unsupported = Näitä tiedostoja ei voi lisätä sivuiksi: { $detail }. PNG-, JPEG-, TIFF- ja HEIC-kuvia voi.
+menu-import-images = Tuo kuvia…
+
+## Next Unknown Word
+
+menu-spelling = Oikoluku
+menu-next-unknown-word = Seuraava tuntematon sana
+spelling-unknown = { $count ->
+    [one] 1 tuntematon sana
+   *[other] { $count } tuntematonta sanaa
+}
+spelling-next-help = Valitse seuraava sana, jota oikoluku ei tunne (⌘;). Napsauta sitä hiiren oikealla saadaksesi ehdotuksia tai opettaaksesi tai ohittaaksesi sen.

@@ -18,7 +18,7 @@
 
   let {
     pageKey, text, empty, onchange, readonly = false, markers, oncursor, jump, revision = 0, figures, select, onscroll, ontag,
-    spelling,
+    spelling, onunknown,
   }: {
     pageKey: string;
     text: string;
@@ -44,11 +44,25 @@
     ontag?: (id: string | null) => void;
     /** Underlines misspelled words; a right-click on one offers corrections. */
     spelling?: Speller;
+    /** How many words are unknown to the spelling, when that changes. */
+    onunknown?: (count: number) => void;
   } = $props();
 
   // MARK: Spelling
 
-  const checking = spellChecking({ check: (words) => spelling?.check(words) ?? Promise.resolve(null) });
+  const checking = spellChecking({ check: (words) => spelling?.check(words) ?? Promise.resolve(null) }, (n) => onunknown?.(n));
+
+  /** Next Unknown Word: selects the next unknown word after the selection (from the start
+   * again past the last one) and shows it. False when there's none. */
+  export function nextUnknown(): boolean {
+    if (!view) return false;
+    const word = checking.next(view);
+    if (!word) return false;
+    const to = word.rest?.to ?? word.to;
+    view.dispatch({ selection: { anchor: word.from, head: to }, effects: EditorView.scrollIntoView(word.from, { y: "center" }) });
+    view.focus();
+    return true;
+  }
   let spellMenu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
 
   /** The menu on a misspelled word: its corrections, Learn Word and Ignore. */

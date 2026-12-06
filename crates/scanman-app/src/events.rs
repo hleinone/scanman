@@ -92,6 +92,8 @@ pub enum ErrorCode {
     Spelling,
     /// An export couldn't be written; the detail says what failed.
     ExportFailed,
+    /// Files that can't be added as pages (not PNG, JPEG, TIFF or HEIC); the detail names them.
+    ImportUnsupported,
 }
 
 /// An error for the UI: a code it words in its language, the page it concerns (its number)

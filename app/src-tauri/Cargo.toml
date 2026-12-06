@@ -19,6 +19,7 @@ tauri-build = { version = "2.8", features = [] }
 tauri = { version = "2.13", features = [] }
 serde.workspace = true
 uuid.workspace = true
+dirs.workspace = true
 scanman-ai = { path = "../../crates/scanman-ai" }
 scanman-app = { path = "../../crates/scanman-app" }
 scanman-core = { path = "../../crates/scanman-core" }
@@ -26,7 +27,7 @@ scanman-ocr = { path = "../../crates/scanman-ocr" }
 scanman-scan = { path = "../../crates/scanman-scan" }
 scanman-text = { path = "../../crates/scanman-text" }
 scanman-export = { path = "../../crates/scanman-export" }
-# The export folder picker (the native one).
+# The native file pickers (the export folder, images to import).
 rfd = "0.18"
 
 [lints]

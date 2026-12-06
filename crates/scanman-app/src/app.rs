@@ -36,6 +36,7 @@ mod document;
 mod export;
 mod gaps;
 mod history;
+mod import;
 mod spelling;
 
 /// Where events go (the UI adapter forwards them).
