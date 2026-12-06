@@ -7,6 +7,7 @@
   import { api } from "./api";
   import { t } from "./i18n";
   import notices from "../generated/notices.json";
+  import { LUCIDE_LICENSE } from "./lucideLicense";
 
   let { onclose }: { onclose: () => void } = $props();
 
@@ -19,8 +20,9 @@
     void getVersion().then((v) => (version = v)).catch(() => {});
   });
 
-  /** The main parts, by what they do here (a message id) and their licences. */
-  const parts: { name: string; role: string; license: string }[] = [
+  /** The main parts, by what they do here (a message id) and their licences; `text`: the
+   * licence's own words, shown when its name is clicked, for parts copied into the UI. */
+  const parts: { name: string; role: string; license: string; text?: string }[] = [
     { name: "Tesseract OCR", role: "about-role-ocr", license: "Apache-2.0" },
     { name: "Leptonica", role: "about-role-images", license: "BSD-2-Clause" },
     { name: "tessdata", role: "about-role-models", license: "Apache-2.0" },
@@ -34,10 +36,12 @@
     { name: "Tauri", role: "about-role-window", license: "MIT OR Apache-2.0" },
     { name: "CodeMirror", role: "about-role-editor", license: "MIT" },
     { name: "Svelte", role: "about-role-ui", license: "MIT" },
-    { name: "Lucide", role: "about-role-icons", license: "ISC" },
+    { name: "Lucide", role: "about-role-icons", license: "ISC", text: LUCIDE_LICENSE },
     { name: "Fluent", role: "about-role-translations", license: "Apache-2.0" },
   ];
   const all = [...notices.crates, ...notices.packages];
+  /** The part whose licence text is shown. */
+  let shown = $state<string | null>(null);
 </script>
 
 <div class="backdrop" role="presentation" onkeydown={(e) => e.key === "Escape" && onclose()}>
@@ -57,7 +61,17 @@
     <table>
       <tbody>
         {#each parts as part (part.name)}
-          <tr><td>{part.name}</td><td class="muted">{t(part.role)}</td><td class="license">{part.license}</td></tr>
+          <tr>
+            <td>{part.name}</td><td class="muted">{t(part.role)}</td>
+            <td class="license">
+              {#if part.text}
+                <button class="link" aria-expanded={shown === part.name} onclick={() => (shown = shown === part.name ? null : part.name)}>{part.license} {shown === part.name ? "▴" : "▾"}</button>
+              {:else}{part.license}{/if}
+            </td>
+          </tr>
+          {#if part.text && shown === part.name}
+            <tr><td colspan="3"><pre class="text">{part.text}</pre></td></tr>
+          {/if}
         {/each}
       </tbody>
     </table>
@@ -100,6 +114,8 @@
   details { font-size: 12px; }
   summary { cursor: pointer; color: var(--accent); }
   .all { margin-top: 6px; }
+  td.license button.link { font-size: 12px; padding: 0; }
+  pre.text { margin: 4px 0 6px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font-size: 11px; white-space: pre-wrap; }
   .all td.license { white-space: normal; max-width: 220px; }
   .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 </style>

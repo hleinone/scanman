@@ -4,16 +4,8 @@
   const ICONS = {
     /** ✦ AI assist. */
     sparkle: { dy: 0.6, fill: "M8 1.2c.5 3.6 1.8 5 5.6 5.6v.4c-3.8.6-5.1 2-5.6 5.6h-.4C7 9.2 5.8 7.8 2 7.2v-.4C5.8 6.2 7 4.8 7.6 1.2z" },
-    // These four are Lucide's, on its 24 × 24 grid (https://lucide.dev). ISC License,
-    // Copyright (c) 2026 Lucide Icons and Contributors. Permission to use, copy, modify,
-    // and/or distribute this software for any purpose with or without fee is hereby granted,
-    // provided that the above copyright notice and this permission notice appear in all
-    // copies. THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-    // REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS.
-    // IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR
-    // CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR
-    // PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING
-    // OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+    // These four are Lucide's, on its 24 × 24 grid (https://lucide.dev): ISC licence, its
+    // text in lucideLicense.ts and shown in About.
     /** ⟳ Read Again: Lucide's rotate-cw. */
     again: { grid: 24, stroke: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8 M21 3v5h-5" },
     /** ⟲ Combine Again: Lucide's rotate-ccw. */
