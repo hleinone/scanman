@@ -7,6 +7,7 @@ pub mod figures;
 pub mod markdown;
 pub mod plan;
 pub mod preview;
+pub mod scan_pdf;
 pub mod text_pdf;
 pub mod website;
 

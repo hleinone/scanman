@@ -92,14 +92,20 @@ fn language(tag: &str) -> Option<String> {
     ((2..=3).contains(&primary.len()) && primary.chars().all(|c| c.is_ascii_lowercase())).then_some(primary)
 }
 
+/// The PDFs' subject: the description, then the date and the source, which PDF has no
+/// fields of its own for. Empty when there's none of them.
+pub(crate) fn subject(m: &DocumentMetadata, words: &Words) -> String {
+    [m.description.as_str(), words.date.as_str(), words.source.as_str()]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn preamble(m: &DocumentMetadata, words: &Words) -> String {
     let authors: Vec<String> = if m.author.is_empty() { Vec::new() } else { vec![string(&m.author)] };
     let keywords: Vec<String> = m.keyword_list().iter().map(|k| string(k)).collect();
-    // PDF has no fields of its own for the date the document is from or its source.
-    let subject: Vec<&str> = [m.description.as_str(), words.date.as_str(), words.source.as_str()]
-        .into_iter()
-        .filter(|s| !s.is_empty())
-        .collect();
+    let subject = subject(m, words);
     let array = |items: &[String]| format!("({}{})", items.join(", "), if items.len() == 1 { "," } else { "" });
     let lang = language(&m.language).map(|l| format!(", lang: {}", string(&l))).unwrap_or_default();
     format!(
@@ -115,7 +121,7 @@ fn preamble(m: &DocumentMetadata, words: &Words) -> String {
         title = string(&m.title),
         authors = array(&authors),
         keywords = array(&keywords),
-        subject = if subject.is_empty() { "none".to_owned() } else { string(&subject.join("\n")) },
+        subject = if subject.is_empty() { "none".to_owned() } else { string(&subject) },
     )
 }
 

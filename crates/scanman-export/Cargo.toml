@@ -11,6 +11,9 @@ rust-version.workspace = true
 comrak = { version = "1", default-features = false }
 scanman-core = { path = "../scanman-core" }
 serde.workspace = true
+# The scans' PDF.
+krilla = { version = "0.8", default-features = false, features = ["raster-images", "simple-text"] }
+ttf-parser = "0.25"
 # The PDF from the document text, with the fonts that come with Typst.
 typst = "0.15"
 typst-as-lib = "0.18"

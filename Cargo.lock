@@ -4953,8 +4953,10 @@ version = "0.1.0"
 dependencies = [
  "comrak",
  "image",
+ "krilla",
  "scanman-core",
  "serde",
+ "ttf-parser",
  "typst",
  "typst-as-lib",
  "typst-assets",

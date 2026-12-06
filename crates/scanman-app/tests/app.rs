@@ -995,4 +995,9 @@ fn exports_go_into_one_folder_named_after_the_title() {
     let pdf = std::fs::read(folder.join("Kirje- Liisalle.pdf")).unwrap();
     assert!(pdf.starts_with(b"%PDF-"));
     assert!(pdf.windows(b"/DCTDecode".len()).any(|w| w == b"/DCTDecode"), "the crop is in it");
+
+    // The scans, named as the original.
+    h.app.export(&set, &[Format::ScansPdf], out.path(), &words).unwrap();
+    let pdf = std::fs::read(folder.join("Kirje- Liisalle (alkuperäinen).pdf")).unwrap();
+    assert!(pdf.starts_with(b"%PDF-") && pdf.windows(b"/Count 1".len()).any(|w| w == b"/Count 1"));
 }

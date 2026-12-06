@@ -857,3 +857,30 @@ Hannu: no Undo buttons in the UI; ⌘Z and the menus are enough. So:
 - **The minimum window is 1100 × 640** (was 980 × 600): checked in the browser with made-up
   data that nothing is clipped there, in Pages and Finishing, and that at 1440 × 900 the
   labels are all shown.
+
+## Phase 5: exports
+
+- **One dialog, in Finishing's toolbar only** ("↗ Export…"): the formats as checkboxes, all
+  written into one folder named after the title (made safe for file names) in the chosen
+  location. The formats and the location are remembered. Pages that need attention (image
+  gone, still being read, text cut off) are listed first but don't stop the export.
+- **The folder picker is `rfd` directly**, not Tauri's dialog plugin: the plugin's current
+  version needs a newer Rust than the workspace's 1.92, and its older one clashed with
+  another dependency.
+- **Markdown folder**: the text with YAML front matter from the details and the image areas
+  as files in `images/` (p{page}-fig{n}.jpg); **web page**: index.html with the same images
+  and the details as meta tags. Both leave out the page markers. A caption is shown under an
+  image unless it's still the default "Image".
+- **PDF from the text**: Typst as a library, set in Libertinus Serif (with DejaVu Sans Mono
+  for code), A4, 25 mm margins, page numbers. Swift used Source Serif/Sans; Libertinus comes
+  with Typst, so nothing more has to be bundled. Images up to 1800 px on the longest side,
+  captions as in the web page.
+- **Scans' PDF** ("… (original).pdf"): each page's straightened page area (not the whole
+  scan) as a JPEG at its physical size (from the file's dpi, else fitted to A4's height). Its
+  text is the page's section of the document text, made plain, laid over invisibly (krilla,
+  fill opacity 0): shared out over the lines read off the page in proportion to what each
+  held, and stretched to each line's width, so selections line up with the writing even
+  after edits; with no lines read, flowed inside the margins as Swift did. Swift laid
+  edited text only as one flowed block. Pages whose image is gone are left out.
+- **PDF details**: title, author, keywords and language; the description, the date and the
+  source go into the subject, since PDF has no fields for the last two.

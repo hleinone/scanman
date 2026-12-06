@@ -6,9 +6,11 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use image::DynamicImage;
-use scanman_core::geometry::{PageRect, Quad};
+use scanman_core::document_text::page_sections;
+use scanman_core::geometry::{PageRect, Quad, Rect};
 use scanman_core::metadata::DocumentMetadata;
 use scanman_core::model::Severity;
+use scanman_export::scan_pdf::{ScanPage, page_size, scan_pdf};
 use scanman_export::text_pdf::{Picture, text_pdf};
 use scanman_export::{Format, Plan, Resolved, Words};
 use serde::Serialize;
@@ -50,6 +52,11 @@ pub(crate) struct ExportPage {
     pub image: Option<PathBuf>,
     pub rect: PageRect,
     pub figures: Vec<(String, Quad)>,
+    /// The lines read off its straightened page.
+    pub lines: Vec<(String, Rect)>,
+    /// Its section of the document text; empty when its marker was deleted (its text is in
+    /// the page before it).
+    pub text: String,
 }
 
 /// Everything an export is made from.
@@ -101,6 +108,7 @@ impl App {
             state.set_mut(set)?.check_images();
             let s = state.set(set)?;
             let doc = s.document().ok_or_else(|| AppError::new(ErrorCode::NotCombined, set))?;
+            let mut sections = page_sections(&doc.text, &doc.page_ids);
             let pages = doc
                 .page_ids
                 .iter()
@@ -109,6 +117,8 @@ impl App {
                     image: (!s.is_image_missing(p.id)).then(|| s.image_path(p)),
                     rect: p.page_rect(),
                     figures: p.figures.iter().map(|f| (f.id.clone(), f.quad)).collect(),
+                    lines: p.ocr_lines.iter().flatten().map(|l| (l.text.clone(), l.bbox)).collect(),
+                    text: sections.remove(&p.id).unwrap_or_default(),
                 })
                 .collect();
             let metadata = s.export_metadata();
@@ -183,11 +193,34 @@ fn write(source: &ExportSource, plan: &Plan, words: &Words) -> Result<(), String
                 }
                 text_pdf(&source.text, &resolved, &pictures, &source.metadata, words)?
             }
-            Format::ScansPdf => return Err(format!("{format:?} isn't there yet")),
+            Format::ScansPdf => scan_pdf(&scan_pages(source)?, &source.metadata, words)?,
         };
         std::fs::write(&file, bytes).map_err(|e| failed(&file, &e))?;
     }
     Ok(())
+}
+
+/// The pages whose image is there, straightened, for the scans' PDF.
+fn scan_pages(source: &ExportSource) -> Result<Vec<ScanPage>, String> {
+    let mut out = Vec::new();
+    for page in &source.pages {
+        let Some(path) = &page.image else { continue };
+        let image = scanman_image::load(path).map_err(|e| e.to_string())?;
+        let straight = scanman_image::straighten(&image, page.rect);
+        drop(image);
+        let (width, height) = page_size(straight.width(), straight.height(), scanman_image::dpi(path));
+        out.push(ScanPage {
+            jpeg: scanman_image::jpeg(&straight, 80, path).map_err(|e| e.to_string())?,
+            width,
+            height,
+            lines: page.lines.clone(),
+            text: page.text.clone(),
+        });
+    }
+    if out.is_empty() {
+        return Err("none of the pages' images are there".to_owned());
+    }
+    Ok(out)
 }
 
 /// The resolved areas cut out of their straightened pages, by area id, with the file each

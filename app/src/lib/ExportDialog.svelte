@@ -11,7 +11,7 @@
   let { set, onclose }: { set: SetId; onclose: () => void } = $props();
 
   /** The formats this version writes, in the order they're listed. */
-  const FORMATS: ExportFormat[] = ["textPdf", "markdown", "website"];
+  const FORMATS: ExportFormat[] = ["scansPdf", "textPdf", "markdown", "website"];
   const ids: Record<ExportFormat, string> = { scansPdf: "scans-pdf", textPdf: "text-pdf", markdown: "markdown", website: "website" };
 
   let info = $state<ExportInfo | null>(null);
