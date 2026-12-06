@@ -11,6 +11,7 @@
   } from "./lib/api";
   import { errorMessage, languageName, locale, megabytes, t } from "./lib/i18n";
   import { statusText } from "./lib/issues";
+  import { holdPointer, releasePointer } from "./lib/dragging";
   import Dialog from "./lib/Dialog.svelte";
   import IssueList from "./lib/IssueList.svelte";
   import LanguagePicker from "./lib/LanguagePicker.svelte";
@@ -77,6 +78,7 @@
     e.preventDefault();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     splitting = true;
+    holdPointer("col-resize");
   }
 
   function splitMove(e: PointerEvent) {
@@ -87,6 +89,7 @@
 
   function splitUp() {
     if (!splitting) return;
+    releasePointer();
     splitting = false;
     void run(() => api.setSplit(split));
   }

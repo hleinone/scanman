@@ -12,6 +12,7 @@
   import { t } from "./i18n";
   import { packed } from "./packed";
   import { turnKey, wheelAction, zoomKey } from "./wheel";
+  import { holdPointer, releasePointer } from "./dragging";
 
   let {
     src, alt, edges, rect, fit, onrect, onreset, areaEditable = true,
@@ -387,6 +388,12 @@
   function down(e: PointerEvent, grip?: Grip) {
     if (e.button !== 0) return;
     e.stopPropagation();
+    // No text selection starts, here or in the text pane.
+    e.preventDefault();
+    // The cursor of what was grabbed (a page-area handle has its own).
+    const grabbed = e.target instanceof Element ? getComputedStyle(e.target).cursor : "";
+    heldCursor = grabbed && grabbed !== "auto" && grabbed !== "grab" ? grabbed : "grabbing";
+    held = true;
     // Capture on the box, which has the move handler: a handle's events would otherwise reach
     // it twice, once from the handle and once bubbled.
     box.setPointerCapture(e.pointerId);
@@ -550,6 +557,8 @@
   }
 
   function up() {
+    held = false;
+    releasePointer();
     rotating = null;
     turningArea = null;
     areaDragging = false;
@@ -619,6 +628,14 @@
   let turning = $state(false);
   /** A corner is being dragged with Option held: the turn cursor stays wherever the pointer goes. */
   let rotating = $state<number | null>(null);
+
+  /** A drag is on: its cursor holds over the whole window. */
+  let held = $state(false);
+  let heldCursor = "grabbing";
+  const cursor = $derived(rotating !== null && shown ? turnCursor(rotating, shown.angle) : hover);
+  $effect(() => { if (held) holdPointer((drag?.kind !== "pan" && cursor) || heldCursor); });
+  $effect(() => () => { if (held) releasePointer(); });
+
   function modifiers(e: KeyboardEvent) {
     turning = e.altKey;
   }
@@ -745,7 +762,7 @@
 
 <svelte:window onkeydown={key} onkeyup={modifiers} onblur={() => (turning = false)} />
 
-<div class="scan" style={rotating !== null && shown ? `cursor: ${turnCursor(rotating, shown.angle)}` : hover ? `cursor: ${hover}` : ""} bind:this={box} onwheel={wheel} onpointerdown={(e) => down(e)} onpointermove={move} onpointerup={up}
+<div class="scan" style={cursor ? `cursor: ${cursor}` : ""} bind:this={box} onwheel={wheel} onpointerdown={(e) => down(e)} onpointermove={move} onpointerup={up} onpointercancel={up}
   ondblclick={() => (fitMode === "page" ? fitWidth() : fitPage())} role="presentation">
   <div class="page" class:gliding style="transform: translate({view.x}px, {view.y}px) scale({view.scale}); width: {content.w}px; height: {content.h}px">
     <div class="clip">

@@ -54,3 +54,6 @@ input[type="text"] { user-select: text; -webkit-user-select: text; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .bar { height: 4px; background: #e3e3e8; border-radius: 2px; overflow: hidden; }
 .bar > div { height: 100%; background: var(--accent); transition: width 0.2s; }
+
+/* A drag in progress (dragging.ts): no text selection anywhere, its cursor everywhere. */
+html.dragging, html.dragging * { user-select: none !important; -webkit-user-select: none !important; cursor: var(--drag-cursor) !important; }
