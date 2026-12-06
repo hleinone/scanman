@@ -952,3 +952,12 @@ Swift's experimental emphasis marking (bold, italic and underline found from a s
 was ported and then reverted at Hannu's request (2026-12-06): it isn't wanted. What stayed: the
 scans' PDF and the text sent to Claude drop single `*` italic marks too, not just `**` (Improve
 with AI writes italics); a `*` with spaces on both sides, between digits or escaped stays.
+
+## Emphasis shown in the text editor
+
+- The text editor shows `*italic*` / `_italic_` in italic, `**bold**` / `__bold__` in bold,
+  `***both***`, `~~struck~~` and `<u>underlined</u>`, with their marks dimmed but never hidden
+  (as heading hashes). What counts follows CommonMark's flanking rules, so `2 * 3`,
+  `snake_case` and a lone `*` stay plain; not inside code or link targets. Swift showed no
+  emphasis in its editor.
+- Headings are teal (#0b7285) as well as bold, to tell them from bold text.

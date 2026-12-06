@@ -1,5 +1,6 @@
-// Light Markdown styling in the editor, as the Swift version had it: headings bold (the same
-// size, so nothing moves) with their hashes dimmed; image tag lines dimmed, red with a dotted
+// Light Markdown styling in the editor, as the Swift version had it: headings bold and teal
+// (the same size, so nothing moves) with their hashes dimmed; emphasis shown (italic, bold,
+// underlined, struck through) with its marks dimmed, never hidden; image tag lines dimmed, red with a dotted
 // underline when their area isn't marked, amber when the caption is still the default one
 // (each with a tooltip saying what to do); code and link targets dimmed. Only the look
 // changes, so find, spelling and markers work as on plain text. The line rules are
@@ -10,7 +11,7 @@ import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate
 /** Starts a page marker line (markers.ts). */
 const MARKER_PREFIX = "\uE000";
 
-export type StyleKind = "heading" | "mark" | "dim" | "missing" | "uncaptioned";
+export type StyleKind = "heading" | "mark" | "dim" | "missing" | "uncaptioned" | "em" | "strong" | "underline" | "strike";
 
 /** A styled range of the text (UTF-16 offsets, as CodeMirror's). `line` styles are whole lines. */
 export interface Styled { from: number; to: number; kind: StyleKind; line?: boolean }
@@ -48,6 +49,83 @@ function isListItem(line: string): boolean {
 }
 
 const INLINE = [/`[^`\n]+`/g, /\]\([^)\s]*\)/g, /<[a-zA-Z][a-zA-Z0-9+.-]*:[^>\s]*>/g, /\b(?:https?:\/\/|www\.)[^\s<>()]+/g];
+
+const PUNCTUATION = /[\p{P}\p{S}]/u;
+const SPACE = /\s/u;
+
+/** A run of `*`, `_` or `~` in `text` from `at` that can open emphasis or close it, by
+ * CommonMark's flanking rules: opening when followed by text (not a space, and after a space
+ * or punctuation when followed by punctuation), closing the other way round. `_` doesn't
+ * open or close inside a word. */
+function flanking(text: string, at: number, length: number): { open: boolean; close: boolean } {
+  const before = at > 0 ? text[at - 1] : " ";
+  const after = at + length < text.length ? text[at + length] : " ";
+  const left = !SPACE.test(after) && (!PUNCTUATION.test(after) || SPACE.test(before) || PUNCTUATION.test(before));
+  const right = !SPACE.test(before) && (!PUNCTUATION.test(before) || SPACE.test(after) || PUNCTUATION.test(after));
+  if (text[at] === "_") {
+    return { open: left && (!right || PUNCTUATION.test(before)), close: right && (!left || PUNCTUATION.test(after)) };
+  }
+  return { open: left, close: right };
+}
+
+/** Emphasis in one line (`*x*`, `_x_`, `**x**`, `__x__`, `***x***`, `~~x~~`, `<u>x</u>`), as
+ * ranges of the line: each span's inside and its marks. `skip`: ranges not to look in (code,
+ * link targets). Simpler than CommonMark's delimiter algorithm but by its rules for what can
+ * open and close, so `2 * 3`, `snake_case` and a lone `*` stay plain. */
+export function emphasis(line: string, skip: [number, number][] = []): { from: number; to: number; kind: StyleKind }[] {
+  const out: { from: number; to: number; kind: StyleKind }[] = [];
+  const skipped = (i: number) => skip.some(([a, b]) => i >= a && i < b);
+  // Delimiter runs, left to right.
+  const runs: { at: number; length: number; ch: string; open: boolean; close: boolean }[] = [];
+  for (let i = 0; i < line.length; ) {
+    const ch = line[i];
+    if ((ch === "*" || ch === "_" || ch === "~") && !skipped(i) && (i === 0 || line[i - 1] !== "\\")) {
+      let j = i;
+      while (j < line.length && line[j] === ch) j++;
+      runs.push({ at: i, length: j - i, ch, ...flanking(line, i, j - i) });
+      i = j;
+    } else i++;
+  }
+  // Each closer matches the nearest opener of the same kind before it.
+  const open: typeof runs = [];
+  for (const run of runs) {
+    if (run.close) {
+      let k = open.length - 1;
+      while (k >= 0 && !(open[k].ch === run.ch && (run.ch !== "~" || (open[k].length === 2 && run.length === 2))
+        && !((open[k].open && open[k].close || run.open && run.close) && (open[k].length + run.length) % 3 === 0
+          && (open[k].length % 3 !== 0 || run.length % 3 !== 0)))) k--;
+      if (k >= 0) {
+        const opener = open[k];
+        open.length = k;
+        if (run.ch === "~") {
+          out.push({ from: opener.at, to: opener.at + 2, kind: "mark" }, { from: opener.at + 2, to: run.at, kind: "strike" },
+            { from: run.at, to: run.at + 2, kind: "mark" });
+          continue;
+        }
+        // Inner to outer: one or two marks at a time, as CommonMark does.
+        let a = opener.length, b = run.length;
+        let inner = opener.at + a, end = run.at;
+        while (a > 0 && b > 0) {
+          const n = a >= 2 && b >= 2 ? 2 : 1;
+          out.push({ from: inner - n, to: inner, kind: "mark" }, { from: inner, to: end, kind: n === 2 ? "strong" : "em" },
+            { from: end, to: end + n, kind: "mark" });
+          inner -= n; end += n; a -= n; b -= n;
+        }
+        if (a > 0) open.push({ ...opener, length: a });
+        if (b > 0 && run.open) open.push({ ...run, at: run.at + run.length - b, length: b });
+        continue;
+      }
+    }
+    if (run.open) open.push(run);
+  }
+  for (const m of line.matchAll(/<u>(.+?)<\/u>/g)) {
+    if (skipped(m.index!)) continue;
+    const at = m.index!;
+    out.push({ from: at, to: at + 3, kind: "mark" }, { from: at + 3, to: at + 3 + m[1].length, kind: "underline" },
+      { from: at + 3 + m[1].length, to: at + m[0].length, kind: "mark" });
+  }
+  return out;
+}
 
 /** How the text is styled. `figures`: the ids of image areas there are (a tag of another is
  * missing its area); without it, every tag is dimmed alike. `defaultCaption`: the caption a
@@ -94,10 +172,16 @@ export function styles(text: string, figures?: ReadonlySet<string>, defaultCapti
       out.push({ from, to, kind, line: true });
       continue;
     }
+    const skip: [number, number][] = [];
     for (const pattern of INLINE) {
       for (const m of line.matchAll(pattern)) {
         out.push({ from: from + m.index!, to: from + m.index! + m[0].length, kind: "dim" });
+        skip.push([m.index!, m.index! + m[0].length]);
       }
+    }
+    const start = level !== null ? line.indexOf("#") + level : 0;
+    for (const e of emphasis(line.slice(start), skip.map(([a, b]) => [a - start, b - start]))) {
+      out.push({ from: from + start + e.from, to: from + start + e.to, kind: e.kind });
     }
   }
   return out;
@@ -124,10 +208,14 @@ const figuresField = StateField.define<ReadonlySet<string> | undefined>({
   },
 });
 
-const marks: Record<"heading" | "mark" | "dim", Decoration> = {
+const marks: Record<Exclude<StyleKind, "missing" | "uncaptioned">, Decoration> = {
   heading: Decoration.mark({ class: "cm-md-heading" }),
   mark: Decoration.mark({ class: "cm-md-dim" }),
   dim: Decoration.mark({ class: "cm-md-dim" }),
+  em: Decoration.mark({ class: "cm-md-em" }),
+  strong: Decoration.mark({ class: "cm-md-strong" }),
+  underline: Decoration.mark({ class: "cm-md-underline" }),
+  strike: Decoration.mark({ class: "cm-md-strike" }),
 };
 
 function build(view: EditorView, help: TagHelp): DecorationSet {
@@ -160,7 +248,11 @@ export function markdownStyle(figures: ReadonlySet<string> | undefined, help: Ta
       { decorations: (v) => v.decorations },
     ),
     EditorView.baseTheme({
-      ".cm-md-heading": { fontWeight: "700" },
+      ".cm-md-heading": { fontWeight: "700", color: "#0b7285" },
+      ".cm-md-em": { fontStyle: "italic" },
+      ".cm-md-strong": { fontWeight: "700" },
+      ".cm-md-underline": { textDecoration: "underline", textUnderlineOffset: "2px" },
+      ".cm-md-strike": { textDecoration: "line-through" },
       ".cm-md-heading .cm-md-dim, .cm-md-dim": { color: "#8e8e93", fontWeight: "400" },
       ".cm-md-missing": { color: "#d70015", textDecoration: "underline dotted", textUnderlineOffset: "3px" },
       ".cm-md-uncaptioned": { color: "#b25000", textDecoration: "underline dotted", textUnderlineOffset: "3px" },
