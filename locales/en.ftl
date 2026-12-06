@@ -365,6 +365,7 @@ find-regexp = Regular expression
 find-by-word = Whole words
 find-replace = Replace
 find-replace-all = Replace All
+find-replace-read-only = The pages' texts are read-only once combined: replace in Finishing, in the document text.
 find-current = current match
 find-on-line = on line
 find-replaced-count = Replaced { $n } matches

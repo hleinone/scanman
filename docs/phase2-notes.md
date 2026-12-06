@@ -986,3 +986,8 @@ with AI writes italics); a `*` with spaces on both sides, between digits or esca
   - When it's empty, or has a file this export writes (an earlier export of the same title), the export goes into it and replaces those files, as before.
   - When it holds other things, the export goes into "Title 2" (or the first free number, or a numbered folder that is itself an earlier export). This way someone else's images/ is never removed.
   - The dialog says which case applies.
+
+## Replace in Pages
+
+- Pages and Finishing use the same Find panel (searchPanel.ts). Before combining, a page's text can be edited, so Replace and Replace All already worked there on that page's text, with ⌘Z undoing them.
+- Once combined, a page's text is read-only. The Replace row is still shown but turned off, and its tooltip says the pages' texts are read-only once combined and to replace in Finishing. (Before this change the row was hidden.)

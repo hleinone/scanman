@@ -1,6 +1,7 @@
 // Find & Replace (⌘F) in the application's own look: CodeMirror's search, with a panel of
 // the application's sizes. The Find field with its options inside its right end (Aa, ab, .*),
-// how many it found ("3/20") and ‹ ›, then Replace on a second line (not in read-only text).
+// how many it found ("3/20") and ‹ ›, then Replace on a second line (turned off in read-only text,
+// saying why).
 // It packs itself like the bars (packed.ts): the fields shrink, then (tight) Replace and Replace
 // All show icons, then (compact) the count moves inside the Find field.
 import {
@@ -124,6 +125,19 @@ export function searchPanel(view: EditorView): Panel {
   const labelled = (icon: string, name: string, action: () => void) =>
     button(make("span", { class: "sc-label" }, name), action, { class: "sc-named", title: name, "aria-label": name },
       make("span", { class: "sc-icon", "aria-hidden": "true" }, icon));
+  // In read-only text Replace is there but off, its tooltip saying why and where to replace.
+  const replaceRow = make("div", { class: "sc-row" },
+    make("span", { class: "sc-field" }, replacement),
+    labelled("→", phrase("replace"), () => replaceNext(view)),
+    labelled("⇉", phrase("replace all"), () => replaceAll(view)));
+  if (readOnly) {
+    const why = phrase("read-only replace");
+    replaceRow.title = why;
+    for (const el of replaceRow.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input, button")) {
+      el.disabled = true;
+      el.title = why;
+    }
+  }
   const dom = make("div", { class: "sc-search", role: "search" },
     make("div", { class: "sc-row" },
       make("span", { class: "sc-field" }, field, optionsBox),
@@ -133,10 +147,7 @@ export function searchPanel(view: EditorView): Panel {
       counter,
       make("span", { class: "sc-spacer" }),
       button(crossIcon(), close, { class: "sc-close", title: phrase("close"), "aria-label": phrase("close") })),
-    ...(readOnly ? [] : [make("div", { class: "sc-row" },
-      make("span", { class: "sc-field" }, replacement),
-      labelled("→", phrase("replace"), () => replaceNext(view)),
-      labelled("⇉", phrase("replace all"), () => replaceAll(view)))]),
+    replaceRow,
   );
   dom.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { e.preventDefault(); close(); return; }
@@ -205,6 +216,7 @@ export const searchPanelTheme = EditorView.theme({
   ".sc-search.tight .sc-named .sc-icon": { display: "inline" },
   ".sc-search.tight .sc-row .sc-named": { padding: "0 8px" },
   ".sc-group, .sc-row > .sc-count, .sc-close": { flexShrink: "0" },
+  ".sc-row input[type=text]:disabled": { background: "#f2f2f4", color: "#9a9aa0" },
   ".sc-row .sc-close": {
     width: "24px", height: "24px", padding: "0", border: "none", background: "transparent", color: "#6e6e73",
     borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: "0",

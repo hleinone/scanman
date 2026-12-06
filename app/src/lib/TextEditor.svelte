@@ -140,7 +140,7 @@
       "No results": "find-no-results", "invalid regexp": "find-invalid", "match case": "find-match-case", "regexp": "find-regexp", "by word": "find-by-word",
       "replace": "find-replace", "replace all": "find-replace-all", "close": "close",
       "current match": "find-current", "on line": "find-on-line", "replaced $ matches": "find-replaced-count",
-      "replaced match on line $": "find-replaced-on-line", "Go to line": "find-go-to-line", "go": "find-go",
+      "replaced match on line $": "find-replaced-on-line", "Go to line": "find-go-to-line", "go": "find-go", "read-only replace": "find-replace-read-only",
     };
     return Object.fromEntries(Object.entries(ids).map(([phrase, id]) => [phrase, t(id, { n: "$" })]));
   }

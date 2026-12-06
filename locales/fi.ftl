@@ -365,6 +365,7 @@ find-regexp = Säännöllinen lauseke
 find-by-word = Kokonaiset sanat
 find-replace = Korvaa
 find-replace-all = Korvaa kaikki
+find-replace-read-only = Sivujen tekstit ovat yhdistämisen jälkeen vain luettavia: korvaa Viimeistelyssä, asiakirjan tekstissä.
 find-current = nykyinen osuma
 find-on-line = rivillä
 find-replaced-count = Korvattiin { $n } osumaa
