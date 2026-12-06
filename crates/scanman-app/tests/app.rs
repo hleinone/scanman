@@ -86,7 +86,7 @@ impl Ocr for FakeOcr {
                 TextLine::new("Ensimmäinen rivi", Rect::new(0.1, top, 0.6, 0.02), 0.95),
                 TextLine::new("Toinen rivi", Rect::new(0.1, 0.45, 0.6, 0.02), 0.95),
             ],
-            ..Reading::default()
+            detected: None,
         })
     }
 }

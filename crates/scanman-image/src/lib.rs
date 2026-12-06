@@ -1,9 +1,8 @@
 //! Scanman's page images: loading (PNG, JPEG, TIFF) upright, quarter turns that keep the
 //! resolution, thumbnails with a cache, and the pixel measurements of the page check (ink at
-//! the edges, dark share, tilt), and the emphasis seen in recognized text.
+//! the edges, dark share, tilt).
 
 pub mod areas;
-pub mod emphasis;
 pub mod figure;
 pub mod file;
 pub mod measure;

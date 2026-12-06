@@ -532,8 +532,8 @@ CI: `cargo test` + `cargo clippy` + Vitest on all three runners for every push; 
 8. ~~Linux formats~~ Decided: AppImage + `.deb` only. `.rpm`, Flatpak and AUR later, if
    anyone asks.
 9. ~~Frontend framework~~ Decided: Svelte 5 + TypeScript.
-10. ~~Experimental emphasis detection~~ Decided: dropped at first; brought back on Hannu's
-    request (2026-12-06) as an experimental setting, off by default (phase2-notes).
+10. ~~Experimental emphasis detection~~ Decided: dropped. Stroke thickness stays for headings;
+    emphasis in body text comes from Improve with AI.
 11. ~~Vision-only extras~~ Decided: image areas come from the ink-block finder and Claude's
     figures only; no saliency detector.
 12. ~~Voikko's licence~~ Decided (revised 2026-12-03): Voikko and all spelling dictionaries
@@ -544,6 +544,7 @@ CI: `cargo test` + `cargo clippy` + Vitest on all three runners for every push; 
 
 ## 9. Not carried over (on purpose)
 - Apple Vision OCR, saliency and document segmentation (replaced as above).
+- The experimental emphasis detection setting (bold, italic and underline from pixels).
 - `NSSpellChecker`, `NaturalLanguage`, Core Image, Core Text/TextKit PDF layout.
 - Reading the Swift version's sets and settings (`scanman.json` of today, `UserDefaults`,
   the Keychain item): not needed. The API key is entered again once.

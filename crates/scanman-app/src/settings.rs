@@ -28,9 +28,6 @@ pub struct Settings {
     pub export_destination: Option<PathBuf>,
     /// The UI's language ("en", "fi"); none to follow the system's.
     pub ui_language: Option<String>,
-    /// Bold, italic and underlined words seen on the scan are marked in the text read from it
-    /// (experimental).
-    pub mark_emphasis: bool,
 }
 
 impl Default for Settings {
@@ -45,7 +42,6 @@ impl Default for Settings {
             export_formats: vec![Format::TextPdf],
             export_destination: None,
             ui_language: None,
-            mark_emphasis: false,
         }
     }
 }
@@ -85,7 +81,6 @@ mod tests {
             export_formats: vec![Format::Markdown, Format::ScansPdf],
             export_destination: Some("/tmp/vienti".into()),
             ui_language: Some("fi".into()),
-            mark_emphasis: true,
         };
         settings.save(&path).unwrap();
         assert_eq!(Settings::load(&path), settings);

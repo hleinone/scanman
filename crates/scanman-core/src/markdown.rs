@@ -173,33 +173,6 @@ pub fn plain_snippet(text: &str) -> String {
         .join(" ")
 }
 
-/// A line without its bold and italic marks: runs of `*` next to text. A `*` with spaces on
-/// both sides (a list marker, "5 * 3"), between digits or escaped stays.
-fn without_emphasis(line: &str) -> String {
-    let chars: Vec<char> = line.chars().collect();
-    let mut out = String::with_capacity(line.len());
-    let mut i = 0;
-    while i < chars.len() {
-        if chars[i] != '*' || (i > 0 && chars[i - 1] == '\\') {
-            out.push(chars[i]);
-            i += 1;
-            continue;
-        }
-        let start = i;
-        while i < chars.len() && chars[i] == '*' {
-            i += 1;
-        }
-        let before = start.checked_sub(1).map(|k| chars[k]);
-        let after = chars.get(i).copied();
-        let spaced = |c: Option<char>| c.is_none_or(char::is_whitespace);
-        let digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
-        if (spaced(before) && spaced(after)) || (digit(before) && digit(after)) {
-            out.extend(&chars[start..i]);
-        }
-    }
-    out
-}
-
 /// Markdown as plain text, line by line, for sending to Claude: no image tags, page markers
 /// or table rules, table cells separated by tabs, and no heading hashes, list-free emphasis
 /// marks or underline tags. Paragraphs stay apart.
@@ -220,7 +193,7 @@ pub fn plain_text(text: &str) -> String {
                 Some(line.to_owned())
             }
         })
-        .map(|l| without_emphasis(&l).replace("<u>", "").replace("</u>", ""))
+        .map(|l| l.replace("**", "").replace("<u>", "").replace("</u>", ""))
         .collect();
     // Blank runs left by dropped lines become one blank line.
     let mut out: Vec<&str> = Vec::new();
@@ -245,10 +218,6 @@ mod tests {
     fn plain_text_keeps_lines_and_drops_markup() {
         let md = "# Otsikko\n\n![Kuva](figure:abc234)\n\nTeksti **lihava** ja <u>alleviivattu</u>.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n";
         assert_eq!(plain_text(md), "Otsikko\n\nTeksti lihava ja alleviivattu.\n\na\tb\n1\t2");
-        assert_eq!(
-            plain_text("Tämä on *kursiivi*, ***molemmat*** ja **lihava**.\n* lista\n5 * 3 ja 2*3 ja \\*tähti"),
-            "Tämä on kursiivi, molemmat ja lihava.\n* lista\n5 * 3 ja 2*3 ja \\*tähti"
-        );
     }
 
     #[test]

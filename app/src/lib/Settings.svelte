@@ -1,6 +1,5 @@
 <script lang="ts">
-  // Settings: the application's language (switched at once), marking emphasis when reading
-  // (experimental), the language packs, and AI assist: how to get an Anthropic API key, the
+  // Settings: the application's language (switched at once), the language packs, and AI assist: how to get an Anthropic API key, the
   // key itself (saved in the system's keychain, never shown again), and a test that costs
   // nothing.
   import { onMount } from "svelte";
@@ -14,15 +13,9 @@
   } = $props();
 
   let uiLanguage = $state("");
-  let markEmphasis = $state(false);
   onMount(async () => {
-    [uiLanguage, markEmphasis] = await Promise.all([api.uiLanguage().then((l) => l ?? ""), api.markEmphasis()]);
+    uiLanguage = (await api.uiLanguage()) ?? "";
   });
-
-  function chooseMarkEmphasis(mark: boolean) {
-    markEmphasis = mark;
-    void api.setMarkEmphasis(mark);
-  }
 
   function chooseUiLanguage(language: string) {
     uiLanguage = language;
@@ -84,11 +77,6 @@
         {/each}
       </select>
     </label>
-    <label class="check">
-      <input type="checkbox" checked={markEmphasis} onchange={(e) => chooseMarkEmphasis(e.currentTarget.checked)} />
-      {t("settings-mark-emphasis")}
-    </label>
-    <p class="indent">{t("settings-mark-emphasis-help")}</p>
 
     <h3>{t("languages-title")}</h3>
     <div class="row">
@@ -155,9 +143,6 @@
   h2 + h3 { border-top: none; padding-top: 0; }
   .choose { display: grid; grid-template-columns: 190px 1fr; align-items: center; gap: 8px; }
   .choose select { font: inherit; justify-self: start; max-width: 100%; }
-  .check { display: flex; align-items: center; gap: 6px; }
-  .check input { accent-color: var(--accent); margin: 0; }
-  .indent { padding-left: 19px; }
   .ai { color: var(--ai); }
   p { margin: 0; color: var(--muted); line-height: 1.4; }
   .steps { line-height: 1.45; }

@@ -552,17 +552,6 @@ async fn ui_language(app: State<'_, App>) -> AppResult<Option<String>> {
 }
 
 #[tauri::command]
-async fn mark_emphasis(app: State<'_, App>) -> AppResult<bool> {
-    Ok(app.mark_emphasis())
-}
-
-#[tauri::command]
-async fn set_mark_emphasis(app: State<'_, App>, mark: bool) -> AppResult<()> {
-    app.set_mark_emphasis(mark);
-    Ok(())
-}
-
-#[tauri::command]
 async fn set_ui_language(app: State<'_, App>, language: Option<String>) -> AppResult<()> {
     app.set_ui_language(language);
     Ok(())
@@ -748,8 +737,6 @@ fn main() {
             set_menus,
             ui_language,
             set_ui_language,
-            mark_emphasis,
-            set_mark_emphasis,
             preview,
             scan_places,
             details,

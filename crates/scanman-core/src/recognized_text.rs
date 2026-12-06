@@ -14,8 +14,7 @@ pub const DEFAULT_CAPTION: &str = "Image";
 impl Page {
     /// The page's text from OCR: the recognized lines, except those inside an image area (text
     /// that's part of a picture), with an image tag line for each area where it is on the
-    /// page, tables as Markdown tables, headings marked, and the emphasis seen on the scan
-    /// (`TextLine::styled`) kept in other lines.
+    /// page, tables as Markdown tables, and headings marked.
     pub fn recognized_text(&self) -> String {
         let lines = self.ocr_lines.as_deref().unwrap_or_default();
         let areas = &self.figures;
@@ -65,7 +64,7 @@ impl Page {
                 items.push((vec![format!("{} {text}", "#".repeat(*level))], line.bbox.mid_y()));
                 continue;
             }
-            items.push((vec![line.marked_text().to_owned()], line.bbox.mid_y()));
+            items.push((vec![line.text.clone()], line.bbox.mid_y()));
         }
         let mut out: Vec<Vec<String>> = items.iter().map(|i| i.0.clone()).collect();
         if !areas.is_empty() {
@@ -129,22 +128,6 @@ mod tests {
         // Hand-edited text is left alone.
         page.edited_text = Some("Alkuvaiheet\nteksti".into());
         assert_eq!(page.text(), "Alkuvaiheet\nteksti");
-    }
-
-    #[test]
-    fn emphasis_seen_on_the_scan_is_kept_but_not_in_headings() {
-        let mut page = Page::new("p.png");
-        let mut lines: Vec<TextLine> = crate::headings::tests::page()
-            .into_iter()
-            .map(|(t, b, s)| TextLine { stroke: s, ..TextLine::new(t, b, 1.0) })
-            .collect();
-        lines[0].styled = Some("**Ei** näin".into());
-        let plain = lines.iter().position(|l| l.text.starts_with("Seuran ensimmäinen")).unwrap();
-        lines[plain].styled = Some(lines[plain].text.replace("kokous", "*kokous*"));
-        page.ocr_lines = Some(lines);
-        let text = page.recognized_text();
-        assert!(!text.contains("**Ei**"), "a heading line keeps its plain text");
-        assert!(text.contains("ensimmäinen *kokous* pidettiin"), "{text}");
     }
 
     #[test]
