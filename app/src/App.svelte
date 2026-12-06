@@ -789,7 +789,7 @@
 
 </script>
 
-{#snippet label(icon: string, text: string)}<span class="ic" aria-hidden="true">{icon}</span><span class="label">{text}</span>{/snippet}
+{#snippet label(icon: string, text: string)}<span class="ic glyph" aria-hidden="true">{icon}</span><span class="label">{text}</span>{/snippet}
 
 {#snippet unknownButton(count: number, editor: () => TextEditor | undefined)}
   {#if count > 0}
@@ -835,7 +835,7 @@
         </div>
       {:else if current.stage === "pages" && current.combined && current.pages.length}
         <div class="finish">
-          <button title={t("document-combine-again-help")} onclick={() => (dialog = { kind: "combineAgain" })}>⟲ {t("document-combine-again")}</button>
+          <button title={t("document-combine-again-help")} onclick={() => (dialog = { kind: "combineAgain" })}><span class="glyph" aria-hidden="true">⟲</span> {t("document-combine-again")}</button>
         </div>
       {/if}
     </section>
@@ -870,7 +870,7 @@
           <button title={t("ai-stop-help")} onclick={() => run(() => api.stopImprovingAll(current!.id))}>{t("ai-stop")}</button>
         {:else}
           <button class="ai" title={t("ai-improve-all-help")} aria-label={t("ai-improve-all")} disabled={!aiCounts.need && !aiCounts.done}
-            onclick={() => (dialog = { kind: "improveAll", again: false })}>✦ <span class="label">{t("ai-improve-all")}</span></button>
+            onclick={() => (dialog = { kind: "improveAll", again: false })}><span class="glyph" aria-hidden="true">✦</span> <span class="label">{t("ai-improve-all")}</span></button>
         {/if}
         {#if !finishing}
           <ScanButton {scanner} hasPages={current.pages.length > 0} onscan={scan} oncancel={() => run(api.cancelScan)}
@@ -1022,7 +1022,7 @@
                       disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
                       onclick={() => readAgain(selectedRow!)}>{@render label("⟳", t("page-read-again"))}</button>
                     <button class="ai" title={t("section-improve-help")} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
-                      onclick={() => improve(detail!)}>✦ <span class="label">{t("ai-improve")}</span></button>
+                      onclick={() => improve(detail!)}><span class="glyph" aria-hidden="true">✦</span> <span class="label">{t("ai-improve")}</span></button>
                   </div>
                 {/if}
               </div>
@@ -1057,12 +1057,12 @@
                     onclick={() => readAgain(selectedRow!)}>{@render label("⟳", t("page-read-again"))}</button>
                   {#if detail.aiText !== null}
                     <button class="ai" class:on={showAi} title={t("ai-compare-help")} aria-label={showAi ? t("ai-compare-hide") : t("ai-compare")}
-                      onclick={() => (compare = !showAi)}>✦ {@render label("⇆", showAi ? t("ai-compare-hide") : t("ai-compare"))}</button>
+                      onclick={() => (compare = !showAi)}><span class="glyph" aria-hidden="true">✦</span> {@render label("⇆", showAi ? t("ai-compare-hide") : t("ai-compare"))}</button>
                     <button class="ai more" title={t("ai-more")} aria-label={t("ai-more")} aria-haspopup="menu"
                       onclick={(e) => aiMenu(detail!, e.currentTarget)}>▾</button>
                   {:else}
                     <button class="ai" title={t("ai-improve-help")} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
-                      onclick={() => improve(detail!)}>✦ <span class="label">{t("ai-improve")}</span></button>
+                      onclick={() => improve(detail!)}><span class="glyph" aria-hidden="true">✦</span> <span class="label">{t("ai-improve")}</span></button>
                   {/if}
                 </div>
               {/if}

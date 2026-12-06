@@ -826,7 +826,7 @@
       class:above={selectedPlace.above} title={t("image-area-selected-hint", { key: turnKey })}
       onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
       <button class="plain" title={t("image-area-fit-help")} onclick={() => fitArea(selectedArea!)}>{t("image-area-fit")}</button>
-      <button class="plain" title={t("image-area-remove-help")} onclick={() => onarearemove?.(selectedArea!)}>✕ {t("image-area-remove")}</button>
+      <button class="plain" title={t("image-area-remove-help")} onclick={() => onarearemove?.(selectedArea!)}><span class="glyph" aria-hidden="true">✕</span> {t("image-area-remove")}</button>
     </div>
   {/if}
 
@@ -851,15 +851,15 @@
 
   <div class="tools" bind:this={zoomBar} use:packed={true} role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
     <button class="plain" class:on={fitMode === "page"} title={t("fit-page")} aria-label={t("fit-page")} onclick={fitPage}>
-      <span class="ic" aria-hidden="true">⤢</span><span class="label">{t("fit-page")}</span></button>
+      <span class="ic glyph" aria-hidden="true">⤢</span><span class="label">{t("fit-page")}</span></button>
     <button class="plain" class:on={fitMode === "width"} title={t("fit-width")} aria-label={t("fit-width")} onclick={fitWidth}>
-      <span class="ic" aria-hidden="true">↔</span><span class="label">{t("fit-width")}</span></button>
+      <span class="ic glyph" aria-hidden="true">↔</span><span class="label">{t("fit-width")}</span></button>
     <span title={t("scan-view-help", { key: zoomKey })}>{Math.round(view.scale * 100)} %</span>
     {#if areas && pageOnly}
       <span class="divider"></span>
       <button class="plain" class:on={drawing} title={t("image-area-add-help")} aria-label={t("image-area-add")}
         onclick={() => (drawing ? stopDrawing(null) : startDrawing())}>
-        <span class="ic" aria-hidden="true">＋▢</span><span class="label">{t("image-area-add")}</span>
+        <span class="ic glyph" aria-hidden="true">＋▢</span><span class="label">{t("image-area-add")}</span>
       </button>
     {/if}
     {#if editing || areaEditable}<span class="divider"></span>{/if}
@@ -867,7 +867,7 @@
       <button class="primary done" title={t("page-area-done-help")} onclick={finishEditing}>{t("page-area-done")}</button>
     {:else if areaEditable}
       <button class="plain" class:check={fit === "text"} title={fitText} aria-label={t("page-area")} disabled={!shown} onclick={() => setEditing(true)}>
-        <span class="ic" aria-hidden="true">▢</span><span class="label">{t("page-area")}</span>{#if fit === "text"}&nbsp;⚠︎{/if}
+        <span class="ic glyph" aria-hidden="true">▢</span><span class="label">{t("page-area")}</span>{#if fit === "text"}&nbsp;⚠︎{/if}
       </button>
     {/if}
   </div>

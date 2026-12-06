@@ -38,6 +38,9 @@ button.ai-primary { background: var(--ai); border-color: var(--ai); color: white
 button.ai-primary:hover:not(:disabled) { background: var(--ai-hover); }
 button.danger { background: var(--error); border-color: var(--error); color: white; }
 button.plain { border: none; background: transparent; padding: 3px 6px; }
+/* A button's icon (a symbol from the font), sized to its words: the font's symbols are drawn
+   smaller than its letters. */
+.glyph { font-size: 1.25em; line-height: 1; vertical-align: -0.1em; }
 button.plain:hover:not(:disabled) { background: rgba(0, 0, 0, 0.06); }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 

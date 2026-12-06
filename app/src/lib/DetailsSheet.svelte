@@ -143,7 +143,7 @@
         <span class="muted">{t("details-suggesting")}</span>
         <button onclick={() => api.cancelSuggestDetails()}>{t("cancel")}</button>
       {:else}
-        <button class="ai" title={t("details-suggest-help")} disabled={!draft} onclick={suggest}>✦ {t("details-suggest")}</button>
+        <button class="ai" title={t("details-suggest-help")} disabled={!draft} onclick={suggest}><span class="glyph" aria-hidden="true">✦</span> {t("details-suggest")}</button>
       {/if}
     </div>
     <p class="muted caption">{t("details-caption")}</p>
