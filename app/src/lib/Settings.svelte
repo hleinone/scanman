@@ -1,11 +1,45 @@
 <script lang="ts">
-  // Settings (for now, AI assist only): how to get an Anthropic API key, the key itself
-  // (saved in the system's keychain, never shown again), and a test that costs nothing.
+  // Settings: the application's language (switched at once), the language new sets start in,
+  // the scan settings, the language packs, and AI assist: how to get an Anthropic API key, the
+  // key itself (saved in the system's keychain, never shown again), and a test that costs
+  // nothing.
   import { onMount } from "svelte";
-  import { api, isAppError, type AiKeyView } from "./api";
-  import { errorMessage, t } from "./i18n";
+  import { api, isAppError, type AiKeyView, type LanguageChoice, type ScannerView } from "./api";
+  import { errorMessage, languageName, locale, ownName, t, UI_LANGUAGES, useLanguage } from "./i18n";
 
-  let { onclose }: { onclose: () => void } = $props();
+  let { scanner, languages, onmanage, onclose }: {
+    scanner: ScannerView | null;
+    languages: LanguageChoice[];
+    /** Opens Manage Languages (instead of Settings). */
+    onmanage: () => void;
+    onclose: () => void;
+  } = $props();
+
+  let uiLanguage = $state("");
+  let newSetLanguage = $state("");
+  onMount(async () => {
+    [uiLanguage, newSetLanguage] = await Promise.all([api.uiLanguage().then((l) => l ?? ""), api.lastLanguage()]);
+  });
+
+  function chooseUiLanguage(language: string) {
+    uiLanguage = language;
+    useLanguage(language || null);
+    void api.setUiLanguage(language || null);
+  }
+
+  /** What new sets can start in: the downloaded languages, and detecting among two or more. */
+  const setLanguages = $derived.by(() => {
+    const downloaded = languages.filter((l) => l.tag !== "und" && l.downloaded)
+      .map((l) => l.tag).sort((a, b) => languageName(a).localeCompare(languageName(b), locale()));
+    return downloaded.length >= 2 ? ["und", ...downloaded] : downloaded;
+  });
+
+  function chooseSetLanguage(language: string) {
+    newSetLanguage = language;
+    void api.setLastLanguage(language);
+  }
+
+  const scan = (dpi: number, color: boolean) => void api.setScanSettings(dpi, color, null);
 
   let key = $state<AiKeyView>({ saved: false });
   let draft = $state("");
@@ -44,12 +78,63 @@
   ] as const;
 
   let sheet: HTMLDivElement;
-  $effect(() => sheet.querySelector<HTMLElement>("input")?.focus());
+  onMount(() => sheet.focus());
 </script>
 
 <div class="backdrop" role="presentation" onkeydown={(e) => e.key === "Escape" && onclose()}>
-  <div class="sheet" role="dialog" aria-modal="true" aria-label={t("settings-title")} bind:this={sheet}>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label={t("settings-title")} tabindex="-1" bind:this={sheet}>
     <h2>{t("settings-title")}</h2>
+
+    <h3>{t("settings-general")}</h3>
+    <label class="choose">
+      {t("settings-ui-language")}
+      <select value={uiLanguage} onchange={(e) => chooseUiLanguage(e.currentTarget.value)}>
+        <option value="">{t("settings-ui-language-system")}</option>
+        {#each UI_LANGUAGES as tag (tag)}
+          <option value={tag}>{ownName(tag)}</option>
+        {/each}
+      </select>
+    </label>
+    <label class="choose">
+      {t("settings-set-language")}
+      {#if setLanguages.length}
+        <select value={newSetLanguage} onchange={(e) => chooseSetLanguage(e.currentTarget.value)}>
+          {#if newSetLanguage && !setLanguages.includes(newSetLanguage)}<option value={newSetLanguage} disabled>{t("language-missing", { language: languageName(newSetLanguage) })}</option>{/if}
+          {#each setLanguages as tag (tag)}
+            <option value={tag}>{languageName(tag)}</option>
+          {/each}
+        </select>
+      {:else}
+        <span class="muted">{t("language-none")}</span>
+      {/if}
+    </label>
+    <p>{t("settings-set-language-help")}</p>
+
+    <h3>{t("settings-scanning")}</h3>
+    {#if scanner}
+      <div class="choose">
+        {t("resolution")}
+        <span class="options">
+          {#each [150, 300, 600] as dpi (dpi)}
+            <label><input type="radio" name="settings-dpi" checked={scanner.dpi === dpi} onchange={() => scan(dpi, scanner!.color)} /> {t(`dpi-${dpi}`)}</label>
+          {/each}
+        </span>
+      </div>
+      <div class="choose">
+        {t("color-mode")}
+        <span class="options">
+          <label><input type="radio" name="settings-color" checked={!scanner.color} onchange={() => scan(scanner!.dpi, false)} /> {t("color-gray")}</label>
+          <label><input type="radio" name="settings-color" checked={scanner.color} onchange={() => scan(scanner!.dpi, true)} /> {t("color-color")}</label>
+        </span>
+      </div>
+    {/if}
+
+    <h3>{t("languages-title")}</h3>
+    <div class="row">
+      <p class="grow">{t("settings-language-packs-help")}</p>
+      <button onclick={onmanage}>{t("manage-languages")}</button>
+    </div>
+
     <h3><span class="ai">✦</span> {t("ai-assist")}</h3>
     <p>{t("ai-assist-help")}</p>
 
@@ -102,10 +187,17 @@
 
 <style>
   .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.2); display: flex; justify-content: center; align-items: flex-start; z-index: 110; }
-  .sheet { margin-top: 60px; width: 500px; max-height: calc(100vh - 120px); overflow: auto; display: flex; flex-direction: column; gap: 10px;
+  .sheet { margin-top: 60px; width: 520px; outline: none; max-height: calc(100vh - 120px); overflow: auto; display: flex; flex-direction: column; gap: 10px;
     background: white; border-radius: 10px; padding: 18px 20px 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); user-select: text; -webkit-user-select: text; }
   h2 { margin: 0; font-size: 15px; }
-  h3 { margin: 4px 0 0; font-size: 13px; }
+  h3 { margin: 8px 0 0; font-size: 13px; padding-top: 10px; border-top: 1px solid var(--line); }
+  h2 + h3 { border-top: none; padding-top: 0; }
+  .choose { display: grid; grid-template-columns: 190px 1fr; align-items: center; gap: 8px; }
+  .choose select { font: inherit; justify-self: start; max-width: 100%; }
+  .options { display: grid; gap: 3px; }
+  div.choose { align-items: start; }
+  .options label { display: flex; align-items: center; gap: 6px; }
+  input[type="radio"] { accent-color: var(--accent); margin: 0; }
   .ai { color: var(--ai); }
   p { margin: 0; color: var(--muted); line-height: 1.4; }
   .steps { line-height: 1.45; }

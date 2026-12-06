@@ -17,6 +17,8 @@ fi
 rustup target add aarch64-apple-darwin x86_64-apple-darwin >/dev/null
 cd "$app"
 [ -d node_modules ] || npm ci
+# About's list of third-party licences, from what is built.
+node scripts/notices.mjs
 npm run check
 node_modules/.bin/tauri build --target universal-apple-darwin
 echo "$root/target/universal-apple-darwin/release/bundle/macos/Scanman 2.app"

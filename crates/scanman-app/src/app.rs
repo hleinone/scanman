@@ -516,6 +516,26 @@ impl App {
         self.lock().settings.last_language.to_string()
     }
 
+    /// Sets the language new sets start in (Settings; choosing one for a set does it too).
+    pub fn set_last_language(&self, language: &str) -> AppResult<()> {
+        let language = parse_language(language)?;
+        let mut state = self.lock();
+        state.settings.last_language = language;
+        self.save_settings(&state.settings);
+        Ok(())
+    }
+
+    /// The UI's language chosen in Settings; none to follow the system's.
+    pub fn ui_language(&self) -> Option<String> {
+        self.lock().settings.ui_language.clone()
+    }
+
+    pub fn set_ui_language(&self, language: Option<String>) {
+        let mut state = self.lock();
+        state.settings.ui_language = language.filter(|l| !l.is_empty());
+        self.save_settings(&state.settings);
+    }
+
     /// The scan pane's share of the page view's width.
     pub fn split(&self) -> f64 {
         self.lock().settings.split

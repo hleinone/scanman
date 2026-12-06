@@ -251,6 +251,10 @@ export const api = {
   libraryRoot: () => invoke<string>("library_root"),
   languages: () => invoke<LanguageChoice[]>("languages"),
   lastLanguage: () => invoke<string>("last_language"),
+  setLastLanguage: (language: string) => invoke<void>("set_last_language", { language }),
+  uiLanguage: () => invoke<string | null>("ui_language"),
+  setUiLanguage: (language: string | null) => invoke<void>("set_ui_language", { language }),
+  setMenus: (words: Record<string, string>) => invoke<void>("set_menus", { words }),
   split: () => invoke<number>("split"),
   setSplit: (split: number) => invoke<void>("set_split", { split }),
   createSet: (name: string, language: string, untitled: string) =>
@@ -331,7 +335,7 @@ export const api = {
   redo: (set: SetId) => invoke<void>("redo", { set }),
   /** Edit > Undo's and Redo's names. */
   nameUndo: (undo: string, redo: string) => invoke<void>("name_undo", { undo, redo }),
-  openLink: (link: "console" | "billing" | "keys") => invoke<void>("open_link", { link }),
+  openLink: (link: "console" | "billing" | "keys" | "website" | "license") => invoke<void>("open_link", { link }),
 };
 
 export function onEvent(handler: (e: AppEvent) => void): Promise<UnlistenFn> {

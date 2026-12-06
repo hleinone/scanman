@@ -490,3 +490,67 @@ export-original-file = { $name } (alkuperäinen)
 export-date = Päiväys: { $date }
 export-source = Lähde: { $source }
 error-export-failed = Vientiä ei voitu kirjoittaa: { $detail }
+
+## Settings
+
+settings-general = Yleiset
+settings-ui-language = Sovelluksen kieli
+settings-ui-language-system = Järjestelmän kieli
+settings-set-language = Uusien kokoelmien tekstin kieli
+settings-set-language-help = Uudet kokoelmat alkavat tällä kielellä. Myös kielen valitseminen uudelle kokoelmalle muuttaa sitä.
+settings-scanning = Skannaus
+settings-language-packs-help = Lataa kielet, joilla asiakirjasi on kirjoitettu, tai poista ne, joita et enää tarvitse.
+
+## Menu bar ({ $app } is the application's name)
+
+menu-about = Tietoja: { $app }
+menu-settings = Asetukset…
+menu-manage-languages = Hallitse kieliä…
+menu-services = Palvelut
+menu-hide = Kätke { $app }
+menu-hide-others = Kätke muut
+menu-show-all = Näytä kaikki
+menu-quit = Lopeta { $app }
+menu-file = Arkisto
+menu-new-set = Uusi kokoelma…
+menu-close-window = Sulje ikkuna
+menu-edit = Muokkaa
+menu-undo = Kumoa
+menu-redo = Tee uudelleen
+menu-cut = Leikkaa
+menu-copy = Kopioi
+menu-paste = Sijoita
+menu-select-all = Valitse kaikki
+menu-find = Etsi…
+menu-view = Näytä
+menu-fullscreen = Siirry koko näytön tilaan
+menu-window = Ikkuna
+menu-minimize = Pienennä
+menu-zoom = Zoomaa
+menu-bring-all-to-front = Tuo kaikki eteen
+menu-help = Ohje
+menu-website = { $app } verkossa
+
+## About
+
+about-title = Tietoja: { $app }
+about-version = Versio { $version }
+about-license = { $app } on vapaa ohjelmisto MIT-lisenssillä.
+about-license-link = MIT-lisenssi
+about-website = Verkkosivusto
+about-built-with = Käytetyt osat
+about-role-ocr = lukee tekstin
+about-role-images = käsittelee kuvat Tesseractille
+about-role-models = Tesseractin kielimallit
+about-role-detect = tunnistaa tekstin kielen
+about-role-typeset = taittaa tekstin PDF:n
+about-role-pdf = kirjoittaa skannausten PDF:n
+about-role-markdown = lukee Markdownia
+about-role-font = PDF-tiedostojen fontti
+about-role-window = sovelluksen ikkuna
+about-role-editor = tekstieditori
+about-role-ui = käyttöliittymä
+about-role-translations = käännökset
+about-spelling = Oikoluku
+about-spelling-help = Oikoluvun tekee erillinen ohjelma, oikolukuapuri, joka ladataan ensimmäisen oikoluvun sisältävän kielipaketin mukana. Se ja suomen sanakirja (Voikko) ovat GNU General Public License -lisenssin version 2 tai uudemman alaisia; muiden sanakirjojen lisenssit näkyvät kohdassa Hallitse kieliä. { $app } itse ei sisällä mitään GPL-lisenssin alaista.
+about-all = Kaikki kolmannen osapuolen osat ({ $count })

@@ -66,7 +66,7 @@
         untitled: t("export-untitled"),
         original: t("export-original-file", { name: "{name}" }),
         defaultCaption: t("image-area-caption"),
-        date: info.date ? t("export-date", { date: displayed(info.date, locale) }) : "",
+        date: info.date ? t("export-date", { date: displayed(info.date, locale()) }) : "",
         source: info.source ? t("export-source", { source: info.source }) : "",
       });
       onclose();

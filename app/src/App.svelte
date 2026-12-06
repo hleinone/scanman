@@ -16,7 +16,8 @@
   import IssueList from "./lib/IssueList.svelte";
   import LanguagePicker from "./lib/LanguagePicker.svelte";
   import ManageLanguages from "./lib/ManageLanguages.svelte";
-  import AiSettings from "./lib/AiSettings.svelte";
+  import Settings from "./lib/Settings.svelte";
+  import About from "./lib/About.svelte";
   import Menu, { type MenuItem } from "./lib/Menu.svelte";
   import type { Speller } from "./lib/spelling";
   import PageList from "./lib/PageList.svelte";
@@ -61,6 +62,7 @@
     | { kind: "combineAgain" };
   let dialog = $state<DialogState | null>(null);
   let settingsOpen = $state(false);
+  let aboutOpen = $state(false);
   /** The scan pane's share of the page view's width (the text pane has the rest). */
   let split = $state(0.5);
   let pageView = $state<HTMLDivElement>();
@@ -346,8 +348,20 @@
     void api.nameUndo(names[0], names[1]).catch(() => {});
   });
 
+  /** The menu bar's items, by id; each one's words are `menu-<id>`. */
+  const MENU_ITEMS = [
+    "about", "settings", "manage-languages", "services", "hide", "hide-others", "show-all", "quit",
+    "file", "new-set", "close-window", "edit", "undo", "redo", "cut", "copy", "paste", "select-all", "find",
+    "view", "fullscreen", "window", "minimize", "zoom", "bring-all-to-front", "help", "website",
+  ];
+  // The menu bar follows the UI's language; `{app}` is filled in with the application's name.
+  $effect(() => {
+    const words = Object.fromEntries(MENU_ITEMS.map((id) => [id, t(`menu-${id}`, { app: "{app}" })]));
+    void api.setMenus(words).catch(() => {});
+  });
+
   /** Whether a sheet or dialog is over the window: its fields undo their own typing only. */
-  const covered = () => !!(dialog || menu || settingsOpen || manager || filling || showDetails || exportOpen);
+  const covered = () => !!(dialog || menu || settingsOpen || aboutOpen || manager || filling || showDetails || exportOpen);
 
   setAppHistory({
     undo: () => { if (current?.undo && !covered()) documentChange(api.undo); },
@@ -523,12 +537,14 @@
       if (sets.length) await openSet(sets[0].id);
       // No language packs yet: start with them, the UI's language ticked.
       if (!downloaded.length && !reading?.waiting.some((w) => w.downloading !== null)) {
-        manager = { preselect: [languages.some((l) => l.tag === locale) ? locale : "en"] };
+        manager = { preselect: [languages.some((l) => l.tag === locale()) ? locale() : "en"] };
       }
     });
     const menuEvents = listen<string>("scanman-menu", (e) => {
-      if (e.payload === "manageLanguages") manager = {};
+      if (e.payload === "manage-languages") manager = {};
       if (e.payload === "settings") settingsOpen = true;
+      if (e.payload === "about") aboutOpen = true;
+      if (e.payload === "new-set" && !covered()) void newSet();
       if (e.payload === "undo" || e.payload === "redo") menuUndo(e.payload === "redo");
       if (e.payload === "find") findHere();
     });
@@ -708,7 +724,7 @@
       keyAppUndo(e.shiftKey);
       return;
     }
-    if (dialog || menu || settingsOpen || manager || filling) return;
+    if (dialog || menu || settingsOpen || aboutOpen || manager || filling) return;
     if (e.metaKey && e.shiftKey && e.key.toLowerCase() === "s") { e.preventDefault(); scan(); }
     const inList = (e.target as HTMLElement | null)?.closest?.(".pages");
     if (inList && (e.key === "Backspace" || e.key === "Delete") && selectedRow && !extra.length) {
@@ -719,7 +735,7 @@
 
   /** The downloaded language packs, by name: what sets can be read in. */
   const downloaded = $derived(
-    languages.filter((l) => l.tag !== "und" && l.downloaded).sort((a, b) => languageName(a.tag).localeCompare(languageName(b.tag), locale)),
+    languages.filter((l) => l.tag !== "und" && l.downloaded).sort((a, b) => languageName(a.tag).localeCompare(languageName(b.tag), locale())),
   );
   const detectHint = $derived(
     downloaded.length >= 2
@@ -1095,8 +1111,13 @@
   <GapFiller page={filling.page} text={filling.text} ondone={filled} oncancel={() => (filling = null)} />
 {/if}
 
+{#if aboutOpen}
+  <About onclose={() => (aboutOpen = false)} />
+{/if}
+
 {#if settingsOpen}
-  <AiSettings onclose={() => (settingsOpen = false)} />
+  <Settings {scanner} {languages} onclose={() => (settingsOpen = false)}
+    onmanage={() => { settingsOpen = false; manager = {}; }} />
 {/if}
 
 {#if dialog?.kind === "newSet"}

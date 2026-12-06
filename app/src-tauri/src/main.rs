@@ -4,6 +4,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,9 +23,15 @@ use scanman_core::stage::SetStage;
 use scanman_ocr::{ModelStore, Tesseract};
 use scanman_text::{HelperSpelling, SPELL_PROGRAM};
 use tauri::http::{Request, Response, StatusCode};
-use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
 use tauri::{Emitter, Manager, RunEvent, State};
 use uuid::Uuid;
+
+mod menus;
+
+use menus::EditMenu;
+
+const WEBSITE: &str = "https://github.com/hleinone/scanman";
+const LICENSE: &str = "https://github.com/hleinone/scanman/blob/main/LICENSE";
 
 /// The library of this version until 1.0: kept apart from the Swift version's `Scanman`.
 const LIBRARY_FOLDER: &str = "Scanman 2";
@@ -249,13 +256,16 @@ fn reveal(path: &std::path::Path) {
     }
 }
 
-/// Opens one of the Claude Console's pages in the browser (only these).
+/// Opens one of the Claude Console's pages or the application's website in the browser
+/// (only these).
 #[tauri::command]
 async fn open_link(link: String) -> AppResult<()> {
     let url = match link.as_str() {
         "console" => "https://platform.claude.com/",
         "billing" => "https://platform.claude.com/settings/billing",
         "keys" => "https://platform.claude.com/settings/keys",
+        "website" => WEBSITE,
+        "license" => LICENSE,
         _ => return Ok(()),
     };
     let opened = if cfg!(target_os = "macos") {
@@ -495,8 +505,32 @@ async fn redo(app: State<'_, App>, set: String) -> AppResult<()> {
 /// Edit > Undo's and Redo's names: what they'd do where the focus is.
 #[tauri::command]
 fn name_undo(menu: State<'_, EditMenu>, undo: String, redo: String) {
-    _ = menu.undo.set_text(undo);
-    _ = menu.redo.set_text(redo);
+    menu.name(&undo, &redo);
+}
+
+/// The menu bar built again in the UI's words (by item id).
+#[tauri::command]
+fn set_menus(handle: tauri::AppHandle, words: HashMap<String, String>) -> AppResult<()> {
+    let menu =
+        menus::build(&handle, &words).map_err(|e| scanman_app::AppError::new(scanman_app::ErrorCode::Library, e))?;
+    _ = handle.set_menu(menu);
+    Ok(())
+}
+
+#[tauri::command]
+async fn ui_language(app: State<'_, App>) -> AppResult<Option<String>> {
+    Ok(app.ui_language())
+}
+
+#[tauri::command]
+async fn set_ui_language(app: State<'_, App>, language: Option<String>) -> AppResult<()> {
+    app.set_ui_language(language);
+    Ok(())
+}
+
+#[tauri::command]
+async fn set_last_language(app: State<'_, App>, language: String) -> AppResult<()> {
+    app.set_last_language(&language)
 }
 
 // MARK: Images: scanman://localhost/page/<set>/<page>?v=…, /thumb/<set>/<page>?size=…&v=…
@@ -607,68 +641,13 @@ fn start(app: &tauri::AppHandle) -> Result<App, Box<dyn std::error::Error>> {
     Ok(started)
 }
 
-/// The standard macOS menu, with Settings… (AI assist for now) and Manage Languages… in the
-/// application menu. (Menus in the UI's language come with Phase 6.)
-/// Edit > Undo and Redo, named by the UI ("Undo Change Image Area").
-struct EditMenu {
-    undo: MenuItem<tauri::Wry>,
-    redo: MenuItem<tauri::Wry>,
-}
-
-fn menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
-    let menu = Menu::default(app)?;
-    let items = menu.items()?;
-    if let Some(MenuItemKind::Submenu(application)) = items.first() {
-        let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
-        let languages = MenuItem::with_id(app, "manage-languages", "Manage Languages…", true, None::<&str>)?;
-        application.insert(&settings, 2)?;
-        application.insert(&languages, 3)?;
-    }
-    // Edit: Undo and Redo go to the UI, which undoes the typing in the text first, then the
-    // application's own changes; Find opens the text's Find bar.
-    let undo = MenuItem::with_id(app, "undo", "Undo", true, Some("CmdOrCtrl+Z"))?;
-    let redo = MenuItem::with_id(app, "redo", "Redo", true, Some("CmdOrCtrl+Shift+Z"))?;
-    let find = MenuItem::with_id(app, "find", "Find…", true, Some("CmdOrCtrl+F"))?;
-    let edit = Submenu::with_items(
-        app,
-        "Edit",
-        true,
-        &[
-            &undo,
-            &redo,
-            &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::cut(app, None)?,
-            &PredefinedMenuItem::copy(app, None)?,
-            &PredefinedMenuItem::paste(app, None)?,
-            &PredefinedMenuItem::select_all(app, None)?,
-            &PredefinedMenuItem::separator(app)?,
-            &find,
-        ],
-    )?;
-    let old = items.iter().enumerate().find_map(|(at, i)| match i {
-        MenuItemKind::Submenu(s) if s.text().is_ok_and(|t| t == "Edit") => Some((at, s)),
-        _ => None,
-    });
-    match old {
-        Some((at, old)) => {
-            menu.remove(old)?;
-            menu.insert(&edit, at)?;
-        }
-        None => menu.insert(&edit, 1.min(items.len()))?,
-    }
-    app.manage(EditMenu { undo, redo });
-    Ok(menu)
-}
-
 fn main() {
     let app = tauri::Builder::default()
-        .menu(menu)
+        .manage(EditMenu::default())
+        .menu(|app| menus::build(app, &HashMap::new()))
         .on_menu_event(|app, event| match event.id().as_ref() {
-            "manage-languages" => _ = app.emit("scanman-menu", "manageLanguages"),
-            "settings" => _ = app.emit("scanman-menu", "settings"),
-            "undo" => _ = app.emit("scanman-menu", "undo"),
-            "redo" => _ = app.emit("scanman-menu", "redo"),
-            "find" => _ = app.emit("scanman-menu", "find"),
+            "website" => _ = tauri::async_runtime::spawn(open_link("website".into())),
+            id if menus::UI_ITEMS.contains(&id) => _ = app.emit("scanman-menu", id),
             _ => {}
         })
         .register_asynchronous_uri_scheme_protocol("scanman", |ctx, request, responder| {
@@ -731,6 +710,10 @@ fn main() {
             undo,
             redo,
             name_undo,
+            set_menus,
+            ui_language,
+            set_ui_language,
+            set_last_language,
             preview,
             scan_places,
             details,

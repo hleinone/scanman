@@ -3,9 +3,9 @@
   // saves it shortly after typing stops. Text from outside (a new reading) replaces the
   // document only when it differs from what was typed, and starts a fresh undo history when
   // the page changes; a new `revision` (a whole-document change) always replaces it.
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { EditorView, keymap, highlightActiveLine, placeholder } from "@codemirror/view";
-  import { EditorState, type Extension } from "@codemirror/state";
+  import { Compartment, EditorState, type Extension } from "@codemirror/state";
   import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
   import { openSearchPanel, search, searchKeymap } from "@codemirror/search";
   import { pageMarkers } from "./markers";
@@ -13,7 +13,7 @@
   import { figureIdInLine, markdownStyle, setFigures } from "./markdownStyle";
   import { forgetSpelling, spellChecking, type Speller, type WordAt } from "./spelling";
   import Menu, { type MenuItem } from "./Menu.svelte";
-  import { t } from "./i18n";
+  import { locale, t } from "./i18n";
   import { keyUndo } from "./undoing";
 
   let {
@@ -149,6 +149,18 @@
     view.focus();
   }
 
+  /** What's in the UI's language: CodeMirror's own words, the tags' hints, the page markers. */
+  const wording = new Compartment();
+  function worded(): Extension[] {
+    return [
+      EditorState.phrases.of(phrases()),
+      markdownStyle(figures ? new Set(figures) : undefined, {
+        missing: t("image-no-area-help"), uncaptioned: t("image-no-caption-help", { caption: t("image-area-caption") }), defaultCaption: t("image-area-caption"),
+      }),
+      ...(markers ? [pageMarkers(markers, oncursor)] : []),
+    ];
+  }
+
   function editorState(doc: string): EditorState {
     const extensions: Extension[] = [
       highlightActiveLine(),
@@ -163,10 +175,7 @@
       ]),
       search({ top: true, createPanel: searchPanel }),
       searchPanelTheme,
-      EditorState.phrases.of(phrases()),
-      markdownStyle(figures ? new Set(figures) : undefined, {
-        missing: t("image-no-area-help"), uncaptioned: t("image-no-caption-help", { caption: t("image-area-caption") }), defaultCaption: t("image-area-caption"),
-      }),
+      wording.of(untrack(worded)),
       EditorView.lineWrapping,
       placeholder(empty),
       ...(spelling && !readonly ? [
@@ -213,7 +222,6 @@
         ".cm-page-marker-line": { textAlign: "center", backgroundColor: "#f2f2f5" },
       }),
     ];
-    if (markers) extensions.push(pageMarkers(markers, oncursor));
     return EditorState.create({ doc, extensions });
   }
 
@@ -259,6 +267,15 @@
   }
 
   $effect(() => goTo(jump));
+
+  /** The UI's language changed: the words in the editor follow. */
+  let shownLocale = untrack(locale);
+  $effect(() => {
+    const l = locale();
+    if (!view || l === shownLocale) return;
+    shownLocale = l;
+    view.dispatch({ effects: wording.reconfigure(untrack(worded)) });
+  });
 
   /** The areas there are: a tag's look follows as areas are drawn and removed. */
   let shownFigures = "";

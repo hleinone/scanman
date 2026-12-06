@@ -1,16 +1,26 @@
-// The UI's language: Fluent bundles for the system's preferred languages, with English
-// always last, so a message missing from a translation shows in English.
+// The UI's language: Fluent bundles for the language chosen in Settings, or else the system's
+// preferred languages, with English always last, so a message missing from a translation
+// shows in English. Changing it (`useLanguage`) changes the text everywhere at once.
 import { FluentBundle, FluentResource, type FluentVariable } from "@fluent/bundle";
 import en from "../../../locales/en.ftl?raw";
 import fi from "../../../locales/fi.ftl?raw";
+import { ui } from "./uiLanguage.svelte";
 
 const sources: Record<string, string> = { en, fi };
 
+/** The languages the UI can be in, by tag. */
+export const UI_LANGUAGES = Object.keys(sources);
+
+const bundles = new Map<string, FluentBundle>();
 function bundle(locale: string): FluentBundle {
-  // Isolation marks would show up in plain text inputs and window titles.
-  const b = new FluentBundle(locale, { useIsolating: false });
-  const errors = b.addResource(new FluentResource(sources[locale]));
-  for (const e of errors) console.error(`${locale}.ftl:`, e);
+  let b = bundles.get(locale);
+  if (!b) {
+    // Isolation marks would show up in plain text inputs and window titles.
+    b = new FluentBundle(locale, { useIsolating: false });
+    const errors = b.addResource(new FluentResource(sources[locale]));
+    for (const e of errors) console.error(`${locale}.ftl:`, e);
+    bundles.set(locale, b);
+  }
   return b;
 }
 
@@ -25,14 +35,21 @@ export function negotiate(preferred: readonly string[]): string[] {
   return chosen;
 }
 
-const locales = negotiate(navigator.languages ?? [navigator.language]);
-const bundles = locales.map(bundle);
+/** Shows the UI in `language` ("en", "fi"), or with none in the system's. */
+export function useLanguage(language: string | null) {
+  ui.locales = negotiate(language ? [language] : (navigator.languages ?? [navigator.language]));
+  document.documentElement.lang = ui.locales[0];
+}
+useLanguage(null);
 
 /** The UI's language, as a BCP 47 tag. */
-export const locale = locales[0];
+export function locale(): string {
+  return ui.locales[0];
+}
 
 export function t(id: string, args?: Record<string, FluentVariable>): string {
-  for (const b of bundles) {
+  for (const l of ui.locales) {
+    const b = bundle(l);
     const message = b.getMessage(id);
     if (message?.value) return b.formatPattern(message.value, args);
   }
@@ -40,19 +57,29 @@ export function t(id: string, args?: Record<string, FluentVariable>): string {
   return id;
 }
 
-const languageNames = new Intl.DisplayNames([locale, "en"], { type: "language" });
+/** A language's name in its own language ("Suomi"), for choosing the UI's. */
+export function ownName(tag: string): string {
+  const name = new Intl.DisplayNames([tag], { type: "language" }).of(tag) ?? tag;
+  return name.charAt(0).toLocaleUpperCase(tag) + name.slice(1);
+}
+
+const languageNames = new Map<string, Intl.DisplayNames>();
 
 /** A text language's name in the UI's language; `und` is "Detect automatically". */
 export function languageName(tag: string): string {
   if (tag === "und") return t("language-detect");
-  const name = languageNames.of(tag) ?? tag;
-  return name.charAt(0).toLocaleUpperCase(locale) + name.slice(1);
+  const l = locale();
+  let names = languageNames.get(l);
+  if (!names) languageNames.set(l, (names = new Intl.DisplayNames([l, "en"], { type: "language" })));
+  let name = tag;
+  try { name = names.of(tag) ?? tag; } catch { /* not a language tag */ }
+  return name.charAt(0).toLocaleUpperCase(l) + name.slice(1);
 }
 
 /** A download size, in MB with the UI language's decimal separator. */
 export function megabytes(bytes: number): string {
   const mb = bytes / 1_000_000;
-  return `${mb.toLocaleString(locale, { maximumFractionDigits: mb < 10 ? 1 : 0 })} MB`;
+  return `${mb.toLocaleString(locale(), { maximumFractionDigits: mb < 10 ? 1 : 0 })} MB`;
 }
 
 /** An error from the Rust side in the UI's language (its detail may pick the wording). */

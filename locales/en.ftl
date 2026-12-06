@@ -490,3 +490,67 @@ export-original-file = { $name } (original)
 export-date = Date: { $date }
 export-source = Source: { $source }
 error-export-failed = The export couldn't be written: { $detail }
+
+## Settings
+
+settings-general = General
+settings-ui-language = Application language
+settings-ui-language-system = System default
+settings-set-language = Text language for new sets
+settings-set-language-help = New sets start in this language. Choosing a language for a new set changes it too.
+settings-scanning = Scanning
+settings-language-packs-help = Download the languages your documents are in, or remove ones you no longer need.
+
+## Menu bar ({ $app } is the application's name)
+
+menu-about = About { $app }
+menu-settings = Settings…
+menu-manage-languages = Manage Languages…
+menu-services = Services
+menu-hide = Hide { $app }
+menu-hide-others = Hide Others
+menu-show-all = Show All
+menu-quit = Quit { $app }
+menu-file = File
+menu-new-set = New Set…
+menu-close-window = Close Window
+menu-edit = Edit
+menu-undo = Undo
+menu-redo = Redo
+menu-cut = Cut
+menu-copy = Copy
+menu-paste = Paste
+menu-select-all = Select All
+menu-find = Find…
+menu-view = View
+menu-fullscreen = Enter Full Screen
+menu-window = Window
+menu-minimize = Minimize
+menu-zoom = Zoom
+menu-bring-all-to-front = Bring All to Front
+menu-help = Help
+menu-website = { $app } Website
+
+## About
+
+about-title = About { $app }
+about-version = Version { $version }
+about-license = { $app } is free software under the MIT License.
+about-license-link = MIT License
+about-website = Website
+about-built-with = Built with
+about-role-ocr = reads the text
+about-role-images = handles images for Tesseract
+about-role-models = Tesseract's language models
+about-role-detect = detects the text's language
+about-role-typeset = typesets the PDF of the text
+about-role-pdf = writes the PDF of the scans
+about-role-markdown = reads Markdown
+about-role-font = font in the PDFs
+about-role-window = the application's window
+about-role-editor = the text editor
+about-role-ui = the user interface
+about-role-translations = translations
+about-spelling = Spelling
+about-spelling-help = Spelling is checked by a separate program, the spelling helper, which is downloaded with the first language pack that has spelling. It and the Finnish dictionary (Voikko) are under the GNU General Public License, version 2 or later; the other dictionaries' licences are shown in Manage Languages. { $app } itself contains nothing under the GPL.
+about-all = All third-party components ({ $count })

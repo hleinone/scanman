@@ -1,5 +1,4 @@
-//! The settings scanning needs, kept as JSON in the application's configuration folder.
-//! (The full Settings window is Phase 6.)
+//! The application's settings, kept as JSON in its configuration folder.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -27,6 +26,8 @@ pub struct Settings {
     pub export_formats: Vec<Format>,
     /// The folder last exported into; none until one was chosen (the set's own folder then).
     pub export_destination: Option<PathBuf>,
+    /// The UI's language ("en", "fi"); none to follow the system's.
+    pub ui_language: Option<String>,
 }
 
 impl Default for Settings {
@@ -40,6 +41,7 @@ impl Default for Settings {
             stages: BTreeMap::new(),
             export_formats: vec![Format::TextPdf],
             export_destination: None,
+            ui_language: None,
         }
     }
 }
@@ -78,6 +80,7 @@ mod tests {
             stages: [("Kirjeet".to_owned(), SetStage::Finishing)].into(),
             export_formats: vec![Format::Markdown, Format::ScansPdf],
             export_destination: Some("/tmp/vienti".into()),
+            ui_language: Some("fi".into()),
         };
         settings.save(&path).unwrap();
         assert_eq!(Settings::load(&path), settings);

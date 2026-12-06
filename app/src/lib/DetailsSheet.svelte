@@ -154,7 +154,7 @@
         {#if suggestion.description}<p>{suggestion.description}</p>{/if}
         {#if suggestion.keywords.length}<p class="muted">{suggestion.keywords.join(", ")}</p>{/if}
         {#if suggestion.author}<p>{t("details-author")}: {suggestion.author}</p>{/if}
-        {#if suggestion.date}<p>{t("details-date")}: {displayed(suggestion.date, locale)}</p>{/if}
+        {#if suggestion.date}<p>{t("details-date")}: {displayed(suggestion.date, locale())}</p>{/if}
         {#if suggestion.language}<p>{t("details-language")}: {languageName(suggestion.language)}</p>{/if}
         <div class="row">
           <button class="ai-primary" onclick={useSuggestion}>{t("details-use")}</button>
@@ -193,7 +193,7 @@
               <select value={date.month} aria-label={t("details-date-month")}
                 onchange={(e) => { if (draft) draft.date = storedMonth(date.year, parseInt(e.currentTarget.value, 10)); }}>
                 {#each Array.from({ length: 12 }, (_, i) => i + 1) as m (m)}
-                  <option value={m}>{monthName(m, locale)}</option>
+                  <option value={m}>{monthName(m, locale())}</option>
                 {/each}
               </select>
               {#key draft.date}

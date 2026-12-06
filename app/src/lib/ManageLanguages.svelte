@@ -23,7 +23,7 @@
   } = $props();
 
   const offered = $derived(
-    languages.filter((l) => l.model).sort((a, b) => languageName(a.tag).localeCompare(languageName(b.tag), locale)),
+    languages.filter((l) => l.model).sort((a, b) => languageName(a.tag).localeCompare(languageName(b.tag), locale())),
   );
   const progress = (model: string | null) => reading?.waiting.find((w) => w.model === model);
   // svelte-ignore state_referenced_locally

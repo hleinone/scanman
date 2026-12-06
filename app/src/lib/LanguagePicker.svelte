@@ -18,7 +18,7 @@
   const downloaded = $derived(
     languages
       .filter((l) => l.tag !== "und" && l.downloaded)
-      .sort((a, b) => languageName(a.tag).localeCompare(languageName(b.tag), locale)),
+      .sort((a, b) => languageName(a.tag).localeCompare(languageName(b.tag), locale())),
   );
   const missing = $derived(value !== "und" && !downloaded.some((l) => l.tag === value));
 
