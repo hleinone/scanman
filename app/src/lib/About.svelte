@@ -34,6 +34,7 @@
     { name: "Tauri", role: "about-role-window", license: "MIT OR Apache-2.0" },
     { name: "CodeMirror", role: "about-role-editor", license: "MIT" },
     { name: "Svelte", role: "about-role-ui", license: "MIT" },
+    { name: "Lucide", role: "about-role-icons", license: "ISC" },
     { name: "Fluent", role: "about-role-translations", license: "Apache-2.0" },
   ];
   const all = [...notices.crates, ...notices.packages];

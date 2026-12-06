@@ -547,6 +547,7 @@ about-role-font = PDF-tiedostojen fontti
 about-role-window = sovelluksen ikkuna
 about-role-editor = tekstieditori
 about-role-ui = käyttöliittymä
+about-role-icons = osa painikkeiden kuvakkeista
 about-role-translations = käännökset
 about-spelling = Oikoluku
 about-spelling-help = Oikoluvun tekee erillinen ohjelma, oikolukuapuri, joka ladataan ensimmäisen oikoluvun sisältävän kielipaketin mukana. Se ja suomen sanakirja (Voikko) ovat GNU General Public License -lisenssin version 2 tai uudemman alaisia; muiden sanakirjojen lisenssit näkyvät kohdassa Hallitse kieliä. { $app } itse ei sisällä mitään GPL-lisenssin alaista.

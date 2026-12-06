@@ -991,3 +991,10 @@ with AI writes italics); a `*` with spaces on both sides, between digits or esca
 
 - Pages and Finishing use the same Find panel (searchPanel.ts). Before combining, a page's text can be edited, so Replace and Replace All already worked there on that page's text, with ⌘Z undoing them.
 - Once combined, a page's text is read-only. The Replace row is still shown but turned off, and its tooltip says the pages' texts are read-only once combined and to replace in Finishing. (Before this change the row was hidden.)
+
+## Circle-arrow icons: Lucide
+
+- Hannu compared four arrow styles side by side and picked Lucide's.
+- Combine Again uses rotate-ccw and Read Again uses rotate-cw. The rotate buttons use rotate-ccw-square and rotate-cw-square.
+- They're drawn on Lucide's 24 grid with the stroke scaled to match the other icons.
+- Lucide is ISC-licensed. It's listed in About, and the licence text is in Icon.svelte.

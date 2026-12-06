@@ -547,6 +547,7 @@ about-role-font = font in the PDFs
 about-role-window = the application's window
 about-role-editor = the text editor
 about-role-ui = the user interface
+about-role-icons = some of the button icons
 about-role-translations = translations
 about-spelling = Spelling
 about-spelling-help = Spelling is checked by a separate program, the spelling helper, which is downloaded with the first language pack that has spelling. It and the Finnish dictionary (Voikko) are under the GNU General Public License, version 2 or later; the other dictionaries' licences are shown in Manage Languages. { $app } itself contains nothing under the GPL.
