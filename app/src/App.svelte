@@ -351,7 +351,7 @@
 
   /** The menu bar's items, by id; each one's words are `menu-<id>`. */
   const MENU_ITEMS = [
-    "about", "settings", "manage-languages", "services", "hide", "hide-others", "show-all", "quit",
+    "about", "settings", "services", "hide", "hide-others", "show-all", "quit",
     "file", "new-set", "close-window", "edit", "undo", "redo", "cut", "copy", "paste", "select-all", "find", "spelling", "next-unknown-word",
     "view", "fullscreen", "window", "minimize", "zoom", "bring-all-to-front", "help", "website",
   ];
@@ -552,7 +552,6 @@
       }
     });
     const menuEvents = listen<string>("scanman-menu", (e) => {
-      if (e.payload === "manage-languages") manager = {};
       if (e.payload === "settings") settingsOpen = true;
       if (e.payload === "about") aboutOpen = true;
       if (e.payload === "new-set" && !covered()) void newSet();

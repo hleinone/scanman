@@ -502,7 +502,6 @@ settings-language-packs-help = Download the languages your documents are in, or 
 
 menu-about = About { $app }
 menu-settings = Settings…
-menu-manage-languages = Manage Languages…
 menu-services = Services
 menu-hide = Hide { $app }
 menu-hide-others = Hide Others

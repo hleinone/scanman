@@ -502,7 +502,6 @@ settings-language-packs-help = Lataa kielet, joilla asiakirjasi on kirjoitettu, 
 
 menu-about = Tietoja: { $app }
 menu-settings = Asetukset…
-menu-manage-languages = Hallitse kieliä…
 menu-services = Palvelut
 menu-hide = Kätke { $app }
 menu-hide-others = Kätke muut

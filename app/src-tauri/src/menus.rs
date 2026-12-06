@@ -34,7 +34,6 @@ impl EditMenu {
 const ENGLISH: &[(&str, &str)] = &[
     ("about", "About {app}"),
     ("settings", "Settings…"),
-    ("manage-languages", "Manage Languages…"),
     ("services", "Services"),
     ("hide", "Hide {app}"),
     ("hide-others", "Hide Others"),
@@ -64,8 +63,7 @@ const ENGLISH: &[(&str, &str)] = &[
 ];
 
 /// The ids of the items that go to the UI (as `scanman-menu` events) when chosen.
-pub const UI_ITEMS: &[&str] =
-    &["about", "settings", "manage-languages", "new-set", "undo", "redo", "find", "next-unknown-word", "website"];
+pub const UI_ITEMS: &[&str] = &["about", "settings", "new-set", "undo", "redo", "find", "next-unknown-word", "website"];
 
 /// The menu bar in `words` (by id; any missing in English).
 pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<Menu<Wry>> {
@@ -85,7 +83,6 @@ pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<
             &item("about", None)?,
             &sep()?,
             &item("settings", Some("CmdOrCtrl+,"))?,
-            &item("manage-languages", None)?,
             &sep()?,
             &PredefinedMenuItem::services(app, Some(&w("services")))?,
             &sep()?,

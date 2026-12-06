@@ -961,3 +961,9 @@ with AI writes italics); a `*` with spaces on both sides, between digits or esca
   `snake_case` and a lone `*` stay plain; not inside code or link targets. Swift showed no
   emphasis in its editor.
 - Headings are teal (#0b7285) as well as bold, to tell them from bold text.
+
+## A shorter menu bar
+
+- Import Images… and Manage Languages… are no longer in the menu bar (Hannu): importing is in
+  the Scan button's menu (⇧⌘I still works in the window), managing languages in Settings and
+  the language picker.
