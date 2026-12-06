@@ -670,8 +670,8 @@ for the whole ⌥-drag, even off the handle.
   whole-document Undo, as typing does.
 - **With the text**: the cursor on an image tag selects its area and shows its page; on a tag
   without an area (red), the next drag on the scan draws its area. In the preview, clicking a
-  picture does the same. **Add Image** in the document's bar puts a tag at the cursor and
-  starts drawing its area.
+  picture does the same. (An **Add Image** button in the document's bar, putting a tag at the
+  cursor and then drawing its area, was removed at Hannu's word: Add Image Area does the job.)
 - Finnish words follow the Swift version: kuva-alue, Sovita kulmat. Two old Finnish strings
   that said "rajaus" now say "kuva-alue" too.
 

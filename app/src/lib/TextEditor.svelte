@@ -155,14 +155,6 @@
   /** The image tag the cursor was last on. */
   let cursorTag: string | null = null;
 
-  /** Puts `line` on a line of its own before the cursor's line, and the cursor on it. */
-  export function insertLine(line: string) {
-    if (!view || readonly) return;
-    const at = view.state.doc.lineAt(view.state.selection.main.head).from;
-    view.dispatch({ changes: { from: at, insert: line + "\n" }, selection: { anchor: at + line.length } });
-    view.focus();
-  }
-
   /** What's in the UI's language: CodeMirror's own words, the tags' hints, the page markers. */
   const wording = new Compartment();
   function worded(): Extension[] {

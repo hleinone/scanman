@@ -204,17 +204,6 @@
     await run(async () => { selectedArea = await api.addFigure(d.set, d.id, quad, tag, t("image-area-caption")); });
   }
 
-  /** Add Image: a tag at the cursor, and its area drawn on the scan next. */
-  function addImage(editor: TextEditor | undefined) {
-    const used = new Set([...(doc?.view.figures.map((f) => f.id) ?? []), ...(detail?.areas.map((a) => a.id) ?? [])]);
-    const letters = "abcdefghijkmnpqrstuvwxyz23456789";
-    let id = "";
-    do id = Array.from({ length: 6 }, () => letters[Math.floor(Math.random() * letters.length)]).join(""); while (used.has(id));
-    editor?.insertLine(`![${t("image-area-caption")}](figure:${id})`);
-    waitingTag = id;
-    scanView()?.startDrawing();
-  }
-
   // MARK: The scan following the document text
 
   /** Where each block of the document text starts on its page's scan (from the application). */
@@ -937,7 +926,6 @@
               <strong>{t("document-title")}</strong>
               <div class="spacer"></div>
               {#if !showPreview}
-                <button title={t("image-add-help")} aria-label={t("image-add")} onclick={() => addImage(documentEditor)}>{@render label("＋▢", t("image-add"))}</button>
                 <div class="group" role="group" aria-label={t("text-correcting")}>
                   {@render findButton(() => documentEditor)}{@render unknownButton(docUnknown, () => documentEditor)}
                 </div>
