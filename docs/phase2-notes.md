@@ -884,3 +884,38 @@ Hannu: no Undo buttons in the UI; ⌘Z and the menus are enough. So:
   edited text only as one flowed block. Pages whose image is gone are left out.
 - **PDF details**: title, author, keywords and language; the description, the date and the
   source go into the subject, since PDF has no fields for the last two.
+
+## Phase 6: languages, Settings, About
+
+- **The application's language** is chosen in Settings (System default, English, Suomi) and
+  switches at once, without a restart: the UI's text, the menu bar, dates and language names
+  follow. The choice is kept in the settings file; with none, the system's preferred languages
+  decide. Swift saved the choice for the next launch and offered to restart. Swift also listed
+  Swedish, German, French and Spanish, which have no translation here yet.
+- **Settings** is a sheet over the window, as before: General (the application's language, the
+  text language new sets start in), Scanning (resolution, colour: the same settings as the
+  scan button's), Language packs (opens Manage Languages) and AI assist. The language for new
+  sets is the same setting that choosing a language for a new set changes, as in Swift.
+  Swift's "Mark bold, italic and underlined words (experimental)" isn't here: the Rust reading
+  doesn't mark them.
+- **The menu bar** is built by the window from the UI's words (`menu-*` messages; until the
+  page has loaded, English): the application menu (About, Settings…, Manage Languages…,
+  Services, Hide, Quit), File (New Set… ⌘N, Close Window), Edit (Undo and Redo as before,
+  Cut, Copy, Paste, Select All, Find…), View (Full Screen), Window and Help (the website).
+  Finnish follows macOS's own names (Arkisto, Muokkaa, Sijoita…).
+- **About** is a sheet too, in the UI's language: name, version, copyright, the MIT licence
+  and the website as links, the main components with their licences (Tesseract, Leptonica,
+  the tessdata models, Lingua, Typst, krilla, comrak, the PDF fonts, Tauri, CodeMirror,
+  Svelte, Fluent), a note that the spelling helper and the Finnish dictionary are separate GPL
+  software and nothing GPL is in Scanman, and every third-party crate and npm package with its
+  licence. That list is written by `app/scripts/notices.mjs` (run by `universal.sh`) from
+  `cargo metadata` and package-lock.json. Swift showed the standard macOS About panel.
+- **Key parity**: `check-locales.mjs` now also fails on a variable a translation uses that
+  English doesn't give, and on a message the parser skipped.
+- **No .strings → .ftl conversion**: the Rust strings were written fresh. A one-off check
+  (not kept) compared the Swift version's 321 English strings with en.ftl: 145 have no
+  identical text, nearly all reworded or gone with the Swift-only flows (restart prompt,
+  Keychain wording). Features they point at that the Rust version doesn't have yet: importing
+  image files as pages (and dropping files on the window), Show in Finder, Next Unknown Word
+  and the unknown-word count, choosing the library folder, and the emphasis marking above.
+  (Dismissed warnings stay listed with Restore instead of being hidden behind a Show button.)
