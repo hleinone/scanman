@@ -859,8 +859,28 @@
         <ScanButton {scanner} onscan={scan} oncancel={() => run(api.cancelScan)}
           onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} onimport={chooseImages} />
       </div>
+      <!-- The page count, then what works on all the pages: Improve All with AI (or its progress
+           and Stop) and Combine (to Finishing) or Combine Again, as icons for the narrow panel. -->
       <div class="pages-header">
-        <span class="muted" title={t("drag-help")}>{t("set-pages", { count: current.pages.length })}</span>
+        <span class="muted count" title={t("drag-help")}>{t("set-pages", { count: current.pages.length })}</span>
+        {#if current.aiLeft > 0}
+          <span class="ai-progress" title={t("ai-queue", { count: current.aiLeft })}><span class="ai-spark">✦</span> {current.aiLeft}</span>
+          <button class="plain icon" title={t("ai-stop-help")} aria-label={t("ai-stop")}
+            onclick={() => run(() => api.stopImprovingAll(current!.id))}><Icon name="x" /></button>
+        {:else}
+          <button class="ai icon" disabled={!aiCounts.need && !aiCounts.done} aria-label={t("ai-improve-all")}
+            title={aiCounts.need || aiCounts.done ? `${t("ai-improve-all")}\n${t("ai-improve-all-help")}` : t("ai-improve-all-none")}
+            onclick={() => (dialog = { kind: "improveAll", again: false })}><Icon name="sparkle" /></button>
+        {/if}
+        {#if current.combined}
+          <button class="icon" disabled={!current.pages.length} aria-label={t("document-combine-again")}
+            title={`${t("document-combine-again")}\n${t("document-combine-again-help")}`}
+            onclick={() => (dialog = { kind: "combineAgain" })}><Icon name="combine" /></button>
+        {:else}
+          <button class="icon" class:primary={current.allChecked} disabled={!current.pages.length} aria-label={t("document-combine")}
+            title={current.pages.length ? `${t("document-combine")}\n${t(current.allChecked ? "stage-continue-help" : "document-combine-help")}` : t("document-combine-none")}
+            onclick={() => switchStage("finishing")}><Icon name="combine" /></button>
+        {/if}
       </div>
       {#if current.pages.length}
         <PageList set={current.id} pages={current.pages} bind:selected bind:extra fileDropAt={fileDrop?.at ?? null}
@@ -869,15 +889,6 @@
         <div class="placeholder small">
           <p><strong>{t("no-pages")}</strong></p>
           <p class="muted">{t("no-pages-help")}</p>
-        </div>
-      {/if}
-      {#if current.stage === "pages" && current.allChecked && !current.combined}
-        <div class="finish">
-          <button class="primary" title={t("stage-continue-help")} onclick={() => switchStage("finishing")}>{t("stage-continue")} <Icon name="arrowRight" /></button>
-        </div>
-      {:else if current.stage === "pages" && current.combined && current.pages.length}
-        <div class="finish">
-          <button title={t("document-combine-again-help")} onclick={() => (dialog = { kind: "combineAgain" })}><Icon name="combine" /> {t("document-combine-again")}</button>
         </div>
       {/if}
     </section>
@@ -907,12 +918,6 @@
         {#if finishing}
           <button title={t("details-help")} aria-label={t("details")} onclick={() => (showDetails = true)}>{@render label("info", t("details"))}</button>
           <button class="primary" title={t("export-help")} aria-label={t("export")} onclick={() => (exportOpen = true)}>{@render label("export", t("export"))}</button>
-        {:else if current.aiLeft > 0}
-          <span class="ai-progress"><span class="ai-spark">✦</span> {t("ai-queue", { count: current.aiLeft })}</span>
-          <button title={t("ai-stop-help")} onclick={() => run(() => api.stopImprovingAll(current!.id))}>{t("ai-stop")}</button>
-        {:else}
-          <button class="ai" title={t("ai-improve-all-help")} aria-label={t("ai-improve-all")} disabled={!aiCounts.need && !aiCounts.done}
-            onclick={() => (dialog = { kind: "improveAll", again: false })}><Icon name="sparkle" /> <span class="label">{t("ai-improve-all")}</span></button>
         {/if}
       </header>
 
@@ -1236,7 +1241,10 @@
   .window:has(> main:nth-child(2)) { grid-template-columns: 230px 1fr; }
   .pages { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--panel); }
   .pages > .scanner { flex: none; padding: 10px 10px 8px; border-bottom: 1px solid var(--line); }
-  .pages-header { padding: 10px 10px 4px 14px; font-size: 12px; display: flex; align-items: center; justify-content: space-between; min-height: 22px; }
+  .pages-header { padding: 6px 10px 4px 14px; font-size: 12px; display: flex; align-items: center; gap: 4px; min-height: 26px; }
+  .pages-header .count { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pages-header button.icon { padding: 3px 5px; display: inline-flex; align-items: center; justify-content: center; }
+  .pages-header button.icon :global(svg) { display: block; }
   .pages.file-drop { box-shadow: inset 0 0 0 2px var(--accent); }
   .pages :global(.list) { flex: 1; min-height: 0; }
   main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -1306,7 +1314,6 @@
   .stages button { border: none; border-radius: 0; background: transparent; padding: 3px 12px; }
   .stages button + button { border-left: 1px solid var(--line); }
   .stages button.on { background: var(--accent); color: white; }
-  .finish { padding: 10px; border-top: 1px solid var(--line); display: flex; justify-content: center; }
   .banner { display: flex; align-items: center; gap: 8px; margin: 6px 10px 0; padding: 4px 6px 4px 10px; border-radius: 6px;
     background: var(--panel); border: 1px solid var(--line); font-size: 12px; }
   .banner span { flex: 1; }
