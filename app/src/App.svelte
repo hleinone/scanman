@@ -11,7 +11,7 @@
     type AppError, type AppEvent, type BreakAction, type DocumentView, type LanguageChoice, type PageDetail,
     type PageRow, type Quad, type AreaAction, type ReadingView, type ScanPlace, type ScannerView, type SetId, type SetRow, type SetView, type TextAction,
   } from "./lib/api";
-  import { errorMessage, languageName, locale, megabytes, t } from "./lib/i18n";
+  import { errorMessage, languageName, locale, megabytes, t, tip } from "./lib/i18n";
   import { statusText } from "./lib/issues";
   import { holdPointer, releasePointer } from "./lib/dragging";
   import Dialog from "./lib/Dialog.svelte";
@@ -833,7 +833,7 @@
 {#snippet label(icon: string, text: string, minor = false)}<span class="ic" class:minor>{#if isIconName(icon)}<Icon name={icon} />{:else}{icon}{/if}</span><span class="label" class:minor>{text}</span>{/snippet}
 
 {#snippet addAreaButton(drawable: boolean, drawing: boolean, view: () => ScanView | undefined)}
-  <button class:on={drawing} aria-pressed={drawing} disabled={!drawable && !drawing} title={t("image-area-add-help")} aria-label={t("image-area-add")}
+  <button class:on={drawing} aria-pressed={drawing} disabled={!drawable && !drawing} title={tip(t("image-area-add"), undefined, t("image-area-add-help"))} aria-label={t("image-area-add")}
     onclick={() => view()?.toggleDrawing()}>{@render label("addArea", t("image-area-add"), true)}</button>
 {/snippet}
 
@@ -842,20 +842,20 @@
   {#if detail.improving !== null}
     <span class="ai-progress"><span class="ai-spark">✦</span>
       {detail.improving ? t("ai-improving", { chars: detail.improving }) : t("ai-improving-start")}</span>
-    <button title={t("ai-cancel-help")} onclick={() => run(() => api.cancelAi(detail.set, detail.id))}>{t("cancel")}</button>
+    <button title={tip(t("cancel"), undefined, t("ai-cancel-help"))} onclick={() => run(() => api.cancelAi(detail.set, detail.id))}>{t("cancel")}</button>
   {:else}
     <div class="group" role="group" aria-label={t("text-reading")}>
-      <button title={t("page-read-again-help")} aria-label={t("page-read-again")}
+      <button title={tip(t("page-read-again"), undefined, t("page-read-again-help"))} aria-label={t("page-read-again")}
         disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
         onclick={() => readAgain(row)}>{@render label("again", t("page-read-again"))}</button>
-      <button class="ai" title={t("ai-improve-help")} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
+      <button class="ai" title={tip(t("ai-improve"), undefined, t("ai-improve-help"))} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
         onclick={() => improve(detail)}><Icon name="sparkle" /> <span class="label">{t("ai-improve")}</span></button>
     </div>
   {/if}
 {/snippet}
 
 {#snippet findButton(editor: () => TextEditor | undefined)}
-  <button class="find" title={t("find-help")} aria-label={t("find-and-replace")} onclick={() => editor()?.find()}>
+  <button class="find" title={tip(t("find-and-replace"), "⌘F", t("find-help"))} aria-label={t("find-and-replace")} onclick={() => editor()?.find()}>
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
       <circle cx="6.5" cy="6.5" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6" />
       <path d="M10 10l4.4 4.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
@@ -878,10 +878,10 @@
         <AddPage {scanner} onscan={scan} oncancel={() => run(api.cancelScan)}
           onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} onimport={chooseImages} />
         <button class="plain icon" class:on={joined} aria-pressed={joined} disabled={!selectedBreaks.length}
-          aria-label={t(joined ? "page-keep-breaks" : "page-join")} onclick={() => setBreaksOfSelected(!joined)}
-          title={!selectedBreaks.length ? t("page-join-none")
+          aria-label={t("page-join")} onclick={() => setBreaksOfSelected(!joined)}
+          title={tip(t("page-join"), "⌘J", !selectedBreaks.length ? t("page-join-none")
             : joined ? `${t("page-joined")}\n${t("page-keep-breaks")} (⇧⌘J)`
-            : `${t("page-join")} (⌘J)\n${t(extra.length ? "page-join-help-many" : "page-join-help")}`}><Icon name="link" /></button>
+            : t(extra.length ? "page-join-help-many" : "page-join-help"))}><Icon name="link" /></button>
       </div>
       <div class="muted count" title={t("drag-help")}>{t("set-pages", { count: current.pages.length })}</div>
       {#if current.pages.length}
@@ -911,8 +911,8 @@
         {/if}
         <div class="spacer"></div>
         <!-- What's done with the whole document, at the set's own bar: its details, and export. -->
-        <button title={t("details-help")} aria-label={t("details")} onclick={() => (showDetails = true)}>{@render label("info", t("details"))}</button>
-        <button class="primary" title={t("export-help")} aria-label={t("export")} disabled={!current.pages.length}
+        <button title={tip(t("details"), undefined, t("details-help"))} aria-label={t("details")} onclick={() => (showDetails = true)}>{@render label("info", t("details"))}</button>
+        <button class="primary" title={tip(t("export"), undefined, t("export-help"))} aria-label={t("export")} disabled={!current.pages.length}
           onclick={() => (exportOpen = true)}>{@render label("export", t("export"))}</button>
       </header>
 
@@ -970,12 +970,12 @@
                 <div class="group" role="group" aria-label={t("text-correcting")}>
                   {#if !showPreview}{@render findButton(shownEditor)}{/if}
                   {#if gapTotal > 0}
-                    <button title={t("gaps-fill-help")} aria-label={t("gaps-fill", { count: gapTotal })}
+                    <button title={tip(t("gaps-fill", { count: gapTotal }), undefined, t("gaps-fill-help"))} aria-label={t("gaps-fill", { count: gapTotal })}
                       onclick={() => run(fillGaps)}>{@render label(`[…] ${gapTotal}`, t("gaps-fill", { count: gapTotal }))}</button>
                   {/if}
                 </div>
               {/if}
-              <button class="find" class:on={showPreview} aria-pressed={showPreview} title={`${t("preview")}\n${t("preview-help")}`} aria-label={t("preview")} onclick={togglePreview}><Icon name="preview" /></button>
+              <button class="find" class:on={showPreview} aria-pressed={showPreview} title={tip(t("preview"), undefined, t("preview-help"))} aria-label={t("preview")} onclick={togglePreview}><Icon name="preview" /></button>
             </div>
             <div class="text-area">
               {#if doc && doc.set === current.id && showPreview}

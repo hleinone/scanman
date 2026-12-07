@@ -3,7 +3,7 @@
   // The document sets, and below them how reading is going, with the language models pages
   // wait for.
   import type { ReadingView, SetId, SetRow } from "./api";
-  import { megabytes, t } from "./i18n";
+  import { megabytes, t, tip } from "./i18n";
   import { modelName } from "./issues";
 
   let {
@@ -30,7 +30,7 @@
 <aside>
   <header>
     <h1>{t("sets-title")}</h1>
-    <button class="plain add" onclick={onnew} title={t("set-new-help")} aria-label={t("set-new")}><Icon name="plus" /></button>
+    <button class="plain add" onclick={onnew} title={tip(t("set-new"), "⌘N", t("set-new-help"))} aria-label={t("set-new")}><Icon name="plus" /></button>
   </header>
   <nav>
     {#each sets as set (set.id)}

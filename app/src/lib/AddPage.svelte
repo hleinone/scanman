@@ -5,7 +5,7 @@
   // (resolution, colour; the scanner only when there are two or more to choose from). While
   // the scanner works, the icon gives way to its progress, a ring, and Cancel.
   import type { ScannerView } from "./api";
-  import { t } from "./i18n";
+  import { t, tip } from "./i18n";
 
   let {
     scanner,
@@ -67,9 +67,9 @@
       <circle cx="8" cy="8" r="6" class="done" pathLength="100" stroke-dasharray="{status.kind === 'scanning' ? percent : 25} 100" />
     </svg>
   </span>
-  <button class="plain icon" title={t("scan-cancel-help")} aria-label={t("scan-cancel")} onclick={oncancel}><Icon name="x" /></button>
+  <button class="plain icon" title={tip(t("scan-cancel"), undefined, t("scan-cancel-help"))} aria-label={t("scan-cancel")} onclick={oncancel}><Icon name="x" /></button>
 {:else}
-  <button bind:this={button} class="primary icon add" aria-label={t("add-page")} title={`${t("add-page")}\n${t("add-page-help")}`}
+  <button bind:this={button} class="primary icon add" aria-label={t("add-page")} title={tip(t("add-page"), undefined, t("add-page-help"))}
     aria-haspopup="dialog" aria-expanded={open} onclick={() => (open = !open)}><Icon name="filePlus" /></button>
 {/if}
 {#if open && !busy}

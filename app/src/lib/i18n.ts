@@ -47,6 +47,12 @@ export function locale(): string {
   return ui.locales[0];
 }
 
+/** A button's tooltip: its name and shortcut ("Find & Replace (⌘F)") on the first line, then
+ *  what it does or why it can't, a line each. */
+export function tip(title: string, keys?: string, ...hints: (string | undefined)[]): string {
+  return [keys ? `${title} (${keys})` : title, ...hints.filter((h) => h)].join("\n");
+}
+
 export function t(id: string, args?: Record<string, FluentVariable>): string {
   for (const l of ui.locales) {
     const b = bundle(l);

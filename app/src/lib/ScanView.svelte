@@ -10,7 +10,7 @@
   import {
     boundingBox, dragged, isBigEnough, partAt, points, pushed, quadAngle, rectQuad, snappedCorner, turned, type Guide, type Part,
   } from "./areaEditing";
-  import { t } from "./i18n";
+  import { t, tip } from "./i18n";
   import { packed } from "./packed";
   import { turnKey, wheelAction, zoomKey } from "./wheel";
   import { holdPointer, releasePointer } from "./dragging";
@@ -870,7 +870,7 @@
     {#if editing}
       <button class="primary done" title={t("page-area-done-help")} onclick={finishEditing}>{t("page-area-done")}</button>
     {:else if areaEditable}
-      <button class="plain" class:check={fit === "text"} title={fitText} aria-label={t("page-area")} disabled={!shown} onclick={() => setEditing(true)}>
+      <button class="plain" class:check={fit === "text"} title={tip(t("page-area"), undefined, fitText)} aria-label={t("page-area")} disabled={!shown} onclick={() => setEditing(true)}>
         <span class="ic"><Icon name="area" /></span><span class="label">{t("page-area")}</span>{#if fit === "text"}&nbsp;⚠︎{/if}
       </button>
     {/if}

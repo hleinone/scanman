@@ -1108,3 +1108,11 @@ Hannu: "It says no scanners found twice now. The new page button should be on th
 - **The pages panel's toolbar** has Add Page first and then the Join icon. It's as tall as the document's toolbar beside it, with the same line under it. The "N pages" count is a small line under it, above the thumbnails. The popover opens from the icon's left edge.
 - **"Documents" in the UI**: the sidebar's header, New/Rename/Delete Document, the dialogs, the errors, the menu and the help texts. In Finnish, "asiakirja(t)" replaces "(asiakirja)kokoelma(t)", and it sits well beside "Asiakirjan teksti" and "Asiakirjan tiedot". The code, the library folder and scanman.json keep "set". Sets already named "Untitled Set" keep that name.
 - **The text cursor** is drawn by CodeMirror (`drawSelection`), 2 px wide in the accent colour (`--accent-text`). WebKit's own caret is a hairline that was hard to see on the dark background. The selection is drawn too: `--text-selection`, and a grey one when the editor isn't focused. The mouse pointer is the system's I-beam, which macOS outlines so it shows on dark.
+
+## Tooltips: the button's name first
+
+Hannu, on the Join icon's tooltip when it's off: "This could have a button title, how ever we want to call it".
+
+- Every button's tooltip now starts with its name and its shortcut, for example "Join Paragraphs Across Pages (⌘J)" or "Find & Replace (⌘F)". What it does, or why it's off, follows on the next lines. The helper is `tip()` in i18n.ts.
+- The Join icon's accessible name is always "Join Paragraphs Across Pages", and `aria-pressed` tells whether the breaks are joined. When pressed, its tooltip adds "Joined…" and "Keep Page Breaks (⇧⌘J)".
+- Done for: Add Page and its scan Cancel, Join, Add Image Area, Read Again, Improve with AI (and the issue's suggestion), Claude's Cancel, Find, Fill Gaps, Preview, Details, Export, New Document (⌘N), and Page Area.
