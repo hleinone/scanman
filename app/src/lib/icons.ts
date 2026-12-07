@@ -35,10 +35,10 @@ export const ICONS = {
   replaceAll: { grid: 24, stroke: "M14 14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1 M14 4a1 1 0 0 1 1-1 M15 10a1 1 0 0 1-1-1 M19 14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1 M21 4a1 1 0 0 0-1-1 M21 9a1 1 0 0 1-1 1 M3 7l3 3 3-3 M6 10V5a2 2 0 0 1 2-2h2 M4 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z" },
   /** Read Again: Lucide's scan-text. */
   scanText: { grid: 24, stroke: "M3 7V5a2 2 0 0 1 2-2h2 M17 3h2a2 2 0 0 1 2 2v2 M21 17v2a2 2 0 0 1-2 2h-2 M7 21H5a2 2 0 0 1-2-2v-2 M7 8h8 M7 12h10 M7 16h6" },
-  /** Improve with AI: scan-text with the ✦ in place of its top right corner (the top line a
-   * step shorter, clear of it). */
-  scanTextAi: { grid: 24, stroke: "M3 7V5a2 2 0 0 1 2-2h2 M21 17v2a2 2 0 0 1-2 2h-2 M7 21H5a2 2 0 0 1-2-2v-2 M7 8h7 M7 12h10 M7 16h6",
-    fill: "M 19.164 0.25 c 0.409 2.948 1.474 4.095 4.586 4.586 v 0.328 c -3.112 0.491 -4.177 1.638 -4.586 4.586 h -0.328 C 18.345 6.802 17.362 5.655 14.25 5.164 v -0.328 C 17.362 4.345 18.345 3.198 18.836 0.25 z" },
+  /** Improve with AI: scan-text with a big ✦ in place of its top left corner, the text
+   * lines moved clear of it. */
+  scanTextAi: { grid: 24, stroke: "M17 3h2a2 2 0 0 1 2 2v2 M21 17v2a2 2 0 0 1-2 2h-2 M7 21H5a2 2 0 0 1-2-2v-2 M12 8h5 M7 13h10 M7 17h6",
+    fill: "M 6.207 0 c 0.517 3.724 1.862 5.172 5.793 5.793 v 0.414 c -3.931 0.621 -5.276 2.069 -5.793 5.793 h -0.414 C 5.172 8.276 3.931 6.828 0 6.207 v -0.414 C 3.931 5.172 5.172 3.724 5.793 0 z" },
   /** ↺ Rotate left: Lucide's rotate-ccw-square. */
   rotateLeft: { grid: 24, dy: 1, stroke: "M20 9V7a2 2 0 0 0-2-2h-6 M15 2l-3 3 3 3 M20 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2" },
   /** ↻ Rotate right: Lucide's rotate-cw-square. */

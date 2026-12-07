@@ -1242,7 +1242,7 @@ Hannu: "Can you ensure that all the icon buttons are the same style & size."
 Hannu: "scan-text for the reading, but could we have a scan-text icon with sparkles?"
 
 - **Read Again** uses Lucide's scan-text. It shows when the page bar packs down to icons.
-- **Improve with AI** uses scan-text with the ✦ in place of its top-right corner bracket, drawn in purple (`scanTextAi`). The top text line is one step shorter, so it stays clear of the star.
+- **Improve with AI** uses scan-text with a big filled ✦ in place of its top-left corner bracket, drawn in purple (`scanTextAi`). Hannu: "In the AI read icon put the sparkle on the top left corner and a bit bigger". The ✦ is about 25 % bigger than the first version, and the text lines move clear of it: the top line starts after the star, and the other two sit a step lower.
   - I tried four versions at 16 and 32 px in light and dark: the ✦ filled at the top right, filled at the bottom right, smaller at the top right, and Lucide's outlined sparkle. The filled top-right one was the clearest at 16 px. The outlined one blurs into a blob at that size.
 - The new icon is used wherever ✦ meant Improve with AI:
   - the page bar's button, in both wide and packed bars
