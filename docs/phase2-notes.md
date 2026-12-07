@@ -1029,3 +1029,10 @@ with AI writes italics); a `*` with spaces on both sides, between digits or esca
 - Measured on generated buttons, every icon's middle is within 0.03 px of the capitals' middle.
 - The chevrons, arrows, plus, minus and x come from Feather (MIT). The licence text in About now has that part too.
 - Finishing's footer line about the "— Page —" markers is gone. Its text is the markers' own tooltip in the editor. The preview shows no markers.
+
+## Toggles keep their look
+
+- Preview's icon is Lucide's eye. It stays the same eye when on, shown as pressed.
+- Turning the preview on used to remove Find and the unknown-word count from the bar. The bar then had room again and swapped the icon for the word "Preview". Now they're hidden in place (invisible and inert), so the bar packs the same way in both states.
+- Compare with AI keeps one name and shows its on state as pressed. "Hide AI Text" is gone.
+- Both toggles say aria-pressed.

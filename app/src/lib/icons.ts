@@ -5,6 +5,8 @@ export const ICONS = {
   sparkle: { dy: 0.6, fill: "M8 1.2c.5 3.6 1.8 5 5.6 5.6v.4c-3.8.6-5.1 2-5.6 5.6h-.4C7 9.2 5.8 7.8 2 7.2v-.4C5.8 6.2 7 4.8 7.6 1.2z" },
   // These four are Lucide's, on its 24 × 24 grid (https://lucide.dev): ISC licence, its
   // text in lucideLicense.ts and shown in About.
+  /** Preview: Lucide's eye. */
+  preview: { grid: 24, stroke: "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0 M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0z" },
   /** ‹ Lucide's chevron-left. */
   chevronLeft: { grid: 24, stroke: "m15 18-6-6 6-6" },
   /** › Lucide's chevron-right. */
@@ -41,8 +43,6 @@ export const ICONS = {
   export: { stroke: "M5 3.5h7.5V11 M12.5 3.5l-9 9" },
   /** ⓘ Details. */
   info: { stroke: "M8 1.8a6.2 6.2 0 1 1 0 12.4A6.2 6.2 0 0 1 8 1.8z M8 7.2v4.3", fill: "M8.9 4.9a.9.9 0 1 1-1.8 0 .9.9 0 0 1 1.8 0z" },
-  /** ◫ Preview. */
-  preview: { stroke: "M2 2.8h12v10.4H2z M8 2.8v10.4 M10 6h2.2 M10 8.5h2.2" },
   /** ⇆ Compare. */
   compare: { stroke: "M2.5 5.5h10 M10 3l2.5 2.5L10 8 M13.5 10.5h-10 M6 8l-2.5 2.5L6 13" },
   /** ⤢ Fit Page. */

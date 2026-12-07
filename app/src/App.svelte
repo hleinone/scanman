@@ -929,12 +929,12 @@
             <div class="page-bar" use:packed>
               <strong>{t("document-title")}</strong>
               <div class="spacer"></div>
-              {#if !showPreview}
-                <div class="group" role="group" aria-label={t("text-correcting")}>
-                  {@render findButton(() => documentEditor)}{@render unknownButton(docUnknown, () => documentEditor)}
-                </div>
-              {/if}
-              <button class:on={showPreview} title={t("preview-help")} aria-label={t("preview")} onclick={togglePreview}>{@render label("preview", t("preview"))}</button>
+              <!-- Hidden, not gone, in the preview: the bar keeps its width, so it packs the same
+                   way (an icon stays an icon) whether the preview is on or off. -->
+              <div class="group" class:hidden-keep={showPreview} role="group" aria-label={t("text-correcting")} inert={showPreview} aria-hidden={showPreview}>
+                {@render findButton(() => documentEditor)}{@render unknownButton(docUnknown, () => documentEditor)}
+              </div>
+              <button class:on={showPreview} aria-pressed={showPreview} title={t("preview-help")} aria-label={t("preview")} onclick={togglePreview}>{@render label("preview", t("preview"))}</button>
             </div>
             {#if state?.newPages}
               <div class="banner">
@@ -1068,8 +1068,8 @@
                     disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
                     onclick={() => readAgain(selectedRow!)}>{@render label("again", t("page-read-again"))}</button>
                   {#if detail.aiText !== null}
-                    <button class="ai" class:on={showAi} title={t("ai-compare-help")} aria-label={showAi ? t("ai-compare-hide") : t("ai-compare")}
-                      onclick={() => (compare = !showAi)}><Icon name="sparkle" /> {@render label("compare", showAi ? t("ai-compare-hide") : t("ai-compare"))}</button>
+                    <button class="ai" class:on={showAi} aria-pressed={showAi} title={t("ai-compare-help")} aria-label={t("ai-compare")}
+                      onclick={() => (compare = !showAi)}><Icon name="sparkle" /> {@render label("compare", t("ai-compare"))}</button>
                     <button class="ai more" title={t("ai-more")} aria-label={t("ai-more")} aria-haspopup="menu"
                       onclick={(e) => aiMenu(detail!, e.currentTarget)}><Icon name="chevronDown" /></button>
                   {:else}
@@ -1262,6 +1262,7 @@
   /* A bar whose contents don't fit (packed.ts): buttons keep their icons (their names in the
      tooltips), and what's only said goes. */
   .ic { display: none; }
+  .hidden-keep { visibility: hidden; }
   .squiggle { text-decoration: underline wavy #d1342c; text-underline-offset: 3px; text-decoration-skip-ink: none; }
   .page-bar .optional { flex-shrink: 0; }
   .page-bar:global(.tight) .optional { display: none; }

@@ -245,7 +245,6 @@ ai-improving = Claude is reading… { $chars } characters
 ai-improving-mark = Claude is reading this page
 ai-mark = Claude has read this page
 ai-compare = Compare with AI
-ai-compare-hide = Hide AI Text
 ai-compare-help = Show Claude's text next to the page's text
 ai-more = More with AI
 ai-improve-again = Improve with AI Again

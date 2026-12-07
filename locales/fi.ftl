@@ -245,7 +245,6 @@ ai-improving = Claude lukee… { $chars } merkkiä
 ai-improving-mark = Claude lukee tätä sivua
 ai-mark = Claude on lukenut tämän sivun
 ai-compare = Vertaa tekoälyyn
-ai-compare-hide = Piilota tekoälyn teksti
 ai-compare-help = Näytä Clauden teksti sivun tekstin vieressä
 ai-more = Lisää tekoälyllä
 ai-improve-again = Paranna tekoälyllä uudelleen
