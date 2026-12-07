@@ -20,7 +20,7 @@
     oncancel: () => void;
     onsettings: (dpi: number, color: boolean, scanner: string | null) => void;
     onimport: () => void;
-    /** Shown beside the icon, as a button with words: the empty page list's Add First Page. */
+    /** Shown beside the icon, as a button with words: the empty page list's Add Page. */
     label?: string;
   } = $props();
 
@@ -124,7 +124,9 @@
   .add, .plain { padding: 3px 5px; display: inline-flex; align-items: center; justify-content: center; }
   .add :global(svg), .plain :global(svg) { display: block; }
   /* As the other buttons with words, the icon before them. */
-  .add.big { gap: 6px; padding: 4px 10px; }
+  .add.big { gap: 6px; padding: 4px 10px; max-width: 100%; min-width: 0; }
+  .add.big :global(svg) { flex: none; }
+  .add.big span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .progress { display: inline-flex; padding: 3px 4px; }
   .progress svg { width: 16px; height: 16px; transform: rotate(-90deg); }
   .progress circle { fill: none; stroke-width: 2.2; }

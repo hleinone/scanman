@@ -892,7 +892,7 @@
       {:else}
         <div class="placeholder small">
           <p><strong>{t("no-pages")}</strong></p>
-          <p class="first-page"><AddPage {scanner} label={t("add-first-page")} onscan={scan} oncancel={() => run(api.cancelScan)}
+          <p class="first-page"><AddPage {scanner} label={t("add-page")} onscan={scan} oncancel={() => run(api.cancelScan)}
             onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} onimport={chooseImages} /></p>
           <p class="muted">{t("no-pages-help")}</p>
         </div>

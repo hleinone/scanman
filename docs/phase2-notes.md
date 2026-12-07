@@ -1157,3 +1157,5 @@ Hannu: "UI says "scan page" when the button's name is "add page". The empty page
 ## US English
 
 Hannu chose US English. The shown strings now say Color (twice), Grayscale, license and licenses, and neighbors. recognize and Minimize were already US. Message keys and code names are unchanged (for example `licence-and` and `$licence`).
+
+- The empty list's button didn't fit the panel in Finnish ("The button with Finnish localization doesn't fit."). Its label is now "Add Page" / "Lisää sivu", the same as the toolbar icon's name. As a safety net, the button is never wider than the panel, and its label ends in "…" if it ever has to.

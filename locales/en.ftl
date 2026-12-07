@@ -152,7 +152,6 @@ issue-hard-to-read = The text was hard to read, which is common for handwriting.
 scan-page = Scan Page
 scan-page-help = Scan a page and add it to the end
 add-page = Add Page
-add-first-page = Add First Page
 add-page-help = Scan a page (⇧⌘S) or import images (⇧⌘I), to the end
 scan-cancel = Cancel
 scan-cancel-help = Stop the scan in progress
