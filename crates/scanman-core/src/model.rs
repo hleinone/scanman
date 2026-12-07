@@ -213,13 +213,10 @@ pub struct Page {
     /// Text corrected by hand (or taken from Claude). When set, it replaces the OCR text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edited_text: Option<String>,
-    /// The text was changed by typing in the editor: replacing it (Read Again, Use AI Text,
-    /// Rescan) asks first. Not for text taken from Claude.
+    /// The text was changed by typing in the editor: replacing it (Read Again, Improve with
+    /// AI, Rescan) asks first. Not for text taken from Claude.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub typed: bool,
-    /// Claude's transcription, shown for comparison until the user picks Use AI Text.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ai_text: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub figures: Vec<Figure>,
     /// Detected areas the user removed: left out when the page is read again.
@@ -282,7 +279,6 @@ impl Page {
             detected_language: None,
             edited_text: None,
             typed: false,
-            ai_text: None,
             figures: Vec::new(),
             dismissed_figures: Vec::new(),
             crop: None,
@@ -323,7 +319,6 @@ impl Page {
         self.check = None;
         self.ocr_lines = None;
         self.detected_language = None;
-        self.ai_text = None;
     }
 }
 

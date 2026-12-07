@@ -142,11 +142,6 @@ struct State {
     renamed: HashMap<SetId, SetId>,
     /// Pages Claude is reading.
     improving: HashMap<Job, ai::Improving>,
-    /// Improve All's pages waiting for Claude, and how many of its are being read.
-    ai_queue: VecDeque<Job>,
-    ai_running: usize,
-    /// The key Improve All uses while its queue lasts.
-    ai_key: Option<String>,
     /// Rows of writing found on pages, for Fill Gaps: by page, for its image version and area.
     rows: HashMap<Uuid, (u32, PageRect, Arc<Vec<Rect>>)>,
     /// Asking Claude for details: its cancel flag.
@@ -380,9 +375,6 @@ impl App {
                 stopping: false,
                 renamed: HashMap::new(),
                 improving: HashMap::new(),
-                ai_queue: VecDeque::new(),
-                ai_running: 0,
-                ai_key: None,
                 rows: HashMap::new(),
                 suggesting: None,
             }),
@@ -574,7 +566,6 @@ impl App {
                 }
             };
             state.queue.iter_mut().for_each(rename);
-            state.ai_queue.iter_mut().for_each(rename);
             state.waiting.iter_mut().for_each(|(_, j)| rename(j));
             let drafts: Vec<Job> = state.drafts.keys().filter(|j| j.set == id).cloned().collect();
             for job in drafts {
@@ -610,7 +601,6 @@ impl App {
         state.waiting.retain(|(_, j)| !gone(j));
         state.drafts.retain(|j, _| !gone(j));
         state.history.remove(id);
-        state.ai_queue.retain(|j| !gone(j));
         state.improving.retain(|j, i| {
             if gone(j) {
                 i.cancel();
@@ -674,7 +664,6 @@ impl App {
             id: id.clone(),
             name: set.name().to_owned(),
             language: set.text_language().to_string(),
-            ai_left: state.ai_queue.iter().chain(state.improving.keys()).filter(|j| j.set == id).count(),
             pages: set
                 .pages()
                 .iter()
@@ -687,11 +676,7 @@ impl App {
                     status: state.status(set, &id, p),
                     typed: p.typed,
                     detected_language: p.detected_language.as_ref().map(|l| l.to_string()),
-                    ai: p.ai_text.is_some(),
-                    improving: {
-                        let job = Job { set: id.clone(), page: p.id };
-                        state.improving.contains_key(&job) || state.ai_queue.contains(&job)
-                    },
+                    improving: state.improving.contains_key(&Job { set: id.clone(), page: p.id }),
                     continues: i > 0 && breaks[i - 1].continues,
                 })
                 .collect(),
@@ -750,9 +735,7 @@ impl App {
             edges,
             text: state.drafts.get(&job).map(|d| d.text.clone()).unwrap_or_else(|| p.text()),
             typed: state.drafts.get(&job).map_or(p.typed, |d| d.text != p.text() || p.typed),
-            ai_text: p.ai_text.clone(),
             improving: state.improving.get(&job).map(|i| i.chars),
-            ai_waiting: state.ai_queue.contains(&job),
             detected_language: p.detected_language.as_ref().map(|l| l.to_string()),
             areas: p
                 .figures
@@ -947,7 +930,6 @@ impl App {
         let mut state = self.lock();
         state.forget(&Job { set: set.to_owned(), page });
         state.set_mut(set)?.remove_page(page)?;
-        state.ai_queue.retain(|j| j.set != set || j.page != page);
         if let Some(improving) = state.improving.remove(&Job { set: set.to_owned(), page }) {
             improving.cancel();
         }

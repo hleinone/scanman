@@ -334,20 +334,6 @@ async fn improve_with_ai(app: State<'_, App>, set: String, page: Uuid) -> AppRes
         .unwrap_or_else(|e| Err(scanman_app::AppError::new(scanman_app::ErrorCode::AiConnection, e)))
 }
 
-#[tauri::command]
-async fn improve_all_with_ai(app: State<'_, App>, set: String, again: bool) -> AppResult<usize> {
-    let app = app.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || app.improve_all_with_ai(&set, again))
-        .await
-        .unwrap_or_else(|e| Err(scanman_app::AppError::new(scanman_app::ErrorCode::AiConnection, e)))
-}
-
-#[tauri::command]
-async fn stop_improving_all(app: State<'_, App>, set: String) -> AppResult<()> {
-    app.stop_improving_all(&set);
-    Ok(())
-}
-
 /// The first time for a page, its image is loaded: on a blocking thread.
 #[tauri::command]
 async fn locate_gap(
@@ -368,11 +354,6 @@ async fn locate_gap(
 async fn cancel_ai(app: State<'_, App>, set: String, page: Uuid) -> AppResult<()> {
     app.cancel_ai(&set, page);
     Ok(())
-}
-
-#[tauri::command]
-async fn use_ai_text(app: State<'_, App>, set: String, page: Uuid) -> AppResult<()> {
-    app.use_ai_text(&set, page)
 }
 
 // MARK: Document
@@ -738,11 +719,8 @@ fn main() {
             improve_with_ai,
             split,
             set_split,
-            improve_all_with_ai,
-            stop_improving_all,
             cancel_ai,
             locate_gap,
-            use_ai_text,
             document,
             edit_document_text,
             set_page_break,

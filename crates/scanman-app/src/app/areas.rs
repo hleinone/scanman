@@ -1,5 +1,6 @@
 //! Image areas on a page's scan: drawn, moved, fitted to a photo's corners and removed, each
-//! undone and redone in one step (Edit > Undo names it).
+//! undone and redone in one step (Edit > Undo names it). Claude's text put in place of a
+//! page's (Improve with AI) is undone the same way, with the areas it brought.
 
 use std::path::PathBuf;
 
@@ -11,35 +12,53 @@ use uuid::Uuid;
 use super::history::Step;
 use super::{App, State};
 use crate::events::{AppError, AppResult, ErrorCode, Event};
-use crate::views::AreaAction;
+use crate::views::{AreaAction, Undoable};
 
-/// A page's areas and the texts their tags are in.
+/// A page's areas and the text their tags are in.
 #[derive(Debug, Clone, PartialEq)]
-struct PageAreas {
+pub(super) struct PageAreas {
     figures: Vec<Figure>,
     dismissed: Vec<Figure>,
     edited_text: Option<String>,
-    ai_text: Option<String>,
+    typed: bool,
 }
 
-/// An area change: the page before and after it. Undo (and Redo) puts each text back only if
-/// it's still as the change (or Undo) left it, so nothing typed after is lost.
+/// An area change (or Claude's text put in): the page before and after it. Undo (and Redo)
+/// puts the text back only if it's still as the change (or Undo) left it, so nothing typed
+/// after is lost.
 pub(super) struct Change {
-    pub action: AreaAction,
+    pub action: Undoable,
     page: Uuid,
     before: PageAreas,
     after: PageAreas,
 }
 
 impl State {
-    fn areas(&self, set: &str, page: Uuid) -> AppResult<PageAreas> {
+    pub(super) fn areas(&self, set: &str, page: Uuid) -> AppResult<PageAreas> {
         let (_, p) = self.page(set, page)?;
         Ok(PageAreas {
             figures: p.figures.clone(),
             dismissed: p.dismissed_figures.clone(),
             edited_text: p.edited_text.clone(),
-            ai_text: p.ai_text.clone(),
+            typed: p.typed,
         })
+    }
+
+    /// Records page `page`'s change from `before` to how it is now, as one step to undo.
+    /// Whether its text changed.
+    pub(super) fn record_page_change(
+        &mut self,
+        set: &str,
+        page: Uuid,
+        action: Undoable,
+        before: PageAreas,
+    ) -> AppResult<bool> {
+        let after = self.areas(set, page)?;
+        let text_changed = before.edited_text != after.edited_text;
+        if before != after {
+            self.record(set, Step::Area(Box::new(Change { action, page, before, after })));
+        }
+        Ok(text_changed)
     }
 }
 
@@ -63,11 +82,7 @@ impl App {
         let mut state = self.lock();
         let before = state.areas(set, page)?;
         let result = change(state.set_mut(set)?)?;
-        let after = state.areas(set, page)?;
-        let document_changed = before.edited_text != after.edited_text;
-        if before != after {
-            state.record(set, Step::Area(Box::new(Change { action, page, before, after })));
-        }
+        let document_changed = state.record_page_change(set, page, Undoable::Area(action), before)?;
         drop(state);
         self.areas_changed(set, page, document_changed);
         Ok(result)
@@ -135,9 +150,7 @@ impl Change {
             p.dismissed_figures = to.dismissed.clone();
             if now.edited_text == from.edited_text {
                 p.edited_text = to.edited_text.clone();
-            }
-            if now.ai_text == from.ai_text {
-                p.ai_text = to.ai_text.clone();
+                p.typed = to.typed;
             }
         })?;
         let document_changed = now.edited_text == from.edited_text && from.edited_text != to.edited_text;

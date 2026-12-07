@@ -53,7 +53,6 @@ language-missing = { $language } (not downloaded)
 language-pack-missing = The { $language } language pack isn't downloaded, so pages aren't read.
 language-none = Download a language pack first.
 reading-pack-missing = Pages wait for the { $language } language pack.
-detected-language = Detected: { $language }
 
 ## Pages
 
@@ -85,6 +84,7 @@ page-join-help-many = The paragraphs continue across the breaks between the sele
 page-keep-breaks-help = A new paragraph starts on this page: the exports keep it apart from the page before.
 page-keep-breaks-help-many = A new paragraph starts on each of the selected pages after the first.
 page-join-none = Select a page after the first, or pages next to each other
+page-joined = Joined: the paragraphs continue across these page breaks
 page-continues = The text continues onto page { $number }
 page-continues-help = The paragraph continues onto page { $number }: the exports join it across the page. Join Paragraphs Across Pages (⌘J) and Keep Page Breaks (⇧⌘J) set it.
 page-rescan = Rescan
@@ -119,7 +119,6 @@ image-missing-detail = The image file of this page isn't in the set's pages fold
 
 ## Page check
 
-check-title = Check
 check-not-read = The page is checked when it has been read.
 issue-dismiss = Dismiss
 issue-dismiss-help = Dismiss: I've checked this and it's fine
@@ -144,21 +143,19 @@ issue-hard-to-read = The text was hard to read, which is common for handwriting.
 
 ## Text
 
-text-title = Text
-text-empty = No text yet.
 
 ## Scanning
 
 scan-page = Scan Page
 scan-page-help = Scan a page and add it to the end
+add-page = Add Page
+add-page-help = Scan a page or import images, to the end
 scan-cancel = Cancel
 scan-cancel-help = Stop the scan in progress
-scan-more = Import images and scan settings
 scanner = Scanner
 scanner-looking = Looking for scanners…
 scanner-none = No scanners found
 scanner-none-help = Check that the scanner is on and connected.
-scanner-ready = Scanner ready
 scanner-connecting = Connecting to scanner…
 scanner-scanning = Scanning… { $percent }%
 resolution = Resolution
@@ -252,42 +249,18 @@ ai-assist-footer = Page images are sent to Anthropic's Claude API only when you 
 # Improve with AI
 error-ai-page-changed = The page changed while Claude was reading it. Improve it with AI again.
 ai-improve = Improve with AI
-ai-improve-help = Send the page's image to Claude to read again, for example handwritten text. The page's own text stays as it is until you choose Use AI Text.
+ai-improve-help = Send the page's image to Claude to read again, for example handwritten text. Claude's text replaces the page's; Undo brings it back.
 ai-improving-start = Sending to Claude…
 ai-improving = Claude is reading… { $chars } characters
 ai-improving-mark = Claude is reading this page
-ai-mark = Claude has read this page
-ai-compare = Compare with AI
-ai-compare-help = Show Claude's text next to the page's text
-ai-more = More with AI
-ai-improve-again = Improve with AI Again
-ai-page-text = Page text
-ai-text = AI text
-ai-use = Use AI Text
-ai-use-help = Replace the page's text with the AI text. You can still edit it afterwards.
-ai-use-title = You've changed page { $number }'s text. Replace it with Claude's text?
-ai-use-detail = What you typed on this page is replaced. The AI text stays for comparing.
+ai-cancel-help = Stop Claude reading this page. The page's text stays as it is.
+ai-improve-title = You've changed page { $number }'s text. Replace it with Claude's text?
+ai-improve-detail = What you typed on this page is replaced by what Claude reads from the image. Undo brings it back.
+ai-undo-improve = Undo Improve with AI
+ai-redo-improve = Redo Improve with AI
 ai-replace = Replace
 ai-suggest = Improve with AI
-ai-improve-all = Improve All with AI
-ai-improve-all-help = Send the pages that have no AI text yet to Claude
-ai-improve-all-title = { $count ->
-    [one] Send one page image to Claude to read?
-   *[other] Send { $count } page images to Claude to read?
-}
-ai-improve-all-detail = The images go to Anthropic's Claude API, and each page costs a small amount. Claude reads two pages at a time; the pages' own text stays as it is.
-ai-improve-all-again = { $count ->
-    [one] Also read again the page that already has AI text
-   *[other] Also read again the { $count } pages that already have AI text
-}
 ai-send = Send
-ai-queue = { $count ->
-    [one] Claude: one page left
-   *[other] Claude: { $count } pages left
-}
-ai-stop = Stop
-ai-stop-help = Stop sending pages to Claude. Pages already read keep their AI text.
-ai-waiting = Waiting for Claude…
 
 # Fill Gaps
 gaps-fill = Fill Gaps ({ $count })
@@ -310,8 +283,6 @@ gaps-leave = Leave as [?]
 gaps-leave-help = Keep the [?] mark for this gap and go to the next one
 gaps-done = Done
 gaps-done-help = Save the filled text as the page's text (⌘S). Cancel discards all changes made here.
-ai-fill-gaps = Use and Fill Gaps ({ $count })
-ai-fill-gaps-help = Use the AI text as the page's text and fill in the words Claude marked [?]
 
 split-help = Drag to change the widths of the scan and the text. Double-click for equal widths.
 
@@ -326,9 +297,6 @@ break-continues-help = The paragraph goes on from the page before onto this one:
 break-breaks-help = A new paragraph starts on this page: the exports keep it apart from the page before. Click to have the paragraph continue across the page instead.
 break-guessed-help = Guessed from how the page before ends and this one starts, until you set it.
 break-set-help = Set by you; Undo (⌘Z) takes it back.
-ai-improve-all-none = No pages to send: they're being read by Claude or their images are missing
-}
-}
 
 # The editor: Find & Replace, Markdown
 find-and-replace = Find & Replace

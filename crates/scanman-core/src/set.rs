@@ -350,7 +350,7 @@ impl DocumentSet {
     }
 
     /// Removes image area `figure` from page `index`: a detected one is remembered as
-    /// dismissed, and its tag leaves the AI text.
+    /// dismissed.
     pub fn dismiss_figure(&mut self, index: usize, figure: &str) {
         let page = &mut self.manifest.pages[index];
         if let Some(found) = page.figures.iter().find(|f| f.id == figure && f.source == FigureSource::Detected).cloned()
@@ -359,17 +359,13 @@ impl DocumentSet {
             page.dismissed_figures.push(found);
         }
         page.figures.retain(|f| f.id != figure);
-        if let Some(ai) = &page.ai_text
-            && markdown::has_tag(figure, ai)
-        {
-            page.ai_text = Some(markdown::removing_tags(figure, ai));
-        }
     }
 
-    /// Stores Claude's transcription of page `id` as its AI text (the page's own text is left
-    /// as it is until Use AI Text). The `figure:N` tags become figure ids and the boxes the
-    /// page's AI figures. Earlier AI figures go unless the page's edited text still uses them; a detected area goes if one of Claude's is the same picture.
-    pub fn set_ai_text(&mut self, id: Uuid, text: &str, found: &[FoundFigure]) -> Result<()> {
+    /// Makes Claude's transcription page `id`'s text (Improve with AI); it isn't typed. The
+    /// `figure:N` tags become figure ids and the boxes the page's AI figures. Earlier AI
+    /// figures go unless the new text uses them; a detected area goes if one of Claude's is
+    /// the same picture, and stays (dismissed if its tag went) otherwise.
+    pub fn use_transcription(&mut self, id: Uuid, text: &str, found: &[FoundFigure]) -> Result<()> {
         let index = self.index(id).ok_or(Error::NoPage(id))?;
         let mut used: HashSet<String> = self
             .manifest
@@ -416,16 +412,8 @@ impl DocumentSet {
             .join("\n");
         let page = &mut self.manifest.pages[index];
         page.figures = figures;
-        page.ai_text = Some(text);
-        self.save()
-    }
-
-    /// Makes the AI text the page's text (it can still be edited after); it isn't typed.
-    pub fn use_ai_text(&mut self, id: Uuid) -> Result<()> {
-        let index = self.index(id).ok_or(Error::NoPage(id))?;
-        let Some(ai) = self.manifest.pages[index].ai_text.clone() else { return Ok(()) };
-        let edited = self.manifest.pages[index].edited_text_for_draft(&ai);
-        self.manifest.pages[index].typed = false;
+        page.typed = false;
+        let edited = page.edited_text_for_draft(&text);
         self.set_edited_text(id, edited)
     }
 
@@ -595,7 +583,6 @@ pub(crate) mod tests {
         set.update_page(id, |p| {
             p.check = Some(PageCheck::default());
             p.edited_text = Some("Korjattu".into());
-            p.ai_text = Some("AI".into());
         })
         .unwrap();
         let old = set.page(id).unwrap().file_name.clone();
@@ -603,7 +590,7 @@ pub(crate) mod tests {
         let page = set.page(id).unwrap();
         assert_ne!(page.file_name, old);
         assert_eq!(page.image_version, 1);
-        assert!(page.check.is_none() && page.edited_text.is_none() && page.ai_text.is_none());
+        assert!(page.check.is_none() && page.edited_text.is_none());
         assert_eq!(f.binned(), [old]);
     }
 
@@ -744,14 +731,12 @@ pub(crate) mod tests {
         set.update_page(id, |p| {
             p.figures = vec![area.clone()];
             p.edited_text = Some("Alku\n![Kuva](figure:kuva01)\nLoppu".into());
-            p.ai_text = Some("![Kuva](figure:kuva01)\nAI".into());
         })
         .unwrap();
         set.set_edited_text(id, Some("Alku\nLoppu".into())).unwrap();
         let page = set.page(id).unwrap();
         assert!(page.figures.is_empty());
         assert_eq!(page.dismissed_figures, std::slice::from_ref(&area));
-        assert_eq!(page.ai_text.as_deref(), Some("AI"));
         set.set_edited_text(id, Some("Alku\n![Kuva](figure:kuva01)\nLoppu".into())).unwrap();
         let page = set.page(id).unwrap();
         assert_eq!(page.figures, [area]);
@@ -759,7 +744,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn ai_text_gets_figure_ids_and_replaces_only_unused_ai_figures() {
+    fn claudes_text_gets_figure_ids_and_replaces_only_unused_ai_figures() {
         let f = Fixture::new();
         let mut set = f.open("T");
         let id = set.add_page(&f.scan("a.png"), Transfer::Move).unwrap();
@@ -771,21 +756,22 @@ pub(crate) mod tests {
         set.update_page(id, |p| {
             p.figures = vec![user, kept, old, same, other];
             p.edited_text = Some("Teksti\n![Vanha](figure:vanha2)".into());
+            p.typed = true;
         })
         .unwrap();
         let found = [FoundFigure { number: 1, description: " Talo ".into(), rect: Rect::new(0.2, 0.5, 0.4, 0.32) }];
-        set.set_ai_text(id, "Hyvä päivä\n![Talo](figure:1)\n![Muu](figure:7)", &found).unwrap();
+        set.use_transcription(id, "Hyvä päivä\n![Talo](figure:1)\n![Vanha](figure:vanha2)\n![Muu](figure:7)", &found)
+            .unwrap();
         let page = set.page(id).unwrap();
         let new = page.figures.iter().find(|f| f.source == FigureSource::Ai && f.id != "vanha2").unwrap();
         assert_eq!(new.caption.as_deref(), Some("Talo"));
-        let ai = page.ai_text.clone().unwrap();
-        assert_eq!(ai, format!("Hyvä päivä\n![Talo](figure:{})\n![Muu](figure:7)", new.id));
+        assert_eq!(
+            page.text(),
+            format!("Hyvä päivä\n![Talo](figure:{})\n![Vanha](figure:vanha2)\n![Muu](figure:7)", new.id)
+        );
+        assert!(!page.typed, "Claude's text isn't typed");
         let ids: Vec<&str> = page.figures.iter().map(|f| f.id.as_str()).collect();
         assert_eq!(ids, ["oma234", "vanha2", new.id.as_str(), "tunn33"]);
-        assert_eq!(page.edited_text.as_deref(), Some("Teksti\n![Vanha](figure:vanha2)"), "the text is left as it is");
-
-        set.use_ai_text(id).unwrap();
-        assert_eq!(set.page(id).unwrap().text(), ai);
     }
 
     #[test]

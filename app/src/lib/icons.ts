@@ -19,6 +19,10 @@ export const ICONS = {
   arrowRight: { grid: 24, stroke: "M5 12h14 M12 5l7 7-7 7" },
   /** ↗ A link out: Lucide's arrow-up-right. */
   arrowUpRight: { grid: 24, stroke: "M7 7h10v10 M7 17 17 7" },
+  /** Add Page: Lucide's file-plus, a page with a plus. */
+  filePlus: { grid: 24, stroke: "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z M14 2v4a2 2 0 0 0 2 2h4 M9 15h6 M12 18v-6" },
+  /** Join Paragraphs Across Pages: Lucide's link. */
+  link: { grid: 24, stroke: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71 M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" },
   /** ＋ Lucide's plus. */
   plus: { grid: 24, stroke: "M5 12h14 M12 5v14" },
   /** − Lucide's minus. */

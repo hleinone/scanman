@@ -1,5 +1,5 @@
 //! Undo and Redo of the changes the application makes in a set: image areas drawn, moved,
-//! fitted or removed, and page breaks set, in one history per set, the last one last. ⌘Z in
+//! fitted or removed, Claude's text put in a page, and page breaks set, in one history per set, the last one last. ⌘Z in
 //! a text editor undoes its typing first; then these.
 //!
 //! Nothing typed is ever thrown away: an area change puts each text back only if it's still as
@@ -21,7 +21,7 @@ pub(super) enum Step {
 impl Step {
     fn name(&self) -> Undoable {
         match self {
-            Step::Area(c) => Undoable::Area(c.action),
+            Step::Area(c) => c.action,
             Step::Breaks(c) => Undoable::Breaks(c.action),
         }
     }

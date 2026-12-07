@@ -543,38 +543,54 @@ fn ai_reply(text: &str, figures: serde_json::Value) -> MockReply {
 }
 
 #[test]
-fn improving_with_ai_keeps_claudes_text_apart_until_used() {
+fn improving_with_ai_puts_claudes_text_in_place_and_undo_brings_the_old_back() {
+    use scanman_app::views::TextAction;
+
     let h = Harness::new();
     let set = h.set("Kirjeet");
     let page = h.scan(&set);
     h.wait("the page to be read", || h.statuses(&set) == [PageStatus::Ok]);
     assert!(h.api.requests().is_empty(), "nothing is sent unasked");
     assert_eq!(h.app.improve_with_ai(&set, page).unwrap_err().code, ErrorCode::AiNoKey);
+    let read = h.app.page(&set, page).unwrap().text;
 
     h.app.save_ai_key("sk-ant-made-up").unwrap();
     h.api.push(ai_reply(
         "Hyvä ystävä,\n![Leima](figure:1)\nTerveisin [?]",
         serde_json::json!([{"number": 1, "description": "Leima", "x": 0.6, "y": 0.8, "width": 0.3, "height": 0.1}]),
     ));
+    h.events();
     h.app.improve_with_ai(&set, page).unwrap();
-    h.wait("Claude's text", || h.app.page(&set, page).unwrap().ai_text.is_some());
+    h.wait("Claude's text", || h.app.page(&set, page).unwrap().improving.is_none());
     let detail = h.app.page(&set, page).unwrap();
-    // The page's text is left as it is, but for the tag of the picture Claude found.
-    assert!(detail.text.starts_with("Ensimmäinen rivi\nToinen rivi\n![Leima](figure:"), "{}", detail.text);
-    assert!(detail.improving.is_none() && h.app.set_view(&set).unwrap().pages[0].ai);
-    let ai = detail.ai_text.unwrap();
-    assert!(ai.starts_with("Hyvä ystävä,\n![Leima](figure:") && !ai.contains("figure:1)"), "{ai}");
-    assert!(h.events().iter().any(|e| matches!(e, Event::Improving { .. })), "progress is told");
+    assert!(
+        detail.text.starts_with("Hyvä ystävä,\n![Leima](figure:") && !detail.text.contains("figure:1)"),
+        "{}",
+        detail.text
+    );
+    assert!(!detail.typed, "Claude's text isn't typed");
+    assert_eq!(detail.areas.len(), 1, "the picture Claude found");
+    let events = h.events();
+    assert!(events.iter().any(|e| matches!(e, Event::Improving { .. })), "progress is told");
+    assert!(events.iter().any(|e| matches!(e, Event::Document { .. })), "the document follows");
+    assert!(h.app.document(&set).unwrap().text.starts_with("Hyvä ystävä,"));
 
     let request = h.api.requests()[0].json();
     let user = &request["messages"][0]["content"];
     assert_eq!(user[0]["source"]["media_type"], "image/jpeg");
     assert!(user[1]["text"].as_str().unwrap().contains("Ensimmäinen rivi\nToinen rivi"), "the text goes as a hint");
 
-    h.app.use_ai_text(&set, page).unwrap();
+    // One step to undo: the text read before, and no area of Claude's.
+    assert_eq!(h.app.set_view(&set).unwrap().undo, Some(Undoable::Text(TextAction::Improve)));
+    h.app.undo(&set).unwrap();
     let detail = h.app.page(&set, page).unwrap();
-    assert_eq!((detail.text.as_str(), detail.typed), (ai.as_str(), false), "Claude's text isn't typed");
+    assert_eq!(detail.text, read);
+    assert!(detail.areas.is_empty());
+    h.app.redo(&set).unwrap();
+    let improved = h.app.page(&set, page).unwrap().text;
+    assert!(improved.starts_with("Hyvä ystävä,"));
 
+    // A refusal leaves the text as it is.
     h.api.push(MockReply::events(&[
         ("message_start", serde_json::json!({"type": "message_start", "message": {}})),
         ("message_delta", serde_json::json!({"type": "message_delta", "delta": {"stop_reason": "refusal", "stop_details": {"type": "refusal", "category": "cyber"}}})),
@@ -585,38 +601,7 @@ fn improving_with_ai_keeps_claudes_text_apart_until_used() {
     h.wait("the refusal", || {
         h.events().iter().any(|e| matches!(e, Event::Error(e) if e.code == ErrorCode::AiRefused && e.page == Some(1)))
     });
-    assert_eq!(h.app.page(&set, page).unwrap().ai_text.as_deref(), Some(ai.as_str()), "the earlier text stays");
-}
-
-#[test]
-fn improve_all_skips_pages_with_ai_text_unless_asked_and_stops_on_a_bad_key() {
-    let h = Harness::new();
-    let set = h.set("Pino");
-    let pages = [h.scan(&set), h.scan(&set), h.scan(&set)];
-    h.wait("the pages to be read", || h.statuses(&set).iter().all(|s| *s == PageStatus::Ok));
-    h.app.save_ai_key("sk-ant-made-up").unwrap();
-    h.api.push(ai_reply("Ensimmäinen", serde_json::json!([])));
-    h.app.improve_with_ai(&set, pages[1]).unwrap();
-    h.wait("the first AI text", || h.app.page(&set, pages[1]).unwrap().ai_text.is_some());
-
-    for _ in 0..2 {
-        h.api.push(ai_reply("Kaikki", serde_json::json!([])));
-    }
-    assert_eq!(h.app.improve_all_with_ai(&set, false).unwrap(), 2, "a page with AI text is skipped");
-    h.wait("the queue to finish", || h.app.set_view(&set).unwrap().ai_left == 0);
-    let texts: Vec<_> = pages.iter().map(|p| h.app.page(&set, *p).unwrap().ai_text.unwrap()).collect();
-    assert_eq!(texts, ["Kaikki", "Ensimmäinen", "Kaikki"]);
-    assert_eq!(h.api.requests().len(), 3);
-
-    for _ in 0..3 {
-        h.api.push(MockReply::error(401, "invalid x-api-key"));
-    }
-    h.events();
-    assert_eq!(h.app.improve_all_with_ai(&set, true).unwrap(), 3, "asked to read them all again");
-    h.wait("the queue to stop", || h.app.set_view(&set).unwrap().ai_left == 0);
-    assert!(h.api.requests().len() <= 3 + 2, "after a bad key the rest aren't sent");
-    assert!(h.events().iter().any(|e| matches!(e, Event::Error(e) if e.code == ErrorCode::AiInvalidKey)));
-    assert_eq!(h.app.page(&set, pages[0]).unwrap().ai_text.as_deref(), Some("Kaikki"), "earlier AI text stays");
+    assert_eq!(h.app.page(&set, page).unwrap().text, improved, "the text stays");
 }
 
 #[test]

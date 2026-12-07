@@ -137,8 +137,7 @@
       <div class="caption" title={statusText(page.status)}>
         <StatusIcon status={page.status} />
         <span>{t("page-number", { number: page.number })}</span>
-        {#if page.improving}<span class="ai-mark busy" title={t("ai-improving-mark")}>✦</span>
-        {:else if page.ai}<span class="ai-mark" title={t("ai-mark")}>✦</span>{/if}
+        {#if page.improving}<span class="ai-mark busy" title={t("ai-improving-mark")}>✦</span>{/if}
       </div>
     </div>
   {/each}

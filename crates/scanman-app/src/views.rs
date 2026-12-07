@@ -51,9 +51,7 @@ pub struct PageRow {
     /// Its text was typed by hand: replacing it asks first.
     pub typed: bool,
     pub detected_language: Option<String>,
-    /// Claude's text is there to compare with.
-    pub ai: bool,
-    /// Claude is reading the page, or it waits in Improve All's queue.
+    /// Claude is reading the page.
     pub improving: bool,
     /// The paragraph before it continues onto it (guessed or set).
     pub continues: bool,
@@ -66,8 +64,6 @@ pub struct SetView {
     pub name: String,
     pub language: String,
     pub pages: Vec<PageRow>,
-    /// Pages Claude is reading or that wait in Improve All's queue.
-    pub ai_left: usize,
     /// What Edit > Undo would take back.
     pub undo: Option<Undoable>,
     /// What Edit > Redo would do again.
@@ -79,6 +75,7 @@ pub struct SetView {
 #[serde(untagged)]
 pub enum Undoable {
     Area(AreaAction),
+    Text(TextAction),
     Breaks(BreakAction),
 }
 
@@ -100,6 +97,14 @@ pub enum AreaAction {
     Change,
     Fit,
     Remove,
+}
+
+/// A page's text replaced by the application, undone and redone in one step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TextAction {
+    /// Claude's text put in place of the page's (Improve with AI).
+    Improve,
 }
 
 /// Page breaks set, undone and redone in one step.
@@ -206,16 +211,11 @@ pub struct PageDetail {
     pub edges: EdgeMarks,
     /// What the editor shows: unsaved typing, else the edited text, else the recognized one.
     pub text: String,
-    /// Its text was typed by hand (not taken from Claude): Read Again, Use AI Text and
+    /// Its text was typed by hand (not taken from Claude): Read Again, Improve with AI and
     /// Rescan ask before replacing it.
     pub typed: bool,
-    /// Claude's transcription, kept apart until Use AI Text: turning the page or rescanning
-    /// loses it.
-    pub ai_text: Option<String>,
     /// While Claude is reading the page: the characters it has written so far.
     pub improving: Option<usize>,
-    /// Waiting in Improve All's queue.
-    pub ai_waiting: bool,
     pub detected_language: Option<String>,
     /// Its image areas (on the page's straightened inside, shares of its width and height).
     pub areas: Vec<AreaView>,

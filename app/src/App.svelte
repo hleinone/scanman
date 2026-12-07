@@ -9,7 +9,7 @@
   import {
     api, isAppError, onEvent, pageImageUrl,
     type AppError, type AppEvent, type BreakAction, type DocumentView, type LanguageChoice, type PageDetail,
-    type PageRow, type Quad, type AreaAction, type ReadingView, type ScanPlace, type ScannerView, type SetId, type SetRow, type SetView,
+    type PageRow, type Quad, type AreaAction, type ReadingView, type ScanPlace, type ScannerView, type SetId, type SetRow, type SetView, type TextAction,
   } from "./lib/api";
   import { errorMessage, languageName, locale, megabytes, t } from "./lib/i18n";
   import { statusText } from "./lib/issues";
@@ -23,7 +23,7 @@
   import Menu, { type MenuItem } from "./lib/Menu.svelte";
   import type { Speller } from "./lib/spelling";
   import PageList from "./lib/PageList.svelte";
-  import ScanButton from "./lib/ScanButton.svelte";
+  import AddPage from "./lib/AddPage.svelte";
   import ScanView from "./lib/ScanView.svelte";
   import Sidebar from "./lib/Sidebar.svelte";
   import StatusIcon from "./lib/StatusIcon.svelte";
@@ -57,8 +57,7 @@
     | { kind: "removePage"; page: PageRow }
     | { kind: "rescan"; page: PageRow }
     | { kind: "readAgain"; page: PageRow }
-    | { kind: "useAi"; page: PageDetail; fill: boolean }
-    | { kind: "improveAll"; again: boolean };
+    | { kind: "improve"; page: PageDetail };
   let dialog = $state<DialogState | null>(null);
   let settingsOpen = $state(false);
   let aboutOpen = $state(false);
@@ -103,10 +102,6 @@
 
   /** Fill Gaps: the page and the text being filled. */
   let filling = $state<{ page: PageDetail; text: string } | null>(null);
-  /** Claude's text shown next to the page's. */
-  let compare = $state(false);
-  /** The page Claude was last seen reading: its text is shown for comparing once ready. */
-  let improvingPage: string | null = null;
 
   /** The page shown in each set, to come back to it. */
   const shownPages = new Map<SetId, string>();
@@ -159,7 +154,6 @@
     return 1;
   }
 
-  let pageEditor = $state<TextEditor>();
   /** The Details sheet is open. */
   let showDetails = $state(false);
   /** The export dialog is open. */
@@ -244,10 +238,21 @@
   /** Whether the selected `pages` have a break to set: one page after the first, or two
    * pages next to each other. */
   function breaksTouched(pages: string[]): boolean {
-    const order = current?.pages.map((p) => p.id) ?? [];
-    if (pages.length === 1) return order.indexOf(pages[0]) > 0;
-    return order.some((id, i) => i > 0 && pages.includes(id) && pages.includes(order[i - 1]));
+    return touchedBreaks(pages).length > 0;
   }
+
+  /** The breaks the selected `pages` set, as indices of the document's `breaks` (`[i]` is the
+   * one before page `i + 2`): the one before a page selected alone, or those between pages
+   * selected next to each other. */
+  function touchedBreaks(pages: string[]): number[] {
+    const order = current?.pages.map((p) => p.id) ?? [];
+    if (pages.length === 1) { const at = order.indexOf(pages[0]); return at > 0 ? [at - 1] : []; }
+    return order.flatMap((id, i) => (i > 0 && pages.includes(id) && pages.includes(order[i - 1]) ? [i - 1] : []));
+  }
+
+  /** The selected pages' breaks, and whether they all continue: the Join icon is pressed. */
+  const selectedBreaks = $derived(touchedBreaks(current?.pages.filter((p) => p.id === selected || extra.includes(p.id)).map((p) => p.id) ?? []));
+  const joined = $derived(selectedBreaks.length > 0 && !!doc && selectedBreaks.every((i) => doc!.view.breaks[i]?.continues));
   // MARK: Image areas
 
   /** The image area selected: on the scan, by the text cursor on its tag, or in the preview. */
@@ -378,9 +383,9 @@
   // MARK: Edit > Undo and Redo
 
   /** The application's changes, by name: Edit > Undo's and Redo's strings. */
-  const changeNames: Record<AreaAction | BreakAction, string> = {
+  const changeNames: Record<AreaAction | BreakAction | TextAction, string> = {
     add: "image-area-%-add", change: "image-area-%-change", fit: "image-area-%-fit", remove: "image-area-%-remove",
-    join: "breaks-%-join", keep: "breaks-%-keep",
+    join: "breaks-%-join", keep: "breaks-%-keep", improve: "ai-%-improve",
   };
 
   /** Bumped when the focus or the typing changes: Undo's name may follow. */
@@ -389,7 +394,7 @@
   $effect(() => {
     void focusChanged;
     const { undo: undoing, redo: redoing } = undoTarget();
-    const name = (which: "undo" | "redo", target: "own" | "app", action: AreaAction | BreakAction | null | undefined) =>
+    const name = (which: "undo" | "redo", target: "own" | "app", action: AreaAction | BreakAction | TextAction | null | undefined) =>
       target === "app" && action ? t(changeNames[action].replace("%", which)) : t(`edit-${which}`);
     const names = [name("undo", undoing, current?.undo), name("redo", redoing, current?.redo)];
     if (names.join("\n") === undoNamed) return;
@@ -417,8 +422,8 @@
     redo: () => { if (current?.redo && !covered()) appChange(api.redo); },
   });
 
-  /** The text shown: the page's own beside Claude's, the document's, or none (the preview). */
-  const shownEditor = () => (showAi ? pageEditor : showPreview ? undefined : documentEditor);
+  /** The text shown: the document's, or none (the preview). */
+  const shownEditor = () => (showPreview ? undefined : documentEditor);
 
   /** Next Unknown Word (⌘;): in the text shown, the next word the spelling doesn't know. */
   function nextUnknownWord() {
@@ -481,7 +486,6 @@
     await api.flushDrafts();
     doc = null;
     showPreview = false;
-    compare = false;
     followed = null;
     typedAt.clear();
     if (id === null) { current = null; selected = null; extra = []; return; }
@@ -512,8 +516,6 @@
     try {
       const d = await api.page(set, page);
       if (current?.id === set && selected === page) {
-        if (improvingPage === d.id && d.improving === null && d.aiText !== null) compare = true;
-        improvingPage = d.improving !== null ? d.id : null;
         detail = d;
       }
     } catch (e) {
@@ -609,12 +611,6 @@
   // MARK: Actions
 
   const selectedRow = $derived(current?.pages.find((p) => p.id === selected) ?? null);
-  /** Pages Improve All would send: without AI text, and with it (only if asked). */
-  const aiCounts = $derived.by(() => {
-    const ready = (current?.pages ?? []).filter((p) => !p.improving && p.status.kind !== "imageMissing");
-    return { need: ready.filter((p) => !p.ai).length, done: ready.filter((p) => p.ai).length };
-  });
-  const showAi = $derived(compare && detail !== null && detail.aiText !== null && detail.improving === null);
 
   async function newSet() {
     // The last language used if its pack is still there, else the first downloaded one.
@@ -745,36 +741,18 @@
         case "readAgain":
           if (current) await api.readPage(current.id, d.page.id);
           break;
-        case "useAi":
-          await api.useAiText(d.page.set, d.page.id);
-          if (d.fill && d.page.aiText !== null) filling = { page: d.page, text: d.page.aiText };
-          break;
-        case "improveAll":
-          if (current) await api.improveAllWithAi(current.id, d.again);
+        case "improve":
+          await api.improveWithAi(d.page.set, d.page.id);
           break;
       }
     });
   }
 
+  /** Improve with AI: Claude's text takes the page text's place when it arrives (one step to
+   *  undo); text typed on the page is asked about first, as Read Again does. */
   function improve(page: PageDetail) {
-    void run(() => api.improveWithAi(page.set, page.id));
-  }
-
-  function useAi(page: PageDetail, fill = false) {
-    if (page.typed && page.text !== page.aiText) { dialog = { kind: "useAi", page, fill }; return; }
-    void run(async () => {
-      await api.useAiText(page.set, page.id);
-      if (fill && page.aiText !== null) filling = { page, text: page.aiText };
-    });
-  }
-
-  /** The ▾ of the AI button once the page has AI text: Improve with AI Again. */
-  function aiMenu(page: PageDetail, button: HTMLElement) {
-    const r = button.getBoundingClientRect();
-    menu = {
-      x: r.left, y: r.bottom + 2,
-      items: [{ label: t("ai-improve-again"), action: () => improve(page), disabled: page.status.kind === "imageMissing" }],
-    };
+    if (page.typed) dialog = { kind: "improve", page };
+    else void run(() => api.improveWithAi(page.set, page.id));
   }
 
   /** The words marked [?] in each page's text, as the document has them. */
@@ -859,26 +837,19 @@
     onclick={() => view()?.toggleDrawing()}>{@render label("addArea", t("image-area-add"), true)}</button>
 {/snippet}
 
-<!-- Read Again and Improve with AI (or Compare with AI and its menu), or the AI's progress. -->
+<!-- Read Again and Improve with AI, or Claude's progress and Cancel in their place. -->
 {#snippet readingButtons(detail: PageDetail, row: PageRow)}
-  {#if detail.improving !== null || detail.aiWaiting}
+  {#if detail.improving !== null}
     <span class="ai-progress"><span class="ai-spark">✦</span>
-      {detail.aiWaiting ? t("ai-waiting") : detail.improving ? t("ai-improving", { chars: detail.improving }) : t("ai-improving-start")}</span>
-    <button onclick={() => run(() => api.cancelAi(detail.set, detail.id))}>{t("cancel")}</button>
+      {detail.improving ? t("ai-improving", { chars: detail.improving }) : t("ai-improving-start")}</span>
+    <button title={t("ai-cancel-help")} onclick={() => run(() => api.cancelAi(detail.set, detail.id))}>{t("cancel")}</button>
   {:else}
     <div class="group" role="group" aria-label={t("text-reading")}>
       <button title={t("page-read-again-help")} aria-label={t("page-read-again")}
         disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
         onclick={() => readAgain(row)}>{@render label("again", t("page-read-again"))}</button>
-      {#if detail.aiText !== null}
-        <button class="ai" class:on={showAi} aria-pressed={showAi} title={t("ai-compare-help")} aria-label={t("ai-compare")}
-          onclick={() => (compare = !showAi)}><Icon name="sparkle" /> {@render label("compare", t("ai-compare"))}</button>
-        <button class="ai more" title={t("ai-more")} aria-label={t("ai-more")} aria-haspopup="menu"
-          onclick={(e) => aiMenu(detail, e.currentTarget)}><Icon name="chevronDown" /></button>
-      {:else}
-        <button class="ai" title={t("ai-improve-help")} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
-          onclick={() => improve(detail)}><Icon name="sparkle" /> <span class="label">{t("ai-improve")}</span></button>
-      {/if}
+      <button class="ai" title={t("ai-improve-help")} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
+        onclick={() => improve(detail)}><Icon name="sparkle" /> <span class="label">{t("ai-improve")}</span></button>
     </div>
   {/if}
 {/snippet}
@@ -901,23 +872,17 @@
 
   {#if current}
     <section class="pages" class:file-drop={fileDrop !== null}>
-      <div class="scanner">
-        <ScanButton {scanner} onscan={scan} oncancel={() => run(api.cancelScan)}
-          onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} onimport={chooseImages} />
-      </div>
-      <!-- The page count, then what works on all the pages: Improve All with AI (or its progress
-           and Stop), as an icon for the narrow panel. -->
+      <!-- The page count, then what adds pages (scanning's progress while it scans) and the
+           selected pages' breaks: icons, for the narrow panel. -->
       <div class="pages-header">
         <span class="muted count" title={t("drag-help")}>{t("set-pages", { count: current.pages.length })}</span>
-        {#if current.aiLeft > 0}
-          <span class="ai-progress" title={t("ai-queue", { count: current.aiLeft })}><span class="ai-spark">✦</span> {current.aiLeft}</span>
-          <button class="plain icon" title={t("ai-stop-help")} aria-label={t("ai-stop")}
-            onclick={() => run(() => api.stopImprovingAll(current!.id))}><Icon name="x" /></button>
-        {:else}
-          <button class="ai icon" disabled={!aiCounts.need && !aiCounts.done} aria-label={t("ai-improve-all")}
-            title={aiCounts.need || aiCounts.done ? `${t("ai-improve-all")}\n${t("ai-improve-all-help")}` : t("ai-improve-all-none")}
-            onclick={() => (dialog = { kind: "improveAll", again: false })}><Icon name="sparkle" /></button>
-        {/if}
+        <button class="plain icon" class:on={joined} aria-pressed={joined} disabled={!selectedBreaks.length}
+          aria-label={t(joined ? "page-keep-breaks" : "page-join")} onclick={() => setBreaksOfSelected(!joined)}
+          title={!selectedBreaks.length ? t("page-join-none")
+            : joined ? `${t("page-joined")}\n${t("page-keep-breaks")} (⇧⌘J)`
+            : `${t("page-join")} (⌘J)\n${t(extra.length ? "page-join-help-many" : "page-join-help")}`}><Icon name="link" /></button>
+        <AddPage {scanner} onscan={scan} oncancel={() => run(api.cancelScan)}
+          onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} onimport={chooseImages} />
       </div>
       {#if current.pages.length}
         <PageList set={current.id} pages={current.pages} bind:selected bind:extra fileDropAt={fileDrop?.at ?? null}
@@ -997,12 +962,9 @@
           </section>
           <section class="text-pane">
             <!-- The whole document's text, a "— Page N —" marker before each page with the
-                 break's toggle; beside Claude's text, the page's own while comparing. -->
+                 break's toggle. -->
             <div class="page-bar" use:packed>
-              <strong>{t(showAi ? "text-title" : "document-title")}</strong>
-              {#if showAi && detail.detectedLanguage}
-                <span class="muted status optional">{t("detected-language", { language: languageName(detail.detectedLanguage) })}</span>
-              {/if}
+              <strong>{t("document-title")}</strong>
               <div class="spacer"></div>
               {#if !showPreview || gapTotal > 0}
                 <div class="group" role="group" aria-label={t("text-correcting")}>
@@ -1013,33 +975,9 @@
                   {/if}
                 </div>
               {/if}
-              {#if !showAi}
-                <button class="find" class:on={showPreview} aria-pressed={showPreview} title={`${t("preview")}\n${t("preview-help")}`} aria-label={t("preview")} onclick={togglePreview}><Icon name="preview" /></button>
-              {/if}
+              <button class="find" class:on={showPreview} aria-pressed={showPreview} title={`${t("preview")}\n${t("preview-help")}`} aria-label={t("preview")} onclick={togglePreview}><Icon name="preview" /></button>
             </div>
-            {#if showAi}
-              <div class="compare">
-                <div class="column">
-                  <div class="column-head">{t("ai-page-text")}</div>
-                  <div class="text-area">
-                    <TextEditor bind:this={pageEditor} pageKey={`${detail.set}/${detail.id}`} text={detail.text} empty={t("text-empty")}
-                      spelling={speller(detail.set, detail.id)}
-                      onchange={(text) => { typedAt.set(detail!.id, ++typings); void run(() => api.editPageText(detail!.set, detail!.id, text)); }} />
-                  </div>
-                </div>
-                <div class="column ai-column">
-                  <div class="column-head"><span class="ai-spark">✦</span> {t("ai-text")}<div class="spacer"></div>
-                    {#if gaps.count(detail.aiText ?? "") > 0 && detail.status.kind !== "imageMissing"}
-                      <button class="ai" title={t("ai-fill-gaps-help")} onclick={() => useAi(detail!, true)}>
-                        {t("ai-fill-gaps", { count: gaps.count(detail.aiText ?? "") })}</button>
-                    {/if}
-                    <button class="ai-primary" title={t("ai-use-help")} disabled={detail.aiText === detail.text}
-                      onclick={() => useAi(detail!)}>{t("ai-use")}</button></div>
-                  <div class="ai-text">{detail.aiText}</div>
-                </div>
-              </div>
-            {/if}
-            <div class="text-area" class:hidden={showAi}>
+            <div class="text-area">
               {#if doc && doc.set === current.id && showPreview}
                 <Preview bind:this={preview} set={doc.set} figures={doc.view.figures} startPage={previewStart}
                   onpage={cursorPage} onfigure={(id) => tagAtCursor(id)} />
@@ -1140,17 +1078,8 @@
 {:else if dialog?.kind === "removePage"}
   <Dialog title={t("page-remove-title", { number: dialog.page.number })} detail={t("page-remove-detail")} confirm={t("remove")}
     confirmKind="danger" onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
-{:else if dialog?.kind === "improveAll"}
-  {@const count = aiCounts.need + (dialog.again ? aiCounts.done : 0)}
-  <Dialog title={t("ai-improve-all-title", { count })} detail={t("ai-improve-all-detail")} confirm={t("ai-send")}
-    canConfirm={count > 0} onconfirm={confirmDialog} oncancel={() => (dialog = null)}>
-    {#if aiCounts.done > 0}
-      <label class="check"><input type="checkbox" bind:checked={dialog.again} />
-        {t("ai-improve-all-again", { count: aiCounts.done })}</label>
-    {/if}
-  </Dialog>
-{:else if dialog?.kind === "useAi"}
-  <Dialog title={t("ai-use-title", { number: dialog.page.number })} detail={t("ai-use-detail")} confirm={t("ai-replace")}
+{:else if dialog?.kind === "improve"}
+  <Dialog title={t("ai-improve-title", { number: dialog.page.number })} detail={t("ai-improve-detail")} confirm={t("ai-send")}
     onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
 {:else if dialog?.kind === "readAgain"}
   <Dialog title={t("page-read-again-title", { number: dialog.page.number })} detail={t("page-read-again-detail")} confirm={t("ai-replace")}
@@ -1172,11 +1101,11 @@
   .window { display: grid; grid-template-columns: 230px 180px 1fr; height: 100%; }
   .window:has(> main:nth-child(2)) { grid-template-columns: 230px 1fr; }
   .pages { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--panel); }
-  .pages > .scanner { flex: none; padding: 10px 10px 8px; border-bottom: 1px solid var(--line); }
-  .pages-header { padding: 6px 10px 4px 14px; font-size: 12px; display: flex; align-items: center; gap: 4px; min-height: 26px; }
+  .pages-header { padding: 8px 10px 6px 14px; font-size: 12px; display: flex; align-items: center; gap: 4px; min-height: 26px; }
   .pages-header .count { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pages-header button.icon { padding: 3px 5px; display: inline-flex; align-items: center; justify-content: center; }
   .pages-header button.icon :global(svg) { display: block; }
+  .pages-header button.icon.on { background: var(--accent-soft); color: var(--accent); }
   .pages.file-drop { box-shadow: inset 0 0 0 2px var(--accent); }
   .pages :global(.list) { flex: 1; min-height: 0; }
   main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -1203,8 +1132,6 @@
   /* The bars' buttons alike: one height, their icons centred, names and icons spaced the same. */
   .page-bar button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box; height: 26px; padding: 0 8px; }
   .page-bar button :global(svg) { display: block; flex: none; }
-  .page-bar .optional { flex-shrink: 0; }
-  .page-bar:global(.tight) .optional { display: none; }
   .page-bar:global(.compact) .ic, .page-bar:global(.brief) .ic.minor { display: inline; }
   .page-bar:global(.brief) .label.minor { display: none; }
   .page-bar .sep { width: 1px; height: 18px; background: var(--line); flex: none; }
@@ -1220,7 +1147,6 @@
   .ai-spark { color: var(--ai-text); }
   .ai-progress .ai-spark { display: inline-block; animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.3; } }
-  button.ai.on { background: var(--ai-soft); }
   /* Buttons that belong together, joined. */
   .group { display: inline-flex; }
   .group > :global(button) { border-radius: 0; margin-left: -1px; }
@@ -1228,25 +1154,15 @@
   .group > :global(button:last-child) { border-radius: 0 6px 6px 0; }
   .group > :global(button:only-child) { border-radius: 6px; }
   .group > :global(button.ai) { position: relative; }
-  .group > :global(button.more) { padding: 4px 6px; }
   :global(button.find) { display: inline-flex; align-items: center; padding: 3px 8px; }
   :global(button.find svg) { display: block; }
-  .compare { flex: 1; display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
-  .column { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-  .column + .column { border-left: 1px solid var(--line); }
-  .column-head { display: flex; align-items: center; gap: 6px; padding: 4px 10px; min-height: 26px; font-size: 12px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); }
-  .ai-column { background: var(--ai-column); }
-  .ai-text { flex: 1; overflow: auto; padding: 14px 18px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; cursor: text;
-    font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; font-size: 13.5px; line-height: 1.6; }
   .placeholder { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 30px; line-height: 1.4; }
   .placeholder p { margin: 0 0 6px; max-width: 380px; }
   .placeholder.small { padding: 20px 12px; }
   .field { display: grid; gap: 4px; }
   .field span { font-weight: 600; }
-  .check { display: flex; gap: 6px; align-items: center; }
   .hint { margin: 0; font-size: 12px; line-height: 1.35; }
   .editor-holder { position: absolute; inset: 0; }
-  .text-area.hidden { display: none; }
   .editor-holder.hidden { display: none; }
   button.on { background: var(--accent-soft); border-color: var(--accent); }
 </style>

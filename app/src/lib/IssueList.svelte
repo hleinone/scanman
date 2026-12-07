@@ -26,7 +26,7 @@
       <div class="issue" class:dismissed={issue.dismissed}>
         <span class="dot {issue.dismissed ? 'done' : issue.severity}">{issue.dismissed ? "✓" : "!"}</span>
         <span class="message">{issueMessage(issue)}</span>
-        {#if issue.kind === "hardToRead" && !issue.dismissed && page.aiText === null && page.improving === null && !page.aiWaiting}
+        {#if issue.kind === "hardToRead" && !issue.dismissed && page.improving === null}
           <button class="ai" title={t("ai-improve-help")} onclick={onimprove}><Icon name="sparkle" /> {t("ai-suggest")}</button>
         {/if}
         {#if issue.dismissed}

@@ -37,7 +37,7 @@ export interface PageRow {
   /** Its text was typed by hand: replacing it asks first. */
   typed: boolean;
   detectedLanguage: string | null;
-  ai: boolean;
+  /** Claude is reading it (Improve with AI). */
   improving: boolean;
   /** The paragraph before it continues onto it (guessed or set). */
   continues: boolean;
@@ -46,6 +46,9 @@ export interface PageRow {
 /** Page breaks set, undone and redone in one step: Join Paragraphs Across Pages (or a marker
  * set to continue) and Keep Page Breaks (or a marker set to break). */
 export type BreakAction = "join" | "keep";
+
+/** A page's text replaced by the application, undone in one step: Improve with AI. */
+export type TextAction = "improve";
 
 /** The break before a page (the second one on): the paragraph continues onto it or not;
  * `set` by the user, else guessed from the texts. */
@@ -56,11 +59,9 @@ export interface SetView {
   name: string;
   language: string;
   pages: PageRow[];
-  /** Pages Claude is reading or that wait in Improve All's queue. */
-  aiLeft: number;
   /** What Edit > Undo would take back, and Redo do again. */
-  undo: AreaAction | BreakAction | null;
-  redo: AreaAction | BreakAction | null;
+  undo: AreaAction | BreakAction | TextAction | null;
+  redo: AreaAction | BreakAction | TextAction | null;
 }
 
 /** The document: the pages' texts in order, each after its page marker line (marker line N
@@ -109,12 +110,8 @@ export interface PageDetail {
   text: string;
   /** Its text was typed by hand (not taken from Claude): replacing it asks first. */
   typed: boolean;
-  /** Claude's transcription, kept apart until Use AI Text. */
-  aiText: string | null;
   /** While Claude reads the page: characters written so far. */
   improving: number | null;
-  /** Waiting in Improve All's queue. */
-  aiWaiting: boolean;
   detectedLanguage: string | null;
   /** Its image areas, on the page (shares of its width and height, origin top-left). */
   areas: Area[];
@@ -287,12 +284,9 @@ export const api = {
   removeAiKey: () => invoke<void>("remove_ai_key"),
   testAiKey: (draft: string | null) => invoke<void>("test_ai_key", { draft }),
   improveWithAi: (set: SetId, page: string) => invoke<void>("improve_with_ai", { set, page }),
-  improveAllWithAi: (set: SetId, again: boolean) => invoke<number>("improve_all_with_ai", { set, again }),
-  stopImprovingAll: (set: SetId) => invoke<void>("stop_improving_all", { set }),
   locateGap: (set: SetId, page: string, text: string, line: number, column: number) =>
     invoke<GapLocation>("locate_gap", { set, page, text, line, column }),
   cancelAi: (set: SetId, page: string) => invoke<void>("cancel_ai", { set, page }),
-  useAiText: (set: SetId, page: string) => invoke<void>("use_ai_text", { set, page }),
   document: (set: SetId) => invoke<DocumentView>("document", { set }),
   /** Text typed in the document: `pages` are the pages its markers are of, in order. */
   editDocumentText: (set: SetId, text: string, pages: string[]) => invoke<void>("edit_document_text", { set, text, pages }),

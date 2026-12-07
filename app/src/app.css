@@ -22,7 +22,6 @@
   --ai-text: #af52de;
   --ai-soft: #f4e8fb;
   --ai-line: #dcc0ec;
-  --ai-column: #fcf9fe;
   --text: #1d1d1f;
   --muted: #6e6e73;
   /* Quieter than muted: page markers, Markdown's marks, placeholders. */
@@ -71,7 +70,6 @@
   --ai-text: #cf8ef2;
   --ai-soft: #3a2648;
   --ai-line: #6e4a86;
-  --ai-column: #262029;
   --text: #e8e8ed;
   --muted: #a1a1a8;
   --dim: #8e8e93;

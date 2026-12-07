@@ -53,7 +53,6 @@ language-missing = { $language } (ei ladattu)
 language-pack-missing = Kielipakettia ei ole ladattu: { $language }. Sivuja ei lueta.
 language-none = Lataa ensin kielipaketti.
 reading-pack-missing = Sivut odottavat kielipakettia: { $language }.
-detected-language = Tunnistettu: { $language }
 
 ## Pages
 
@@ -85,6 +84,7 @@ page-join-help-many = Kappaleet jatkuvat valittujen sivujen välisten katkojen y
 page-keep-breaks-help = Tällä sivulla alkaa uusi kappale: viennit pitävät sen erillään edellisestä sivusta.
 page-keep-breaks-help-many = Jokaisella valitulla sivulla ensimmäisen jälkeen alkaa uusi kappale.
 page-join-none = Valitse jokin muu kuin ensimmäinen sivu tai vierekkäisiä sivuja
+page-joined = Yhdistetty: kappaleet jatkuvat näiden sivukatkojen yli
 page-continues = Teksti jatkuu sivulle { $number }
 page-continues-help = Kappale jatkuu sivulle { $number }: viennit yhdistävät sen sivun yli. Yhdistä kappaleet sivujen yli (⌘J) ja Säilytä sivukatkot (⇧⌘J) asettavat sen.
 page-rescan = Skannaa uudelleen
@@ -119,7 +119,6 @@ image-missing-detail = Tämän sivun kuvatiedostoa ei ole kokoelman pages-kansio
 
 ## Page check
 
-check-title = Tarkistus
 check-not-read = Sivu tarkistetaan, kun se on luettu.
 issue-dismiss = Kuittaa
 issue-dismiss-help = Kuittaa: tarkistin tämän, ja se on kunnossa
@@ -144,21 +143,19 @@ issue-hard-to-read = Tekstiä oli vaikea lukea, mikä on tavallista käsialalle.
 
 ## Text
 
-text-title = Teksti
-text-empty = Ei vielä tekstiä.
 
 ## Scanning
 
 scan-page = Skannaa sivu
 scan-page-help = Skannaa sivu ja lisää se loppuun
+add-page = Lisää sivu
+add-page-help = Skannaa sivu tai tuo kuvia loppuun
 scan-cancel = Keskeytä
 scan-cancel-help = Keskeytä käynnissä oleva skannaus
-scan-more = Kuvien tuonti ja skannausasetukset
 scanner = Skanneri
 scanner-looking = Etsitään skannereita…
 scanner-none = Skannereita ei löytynyt
 scanner-none-help = Tarkista, että skanneri on päällä ja yhdistetty.
-scanner-ready = Skanneri valmis
 scanner-connecting = Yhdistetään skanneriin…
 scanner-scanning = Skannataan… { $percent } %
 resolution = Tarkkuus
@@ -252,42 +249,18 @@ ai-assist-footer = Sivujen kuvat lähetetään Anthropicin Claude-rajapintaan va
 # Paranna tekoälyllä
 error-ai-page-changed = Sivu muuttui, kun Claude luki sitä. Paranna se tekoälyllä uudelleen.
 ai-improve = Paranna tekoälyllä
-ai-improve-help = Lähetä sivun kuva Claudelle luettavaksi uudelleen, esimerkiksi käsin kirjoitettu teksti. Sivun oma teksti pysyy ennallaan, kunnes valitset Käytä tekoälyn tekstiä.
+ai-improve-help = Lähetä sivun kuva Claudelle luettavaksi uudelleen, esimerkiksi käsin kirjoitettu teksti. Clauden teksti korvaa sivun tekstin; Kumoa palauttaa sen.
 ai-improving-start = Lähetetään Claudelle…
 ai-improving = Claude lukee… { $chars } merkkiä
 ai-improving-mark = Claude lukee tätä sivua
-ai-mark = Claude on lukenut tämän sivun
-ai-compare = Vertaa tekoälyyn
-ai-compare-help = Näytä Clauden teksti sivun tekstin vieressä
-ai-more = Lisää tekoälyllä
-ai-improve-again = Paranna tekoälyllä uudelleen
-ai-page-text = Sivun teksti
-ai-text = Tekoälyn teksti
-ai-use = Käytä tekoälyn tekstiä
-ai-use-help = Korvaa sivun teksti tekoälyn tekstillä. Voit muokata sitä vielä jälkikäteen.
-ai-use-title = Olet muuttanut sivun { $number } tekstiä. Korvataanko se Clauden tekstillä?
-ai-use-detail = Tälle sivulle kirjoittamasi teksti korvataan. Tekoälyn teksti jää vertailtavaksi.
+ai-cancel-help = Lopeta sivun luku Claudella. Sivun teksti pysyy ennallaan.
+ai-improve-title = Olet muuttanut sivun { $number } tekstiä. Korvataanko se Clauden tekstillä?
+ai-improve-detail = Tälle sivulle kirjoittamasi teksti korvataan sillä, minkä Claude lukee kuvasta. Kumoa palauttaa sen.
+ai-undo-improve = Kumoa tekoälyllä parantaminen
+ai-redo-improve = Tee uudelleen tekoälyllä parantaminen
 ai-replace = Korvaa
 ai-suggest = Paranna tekoälyllä
-ai-improve-all = Paranna kaikki tekoälyllä
-ai-improve-all-help = Lähetä Claudelle sivut, joilla ei vielä ole tekoälyn tekstiä
-ai-improve-all-title = { $count ->
-    [one] Lähetetäänkö yksi sivun kuva Clauden luettavaksi?
-   *[other] Lähetetäänkö { $count } sivun kuvaa Clauden luettavaksi?
-}
-ai-improve-all-detail = Kuvat lähetetään Anthropicin Claude-rajapintaan, ja jokainen sivu maksaa pienen summan. Claude lukee kaksi sivua kerrallaan; sivujen oma teksti pysyy ennallaan.
-ai-improve-all-again = { $count ->
-    [one] Lue uudelleen myös sivu, jolla on jo tekoälyn teksti
-   *[other] Lue uudelleen myös { $count } sivua, joilla on jo tekoälyn teksti
-}
 ai-send = Lähetä
-ai-queue = { $count ->
-    [one] Claude: yksi sivu jäljellä
-   *[other] Claude: { $count } sivua jäljellä
-}
-ai-stop = Pysäytä
-ai-stop-help = Lopeta sivujen lähettäminen Claudelle. Jo luetut sivut säilyttävät tekoälyn tekstinsä.
-ai-waiting = Odottaa Claudea…
 
 # Täytä aukot
 gaps-fill = Täytä aukot ({ $count })
@@ -310,8 +283,6 @@ gaps-leave = Jätä [?]-merkiksi
 gaps-leave-help = Säilytä tämän aukon [?]-merkki ja siirry seuraavaan
 gaps-done = Valmis
 gaps-done-help = Tallenna täytetty teksti sivun tekstiksi (⌘S). Peruuta hylkää kaikki tässä tehdyt muutokset.
-ai-fill-gaps = Käytä ja täytä aukot ({ $count })
-ai-fill-gaps-help = Käytä tekoälyn tekstiä sivun tekstinä ja täytä sanat, jotka Claude merkitsi [?]
 
 split-help = Vedä muuttaaksesi skannauksen ja tekstin leveyksiä. Kaksoisosoitus tasaa leveydet.
 
@@ -326,9 +297,6 @@ break-continues-help = Kappale jatkuu edelliseltä sivulta tälle: Markdown, asi
 break-breaks-help = Tällä sivulla alkaa uusi kappale: viennit pitävät sen erillään edellisestä sivusta. Napsauta, niin kappale jatkuu sivun yli.
 break-guessed-help = Arvattu siitä, miten edellinen sivu päättyy ja tämä alkaa, kunnes asetat sen itse.
 break-set-help = Asetettu itse; Kumoa (⌘Z) peruu sen.
-ai-improve-all-none = Ei lähetettäviä sivuja: Claude lukee niitä jo, tai niiden kuvat puuttuvat
-}
-}
 
 # The editor: Find & Replace, Markdown
 find-and-replace = Etsi ja korvaa

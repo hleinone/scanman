@@ -1071,3 +1071,31 @@ Hannu's call: drop the Pages | Finishing split. Combining becomes a setting on e
 - **Find over broken words**: a plain search also finds "kirjees-⏎tä" for "kirjeestä", also with a page marker in between (`brokenWords.ts`). It does this by searching as a pattern. Spelling already checked such words joined.
 - **The preview** opens at the page the text was at and goes back by page. Its lines are the joined text's, not the editor's. While it's open, the scan follows the page shown rather than the line.
 - Gone: the stages, Combine / Combine Again, the add/remove/reorder banners, the read-only section and its dialogs, `CombinedDocument`, `SetStage`, the `NotCombined` error and their strings.
+
+## Improve with AI replaces the text; one Add Page icon
+
+Hannu: "Let's remove the improve all with AI button, it's tricky to fit into the current UX. Also, let's make the "Improve with AI" to work like the read again button. … just replace the page's text with the AI's idea of it after confirmed and result received. I think the scan/add page could be just an add page icon … Then we could fit the combine page icon on the same row."
+
+- **Improve with AI works like Read Again.**
+  - When the page has typed text, it asks first ("Replace it with Claude's text?", Send).
+  - While Claude reads, the page bar shows "✦ Claude is reading… N characters" and Cancel in place of Read Again / Improve with AI.
+  - When the reply arrives, Claude's text replaces the page's: `DocumentSet::use_transcription` sets the figures, `typed = false` and the edited text. Typing not saved yet is saved first, so Undo brings it back.
+  - It is one step for Undo ("Undo Improve with AI", `Undoable::Text(TextAction::Improve)`). That step goes through the image-area history (`State::record_page_change`), because it puts back the figures, the text and `typed` together.
+  - On an error, or if the page was turned, rescanned or re-cropped meanwhile, the text stays and the error is shown.
+  - Read Again is still not undoable. Unchanged from before.
+- **Gone:**
+  - Improve All with AI: its queue, two at a time, Stop, the header icon and the dialog.
+  - Compare with AI: the side-by-side view, Use AI Text, Use and Fill Gaps, and "More with AI" / Improve with AI Again.
+  - The ✦ mark for pages Claude has read, `Page.ai_text`, and the strings.
+  - Old manifests' `aiText` is ignored on load and dropped at the next save. No migration.
+  - The busy ✦ in the page list while Claude reads stays.
+- **Add Page** is one icon, Lucide's file-plus, in the "N pages" row. The page list now starts right under that row.
+  - Its popover has:
+    - Scan Page (⇧⌘S), with the scanner's state under it. It's off when there's no scanner, with the reason as its tooltip.
+    - Import Images… (⇧⌘I).
+    - Scanner, Resolution and Colour.
+  - While the scanner connects or scans, the icon gives way to a small progress ring (it spins while connecting) and a × to cancel. The percentage is in the tooltip.
+- **Join icon** (Lucide's link) next to it, for the selected pages' breaks: the one before a single selected page, or those between selected pages next to each other.
+  - It's pressed when they all continue. A click then keeps the breaks (⇧⌘J); otherwise it joins them (⌘J). The tooltips say which, with the shortcut.
+  - It's off with a reason when there's no break to set (the first page alone).
+  - Both commands are still in the page's context menu and the Edit menu.
