@@ -1116,3 +1116,7 @@ Hannu, on the Join icon's tooltip when it's off: "This could have a button title
 - Every button's tooltip now starts with its name and its shortcut, for example "Join Paragraphs Across Pages (⌘J)" or "Find & Replace (⌘F)". What it does, or why it's off, follows on the next lines. The helper is `tip()` in i18n.ts.
 - The Join icon's accessible name is always "Join Paragraphs Across Pages", and `aria-pressed` tells whether the breaks are joined. When pressed, its tooltip adds "Joined…" and "Keep Page Breaks (⇧⌘J)".
 - Done for: Add Page and its scan Cancel, Join, Add Image Area, Read Again, Improve with AI (and the issue's suggestion), Claude's Cancel, Find, Fill Gaps, Preview, Details, Export, New Document (⌘N), and Page Area.
+
+## Details as an icon
+
+Hannu: "Here we could have info button." Details in the document's toolbar is now an icon only at every width: Lucide's info, a circle with an i. Its tooltip is "Details", then what it's for, and its aria-label is "Details". It's styled like the Preview and Find icons.

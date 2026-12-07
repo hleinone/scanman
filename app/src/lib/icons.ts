@@ -43,8 +43,8 @@ export const ICONS = {
   close: { stroke: "M3.5 3.5l9 9 M12.5 3.5l-9 9" },
   /** ↗ Export. */
   export: { stroke: "M5 3.5h7.5V11 M12.5 3.5l-9 9" },
-  /** ⓘ Details. */
-  info: { stroke: "M8 1.8a6.2 6.2 0 1 1 0 12.4A6.2 6.2 0 0 1 8 1.8z M8 7.2v4.3", fill: "M8.9 4.9a.9.9 0 1 1-1.8 0 .9.9 0 0 1 1.8 0z" },
+  /** ⓘ Details: Lucide's info. */
+  info: { grid: 24, stroke: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0z M12 16v-4 M12 8h.01" },
   /** ⇆ Compare. */
   compare: { stroke: "M2.5 5.5h10 M10 3l2.5 2.5L10 8 M13.5 10.5h-10 M6 8l-2.5 2.5L6 13" },
   /** ⤢ Fit Page. */

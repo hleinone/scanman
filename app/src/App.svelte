@@ -911,7 +911,7 @@
         {/if}
         <div class="spacer"></div>
         <!-- What's done with the whole document, at the set's own bar: its details, and export. -->
-        <button title={tip(t("details"), undefined, t("details-help"))} aria-label={t("details")} onclick={() => (showDetails = true)}>{@render label("info", t("details"))}</button>
+        <button class="find" title={tip(t("details"), undefined, t("details-help"))} aria-label={t("details")} onclick={() => (showDetails = true)}><Icon name="info" /></button>
         <button class="primary" title={tip(t("export"), undefined, t("export-help"))} aria-label={t("export")} disabled={!current.pages.length}
           onclick={() => (exportOpen = true)}>{@render label("export", t("export"))}</button>
       </header>
