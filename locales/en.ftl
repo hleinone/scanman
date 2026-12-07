@@ -138,8 +138,8 @@ text-empty = No text yet.
 
 scan-page = Scan Page
 scan-page-help = Scan a page and add it to the end
-scan-first-page = Scan First Page
-scan-cancel = Cancel Scan
+scan-cancel = Cancel
+scan-cancel-help = Stop the scan in progress
 scan-more = Import images and scan settings
 scanner = Scanner
 scanner-looking = Looking for scanners…

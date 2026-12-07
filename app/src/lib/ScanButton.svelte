@@ -8,14 +8,12 @@
 
   let {
     scanner,
-    hasPages,
     onscan,
     oncancel,
     onsettings,
     onimport,
   }: {
     scanner: ScannerView | null;
-    hasPages: boolean;
     onscan: () => void;
     oncancel: () => void;
     onsettings: (dpi: number, color: boolean, scanner: string | null) => void;
@@ -49,11 +47,9 @@
   </div>
   <div class="split" role="group" aria-label={t("scan-page")}>
     {#if busy}
-      <button onclick={oncancel}>{t("scan-cancel")}</button>
+      <button onclick={oncancel} title={t("scan-cancel-help")}>{t("scan-cancel")}</button>
     {:else}
-      <button class="primary" disabled={status.kind !== "ready"} onclick={onscan} title={t("scan-page-help") + " (⇧⌘S)"}>
-        {hasPages ? t("scan-page") : t("scan-first-page")}
-      </button>
+      <button class="primary" disabled={status.kind !== "ready"} onclick={onscan} title={t("scan-page-help") + " (⇧⌘S)"}>{t("scan-page")}</button>
     {/if}
     <button class="more" class:primary={!busy} aria-label={t("scan-more")} title={t("scan-more")} aria-haspopup="dialog" aria-expanded={open}
       onclick={() => (open = !open)}>
@@ -96,7 +92,8 @@
 </div>
 
 <style>
-  .scan { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  /* As tall as its two lines: the scanner's state and the button. */
+  .scan { position: relative; display: flex; flex-direction: column; gap: 6px; }
   .status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; color: var(--muted); font-size: 12px; min-width: 0; }
   .line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .status .bar { flex-basis: 100%; }
@@ -105,7 +102,7 @@
   .none { background: var(--neutral); }
   /* The scan button and its menu's chevron, joined. */
   .split { display: flex; }
-  .split > button:first-child { flex: 1; min-width: 0; white-space: normal; line-height: 1.25; border-radius: 6px 0 0 6px; }
+  .split > button:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; border-radius: 6px 0 0 6px; }
   .split > .more { border-radius: 0 6px 6px 0; margin-left: -1px; padding: 4px 6px; display: inline-flex; align-items: center; }
   .split > .more.primary { margin-left: 0; border-left: 1px solid rgba(255, 255, 255, 0.35); }
   .split > .more :global(svg) { display: block; }

@@ -138,8 +138,8 @@ text-empty = Ei vielä tekstiä.
 
 scan-page = Skannaa sivu
 scan-page-help = Skannaa sivu ja lisää se loppuun
-scan-first-page = Skannaa ensimmäinen sivu
-scan-cancel = Keskeytä skannaus
+scan-cancel = Keskeytä
+scan-cancel-help = Keskeytä käynnissä oleva skannaus
 scan-more = Kuvien tuonti ja skannausasetukset
 scanner = Skanneri
 scanner-looking = Etsitään skannereita…
