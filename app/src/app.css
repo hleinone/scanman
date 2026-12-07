@@ -41,6 +41,8 @@
   --neutral-soft: #c7c7cc;
   --hover-tint: rgba(0, 0, 0, 0.06);
   --active-line: rgba(31, 111, 214, 0.06);
+  --text-selection: rgba(31, 111, 214, 0.22);
+  --text-selection-blurred: rgba(120, 120, 128, 0.2);
   --heading: #0b7285;
   --missing: #d70015;
   --backdrop: rgba(0, 0, 0, 0.2);
@@ -87,6 +89,8 @@
   --neutral-soft: #58585d;
   --hover-tint: rgba(255, 255, 255, 0.08);
   --active-line: rgba(106, 166, 245, 0.09);
+  --text-selection: rgba(106, 166, 245, 0.34);
+  --text-selection-blurred: rgba(160, 160, 170, 0.22);
   --heading: #4cc9dc;
   --missing: #ff6b6b;
   --backdrop: rgba(0, 0, 0, 0.45);

@@ -872,18 +872,18 @@
 
   {#if current}
     <section class="pages" class:file-drop={fileDrop !== null}>
-      <!-- The page count, then what adds pages (scanning's progress while it scans) and the
-           selected pages' breaks: icons, for the narrow panel. -->
+      <!-- A toolbar of icons, for the narrow panel: what adds pages (scanning's progress while it
+           scans), then the selected pages' breaks. The page count under it. -->
       <div class="pages-header">
-        <span class="muted count" title={t("drag-help")}>{t("set-pages", { count: current.pages.length })}</span>
+        <AddPage {scanner} onscan={scan} oncancel={() => run(api.cancelScan)}
+          onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} onimport={chooseImages} />
         <button class="plain icon" class:on={joined} aria-pressed={joined} disabled={!selectedBreaks.length}
           aria-label={t(joined ? "page-keep-breaks" : "page-join")} onclick={() => setBreaksOfSelected(!joined)}
           title={!selectedBreaks.length ? t("page-join-none")
             : joined ? `${t("page-joined")}\n${t("page-keep-breaks")} (⇧⌘J)`
             : `${t("page-join")} (⌘J)\n${t(extra.length ? "page-join-help-many" : "page-join-help")}`}><Icon name="link" /></button>
-        <AddPage {scanner} onscan={scan} oncancel={() => run(api.cancelScan)}
-          onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} onimport={chooseImages} />
       </div>
+      <div class="muted count" title={t("drag-help")}>{t("set-pages", { count: current.pages.length })}</div>
       {#if current.pages.length}
         <PageList set={current.id} pages={current.pages} bind:selected bind:extra fileDropAt={fileDrop?.at ?? null}
           onmove={(from, to) => run(() => api.movePages(current!.id, from, to))} onmenu={pageMenu} />
@@ -1101,8 +1101,9 @@
   .window { display: grid; grid-template-columns: 230px 180px 1fr; height: 100%; }
   .window:has(> main:nth-child(2)) { grid-template-columns: 230px 1fr; }
   .pages { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--panel); }
-  .pages-header { padding: 8px 10px 6px 14px; font-size: 12px; display: flex; align-items: center; gap: 4px; min-height: 26px; }
-  .pages-header .count { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* As tall as the set's toolbar beside it. */
+  .pages-header { padding: 8px 10px; display: flex; align-items: center; gap: 4px; min-height: 34px; border-bottom: 1px solid var(--line); }
+  .pages > .count { padding: 8px 14px 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pages-header button.icon { padding: 3px 5px; display: inline-flex; align-items: center; justify-content: center; }
   .pages-header button.icon :global(svg) { display: block; }
   .pages-header button.icon.on { background: var(--accent-soft); color: var(--accent); }

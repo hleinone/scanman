@@ -1,9 +1,9 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
-  // Add Page, an icon in the pages panel's header: its menu scans a page (with the scanner's
-  // state, or why it can't) or imports images, and has the scan settings (scanner,
-  // resolution, colour). While the scanner works, the icon gives way to its progress, a ring,
-  // and Cancel.
+  // Add Page, an icon at the start of the pages panel's toolbar: its menu scans a page (with
+  // the scanner's state, or why it can't) or imports images, and has the scan settings
+  // (resolution, colour; the scanner only when there are two or more to choose from). While
+  // the scanner works, the icon gives way to its progress, a ring, and Cancel.
   import type { ScannerView } from "./api";
   import { t } from "./i18n";
 
@@ -45,11 +45,11 @@
     }
   });
 
-  // Under the button, its right edges with the button's, kept in the window.
+  // Under the button, its left edge with the button's, kept in the window.
   $effect(() => {
     if (!open || !button || !popover) return;
     const b = button.getBoundingClientRect(), r = popover.getBoundingClientRect();
-    place = { x: Math.max(4, Math.min(b.right - r.width, innerWidth - r.width - 4)), y: b.bottom + 4 };
+    place = { x: Math.max(4, Math.min(b.left, innerWidth - r.width - 4)), y: b.bottom + 4 };
     popover.focus();
   });
 
@@ -91,17 +91,16 @@
     </button>
     {#if scanner}
       <hr />
-      <label>
-        <span>{t("scanner")}</span>
-        {#if scanner.scanners.length}
+      <!-- The scanner's state is under Scan Page; a choice only when there is one to make. -->
+      {#if scanner.scanners.length > 1}
+        <label>
+          <span>{t("scanner")}</span>
           <select value={scanner.scanners.find((s) => s.selected)?.id ?? ""}
             onchange={(e) => onsettings(scanner.dpi, scanner.color, e.currentTarget.value)}>
             {#each scanner.scanners as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
           </select>
-        {:else}
-          <span class="muted">{t("scanner-none")}</span>
-        {/if}
-      </label>
+        </label>
+      {/if}
       <fieldset>
         <legend>{t("resolution")}</legend>
         {#each [150, 300, 600] as dpi}

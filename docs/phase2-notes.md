@@ -1099,3 +1099,12 @@ Hannu: "Let's remove the improve all with AI button, it's tricky to fit into the
   - It's pressed when they all continue. A click then keeps the breaks (⇧⌘J); otherwise it joins them (⌘J). The tooltips say which, with the shortcut.
   - It's off with a reason when there's no break to set (the first page alone).
   - Both commands are still in the page's context menu and the Edit menu.
+
+## "Documents", the pages toolbar, a visible cursor
+
+Hannu: "It says no scanners found twice now. The new page button should be on the left. The page count could be below the toolbar. I guess we could call them just "documents" instead of "document sets"?" and "The cursor on the Markdown view is not clearly visible."
+
+- **Add Page's popover** gives the scanner's state once, under Scan Page. The Scanner picker shows only when there are two or more scanners. English says "Greyscale", to match "Colour".
+- **The pages panel's toolbar** has Add Page first and then the Join icon. It's as tall as the document's toolbar beside it, with the same line under it. The "N pages" count is a small line under it, above the thumbnails. The popover opens from the icon's left edge.
+- **"Documents" in the UI**: the sidebar's header, New/Rename/Delete Document, the dialogs, the errors, the menu and the help texts. In Finnish, "asiakirja(t)" replaces "(asiakirja)kokoelma(t)", and it sits well beside "Asiakirjan teksti" and "Asiakirjan tiedot". The code, the library folder and scanman.json keep "set". Sets already named "Untitled Set" keep that name.
+- **The text cursor** is drawn by CodeMirror (`drawSelection`), 2 px wide in the accent colour (`--accent-text`). WebKit's own caret is a hairline that was hard to see on the dark background. The selection is drawn too: `--text-selection`, and a grey one when the editor isn't focused. The mouse pointer is the system's I-beam, which macOS outlines so it shows on dark.

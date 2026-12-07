@@ -1,27 +1,27 @@
 # Scanman's user interface in English, the fallback for every other language.
 # Say "application", never "app".
 
-## Sets
+## Documents
 
-sets-title = Document Sets
-set-new = New Set
-set-new-help = Create a new document set
-set-new-title = New Document Set
-set-untitled = Untitled Set
+sets-title = Documents
+set-new = New Document
+set-new-help = Create a new document
+set-new-title = New Document
+set-untitled = Untitled Document
 set-name = Name
 set-rename = Rename…
-set-rename-title = Rename Document Set
-set-delete = Delete Set…
-set-delete-title = Move the set { $name } to the Trash?
+set-rename-title = Rename Document
+set-delete = Delete Document…
+set-delete-title = Move the document { $name } to the Trash?
 set-delete-detail = Its folder, with the scans and their texts, goes to the Trash, where you can still get it back.
 set-pages = { $count ->
     [one] 1 page
    *[other] { $count } pages
 }
-no-sets = No document sets
-no-sets-help = Each set is a folder of its own for the scanned pages of one document.
-no-set-selected = Select a document set
-no-set-selected-help = Pick a set on the left, or create a new one.
+no-sets = No documents
+no-sets-help = Each document is a folder of its own for its scanned pages.
+no-set-selected = Select a document
+no-set-selected-help = Pick a document on the left, or create a new one.
 
 ## Languages
 
@@ -37,7 +37,7 @@ reading-downloading-language = Downloading { $language }… { $percent } %
 reading-download-failed = Downloading { $language } failed. Check the internet connection.
 manage-languages = Manage languages…
 languages-title = Language packs
-languages-help = A language pack has what Scanman needs to read a language, to recognize it and to check its spelling. Only downloaded languages can be chosen for a set, and Detect automatically chooses among them.
+languages-help = A language pack has what Scanman needs to read a language, to recognize it and to check its spelling. Only downloaded languages can be chosen for a document, and Detect automatically chooses among them.
 language-downloaded = Downloaded
 language-spelling = Spelling: { $licence }
 licence-and = and
@@ -92,7 +92,7 @@ page-remove = Remove Page
 page-move-first = Move to First
 page-move-last = Move to Last
 page-remove-title = Remove page { $number }?
-page-remove-detail = Its image goes to the Trash, and its text is removed from the set.
+page-remove-detail = Its image goes to the Trash, and its text is removed from the document.
 page-rescan-title = You've changed page { $number }'s text. Rescan it?
 page-rescan-detail = The new scan is read from scratch, so what you typed on this page is replaced.
 
@@ -115,7 +115,7 @@ page-area-turn-hint = Drag a corner with { $key } held to turn
 page-area-reset-help = Fit to the detected page again
 page-area-done-help = Done editing the page area (Esc cancels the changes)
 page-image-alt = Scan of page { $number }
-image-missing-detail = The image file of this page isn't in the set's pages folder. The page and its text are kept. Put the file back, or rescan the page.
+image-missing-detail = The image file of this page isn't in the document's pages folder. The page and its text are kept. Put the file back, or rescan the page.
 
 ## Page check
 
@@ -163,7 +163,7 @@ dpi-150 = 150 dpi (fast)
 dpi-300 = 300 dpi (recommended)
 dpi-600 = 600 dpi (small or faint writing)
 color-mode = Colour
-color-gray = Grayscale
+color-gray = Greyscale
 color-color = Colour
 
 ## Reading
@@ -192,10 +192,10 @@ close = Close
 error-title = Something went wrong
 error-on-page = Page { $number }: { $message }
 error-library = The library folder couldn't be read or written.
-error-no-set = The set isn't there any more.
+error-no-set = The document isn't there any more.
 error-no-page = The page isn't there any more.
-error-set-exists = A set with this name already exists.
-error-save = The set couldn't be saved.
+error-set-exists = A document with this name already exists.
+error-save = The document couldn't be saved.
 error-scanner-busy = A scan is already in progress.
 error-no-scanner = No scanner found. Check that the scanner is on and connected.
 error-scanner-disconnected = The scanner was disconnected.
@@ -203,7 +203,7 @@ error-scan-failed = The scan failed.
 error-read-failed = The page couldn't be read.
 error-unsupported-language = This language can't be read.
 error-unsupported-script = The page is in a script Scanman can't read yet.
-error-no-detection-models = The models for detecting the language are missing. Choose the text language for the set instead.
+error-no-detection-models = The models for detecting the language are missing. Choose the text language for the document instead.
 error-no-detection-languages = Detect automatically needs downloaded languages. Download them under Text language → Manage languages…
 error-download-failed = The language model couldn't be downloaded. Check the internet connection and try again.
 error-image-failed = The page image couldn't be changed.
@@ -452,7 +452,7 @@ menu-hide-others = Hide Others
 menu-show-all = Show All
 menu-quit = Quit { $app }
 menu-file = File
-menu-new-set = New Set…
+menu-new-set = New Document…
 menu-close-window = Close Window
 menu-edit = Edit
 menu-undo = Undo
@@ -499,7 +499,7 @@ about-all = All third-party components ({ $count })
 ## Importing image files as pages
 
 import-images = Import Images…
-import-images-help = Add image files as pages at the end of the set (⇧⌘I). You can also drag them onto the page list.
+import-images-help = Add image files as pages at the end of the document (⇧⌘I). You can also drag them onto the page list.
 import-images-prompt = Choose images to add as pages
 import-images-kind = Images
 error-import-unsupported = These files can't be added as pages: { $detail }. PNG, JPEG, TIFF and HEIC images can.

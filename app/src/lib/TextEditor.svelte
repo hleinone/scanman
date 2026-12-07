@@ -5,7 +5,7 @@
   // of only what differs, which Undo leaves alone), and starts a fresh undo history when the
   // page changes; a new `revision` (the pages moved) always replaces it.
   import { onMount, untrack } from "svelte";
-  import { EditorView, keymap, highlightActiveLine, placeholder } from "@codemirror/view";
+  import { EditorView, keymap, highlightActiveLine, placeholder, drawSelection } from "@codemirror/view";
   import { Compartment, EditorState, Transaction, type Extension } from "@codemirror/state";
   import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
   import { openSearchPanel, search, searchKeymap } from "@codemirror/search";
@@ -178,6 +178,9 @@
   function editorState(doc: string): EditorState {
     const extensions: Extension[] = [
       highlightActiveLine(),
+      // The cursor and the selection drawn by CodeMirror: WebKit's own caret is a hairline,
+      // hard to see on the dark background.
+      drawSelection(),
       history(),
       typingClock,
       keymap.of([
@@ -229,6 +232,10 @@
           cursor: "text",
         },
         ".cm-content": { padding: "14px 18px", userSelect: "text", cursor: "text" },
+        // A 2-pixel cursor in the accent's colour, plain to see in light and dark.
+        ".cm-cursor, .cm-dropCursor": { borderLeft: "2px solid var(--accent-text)", marginLeft: "-1px" },
+        ".cm-selectionBackground": { background: "var(--text-selection-blurred)" },
+        "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground": { background: "var(--text-selection)" },
         ".cm-activeLine": { backgroundColor: readonly ? "transparent" : "var(--active-line)" },
         ".cm-placeholder": { color: "var(--dim)" },
         ".cm-page-marker": { color: "var(--dim)", fontFamily: "-apple-system, system-ui, sans-serif", fontSize: "12px",

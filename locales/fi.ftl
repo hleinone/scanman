@@ -1,27 +1,27 @@
 # Scanmanin käyttöliittymä suomeksi. Puuttuvat tekstit näytetään englanniksi.
 # Sano "sovellus", ei koskaan "appi".
 
-## Sets
+## Documents
 
-sets-title = Asiakirjakokoelmat
-set-new = Uusi kokoelma
-set-new-help = Luo uusi asiakirjakokoelma
-set-new-title = Uusi asiakirjakokoelma
-set-untitled = Nimetön kokoelma
+sets-title = Asiakirjat
+set-new = Uusi asiakirja
+set-new-help = Luo uusi asiakirja
+set-new-title = Uusi asiakirja
+set-untitled = Nimetön asiakirja
 set-name = Nimi
 set-rename = Nimeä uudelleen…
-set-rename-title = Nimeä asiakirjakokoelma uudelleen
-set-delete = Poista kokoelma…
-set-delete-title = Siirretäänkö kokoelma { $name } roskakoriin?
+set-rename-title = Nimeä asiakirja uudelleen
+set-delete = Poista asiakirja…
+set-delete-title = Siirretäänkö asiakirja { $name } roskakoriin?
 set-delete-detail = Sen kansio skannauksineen ja teksteineen siirtyy roskakoriin, josta sen voi vielä palauttaa.
 set-pages = { $count ->
     [one] 1 sivu
    *[other] { $count } sivua
 }
-no-sets = Ei asiakirjakokoelmia
-no-sets-help = Jokainen kokoelma on oma kansionsa yhden asiakirjan skannatuille sivuille.
-no-set-selected = Valitse asiakirjakokoelma
-no-set-selected-help = Valitse kokoelma vasemmalta tai luo uusi.
+no-sets = Ei asiakirjoja
+no-sets-help = Jokainen asiakirja on oma kansionsa skannatuille sivuilleen.
+no-set-selected = Valitse asiakirja
+no-set-selected-help = Valitse asiakirja vasemmalta tai luo uusi.
 
 ## Languages
 
@@ -37,7 +37,7 @@ reading-downloading-language = Ladataan kieltä: { $language }… { $percent } %
 reading-download-failed = Kielen lataus epäonnistui: { $language }. Tarkista internetyhteys.
 manage-languages = Hallitse kieliä…
 languages-title = Kielipaketit
-languages-help = Kielipaketissa on kaikki, mitä Scanman tarvitsee kielen lukemiseen, tunnistamiseen ja oikolukuun. Kokoelmalle voi valita vain ladattuja kieliä, ja Tunnista automaattisesti valitsee niiden joukosta.
+languages-help = Kielipaketissa on kaikki, mitä Scanman tarvitsee kielen lukemiseen, tunnistamiseen ja oikolukuun. Asiakirjalle voi valita vain ladattuja kieliä, ja Tunnista automaattisesti valitsee niiden joukosta.
 language-downloaded = Ladattu
 language-spelling = Oikoluku: { $licence }
 licence-and = ja
@@ -92,7 +92,7 @@ page-remove = Poista sivu
 page-move-first = Siirrä ensimmäiseksi
 page-move-last = Siirrä viimeiseksi
 page-remove-title = Poistetaanko sivu { $number }?
-page-remove-detail = Sen kuva siirtyy roskakoriin, ja sen teksti poistetaan kokoelmasta.
+page-remove-detail = Sen kuva siirtyy roskakoriin, ja sen teksti poistetaan asiakirjasta.
 page-rescan-title = Olet muuttanut sivun { $number } tekstiä. Skannataanko se uudelleen?
 page-rescan-detail = Uusi skannaus luetaan alusta, joten tälle sivulle kirjoittamasi teksti korvataan.
 
@@ -115,7 +115,7 @@ page-area-turn-hint = Käännä vetämällä kulmaa { $key }-näppäin painettun
 page-area-reset-help = Sovita uudelleen tunnistettuun sivuun
 page-area-done-help = Sivun alue valmis (Esc peruu muutokset)
 page-image-alt = Sivun { $number } skannaus
-image-missing-detail = Tämän sivun kuvatiedostoa ei ole kokoelman pages-kansiossa. Sivu ja sen teksti säilyvät. Palauta tiedosto tai skannaa sivu uudelleen.
+image-missing-detail = Tämän sivun kuvatiedostoa ei ole asiakirjan pages-kansiossa. Sivu ja sen teksti säilyvät. Palauta tiedosto tai skannaa sivu uudelleen.
 
 ## Page check
 
@@ -192,10 +192,10 @@ close = Sulje
 error-title = Jokin meni vikaan
 error-on-page = Sivu { $number }: { $message }
 error-library = Kirjaston kansiota ei voitu lukea tai kirjoittaa.
-error-no-set = Kokoelmaa ei enää ole.
+error-no-set = Asiakirjaa ei enää ole.
 error-no-page = Sivua ei enää ole.
-error-set-exists = Tämänniminen kokoelma on jo olemassa.
-error-save = Kokoelmaa ei voitu tallentaa.
+error-set-exists = Tämänniminen asiakirja on jo olemassa.
+error-save = Asiakirjaa ei voitu tallentaa.
 error-scanner-busy = Skannaus on jo käynnissä.
 error-no-scanner = Skanneria ei löytynyt. Tarkista, että skanneri on päällä ja yhdistetty.
 error-scanner-disconnected = Skannerin yhteys katkesi.
@@ -203,7 +203,7 @@ error-scan-failed = Skannaus epäonnistui.
 error-read-failed = Sivua ei voitu lukea.
 error-unsupported-language = Tätä kieltä ei voi lukea.
 error-unsupported-script = Sivu on kirjoitettu kirjaimistolla, jota Scanman ei vielä osaa lukea.
-error-no-detection-models = Kielen tunnistukseen tarvittavat mallit puuttuvat. Valitse kokoelman tekstin kieli itse.
+error-no-detection-models = Kielen tunnistukseen tarvittavat mallit puuttuvat. Valitse asiakirjan tekstin kieli itse.
 error-no-detection-languages = Automaattinen tunnistus tarvitsee ladattuja kieliä. Lataa ne kohdasta Tekstin kieli → Hallitse kieliä…
 error-download-failed = Kielimallia ei voitu ladata. Tarkista internetyhteys ja yritä uudelleen.
 error-image-failed = Sivun kuvaa ei voitu muuttaa.
@@ -452,7 +452,7 @@ menu-hide-others = Kätke muut
 menu-show-all = Näytä kaikki
 menu-quit = Lopeta { $app }
 menu-file = Arkisto
-menu-new-set = Uusi kokoelma…
+menu-new-set = Uusi asiakirja…
 menu-close-window = Sulje ikkuna
 menu-edit = Muokkaa
 menu-undo = Kumoa
@@ -499,7 +499,7 @@ about-all = Kaikki kolmannen osapuolen osat ({ $count })
 ## Importing image files as pages
 
 import-images = Tuo kuvia…
-import-images-help = Lisää kuvatiedostoja sivuiksi kokoelman loppuun (⇧⌘I). Voit myös vetää niitä sivuluetteloon.
+import-images-help = Lisää kuvatiedostoja sivuiksi asiakirjan loppuun (⇧⌘I). Voit myös vetää niitä sivuluetteloon.
 import-images-prompt = Valitse sivuiksi lisättävät kuvat
 import-images-kind = Kuvat
 error-import-unsupported = Näitä tiedostoja ei voi lisätä sivuiksi: { $detail }. PNG-, JPEG-, TIFF- ja HEIC-kuvia voi.
