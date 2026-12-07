@@ -50,7 +50,8 @@ export const ICONS = {
   /** ↔ Fit Width. */
   fitWidth: { stroke: "M1.5 8h13 M4.5 5 1.5 8l3 3 M11.5 5l3 3-3 3" },
   /** ＋▢ Add Image Area. */
-  addArea: { dy: 0.45, stroke: "M6 5.5h8v8H6z M3.5 1v5 M1 3.5h5" },
+  // Lucide image-plus.
+  addArea: { grid: 24, stroke: "M16 5h6 M19 2v6 M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5 M21 15l-3.086-3.086a2 2 0 0 0-2.828 0L6 21 M11 9a2 2 0 1 1-4 0 2 2 0 1 1 4 0z" },
   /** ▢ Page Area. */
   area: { stroke: "M3 2h10v12H3z" },
   /** ⎙ Rescan. */
