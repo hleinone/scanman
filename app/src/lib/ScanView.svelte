@@ -18,7 +18,7 @@
   let {
     src, alt, edges, rect, fit, onrect, onreset, areaEditable = true,
     areas = null, selectedArea = null, onareaselect, onareachange, onareadraw, onarearemove, onareafit,
-    drawing = $bindable(false), drawable = $bindable(false), editing = $bindable(false),
+    drawing = $bindable(false), drawable = $bindable(false),
   }: {
     src: string;
     alt: string;
@@ -44,8 +44,6 @@
     drawing?: boolean;
     /** An area can be drawn now: the page is shown with its areas, not Page Area. */
     drawable?: boolean;
-    /** Page Area is open: the page area is being edited. */
-    editing?: boolean;
   } = $props();
 
   // MARK: Image areas
@@ -108,6 +106,7 @@
   let view = $state({ scale: 1, x: 0, y: 0 });
   /** Follows the box's size until the user pans or zooms. */
   let fitMode = $state<"page" | "width" | null>("page");
+  let editing = $state(false);
 
   // MARK: Pan and zoom
 

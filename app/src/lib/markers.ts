@@ -145,8 +145,9 @@ function decorations(view: EditorView, label: (page: number) => string, help: st
 }
 
 /** Marker lines shown as `label(page)`, `help` their tooltip, kept whole, each with its break
- * toggle (`toggle`, the breaks given by `setBreaks`); `oncursor` hears the page the cursor is in. */
-export function pageMarkers(label: (page: number) => string, help: string, oncursor?: (page: number) => boolean | void, toggle?: BreakToggle): Extension {
+ * toggle (`toggle`, the breaks given by `setBreaks`); `oncursor` hears the page the cursor is
+ * in, at every move and change. */
+export function pageMarkers(label: (page: number) => string, help: string, oncursor?: (page: number) => void, toggle?: BreakToggle): Extension {
   const plugin = ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
@@ -161,22 +162,22 @@ export function pageMarkers(label: (page: number) => string, help: string, oncur
       provide: (p) => EditorView.atomicRanges.of((view) => view.plugin(p)?.decorations ?? Decoration.none),
     },
   );
-  let last = 0;
   return [
     breaksField,
     plugin,
     EditorState.changeFilter.of((tr) => (tr.docChanged ? protectedRanges(tr.startState.doc) : true)),
     EditorView.updateListener.of((u) => {
-      if (!oncursor || !(u.selectionSet || u.docChanged)) return;
-      const doc = u.state.doc;
-      const head = doc.lineAt(u.state.selection.main.head).number;
-      let page = 1;
-      for (let n = head; n >= 1; n--) {
-        const p = pageOfMarkerLine(doc.line(n).text);
-        if (p !== null) { page = p; break; }
-      }
-      // A page not taken (false) is told again with the next move.
-      if (page !== last && oncursor(page) !== false) last = page;
+      // At every move and change, the same page too: the listener decides what's taken.
+      if (oncursor && (u.selectionSet || u.docChanged)) oncursor(pageAt(u.state.doc, u.state.selection.main.head));
     }),
   ];
+}
+
+/** The page (1-based) whose section `pos` is in: after the nearest marker before it. */
+export function pageAt(doc: Text, pos: number): number {
+  for (let n = doc.lineAt(pos).number; n >= 1; n--) {
+    const page = pageOfMarkerLine(doc.line(n).text);
+    if (page !== null) return page;
+  }
+  return 1;
 }

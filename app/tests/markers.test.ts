@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EditorState } from "@codemirror/state";
-import { markerLineOf, pageAtLine, pageMarkers, pageOfMarkerLine, pageSections, setBreaks, withMarkers } from "../src/lib/markers.ts";
+import { markerLineOf, pageAt, pageAtLine, pageMarkers, pageOfMarkerLine, pageSections, setBreaks, withMarkers } from "../src/lib/markers.ts";
 
 const M = "";
 const TEXT = `Hyvä Liisa,\n\nkiitos.\n${M}2\n\nTerveisin\n${M}3\nAino`;
@@ -57,4 +57,13 @@ test("the breaks are given to the markers and replaced", () => {
   let state = EditorState.create({ doc: TEXT, extensions: pageMarkers((n) => `${n}`, "", undefined, { words: () => ({ label: "", help: "" }), toggle: () => {} }) });
   state = state.update({ effects: setBreaks.of([{ continues: true, set: false }, { continues: false, set: true }]) }).state;
   assert.equal(state.doc.toString(), TEXT, "the text stays as it is");
+});
+
+test("the cursor's page, at every move and change", () => {
+  let state = EditorState.create({ doc: TEXT });
+  assert.equal(pageAt(state.doc, 0), 1);
+  assert.equal(pageAt(state.doc, state.doc.line(5).from), 2);
+  assert.equal(pageAt(state.doc, state.doc.length), 3);
+  state = state.update({ selection: { anchor: state.doc.line(6).from } }).state;
+  assert.equal(pageAt(state.doc, state.selection.main.head), 2, "on the line after a marker");
 });

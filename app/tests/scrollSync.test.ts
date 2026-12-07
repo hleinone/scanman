@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { follow, rateLimited, readingLine, scanY } from "../src/lib/scrollSync.ts";
+import { follow, rateLimited, readingLine, scanY, scrolledTo } from "../src/lib/scrollSync.ts";
 
 test("the reading line slides to the edges at the ends", () => {
   assert.equal(readingLine(0, 3000, 600), 0);
@@ -43,4 +43,14 @@ test("the reading line's page and its place on the scan", () => {
   assert.deepEqual(follow(places, top, 120, 200), { page: 2, y: 0 });
   assert.equal(follow(places, top, 200, 200)!.y, 1);
   assert.equal(follow([], top, 0, 200), null);
+});
+
+test("the scrolled text shows pages only the way it's scrolled", () => {
+  assert.equal(scrolledTo(3, 4, 40), 4, "down on to the next page");
+  assert.equal(scrolledTo(3, 2, 40), 3, "down never back to an earlier one");
+  assert.equal(scrolledTo(3, 2, -40), 2, "up back to the one before");
+  assert.equal(scrolledTo(3, 5, -40), 3, "up never on to a later one");
+  assert.equal(scrolledTo(3, 2, 1), 3, "text flowing again, not scrolled");
+  assert.equal(scrolledTo(3, 3, -40), 3);
+  assert.equal(scrolledTo(0, 2, 0), 2, "nothing shown yet");
 });

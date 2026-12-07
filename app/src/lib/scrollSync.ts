@@ -100,3 +100,13 @@ export function follow(places: Place[], top: (line: number) => number | null, at
   knots.push({ x: Math.max(bottom, knots[knots.length - 1].x), y: 1 });
   return { page, y: Math.min(Math.max(scanY(knots, at), 0), 1) };
 }
+
+/** The page the scrolled text shows: `found` (the reading line's, 1-based) only when it lies
+ * the way the text was scrolled (`delta`, in pixels) from `shown`. Scrolling down never goes
+ * back to an earlier page, nor up on to a later one, and a move under `jitter` (text flowing
+ * again) goes nowhere. */
+export function scrolledTo(shown: number, found: number, delta: number, jitter = 2): number {
+  if (found === shown || shown < 1) return found;
+  if (Math.abs(delta) < jitter) return shown;
+  return delta > 0 === found > shown ? found : shown;
+}

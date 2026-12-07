@@ -17,6 +17,7 @@
   import Menu, { type MenuItem } from "./Menu.svelte";
   import { locale, t } from "./i18n";
   import { keyUndo, typingClock } from "./undoing";
+  import { plainClicks } from "./plainClick";
 
   let {
     pageKey, text, empty, onchange, readonly = false, markers, markerHelp = "", oncursor, jump, revision = 0, figures, select, onscroll, ontag,
@@ -32,8 +33,8 @@
     /** The markers' tooltip: what they're for. */
     markerHelp?: string;
     /** The page (marker number) the cursor is in, when it changes. */
-    /** The cursor went into another page's section; false: not taken, told again. */
-    oncursor?: (page: number) => boolean | void;
+    /** The page the cursor is in, at every move and change. */
+    oncursor?: (page: number) => void;
     /** Brings this line (0-based) to the top, with the cursor at its start; `n` tells
      * one request from the next. */
     jump?: { line: number; n: number } | null;
@@ -186,6 +187,7 @@
       drawSelection(),
       history(),
       typingClock,
+      plainClicks(),
       keymap.of([
         // The typing first, then the application's changes (image areas, the whole document).
         { key: "Mod-z", run: (v) => keyUndo(v, false), preventDefault: true },

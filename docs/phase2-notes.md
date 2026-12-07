@@ -1191,3 +1191,17 @@ Hannu: "While editing the page area the selected page should never change while 
   - If an image area is entirely outside the new page area, it stays where it was on the page, so it isn't lost and can still be seen and moved.
 - In both cases the area remembers where it was on the scan (`Figure.on_scan`, in the manifest only while it's needed). Moving the page area back makes it whole again, in its old place. Editing the area by hand forgets that place. Turning the page turns it too.
 - Changes to the page area are still not undoable (Edit ▸ Undo is for the text). Turning the area back restores the image areas, as above.
+
+## Only the user picks the page from the text
+
+Hannu: "If I press 'Kuittaa' or 'Paranna tekoälyllä' on a page, it shouldn't ever switch to a different page. If I'm typing on a certain location in text editor, make sure the page view shows that page. If I move the cursor to a new place in text editor, ensure the page it's in keeps showing until I start scrolling the text view. Even then do not jump into a page opposite of my scrolling direction. Sometimes when I select a page and try to click the cursor into a new location it performs selection."
+
+This replaces the "pinned" rule above: nothing the application does to the text changes the page now, whatever is being edited.
+
+- **Page actions.** Mark Checked, Improve with AI, Read Again, turning, Rescan and adding image areas all change the document text. That used to move the page through the same paths as before: the places coming back, the markers reporting the cursor's page on a text change, and the scroll events from the new text. These never pick a page now.
+- **The cursor.** Typing, or moving the cursor with the keys or a click, shows the page the cursor is in. The markers now report the cursor's page at every move and change, so typing in a section whose page isn't shown brings that page. It stays shown, whatever the text does, until the user scrolls the text again.
+  - Shortcuts (⌘ or Ctrl) are commands, not typing, and don't count as moving the cursor.
+- **Scrolling.** Only the user's own scrolling follows the reading line to another page: a wheel or trackpad, touch, or a press on the scroll bar, within 0.8 s. Scrolling down never goes back to an earlier page, and scrolling up never goes on to a later one (`scrolledTo`). A move of under 2 px is the text flowing again, not scrolling.
+- **Click versus selection.** CodeMirror starts a drag selection at the first movement of the pressed pointer, however small. A trackpad click that moves a pixel or two selected the characters in between. So did a click while the text moved under the pointer, as when the shown page changed with the click and the text was re-laid out. Now a press selects only once the pointer has gone 4 px from where it went down (`plainClick.ts`). Until then it stays a cursor where the press began. Double and triple clicks and Shift-click work as before.
+  - Checked in a test page with made-up text: a 2 px press, and a press while the text scrolled by 200 px, both only place the cursor; a longer drag and a double click still select.
+  - I couldn't reproduce WebKit itself. In Chromium, focusing the editor with its cursor off screen didn't move the text.
