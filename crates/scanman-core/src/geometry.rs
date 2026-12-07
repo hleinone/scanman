@@ -240,6 +240,108 @@ impl Quad {
         Quad::from_points(self.points().map(|p| Point::new(p.x + dx, p.y + dy)))
     }
 
+    /// Brought onto the page (0…1, on a page `w` × `h` pixels), as an image area being turned
+    /// is in the editor (`keptOnPage`) and the page area on its scan (`PageRect::clamped`): a
+    /// rectangle is first cut to the part on the page, along its own sides, then the sides that
+    /// still stick out are pulled in, each by itself, so it keeps its angle and as much of
+    /// itself as fits; any other shape is shrunk around its middle (or the middle of its part
+    /// on the page). None when no part of it is on the page.
+    pub fn kept_on_page(&self, w: f64, h: f64) -> Option<Quad> {
+        let on = |p: &Point| (-1e-9..=1.0 + 1e-9).contains(&p.x) && (-1e-9..=1.0 + 1e-9).contains(&p.y);
+        if self.points().iter().all(on) {
+            return Some(*self);
+        }
+        let p = self.points().map(|p| Point::new(p.x * w, p.y * h));
+        // What of it lies on the page; nothing (or a sliver) is nothing to keep.
+        let inside = clipped_to(&p, w, h);
+        if inside.len() < 3 || polygon_area(&inside) < 1.0 {
+            return None;
+        }
+        let middle = |q: &[Point]| {
+            let n = q.len() as f64;
+            Point::new(q.iter().map(|p| p.x).sum::<f64>() / n, q.iter().map(|p| p.y).sum::<f64>() / n)
+        };
+        let mut c = middle(&p);
+        if !(0.0..=w).contains(&c.x) || !(0.0..=h).contains(&c.y) {
+            c = middle(&inside);
+        }
+        let share = |q: Point| Point::new((q.x / w).clamp(0.0, 1.0), (q.y / h).clamp(0.0, 1.0));
+        let e0 = Point::new(p[1].x - p[0].x, p[1].y - p[0].y);
+        let e1 = Point::new(p[2].x - p[1].x, p[2].y - p[1].y);
+        let (sw, sh) = (e0.x.hypot(e0.y), e1.x.hypot(e1.y));
+        let rectangle = sw > 1e-9
+            && sh > 1e-9
+            && (e0.x * e1.x + e0.y * e1.y).abs() < 1e-6 * sw * sh
+            && (p[0].x + e1.x - p[3].x).hypot(p[0].y + e1.y - p[3].y) < 1e-6 * (sw + sh);
+        if rectangle {
+            let (u, v) = (Point::new(e0.x / sw, e0.y / sw), Point::new(e1.x / sh, e1.y / sh));
+            // Distances from the middle to the left, right, top and bottom sides, first cut to
+            // the part on the page (measured along the area's own sides).
+            let along = |q: &Point, a: Point| (q.x - c.x) * a.x + (q.y - c.y) * a.y;
+            let own = middle(&p);
+            let span = |a: Point, half: f64| {
+                let (lo, hi) = inside
+                    .iter()
+                    .map(|q| along(q, a))
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), t| (lo.min(t), hi.max(t)));
+                (lo.max(along(&own, a) - half), hi.min(along(&own, a) + half))
+            };
+            let ((ul, uh), (vl, vh)) = (span(u, sw / 2.0), span(v, sh / 2.0));
+            let c = Point::new(
+                c.x + u.x * (ul + uh) / 2.0 + v.x * (vl + vh) / 2.0,
+                c.y + u.y * (ul + uh) / 2.0 + v.y * (vl + vh) / 2.0,
+            );
+            let mut d = [(uh - ul) / 2.0, (uh - ul) / 2.0, (vh - vl) / 2.0, (vh - vl) / 2.0];
+            let corners = [(0, 2), (1, 2), (1, 3), (0, 3)];
+            let corner = |d: &[f64; 4], (a, b): (usize, usize)| {
+                let (i, j) = (if a == 0 { -d[0] } else { d[1] }, if b == 2 { -d[2] } else { d[3] });
+                Point::new(c.x + u.x * i + v.x * j, c.y + u.y * i + v.y * j)
+            };
+            for _ in 0..8 {
+                let mut moved = false;
+                for (a, b) in corners {
+                    let k = corner(&d, (a, b));
+                    for (out, along_u, along_v) in [((-k.x).max(k.x - w), u.x, v.x), ((-k.y).max(k.y - h), u.y, v.y)] {
+                        if out <= 1e-9 {
+                            continue;
+                        }
+                        // The side the corner moves most along goes in; what it can't take, the other.
+                        let order = if along_u.abs() >= along_v.abs() {
+                            [(a, along_u), (b, along_v)]
+                        } else {
+                            [(b, along_v), (a, along_u)]
+                        };
+                        let mut left = out;
+                        for (side, along) in order {
+                            if along.abs() < 1e-9 || left <= 1e-9 {
+                                continue;
+                            }
+                            let by = (left / along.abs()).min((d[side] - 0.5).max(0.0));
+                            d[side] -= by;
+                            left -= by * along.abs();
+                        }
+                        moved = true;
+                    }
+                }
+                if !moved {
+                    break;
+                }
+            }
+            return Some(Quad::from_points(corners.map(|k| share(corner(&d, k)))));
+        }
+        let room = |from: f64, by: f64, end: f64| {
+            if by > 1e-9 {
+                (end - from) / by
+            } else if by < -1e-9 {
+                -from / by
+            } else {
+                f64::INFINITY
+            }
+        };
+        let k = p.iter().map(|q| room(c.x, q.x - c.x, w).min(room(c.y, q.y - c.y, h))).fold(1.0_f64, f64::min).max(0.0);
+        Some(Quad::from_points(p.map(|q| share(Point::new(c.x + (q.x - c.x) * k, c.y + (q.y - c.y) * k)))))
+    }
+
     /// The same area after the page is turned a quarter turn; corners keep their roles.
     pub fn rotated(&self, clockwise: bool) -> Quad {
         if clockwise {
@@ -344,6 +446,30 @@ impl PageRect {
         Quad::from_points(self.corners(w, h).map(|p| Point::new(p.x / w, p.y / h)))
     }
 
+    /// `quad` on the page (shares of the page) as it lies on the `w` × `h` scan (shares of the
+    /// scan).
+    pub fn to_scan(&self, quad: &Quad, w: f64, h: f64) -> Quad {
+        let (u, v) = self.axes();
+        let origin = self.corners(w, h)[0];
+        let (pw, ph) = self.size_px(w, h);
+        Quad::from_points(quad.points().map(|p| {
+            let (a, b) = (p.x * pw, p.y * ph);
+            Point::new((origin.x + u.x * a + v.x * b) / w, (origin.y + u.y * a + v.y * b) / h)
+        }))
+    }
+
+    /// `quad` on the `w` × `h` scan (shares of the scan) as it lies on this page (shares of
+    /// the page; outside it, beyond 0…1).
+    pub fn to_page(&self, quad: &Quad, w: f64, h: f64) -> Quad {
+        let (u, v) = self.axes();
+        let origin = self.corners(w, h)[0];
+        let (pw, ph) = self.size_px(w, h);
+        Quad::from_points(quad.points().map(|p| {
+            let d = Point::new(p.x * w - origin.x, p.y * h - origin.y);
+            Point::new((d.x * u.x + d.y * u.y) / pw, (d.x * v.x + d.y * v.y) / ph)
+        }))
+    }
+
     /// Kept inside a `w` × `h` scan: the centre is moved in, then any side whose corners stick
     /// out is pulled in, and it stays at least `MIN_SIDE` of the shorter side.
     pub fn clamped(&self, w: f64, h: f64) -> PageRect {
@@ -399,6 +525,30 @@ impl PageRect {
 }
 
 /// Area of a polygon (shoelace formula).
+/// The polygon `p` (pixels) cut to the `w` × `h` image (Sutherland–Hodgman).
+fn clipped_to(p: &[Point], w: f64, h: f64) -> Vec<Point> {
+    let mut out = p.to_vec();
+    let edges: [fn(&Point, f64, f64) -> f64; 4] = [|q, _, _| q.x, |q, w, _| w - q.x, |q, _, _| q.y, |q, _, h| h - q.y];
+    for inside in edges {
+        let input = std::mem::take(&mut out);
+        if input.is_empty() {
+            break;
+        }
+        for (i, a) in input.iter().enumerate() {
+            let b = &input[(i + 1) % input.len()];
+            let (da, db) = (inside(a, w, h), inside(b, w, h));
+            if da >= 0.0 {
+                out.push(*a);
+            }
+            if (da >= 0.0) != (db >= 0.0) {
+                let t = da / (da - db);
+                out.push(Point::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
+            }
+        }
+    }
+    out
+}
+
 pub fn polygon_area(polygon: &[Point]) -> f64 {
     if polygon.len() < 3 {
         return 0.0;
@@ -414,6 +564,31 @@ pub fn polygon_area(polygon: &[Point]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_quad_goes_to_the_scan_and_back_on_a_turned_page() {
+        let page = PageRect { x: 0.45, y: 0.55, width: 0.5, height: 0.6, angle: 7.0 };
+        let quad = Quad::from_rect(Rect::new(0.1, 0.2, 0.3, 0.25));
+        let back = page.to_page(&page.to_scan(&quad, 1000.0, 1400.0), 1000.0, 1400.0);
+        for (a, b) in back.points().iter().zip(quad.points()) {
+            assert!((a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9, "{back:?}");
+        }
+        let corners = PageRect::FULL.to_scan(&Quad::from_rect(Rect::FULL), 1000.0, 1400.0);
+        assert_eq!(corners.bounding_box(), Rect::FULL);
+    }
+
+    #[test]
+    fn an_area_is_kept_on_the_page_by_pulling_in_its_sides() {
+        // Sticks out on the right of a 500 × 200 page: only the right side moves.
+        let kept = Quad::from_rect(Rect::new(0.8, 0.2, 0.4, 0.5)).kept_on_page(500.0, 200.0).unwrap();
+        let r = kept.bounding_box();
+        assert!((r.x - 0.8).abs() < 1e-9 && (r.max_x() - 1.0).abs() < 1e-9 && (r.height - 0.5).abs() < 1e-9, "{r:?}");
+        // Already on the page: unchanged.
+        let inside = Quad::from_rect(Rect::new(0.1, 0.1, 0.2, 0.2));
+        assert_eq!(inside.kept_on_page(500.0, 200.0), Some(inside));
+        // Its middle is off the page: nothing to keep.
+        assert!(Quad::from_rect(Rect::new(1.1, 0.2, 0.3, 0.3)).kept_on_page(500.0, 200.0).is_none());
+    }
 
     #[test]
     fn a_rectangle_is_kept_inside_the_image() {

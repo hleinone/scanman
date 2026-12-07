@@ -93,6 +93,7 @@ impl DocumentSet {
         self.update_page(id, |p| {
             if let Some(f) = p.figures.iter_mut().find(|f| f.id == figure) {
                 f.quad = quad;
+                f.on_scan = None;
             }
         })?;
         self.drop_recognized_text_inside_areas(index);

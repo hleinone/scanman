@@ -875,8 +875,10 @@ impl App {
     /// "Reset to detected": forgets the page's rectangle and reads the page again, which fits
     /// it anew.
     pub fn reset_page_rect(&self, set: &str, page: Uuid) -> AppResult<()> {
+        let source = self.page_image(set, page)?;
+        let size = scanman_image::dimensions(&source).map_err(|e| AppError::new(ErrorCode::ImageFailed, e))?;
         let mut state = self.lock();
-        state.set_mut(set)?.reset_crop(page)?;
+        state.set_mut(set)?.reset_crop(page, size)?;
         self.read_again(state, set, page);
         Ok(())
     }
@@ -1073,6 +1075,7 @@ impl App {
                 Ok(ReadPage { reading, measurements, fitted, figures, rows }) => {
                     let check = page_check::evaluate(&measurements);
                     let set = state.set_mut(&job.set).expect("found above");
+                    let before = set.page(job.page).map(scanman_core::model::Page::page_rect);
                     _ = set.update_page(job.page, |p| {
                         p.check = Some(check);
                         p.ocr_lines = Some(reading.lines);
@@ -1081,6 +1084,14 @@ impl App {
                             p.fitted = fitted;
                         }
                     });
+                    // Fitted anew: the image areas stay where they are on the scan.
+                    if let Some(before) = before
+                        && set.page(job.page).is_some_and(|p| p.page_rect() != before)
+                        && let Some(path) = set.page(job.page).map(|p| set.image_path(p))
+                        && let Ok(size) = scanman_image::dimensions(&path)
+                    {
+                        _ = set.keep_figures_on_scan(job.page, before, size);
+                    }
                     if !figures.is_empty()
                         && let Err(e) = set.add_detected_figures(job.page, &figures, &rows)
                     {

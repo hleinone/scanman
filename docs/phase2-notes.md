@@ -1169,3 +1169,25 @@ Hannu: "Text editor highlight is bit weird."
 - **Page markers.** The selection layer is drawn over the lines (see-through, with no pointer events) instead of under them. The page marker lines have a background of their own, so a selection across a page break is now continuous over the marker.
 - No Markdown line decoration has a background or padding of its own. Headings and emphasis are marks, so they don't shift the selection.
 - Checked with made-up Finnish text: a heading, a wrapped blockquote, list items and a page marker, in light and dark.
+
+## The page stays put while it's edited
+
+Hannu: "While editing the page area the selected page should never change while on it. … Only selecting another page on the page sidebar or scrolling on Markdown should trigger a page change then."
+
+- **Cause.** Saving a page area reads the page again, so the document's text changes. Then three things moved the page without the user doing anything:
+  - The places of the text on the scans were asked for again, and the scan followed the text's reading line (`refreshPlaces` → `syncScan` → `cursorPage`). After the text reflowed, that line could be in another page's section.
+  - The page markers report the cursor's page on every text change, not only when the cursor moves, and the reloaded text could put the cursor in another section.
+  - The text's own scroll events, from the reload, ran the same following as the user's scrolling.
+- **Pinned.** The page is now pinned while Page Area is open, an image area is selected, or one is being drawn. While it's pinned:
+  - The page changes only by choosing one in the page list, or by the user scrolling, clicking or typing in the text. That means a wheel, key, touch or pointer in the text in the last 0.8 s, or a pointer held there.
+  - Text changes the application makes, and the places coming back, don't move it.
+  - A cursor move to another page, or onto an image tag, that isn't taken is reported again on the next move. So clicking there afterwards still works.
+- **Changing the page.** When another page is chosen, a page-area edit still waiting to be saved (a turn typed in) is saved for the page it was made on, and Page Area closes. Before this, a wait that ended after the switch could have saved it to the new page. An image area of the old page is deselected, as before.
+
+## Image areas stay on the scan when the page area changes
+
+- An image area keeps its place on the scan when the page area is set by hand, reset, or fitted when the page is read. It moves on the page instead.
+  - If the new page area cuts an image area, it's clipped. A rectangle is cut along its own sides to the part on the page, then pulled in like an image area being turned (`Quad::kept_on_page`). Any other shape shrinks around its middle.
+  - If an image area is entirely outside the new page area, it stays where it was on the page, so it isn't lost and can still be seen and moved.
+- In both cases the area remembers where it was on the scan (`Figure.on_scan`, in the manifest only while it's needed). Moving the page area back makes it whole again, in its old place. Editing the area by hand forgets that place. Turning the page turns it too.
+- Changes to the page area are still not undoable (Edit ▸ Undo is for the text). Turning the area back restores the image areas, as above.

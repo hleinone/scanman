@@ -32,7 +32,8 @@
     /** The markers' tooltip: what they're for. */
     markerHelp?: string;
     /** The page (marker number) the cursor is in, when it changes. */
-    oncursor?: (page: number) => void;
+    /** The cursor went into another page's section; false: not taken, told again. */
+    oncursor?: (page: number) => boolean | void;
     /** Brings this line (0-based) to the top, with the cursor at its start; `n` tells
      * one request from the next. */
     jump?: { line: number; n: number } | null;
@@ -45,7 +46,8 @@
     /** The text was scrolled (or resized). */
     onscroll?: () => void;
     /** The image tag on the cursor's line (its area's id), when the cursor moves to another. */
-    ontag?: (id: string | null) => void;
+    /** The cursor went onto an image tag or off one; false: not taken, told again. */
+    ontag?: (id: string | null) => boolean | void;
     /** Underlines misspelled words; a right-click on one offers corrections. */
     spelling?: Speller;
     /** The breaks before the pages (`[i]` before page `i + 2`), shown on the markers. */
@@ -219,7 +221,7 @@
         if (u.selectionSet && ontag) {
           const line = u.state.doc.lineAt(u.state.selection.main.head).text;
           const id = figureIdInLine(line);
-          if (id !== cursorTag) { cursorTag = id; ontag(id); }
+          if (id !== cursorTag && ontag(id) !== false) cursorTag = id;
         }
       }),
       EditorView.theme({

@@ -146,7 +146,7 @@ function decorations(view: EditorView, label: (page: number) => string, help: st
 
 /** Marker lines shown as `label(page)`, `help` their tooltip, kept whole, each with its break
  * toggle (`toggle`, the breaks given by `setBreaks`); `oncursor` hears the page the cursor is in. */
-export function pageMarkers(label: (page: number) => string, help: string, oncursor?: (page: number) => void, toggle?: BreakToggle): Extension {
+export function pageMarkers(label: (page: number) => string, help: string, oncursor?: (page: number) => boolean | void, toggle?: BreakToggle): Extension {
   const plugin = ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
@@ -175,7 +175,8 @@ export function pageMarkers(label: (page: number) => string, help: string, oncur
         const p = pageOfMarkerLine(doc.line(n).text);
         if (p !== null) { page = p; break; }
       }
-      if (page !== last) { last = page; oncursor(page); }
+      // A page not taken (false) is told again with the next move.
+      if (page !== last && oncursor(page) !== false) last = page;
     }),
   ];
 }

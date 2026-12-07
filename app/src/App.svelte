@@ -2,7 +2,7 @@
   // The window: sets on the left, the chosen set's pages next to them, and the chosen page's
   // scan, check and text. All state lives in the application; this asks for its view models
   // again whenever an event says something changed.
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import Icon, { isIconName } from "./lib/Icon.svelte";
   import { listen } from "@tauri-apps/api/event";
   import { getCurrentWebview, type DragDropEvent } from "@tauri-apps/api/webview";
@@ -125,6 +125,11 @@
   let followed: string | null = null;
   /** Until then the text was scrolled to a page chosen in the list: the scan doesn't follow. */
   let heldUntil = 0;
+  /** When the user last scrolled, clicked or typed in the text, and whether a pointer is down
+   * there: only that moves to another page while something on the shown page is edited. */
+  let textInputAt = -Infinity, textPointer = false;
+  const byUser = () => textPointer || performance.now() - textInputAt < 800;
+  const textInput = () => { textInputAt = performance.now(); };
   let documentEditor = $state<TextEditor>();
   let preview = $state<Preview>();
   /** The document shown as exported (the text stays open underneath), and from which page. */
@@ -257,6 +262,13 @@
 
   /** The image area selected: on the scan, by the text cursor on its tag, or in the preview. */
   let selectedArea = $state<string | null>(null);
+  /** Page Area is open on the shown page. */
+  let pageAreaEditing = $state(false);
+  /** Something on the shown page is being edited (its page area, or an image area selected or
+   * being drawn): the page stays until the user chooses another in the list or scrolls the
+   * text to one. Changes the application makes to the text (a page read again, a reload)
+   * don't move it. */
+  const pinned = $derived(pageAreaEditing || selectedArea !== null || pageDrawing);
   /** A tag in the text without an area, the cursor on it: the next area drawn gets its id. */
   let waitingTag: string | null = null;
 
@@ -270,13 +282,15 @@
 
   /** The text cursor went onto an image tag (or off one): its area is selected and its page
    * shown; a tag without an area waits for one to be drawn on the scan. */
-  function tagAtCursor(id: string | null) {
+  function tagAtCursor(id: string | null): boolean {
+    if (pinned && !byUser()) return false;
     const page = id ? areaPage(id) : null;
     waitingTag = id && !page ? id : null;
     if (waitingTag) scanView()?.startDrawing();
     else scanView()?.cancelDrawing();
     selectedArea = page ? id : null;
     if (page && page !== selected) showPage(page);
+    return true;
   }
 
   /** The page area `id` is on. */
@@ -311,7 +325,7 @@
     placesTimer = setTimeout(async () => {
       try {
         const found = await api.scanPlaces(set, docText);
-        if (doc?.set === set) { places = found; syncScan(); }
+        if (doc?.set === set) { places = found; if (!pinned) syncScan(); }
       } catch {
         places = [];
       }
@@ -324,6 +338,7 @@
   function syncScan() {
     const source = documentEditor;
     if (showPreview || !doc || !source || !places.length || performance.now() < heldUntil) return;
+    if (pinned && !byUser()) return;
     const { top, height, visible } = source.scrollState();
     const at = readingLine(top, height, visible);
     const found = follow(places, (line) => source.lineTop(line), top + at * visible, height);
@@ -361,6 +376,14 @@
     scrollToPage(number);
   }
 
+  /** The text cursor went into marker `number`'s section: the scan shows that page, unless
+   * the application moved it while something on the shown page is edited. */
+  function textCursorPage(number: number): boolean {
+    if (pinned && !byUser()) return false;
+    cursorPage(number);
+    return true;
+  }
+
   /** The cursor (or the reading line) went into marker `number`'s section: the scan shows
    * that page. */
   function cursorPage(number: number) {
@@ -370,6 +393,13 @@
     selected = id;
     extra = [];
   }
+
+  $effect(() => {
+    // Another page chosen: an edit of the page area still waiting to be saved is saved for
+    // the page it was made on, and Page Area closes.
+    void selected;
+    untrack(() => pageScan?.finishEditing());
+  });
 
   $effect(() => {
     // A page chosen in the list: the text goes to its place.
@@ -865,7 +895,7 @@
   </button>
 {/snippet}
 
-<svelte:window onkeydown={key} onfocusin={() => focusChanged++} onfocusout={() => focusChanged++} onkeyup={() => focusChanged++} />
+<svelte:window onpointerup={() => { if (textPointer) { textPointer = false; textInput(); } }} onpointercancel={() => (textPointer = false)} onkeydown={key} onfocusin={() => focusChanged++} onfocusout={() => focusChanged++} onkeyup={() => focusChanged++} />
 
 <div class="window">
   <Sidebar {sets} selected={current?.id ?? null} {reading}
@@ -951,7 +981,7 @@
               {#if detail.status.kind === "imageMissing"}
                 <div class="placeholder"><p class="muted">{t("image-missing-detail")}</p></div>
               {:else}
-                <ScanView bind:this={pageScan} bind:drawing={pageDrawing} bind:drawable={pageDrawable} src={pageImageUrl(detail.set, detail.id, detail.version)} alt={t("page-image-alt", { number: detail.number })}
+                <ScanView bind:this={pageScan} bind:drawing={pageDrawing} bind:drawable={pageDrawable} bind:editing={pageAreaEditing} src={pageImageUrl(detail.set, detail.id, detail.version)} alt={t("page-image-alt", { number: detail.number })}
                   edges={detail.edges} rect={detail.rect} fit={detail.fit}
                   areas={detail.areas} {selectedArea} onareaselect={(id) => (selectedArea = id)} onareadraw={areaDrawn}
                   onareachange={(id, quad) => run(() => api.updateFigure(detail!.set, detail!.id, id, quad))}
@@ -987,10 +1017,11 @@
                   onpage={cursorPage} onfigure={(id) => tagAtCursor(id)} />
               {/if}
               {#if doc && doc.set === current.id}
-                <div class="editor-holder" class:hidden={showPreview}>
+                <div class="editor-holder" class:hidden={showPreview} onwheelcapture={textInput} onkeydowncapture={textInput}
+                  ontouchmovecapture={textInput} onpointerdowncapture={() => { textInput(); textPointer = true; }}>
                 <TextEditor bind:this={documentEditor} pageKey={`document/${doc.set}`} text={doc.view.text} empty={t("document-empty")} live
                   figures={doc.view.figures.map((f) => f.id)} breaks={doc.view.breaks} {breakToggle}
-                  markers={(number) => t("document-page-marker", { number })} markerHelp={t("document-markers-help")} oncursor={cursorPage} ontag={tagAtCursor}
+                  markers={(number) => t("document-page-marker", { number })} markerHelp={t("document-markers-help")} oncursor={textCursorPage} ontag={tagAtCursor}
                   revision={docRevision} spelling={speller(doc.set, null)}
                   onscroll={() => { if (!showPreview) syncScan(); }}
                   onchange={typed} />

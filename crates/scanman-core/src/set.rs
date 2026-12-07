@@ -273,25 +273,63 @@ impl DocumentSet {
         let index = self.index(id).ok_or(Error::NoPage(id))?;
         let page = &mut self.manifest.pages[index];
         let crop = crop.clamped(f64::from(size.0), f64::from(size.1));
-        if page.page_rect() == crop {
+        let before = page.page_rect();
+        if before == crop {
             return Ok(false);
         }
         page.crop = Some(crop);
         // Its warnings were for the old area; the new ones come with the next reading.
         page.check = None;
+        self.keep_figures_on_scan(id, before, size)?;
         self.save()?;
         Ok(true)
     }
 
     /// Forgets the hand-set and the fitted rectangle (and the check made with them), so the
     /// next reading fits it again.
-    pub fn reset_crop(&mut self, id: Uuid) -> Result<()> {
+    pub fn reset_crop(&mut self, id: Uuid, size: (u32, u32)) -> Result<()> {
         let index = self.index(id).ok_or(Error::NoPage(id))?;
         let page = &mut self.manifest.pages[index];
+        let before = page.page_rect();
         page.crop = None;
         page.fitted = None;
         page.check = None;
+        self.keep_figures_on_scan(id, before, size)?;
         self.save()
+    }
+
+    /// Page `id`'s area on its `size` scan moved from `before` to where it is now (set by
+    /// hand, reset or fitted when read): its image areas stay where they are on the scan.
+    /// One the new area cuts is pulled in, as when it's turned in the editor; one whose
+    /// middle is off the page, or too little of which is left, keeps its place on the page.
+    /// Each remembers its place on the scan (`Figure::on_scan`) while it isn't all there, so
+    /// moving the area back brings it back whole. Not saved.
+    pub fn keep_figures_on_scan(&mut self, id: Uuid, before: PageRect, size: (u32, u32)) -> Result<()> {
+        let index = self.index(id).ok_or(Error::NoPage(id))?;
+        let page = &mut self.manifest.pages[index];
+        let after = page.page_rect();
+        let (w, h) = (f64::from(size.0), f64::from(size.1));
+        if before == after || w <= 0.0 || h <= 0.0 {
+            return Ok(());
+        }
+        let (pw, ph) = after.size_px(w, h);
+        for figure in page.figures.iter_mut().chain(page.dismissed_figures.iter_mut()) {
+            let scan = figure.on_scan.unwrap_or_else(|| before.to_scan(&figure.quad, w, h));
+            let exact = after.to_page(&scan, w, h);
+            match exact.kept_on_page(pw, ph).filter(crate::figures::is_usable) {
+                Some(quad) => {
+                    let whole = quad
+                        .points()
+                        .iter()
+                        .zip(exact.points())
+                        .all(|(a, b)| (a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9);
+                    figure.quad = quad;
+                    figure.on_scan = (!whole).then_some(scan);
+                }
+                None => figure.on_scan = Some(scan),
+            }
+        }
+        Ok(())
     }
 
     /// Moves the pages at `from` (indices) to before index `to`, as a list's drag does.
@@ -610,12 +648,55 @@ pub(crate) mod tests {
         assert_eq!(f.open("T").page(id).unwrap().crop, Some(kept));
         set.update_page(id, |p| p.fitted = Some(FittedRect { rect: PageRect::FULL, method: FitMethod::Whole }))
             .unwrap();
-        set.reset_crop(id).unwrap();
+        set.reset_crop(id, size).unwrap();
         let page = set.page(id).unwrap();
         assert!(page.crop.is_none() && page.fitted.is_none(), "fitted again when read");
         set.set_crop(id, wanted, size).unwrap();
         set.replace_image(id, &f.scan("uusi.png"), Transfer::Move).unwrap();
         assert_eq!(set.page(id).unwrap().crop, None, "a rescan starts over");
+    }
+
+    #[test]
+    fn image_areas_keep_their_place_on_the_scan_when_the_page_area_moves() {
+        let f = Fixture::new();
+        let mut set = f.open("T");
+        let id = set.add_page(&f.scan("a.png"), Transfer::Move).unwrap();
+        let size = (1000, 1400);
+        let whole = Quad::from_rect(Rect::new(0.6, 0.2, 0.3, 0.1));
+        set.update_page(id, |p| p.figures = vec![Figure::new("kuva01", whole, FigureSource::User)]).unwrap();
+        let near = |a: Rect, b: Rect| {
+            (a.x - b.x).abs() < 1e-9
+                && (a.y - b.y).abs() < 1e-9
+                && (a.width - b.width).abs() < 1e-9
+                && (a.height - b.height).abs() < 1e-9
+        };
+        // The page area now covers the scan's 0.1…0.7 across: the image area is cut at the right edge.
+        set.set_crop(id, PageRect { x: 0.4, y: 0.5, width: 0.6, height: 1.0, angle: 0.0 }, size).unwrap();
+        let figure = &set.page(id).unwrap().figures[0];
+        assert!(near(figure.rect(), Rect::new(0.5 / 0.6, 0.2, 0.1 / 0.6, 0.1)), "{:?}", figure.rect());
+        assert!(figure.on_scan.is_some(), "the cut-off part is remembered");
+        // Back to the whole scan: the area is whole again where it was.
+        set.set_crop(id, PageRect::FULL, size).unwrap();
+        let figure = &set.page(id).unwrap().figures[0];
+        assert!(near(figure.rect(), whole.bounding_box()), "{:?}", figure.rect());
+        assert!(figure.on_scan.is_none());
+        // A page area that leaves the image area out entirely keeps it where it was on the page.
+        set.set_crop(id, PageRect { x: 0.25, y: 0.5, width: 0.5, height: 1.0, angle: 0.0 }, size).unwrap();
+        let figure = &set.page(id).unwrap().figures[0];
+        assert_eq!(figure.quad, whole);
+        assert!(figure.on_scan.is_some());
+        set.reset_crop(id, size).unwrap();
+        let figure = &set.page(id).unwrap().figures[0];
+        assert!(near(figure.rect(), whole.bounding_box()) && figure.on_scan.is_none());
+        // Moving the page area moves the area the other way on the page, keeping it on the scan.
+        set.set_crop(id, PageRect { x: 0.6, y: 0.5, width: 0.8, height: 1.0, angle: 0.0 }, size).unwrap();
+        let figure = &set.page(id).unwrap().figures[0];
+        assert!(near(figure.rect(), Rect::new(0.4 / 0.8, 0.2, 0.3 / 0.8, 0.1)), "{:?}", figure.rect());
+        assert!(figure.on_scan.is_none());
+        // Editing the area forgets the remembered place.
+        set.set_crop(id, PageRect { x: 0.4, y: 0.5, width: 0.6, height: 1.0, angle: 0.0 }, size).unwrap();
+        set.update_figure(id, "kuva01", Quad::from_rect(Rect::new(0.1, 0.1, 0.2, 0.2))).unwrap();
+        assert!(set.page(id).unwrap().figures[0].on_scan.is_none());
     }
 
     #[test]

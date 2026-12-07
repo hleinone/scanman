@@ -157,6 +157,11 @@ pub struct Figure {
     pub source: FigureSource,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caption: Option<String>,
+    /// Where it lies on the scan (shares of the scan), kept while the page's area moves and
+    /// `quad` is only the part of it on the page, or its old place there: moving the area
+    /// back brings it back whole (`DocumentSet::keep_figures_on_scan`). None: `quad` is all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_scan: Option<Quad>,
 }
 
 impl Figure {
@@ -164,7 +169,7 @@ impl Figure {
     pub const ID_CHARACTERS: &[u8] = b"abcdefghijkmnpqrstuvwxyz23456789";
 
     pub fn new(id: impl Into<String>, quad: Quad, source: FigureSource) -> Self {
-        Self { id: id.into(), quad, source, caption: None }
+        Self { id: id.into(), quad, source, caption: None, on_scan: None }
     }
 
     pub fn rect(&self) -> Rect {
@@ -187,7 +192,11 @@ impl Figure {
 
     /// The same area after the page is turned a quarter turn.
     pub fn rotated(&self, clockwise: bool) -> Figure {
-        Figure { quad: self.quad.rotated(clockwise), ..self.clone() }
+        Figure {
+            quad: self.quad.rotated(clockwise),
+            on_scan: self.on_scan.map(|q| q.rotated(clockwise)),
+            ..self.clone()
+        }
     }
 }
 
