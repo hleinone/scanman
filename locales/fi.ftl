@@ -501,6 +501,10 @@ error-export-failed = Vientiä ei voitu kirjoittaa: { $detail }
 settings-general = Yleiset
 settings-ui-language = Sovelluksen kieli
 settings-ui-language-system = Järjestelmän kieli
+settings-appearance = Ulkoasu
+settings-appearance-system = Järjestelmä
+settings-appearance-light = Vaalea
+settings-appearance-dark = Tumma
 settings-language-packs-help = Lataa kielet, joilla asiakirjasi on kirjoitettu, tai poista ne, joita et enää tarvitse.
 
 ## Menu bar ({ $app } is the application's name)

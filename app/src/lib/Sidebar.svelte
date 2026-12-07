@@ -80,17 +80,17 @@
   aside { display: flex; flex-direction: column; height: 100%; background: var(--sidebar); border-right: 1px solid var(--line); }
   header { display: flex; align-items: center; justify-content: space-between; padding: 14px 10px 8px 16px; }
   h1 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0; font-weight: 600; }
-  .add { font-size: 16px; line-height: 1; color: var(--accent); }
+  .add { font-size: 16px; line-height: 1; color: var(--accent-text); }
   nav { flex: 1; overflow-y: auto; padding: 0 8px; }
   .set { display: flex; width: 100%; align-items: center; gap: 6px; border: none; background: transparent; border-radius: 6px; padding: 6px 8px; text-align: left; }
-  .set:hover:not(.selected) { background: rgba(0, 0, 0, 0.05); }
+  .set:hover:not(.selected) { background: var(--hover-tint); }
   .set.selected { background: var(--accent); color: white; }
   .name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
   .count { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
   .selected .count { color: rgba(255, 255, 255, 0.8); }
   .more { opacity: 0; padding: 0 4px; border-radius: 4px; }
   .set:hover .more, .set.selected .more { opacity: 0.8; }
-  .more:hover { background: rgba(0, 0, 0, 0.1); }
+  .more:hover { background: var(--hover-tint); }
   .empty { padding: 12px 8px; line-height: 1.4; }
   .empty p { margin: 0 0 8px; }
   footer { border-top: 1px solid var(--line); padding: 10px 14px 12px; display: grid; gap: 10px; }

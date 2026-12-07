@@ -248,14 +248,14 @@ export function markdownStyle(figures: ReadonlySet<string> | undefined, help: Ta
       { decorations: (v) => v.decorations },
     ),
     EditorView.baseTheme({
-      ".cm-md-heading": { fontWeight: "700", color: "#0b7285" },
+      ".cm-md-heading": { fontWeight: "700", color: "var(--heading)" },
       ".cm-md-em": { fontStyle: "italic" },
       ".cm-md-strong": { fontWeight: "700" },
       ".cm-md-underline": { textDecoration: "underline", textUnderlineOffset: "2px" },
       ".cm-md-strike": { textDecoration: "line-through" },
-      ".cm-md-heading .cm-md-dim, .cm-md-dim": { color: "#8e8e93", fontWeight: "400" },
-      ".cm-md-missing": { color: "#d70015", textDecoration: "underline dotted", textUnderlineOffset: "3px" },
-      ".cm-md-uncaptioned": { color: "#b25000", textDecoration: "underline dotted", textUnderlineOffset: "3px" },
+      ".cm-md-heading .cm-md-dim, .cm-md-dim": { color: "var(--dim)", fontWeight: "400" },
+      ".cm-md-missing": { color: "var(--missing)", textDecoration: "underline dotted", textUnderlineOffset: "3px" },
+      ".cm-md-uncaptioned": { color: "var(--warning-text)", textDecoration: "underline dotted", textUnderlineOffset: "3px" },
     }),
   ];
 }

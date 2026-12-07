@@ -1036,3 +1036,10 @@ with AI writes italics); a `*` with spaces on both sides, between digits or esca
 - Turning the preview on used to remove Find and the unknown-word count from the bar. The bar then had room again and swapped the icon for the word "Preview". Now they're hidden in place (invisible and inert), so the bar packs the same way in both states.
 - Compare with AI keeps one name and shows its on state as pressed. "Hide AI Text" is gone.
 - Both toggles say aria-pressed.
+
+## Dark mode
+
+- Settings › General › Appearance: System, Light or Dark. The default is System, which follows macOS as it changes. The choice applies at once and is saved in the settings. The window's own theme (title bar, native menus and controls) is set through Tauri, and System clears it.
+- Every colour in the interface is a CSS variable in app.css, with a dark set under `:root[data-theme="dark"]`. The fixed colours stay: the accent #1f6fd6 and the AI purple as fills. In dark mode, text in those colours uses lighter shades (`--accent-text`, `--ai-text`) to keep AA contrast.
+- The editor, Find bar, preview, menus, sheets, calendar and lists follow the theme.
+- Not themed, on purpose: the scan itself, its paper (white behind the scan view, thumbnails and the gap filler), the overlays drawn on the scan, figures in the preview, and every export.

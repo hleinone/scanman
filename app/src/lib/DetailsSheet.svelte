@@ -252,8 +252,8 @@
 </div>
 
 <style>
-  .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.2); display: flex; justify-content: center; align-items: flex-start; z-index: 100; overflow: auto; }
-  .sheet { margin: 60px 0 40px; width: 520px; background: white; border-radius: 10px; padding: 18px 20px 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); }
+  .backdrop { position: fixed; inset: 0; background: var(--backdrop); display: flex; justify-content: center; align-items: flex-start; z-index: 100; overflow: auto; }
+  .sheet { margin: 60px 0 40px; width: 520px; background: var(--surface); border-radius: 10px; padding: 18px 20px 16px; box-shadow: 0 12px 40px var(--shadow); }
   .head { display: flex; align-items: center; gap: 8px; }
   h2 { margin: 0; font-size: 15px; }
   .spacer { flex: 1; }
@@ -264,16 +264,16 @@
   .form { display: grid; grid-template-columns: max-content 1fr; gap: 8px 12px; align-items: center; }
   .form label { color: var(--muted); text-align: right; }
   .form label[for="d-description"] { align-self: start; padding-top: 4px; }
-  input, textarea, select { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px; background: white; }
+  input, textarea, select { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); }
   textarea { resize: vertical; min-height: 70px; line-height: 1.4; }
   .row { display: flex; gap: 6px; align-items: center; }
   .day { width: 100px; }
   .year { width: 72px; }
   .code { width: 80px; }
   .picker-holder { position: relative; }
-  .suggestion { border: 1px solid #dcc0ec; background: var(--ai-soft); border-radius: 8px; padding: 8px 10px; margin: 0 0 12px; }
+  .suggestion { border: 1px solid var(--ai-line); background: var(--ai-soft); border-radius: 8px; padding: 8px 10px; margin: 0 0 12px; }
   .suggestion p { margin: 0 0 4px; line-height: 1.4; }
-  .suggestion-head { color: var(--ai); font-weight: 600; margin-bottom: 4px; }
+  .suggestion-head { color: var(--ai-text); font-weight: 600; margin-bottom: 4px; }
   .suggestion .row { margin-top: 6px; }
   .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 </style>

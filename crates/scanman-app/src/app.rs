@@ -528,6 +528,17 @@ impl App {
         self.save_settings(&state.settings);
     }
 
+    /// Light, dark or the system's, as chosen in Settings.
+    pub fn appearance(&self) -> crate::settings::Appearance {
+        self.lock().settings.appearance
+    }
+
+    pub fn set_appearance(&self, appearance: crate::settings::Appearance) {
+        let mut state = self.lock();
+        state.settings.appearance = appearance;
+        self.save_settings(&state.settings);
+    }
+
     /// The scan pane's share of the page view's width.
     pub fn split(&self) -> f64 {
         self.lock().settings.split

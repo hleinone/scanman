@@ -567,6 +567,33 @@ async fn set_ui_language(app: State<'_, App>, language: Option<String>) -> AppRe
     Ok(())
 }
 
+#[tauri::command]
+async fn appearance(app: State<'_, App>) -> AppResult<scanman_app::Appearance> {
+    Ok(app.appearance())
+}
+
+/// Saves the look and gives the window's frame and the system's menus and tooltips the same
+/// (none: as the system is).
+#[tauri::command]
+async fn set_appearance(
+    app: State<'_, App>,
+    window: tauri::WebviewWindow,
+    appearance: scanman_app::Appearance,
+) -> AppResult<()> {
+    app.set_appearance(appearance);
+    _ = window.set_theme(theme(appearance));
+    Ok(())
+}
+
+/// The window's theme for a look; none follows the system.
+fn theme(appearance: scanman_app::Appearance) -> Option<tauri::Theme> {
+    match appearance {
+        scanman_app::Appearance::System => None,
+        scanman_app::Appearance::Light => Some(tauri::Theme::Light),
+        scanman_app::Appearance::Dark => Some(tauri::Theme::Dark),
+    }
+}
+
 // MARK: Images: scanman://localhost/page/<set>/<page>?v=…, /thumb/<set>/<page>?size=…&v=…
 // and /figure/<set>/<page>/<id>?size=…&v=…
 
@@ -690,6 +717,10 @@ fn main() {
         })
         .setup(|app| {
             let started = start(app.handle())?;
+            // The window's frame in the chosen look from the start.
+            if let Some(window) = app.get_webview_window("main") {
+                _ = window.set_theme(theme(started.appearance()));
+            }
             app.manage(started);
             Ok(())
         })
@@ -747,6 +778,8 @@ fn main() {
             set_menus,
             ui_language,
             set_ui_language,
+            appearance,
+            set_appearance,
             preview,
             scan_places,
             details,

@@ -6,6 +6,7 @@
   import { onMount } from "svelte";
   import { api, isAppError, type AiKeyView } from "./api";
   import { errorMessage, ownName, t, UI_LANGUAGES, useLanguage } from "./i18n";
+  import { type Appearance, useAppearance } from "./theme";
 
   let { onmanage, onclose }: {
     /** Opens Manage Languages (instead of Settings). */
@@ -14,9 +15,18 @@
   } = $props();
 
   let uiLanguage = $state("");
+  let appearance = $state<Appearance>("system");
   onMount(async () => {
     uiLanguage = (await api.uiLanguage()) ?? "";
+    appearance = await api.appearance();
   });
+
+  const APPEARANCES: Appearance[] = ["system", "light", "dark"];
+  function chooseAppearance(a: Appearance) {
+    appearance = a;
+    useAppearance(a);
+    void api.setAppearance(a);
+  }
 
   function chooseUiLanguage(language: string) {
     uiLanguage = language;
@@ -78,6 +88,14 @@
         {/each}
       </select>
     </label>
+    <div class="choose">
+      <span id="appearance-label">{t("settings-appearance")}</span>
+      <div class="segmented" role="radiogroup" aria-labelledby="appearance-label">
+        {#each APPEARANCES as a (a)}
+          <button role="radio" aria-checked={appearance === a} class:on={appearance === a} onclick={() => chooseAppearance(a)}>{t(`settings-appearance-${a}`)}</button>
+        {/each}
+      </div>
+    </div>
 
     <h3>{t("languages-title")}</h3>
     <div class="row">
@@ -136,19 +154,24 @@
 </div>
 
 <style>
-  .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.2); display: flex; justify-content: center; align-items: flex-start; z-index: 110; }
+  .backdrop { position: fixed; inset: 0; background: var(--backdrop); display: flex; justify-content: center; align-items: flex-start; z-index: 110; }
   .sheet { margin-top: 60px; width: 520px; outline: none; max-height: calc(100vh - 120px); overflow: auto; display: flex; flex-direction: column; gap: 10px;
-    background: white; border-radius: 10px; padding: 18px 20px 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); user-select: text; -webkit-user-select: text; }
+    background: var(--surface); border-radius: 10px; padding: 18px 20px 16px; box-shadow: 0 12px 40px var(--shadow); user-select: text; -webkit-user-select: text; }
   h2 { margin: 0; font-size: 15px; }
   h3 { margin: 8px 0 0; font-size: 13px; padding-top: 10px; border-top: 1px solid var(--line); }
   h2 + h3 { border-top: none; padding-top: 0; }
   .choose { display: grid; grid-template-columns: 190px 1fr; align-items: center; gap: 8px; }
   .choose select { font: inherit; justify-self: start; max-width: 100%; }
-  .ai { color: var(--ai); }
+  .segmented { display: inline-flex; justify-self: start; }
+  .segmented button { border-radius: 0; margin-left: -1px; padding: 3px 12px; }
+  .segmented button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+  .segmented button:last-child { border-radius: 0 6px 6px 0; }
+  .segmented button.on { background: var(--accent); border-color: var(--accent); color: white; position: relative; }
+  .ai { color: var(--ai-text); }
   p { margin: 0; color: var(--muted); line-height: 1.4; }
   .steps { line-height: 1.45; }
   ol { margin: 4px 0 0; padding-left: 20px; display: grid; gap: 3px; }
-  button.link { border: none; background: none; padding: 0 2px; color: var(--accent); cursor: pointer; font: inherit; }
+  button.link { border: none; background: none; padding: 0 2px; color: var(--accent-text); cursor: pointer; font: inherit; }
   button.link:hover { text-decoration: underline; background: none; }
   .field { display: grid; gap: 4px; font-weight: 500; }
   .field input { font: inherit; font-family: ui-monospace, Menlo, monospace; padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; }

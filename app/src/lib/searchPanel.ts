@@ -174,7 +174,7 @@ export function searchPanel(view: EditorView): Panel {
 
 /** The panel's look: the application's control sizes and fixed colours. */
 export const searchPanelTheme = EditorView.theme({
-  ".cm-panels-top": { borderBottom: "1px solid #d8d8dc", background: "#f6f6f8" },
+  ".cm-panels-top": { borderBottom: "1px solid var(--line)", background: "var(--panel-2)" },
   ".sc-search": {
     padding: "8px 10px", display: "flex", flexDirection: "column", gap: "6px",
     fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif", fontSize: "13px",
@@ -184,11 +184,11 @@ export const searchPanelTheme = EditorView.theme({
   ".sc-field": { position: "relative", display: "inline-flex", alignItems: "center", flex: "0 1 280px", minWidth: "120px" },
   ".sc-row input[type=text]": {
     font: "inherit", width: "100%", minWidth: "0", height: "26px", boxSizing: "border-box",
-    padding: "3px 7px", border: "1px solid #d9d9de", borderRadius: "6px", background: "white", color: "#1d1d1f",
+    padding: "3px 7px", border: "1px solid var(--line)", borderRadius: "6px", background: "var(--surface)", color: "var(--text)",
   },
-  ".sc-row input[type=text]:focus": { outline: "2px solid #1f6fd6", outlineOffset: "0" },
-  ".sc-row input.sc-invalid": { borderColor: "#d1342c", background: "#fdf0ef" },
-  ".sc-row input.sc-invalid:focus": { outline: "2px solid #d1342c" },
+  ".sc-row input[type=text]:focus": { outline: "2px solid var(--accent)", outlineOffset: "0" },
+  ".sc-row input.sc-invalid": { borderColor: "var(--error)", background: "var(--error-bg)" },
+  ".sc-row input.sc-invalid:focus": { outline: "2px solid var(--error)" },
   ".sc-toggles": { position: "absolute", right: "3px", top: "3px", display: "flex", gap: "1px", alignItems: "center" },
   // Compact: the count inside the field, before the options; the one in the row goes.
   ".sc-inner": { display: "none", minWidth: "0", padding: "0 4px", fontSize: "12px" },
@@ -196,14 +196,14 @@ export const searchPanelTheme = EditorView.theme({
   ".sc-search.compact .sc-row > .sc-count": { display: "none" },
   ".sc-row .sc-toggle": {
     height: "20px", minWidth: "23px", padding: "0 3px", border: "1px solid transparent", borderRadius: "4px",
-    background: "transparent", color: "#6e6e73", fontSize: "12px", lineHeight: "18px",
+    background: "transparent", color: "var(--muted)", fontSize: "12px", lineHeight: "18px",
     fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
   },
-  ".sc-row .sc-toggle:hover": { background: "rgba(0, 0, 0, 0.06)", color: "#1d1d1f" },
-  ".sc-row .sc-toggle[aria-pressed=true]": { background: "#1f6fd6", borderColor: "#1f6fd6", color: "white" },
+  ".sc-row .sc-toggle:hover": { background: "var(--hover-tint)", color: "var(--text)" },
+  ".sc-row .sc-toggle[aria-pressed=true]": { background: "var(--accent)", borderColor: "var(--accent)", color: "white" },
   ".sc-row > .sc-count": { minWidth: "52px" },
-  ".sc-count": { color: "#6e6e73", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
-  ".sc-count.sc-none": { color: "#d1342c" },
+  ".sc-count": { color: "var(--muted)", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
+  ".sc-count.sc-none": { color: "var(--error)" },
   ".sc-row button": { height: "26px", boxSizing: "border-box", padding: "0 10px" },
   ".sc-group": { display: "inline-flex" },
   ".sc-group button": { padding: "0 7px", display: "inline-flex", alignItems: "center" },
@@ -217,11 +217,11 @@ export const searchPanelTheme = EditorView.theme({
   ".sc-search.tight .sc-named .sc-icon": { display: "inline-flex" },
   ".sc-search.tight .sc-row .sc-named": { padding: "0 8px" },
   ".sc-group, .sc-row > .sc-count, .sc-close": { flexShrink: "0" },
-  ".sc-row input[type=text]:disabled": { background: "#f2f2f4", color: "#9a9aa0" },
+  ".sc-row input[type=text]:disabled": { background: "var(--readonly)", color: "var(--dim)" },
   ".sc-row .sc-close": {
-    width: "24px", height: "24px", padding: "0", border: "none", background: "transparent", color: "#6e6e73",
+    width: "24px", height: "24px", padding: "0", border: "none", background: "transparent", color: "var(--muted)",
     borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: "0",
   },
   ".sc-close svg": { display: "block" },
-  ".sc-row .sc-close:hover": { background: "rgba(0, 0, 0, 0.06)", color: "#1d1d1f" },
+  ".sc-row .sc-close:hover": { background: "var(--hover-tint)", color: "var(--text)" },
 });

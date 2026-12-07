@@ -101,7 +101,7 @@
   .status .bar { width: 80px; }
   .ready, .none { width: 8px; height: 8px; border-radius: 50%; flex: none; }
   .ready { background: var(--ok); }
-  .none { background: #b0b0b5; }
+  .none { background: var(--neutral); }
   /* The scan button and its menu's chevron, joined. */
   .split { display: inline-flex; }
   .split > button:first-child { border-radius: 6px 0 0 6px; }
@@ -114,7 +114,7 @@
   .keys { color: var(--muted); }
   hr { border: none; border-top: 1px solid var(--line); margin: 0; width: 100%; }
   .cover { position: fixed; inset: 0; z-index: 40; }
-  .popover { position: absolute; right: 0; top: calc(100% + 6px); z-index: 41; width: 280px; background: white; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2); display: grid; gap: 10px; outline: none; }
+  .popover { position: absolute; right: 0; top: calc(100% + 6px); z-index: 41; width: 280px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2); display: grid; gap: 10px; outline: none; }
   .popover > label { display: grid; gap: 4px; }
   fieldset { border: none; margin: 0; padding: 0; display: grid; gap: 4px; }
   legend { padding: 0 0 4px; font-weight: 600; }

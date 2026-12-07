@@ -875,7 +875,7 @@
 </div>
 
 <style>
-  .scan { position: absolute; inset: 0; overflow: hidden; background: #77777c; cursor: grab; touch-action: none; }
+  .scan { position: absolute; inset: 0; overflow: hidden; background: var(--canvas); cursor: grab; touch-action: none; }
   .scan:active { cursor: grabbing; }
   .page { position: absolute; left: 0; top: 0; transform-origin: 0 0; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.45); background: white; }
   .page.gliding { transition: transform 0.18s ease-out; }
@@ -893,18 +893,18 @@
   .figure.drawing { fill: rgba(31, 111, 214, 0.1); }
   .guide { stroke: var(--accent); fill: none; pointer-events: none; }
   .area-float { position: absolute; display: flex; gap: 2px; align-items: center; transform: translateX(-50%);
-    background: rgba(255, 255, 255, 0.96); border-radius: 7px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); padding: 2px;
+    background: var(--float-bg); color: var(--text); border-radius: 7px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); padding: 2px;
     white-space: nowrap; cursor: default; }
   .area-float.above { transform: translate(-50%, -100%); }
   .notice { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); max-width: min(320px, calc(100% - 20px));
-    background: rgba(255, 255, 255, 0.96); border-radius: 7px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); padding: 6px 10px;
+    background: var(--float-bg); color: var(--text); border-radius: 7px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); padding: 6px 10px;
     color: var(--warning); line-height: 1.35; pointer-events: none; }
   svg.editing .area { pointer-events: none; }
   .handle { fill: white; stroke: var(--accent); }
   .mark { stroke-linecap: round; }
   .mark.warning { stroke: var(--warning); }
   .mark.error { stroke: var(--error); }
-  .tools, .area-tools { position: absolute; display: flex; gap: 2px; align-items: center; background: rgba(255, 255, 255, 0.94);
+  .tools, .area-tools { position: absolute; display: flex; gap: 2px; align-items: center; background: var(--float-bg); color: var(--text);
     border-radius: 7px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); cursor: default; }
   .tools { left: 10px; bottom: 10px; padding: 3px 3px 3px 3px; white-space: nowrap; }
   .area-tools { left: 50%; top: 10px; transform: translateX(-50%); padding: 4px 4px 4px 10px; gap: 4px 8px; width: max-content;
@@ -917,7 +917,7 @@
   .tools:global(.compact) .label { display: none; }
   .tools > span:last-child { margin-right: 6px; }
   .tools .divider { width: 1px; height: 16px; background: var(--line); margin: 0 4px 0 8px; }
-  .tools .on { color: var(--accent); font-weight: 600; }
+  .tools .on { color: var(--accent-text); font-weight: 600; }
   .tools .check { color: var(--warning); }
   .fit, .hint { color: var(--muted); }
   .hint { font-size: 0.92em; }

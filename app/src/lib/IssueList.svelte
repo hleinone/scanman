@@ -45,9 +45,9 @@
   .fine { margin: 2px 0; display: flex; gap: 8px; align-items: center; }
   .issue { display: flex; gap: 8px; align-items: flex-start; line-height: 1.35; }
   .issue .message { flex: 1; padding-top: 1px; }
-  .issue.dismissed .message { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(0, 0, 0, 0.25); }
+  .issue.dismissed .message { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--dim); }
   .dot { display: inline-flex; width: 16px; height: 16px; border-radius: 50%; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: white; flex: none; margin-top: 1px; }
   .dot.warning { background: var(--warning); }
   .dot.error { background: var(--error); }
-  .dot.done { background: #b0b0b5; }
+  .dot.done { background: var(--neutral); }
 </style>

@@ -40,7 +40,7 @@
 
 <style>
   .cover { position: fixed; inset: 0; z-index: 1000; }
-  .menu { position: fixed; z-index: 1001; max-height: calc(100vh - 8px); overflow: auto; min-width: 180px; background: rgba(250, 250, 252, 0.98); border: 1px solid var(--line); border-radius: 8px; padding: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); outline: none; }
+  .menu { position: fixed; z-index: 1001; max-height: calc(100vh - 8px); overflow: auto; min-width: 180px; background: var(--menu-bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); outline: none; }
   button { display: block; width: 100%; text-align: left; border: none; border-radius: 4px; background: transparent; padding: 4px 10px; }
   button:hover:not(:disabled) { background: var(--accent); color: white; }
   button.danger { color: var(--error); background: transparent; }

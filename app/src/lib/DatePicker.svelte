@@ -104,7 +104,7 @@
 <style>
   .outside { position: fixed; inset: 0; z-index: 120; }
   .calendar { position: absolute; right: 0; top: calc(100% + 4px); z-index: 121; width: 260px; padding: 8px; outline: none;
-    background: white; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22); }
+    background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 28px var(--shadow); }
   .head { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
   .nav + .nav { margin-right: 4px; }
   .nav { width: 26px; padding: 3px 0; display: inline-flex; align-items: center; justify-content: center; }

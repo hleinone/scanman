@@ -134,8 +134,8 @@
 </div>
 
 <style>
-  .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.2); display: flex; justify-content: center; align-items: flex-start; z-index: 100; }
-  .sheet { margin-top: 90px; width: 480px; max-width: calc(100vw - 40px); background: white; border-radius: 10px; padding: 18px 20px 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); }
+  .backdrop { position: fixed; inset: 0; background: var(--backdrop); display: flex; justify-content: center; align-items: flex-start; z-index: 100; }
+  .sheet { margin-top: 90px; width: 480px; max-width: calc(100vw - 40px); background: var(--surface); border-radius: 10px; padding: 18px 20px 16px; box-shadow: 0 12px 40px var(--shadow); }
   h2 { margin: 0 0 14px; font-size: 15px; overflow-wrap: anywhere; }
   .where { display: flex; align-items: center; gap: 8px; }
   /* Cut in the middle: the path up to the folder gives way first, then the folder's name. */
@@ -149,7 +149,7 @@
   label > span { display: grid; gap: 2px; }
   .help { font-size: 12px; line-height: 1.35; }
   .attention { display: grid; gap: 2px; margin-top: 12px; font-size: 12px; }
-  .attention strong { color: #b25000; font-size: 13px; }
+  .attention strong { color: var(--warning-text); font-size: 13px; }
   .problem { color: var(--error); margin: 12px 0 0; }
   .buttons { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 16px; }
   .progress { margin-right: auto; }

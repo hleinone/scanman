@@ -178,7 +178,7 @@ export function spellChecking(source: SpellSource, oncount: (count: number) => v
     extension: [
       plugin,
       EditorView.baseTheme({
-        ".cm-misspelled": { textDecoration: "underline wavy #d1342c", textDecorationSkipInk: "none", textUnderlineOffset: "3px" },
+        ".cm-misspelled": { textDecoration: "underline wavy var(--error)", textDecorationSkipInk: "none", textUnderlineOffset: "3px" },
       }),
     ],
     wordAt: (view, pos) => view.plugin(plugin)?.wordAt(pos) ?? null,

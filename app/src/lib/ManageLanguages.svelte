@@ -86,8 +86,8 @@
 </div>
 
 <style>
-  .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.2); display: flex; justify-content: center; align-items: flex-start; z-index: 110; }
-  .sheet { margin-top: 60px; width: 460px; max-height: calc(100vh - 120px); display: flex; flex-direction: column; background: white; border-radius: 10px; padding: 18px 20px 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); }
+  .backdrop { position: fixed; inset: 0; background: var(--backdrop); display: flex; justify-content: center; align-items: flex-start; z-index: 110; }
+  .sheet { margin-top: 60px; width: 460px; max-height: calc(100vh - 120px); display: flex; flex-direction: column; background: var(--surface); border-radius: 10px; padding: 18px 20px 16px; box-shadow: 0 12px 40px var(--shadow); }
   h2 { margin: 0 0 8px; font-size: 15px; }
   p { margin: 0 0 12px; color: var(--muted); line-height: 1.4; }
   ul { list-style: none; margin: 0; padding: 0; overflow: auto; display: grid; gap: 2px; }

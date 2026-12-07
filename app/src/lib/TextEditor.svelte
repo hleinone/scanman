@@ -212,7 +212,7 @@
         }
       }),
       EditorView.theme({
-        "&": { height: "100%", background: readonly ? "#fafafb" : "white" },
+        "&": { height: "100%", background: readonly ? "var(--readonly)" : "var(--bg)", color: "var(--text)" },
         "&.cm-focused": { outline: "none" },
         // Monospace, so spacing and columns in the text show as they are.
         ".cm-scroller": {
@@ -222,12 +222,12 @@
           cursor: "text",
         },
         ".cm-content": { padding: "14px 18px", userSelect: "text", cursor: "text" },
-        ".cm-activeLine": { backgroundColor: readonly ? "transparent" : "rgba(31, 111, 214, 0.06)" },
-        ".cm-placeholder": { color: "#8e8e93" },
-        ".cm-page-marker": { color: "#8e8e93", fontFamily: "-apple-system, system-ui, sans-serif", fontSize: "12px",
+        ".cm-activeLine": { backgroundColor: readonly ? "transparent" : "var(--active-line)" },
+        ".cm-placeholder": { color: "var(--dim)" },
+        ".cm-page-marker": { color: "var(--dim)", fontFamily: "-apple-system, system-ui, sans-serif", fontSize: "12px",
           letterSpacing: "0.02em", userSelect: "none" },
-        ".cm-panels": { background: "#f6f6f8", color: "inherit" },
-        ".cm-page-marker-line": { textAlign: "center", backgroundColor: "#f2f2f5" },
+        ".cm-panels": { background: "var(--panel-2)", color: "inherit" },
+        ".cm-page-marker-line": { textAlign: "center", backgroundColor: "var(--sidebar)" },
       }),
     ];
     return EditorState.create({ doc, extensions });

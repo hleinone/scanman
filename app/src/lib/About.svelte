@@ -98,22 +98,22 @@
 </div>
 
 <style>
-  .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.2); display: flex; justify-content: center; align-items: flex-start; z-index: 110; }
+  .backdrop { position: fixed; inset: 0; background: var(--backdrop); display: flex; justify-content: center; align-items: flex-start; z-index: 110; }
   .sheet { margin-top: 60px; width: 520px; max-height: calc(100vh - 120px); overflow: auto; display: flex; flex-direction: column; gap: 8px; outline: none;
-    background: white; border-radius: 10px; padding: 18px 20px 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); user-select: text; -webkit-user-select: text; }
+    background: var(--surface); border-radius: 10px; padding: 18px 20px 16px; box-shadow: 0 12px 40px var(--shadow); user-select: text; -webkit-user-select: text; }
   .head { text-align: center; display: grid; gap: 3px; }
   h2 { margin: 0; font-size: 17px; }
   h3 { margin: 8px 0 0; font-size: 13px; padding-top: 10px; border-top: 1px solid var(--line); }
   p { margin: 0; line-height: 1.4; }
   .version, .muted { color: var(--muted); }
   .links { display: flex; justify-content: center; gap: 14px; }
-  button.link { border: none; background: none; padding: 0 2px; color: var(--accent); cursor: pointer; font: inherit; }
+  button.link { border: none; background: none; padding: 0 2px; color: var(--accent-text); cursor: pointer; font: inherit; }
   button.link:hover { text-decoration: underline; background: none; }
   table { border-collapse: collapse; width: 100%; font-size: 12px; }
   td { padding: 2px 8px 2px 0; vertical-align: top; }
   td.license { text-align: right; white-space: nowrap; padding-right: 0; }
   details { font-size: 12px; }
-  summary { cursor: pointer; color: var(--accent); }
+  summary { cursor: pointer; color: var(--accent-text); }
   .all { margin-top: 6px; }
   td.license button.link { font-size: 12px; padding: 0; }
   pre.text { margin: 4px 0 6px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font-size: 11px; white-space: pre-wrap; }

@@ -2,6 +2,7 @@
 // views.rs and events.rs, camelCase), its commands, and its events.
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { Appearance } from "./theme";
 
 export type SetId = string;
 export type Severity = "ok" | "warning" | "error";
@@ -265,6 +266,9 @@ export const api = {
   lastLanguage: () => invoke<string>("last_language"),
   uiLanguage: () => invoke<string | null>("ui_language"),
   setUiLanguage: (language: string | null) => invoke<void>("set_ui_language", { language }),
+  /** Settings > Appearance; setting it also gives the window's frame the same look. */
+  appearance: () => invoke<Appearance>("appearance"),
+  setAppearance: (appearance: Appearance) => invoke<void>("set_appearance", { appearance }),
   setMenus: (words: Record<string, string>) => invoke<void>("set_menus", { words }),
   split: () => invoke<number>("split"),
   setSplit: (split: number) => invoke<void>("set_split", { split }),

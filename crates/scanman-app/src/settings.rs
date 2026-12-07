@@ -28,6 +28,18 @@ pub struct Settings {
     pub export_destination: Option<PathBuf>,
     /// The UI's language ("en", "fi"); none to follow the system's.
     pub ui_language: Option<String>,
+    /// Light or dark, or as the system is.
+    pub appearance: Appearance,
+}
+
+/// The application's look: as the system's, or always light or dark.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Appearance {
+    #[default]
+    System,
+    Light,
+    Dark,
 }
 
 impl Default for Settings {
@@ -42,6 +54,7 @@ impl Default for Settings {
             export_formats: vec![Format::TextPdf],
             export_destination: None,
             ui_language: None,
+            appearance: Appearance::System,
         }
     }
 }
@@ -81,6 +94,7 @@ mod tests {
             export_formats: vec![Format::Markdown, Format::ScansPdf],
             export_destination: Some("/tmp/vienti".into()),
             ui_language: Some("fi".into()),
+            appearance: Appearance::Dark,
         };
         settings.save(&path).unwrap();
         assert_eq!(Settings::load(&path), settings);

@@ -148,11 +148,11 @@
   .page.moving { opacity: 0.45; }
   .thumb { display: flex; justify-content: center; align-items: center; height: 150px; }
   .thumb img { max-width: 100%; max-height: 150px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); background: white; }
-  .missing { width: 100px; height: 140px; display: flex; align-items: center; justify-content: center; background: #eee; color: var(--error); font-size: 24px; }
+  .missing { width: 100px; height: 140px; display: flex; align-items: center; justify-content: center; background: var(--panel-2); color: var(--error); font-size: 24px; }
   .caption { display: flex; gap: 6px; align-items: center; justify-content: center; margin-top: 6px; font-variant-numeric: tabular-nums; }
   .selected :global(.icon.notRead) { background: rgba(255, 255, 255, 0.5); }
   .selected :global(.icon.reading) { color: white; }
-  .ai-mark { font-size: 15px; line-height: 16px; color: var(--ai); }
+  .ai-mark { font-size: 15px; line-height: 16px; color: var(--ai-text); }
   .selected .ai-mark { color: white; }
   .ai-mark.busy { animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.3; } }

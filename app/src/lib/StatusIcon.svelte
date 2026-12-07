@@ -20,7 +20,7 @@
   .warning { background: var(--warning); }
   .error, .imageMissing { background: var(--error); }
   .waiting { background: var(--accent); }
-  .reading { background: transparent; color: var(--accent); }
+  .reading { background: transparent; color: var(--accent-text); }
   .reading .spinner { width: 9px; height: 9px; }
-  .notRead { background: #c7c7cc; }
+  .notRead { background: var(--neutral-soft); }
 </style>

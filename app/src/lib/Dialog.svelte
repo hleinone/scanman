@@ -51,8 +51,8 @@
 </div>
 
 <style>
-  .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.2); display: flex; justify-content: center; align-items: flex-start; z-index: 100; }
-  .sheet { margin-top: 90px; width: 420px; background: white; border-radius: 10px; padding: 18px 20px 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); }
+  .backdrop { position: fixed; inset: 0; background: var(--backdrop); display: flex; justify-content: center; align-items: flex-start; z-index: 100; }
+  .sheet { margin-top: 90px; width: 420px; background: var(--surface); border-radius: 10px; padding: 18px 20px 16px; box-shadow: 0 12px 40px var(--shadow); }
   h2 { margin: 0 0 8px; font-size: 15px; }
   p { margin: 0 0 12px; color: var(--muted); line-height: 1.4; }
   .content { display: grid; gap: 10px; margin: 12px 0; }

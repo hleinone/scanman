@@ -501,6 +501,10 @@ error-export-failed = The export couldn't be written: { $detail }
 settings-general = General
 settings-ui-language = Application language
 settings-ui-language-system = System default
+settings-appearance = Appearance
+settings-appearance-system = System
+settings-appearance-light = Light
+settings-appearance-dark = Dark
 settings-language-packs-help = Download the languages your documents are in, or remove ones you no longer need.
 
 ## Menu bar ({ $app } is the application's name)

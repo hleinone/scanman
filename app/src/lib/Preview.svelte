@@ -139,25 +139,25 @@
 </div>
 
 <style>
-  .preview { position: absolute; inset: 0; overflow: auto; background: white; padding: 18px 28px 40vh; user-select: text; -webkit-user-select: text; cursor: text; }
-  .content { max-width: 720px; margin: 0 auto; font: 15px/1.55 -apple-system, system-ui, "Segoe UI", sans-serif; color: #1d1d1f; }
+  .preview { position: absolute; inset: 0; overflow: auto; background: var(--surface); padding: 18px 28px 40vh; user-select: text; -webkit-user-select: text; cursor: text; }
+  .content { max-width: 720px; margin: 0 auto; font: 15px/1.55 -apple-system, system-ui, "Segoe UI", sans-serif; color: var(--text); }
   .content :global(h1) { font-size: 1.7em; margin: 0.8em 0 0.4em; line-height: 1.2; }
   .content :global(h2) { font-size: 1.35em; margin: 0.9em 0 0.4em; line-height: 1.25; }
   .content :global(h3) { font-size: 1.15em; margin: 0.9em 0 0.3em; }
   .content :global(h4), .content :global(h5), .content :global(h6) { font-size: 1em; margin: 0.9em 0 0.3em; }
   .content :global(p) { margin: 0 0 0.8em; }
   .content :global(img) { display: block; max-width: 100%; margin: 0.6em auto; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18); cursor: pointer; }
-  .content :global(.missing-figure) { display: block; margin: 0.6em 0; padding: 10px 12px; border: 1px dashed #d70015; border-radius: 6px; color: #d70015; font-size: 13px; }
-  .content :global(.page-marker) { display: flex; align-items: center; gap: 10px; margin: 1.2em 0; color: #8e8e93; font-size: 12px; user-select: none; -webkit-user-select: none; }
-  .content :global(.page-marker::before), .content :global(.page-marker::after) { content: ""; flex: 1; border-top: 1px solid #e3e3e7; }
+  .content :global(.missing-figure) { display: block; margin: 0.6em 0; padding: 10px 12px; border: 1px dashed var(--missing); border-radius: 6px; color: var(--missing); font-size: 13px; }
+  .content :global(.page-marker) { display: flex; align-items: center; gap: 10px; margin: 1.2em 0; color: var(--dim); font-size: 12px; user-select: none; -webkit-user-select: none; }
+  .content :global(.page-marker::before), .content :global(.page-marker::after) { content: ""; flex: 1; border-top: 1px solid var(--line-soft); }
   .content :global(table) { border-collapse: collapse; margin: 0 0 1em; font-size: 14px; }
-  .content :global(th), .content :global(td) { border: 1px solid #d8d8dc; padding: 4px 8px; }
-  .content :global(th) { background: #f6f6f8; }
-  .content :global(blockquote) { margin: 0 0 0.8em; padding-left: 12px; border-left: 3px solid #d8d8dc; color: #55555a; }
-  .content :global(code) { font: 13px ui-monospace, "SF Mono", Menlo, monospace; background: #f2f2f5; padding: 1px 4px; border-radius: 4px; }
-  .content :global(pre) { background: #f6f6f8; padding: 10px 12px; border-radius: 6px; overflow: auto; }
+  .content :global(th), .content :global(td) { border: 1px solid var(--line); padding: 4px 8px; }
+  .content :global(th) { background: var(--panel-2); }
+  .content :global(blockquote) { margin: 0 0 0.8em; padding-left: 12px; border-left: 3px solid var(--line); color: var(--muted); }
+  .content :global(code) { font: 13px ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-bg); padding: 1px 4px; border-radius: 4px; }
+  .content :global(pre) { background: var(--panel-2); padding: 10px 12px; border-radius: 6px; overflow: auto; }
   .content :global(pre code) { background: none; padding: 0; }
   .content :global(ul), .content :global(ol) { margin: 0 0 0.8em; padding-left: 1.6em; }
-  .content :global(a) { color: var(--accent); }
-  .muted { color: #8e8e93; }
+  .content :global(a) { color: var(--accent-text); }
+  .muted { color: var(--dim); }
 </style>

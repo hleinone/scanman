@@ -215,12 +215,12 @@
 </div>
 
 <style>
-  .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.2); display: flex; justify-content: center; align-items: flex-start; z-index: 100; }
-  .sheet { margin-top: 40px; width: min(760px, calc(100vw - 40px)); background: white; border-radius: 10px; padding: 16px 20px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); display: grid; gap: 8px; }
+  .backdrop { position: fixed; inset: 0; background: var(--backdrop); display: flex; justify-content: center; align-items: flex-start; z-index: 100; }
+  .sheet { margin-top: 40px; width: min(760px, calc(100vw - 40px)); background: var(--surface); border-radius: 10px; padding: 16px 20px; box-shadow: 0 12px 40px var(--shadow); display: grid; gap: 8px; }
   .head { display: flex; align-items: baseline; gap: 12px; }
   h2 { margin: 0; font-size: 15px; flex: 1; }
   .counter { font-variant-numeric: tabular-nums; }
-  .viewer { position: relative; height: min(380px, calc(100vh - 380px)); min-height: 200px; overflow: hidden; background: #e8e8ec; border: 1px solid var(--line); border-radius: 6px; cursor: grab; touch-action: none; }
+  .viewer { position: relative; height: min(380px, calc(100vh - 380px)); min-height: 200px; overflow: hidden; background: var(--canvas); border: 1px solid var(--line); border-radius: 6px; cursor: grab; touch-action: none; }
   .viewer.dragging { cursor: grabbing; }
   .canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   .canvas img { display: block; width: 100%; height: 100%; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); background: white; }
