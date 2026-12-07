@@ -7,7 +7,7 @@ use uuid::Uuid;
 use scanman_core::geometry::{PageRect, Point, Rect};
 use scanman_core::model::{Edge, IssueKind, Severity};
 
-/// A set is known by its folder's name inside the library.
+/// A set is known by its lasting id (a UUID), which stays when it's renamed.
 pub type SetId = String;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

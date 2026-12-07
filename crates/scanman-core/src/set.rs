@@ -57,12 +57,12 @@ impl DocumentSet {
     pub fn open(folder: &Path, language: TextLanguage, bin: Arc<dyn Bin>) -> Result<Self> {
         let path = folder.join(MANIFEST_NAME);
         let exists = path.exists();
-        let manifest = if exists {
-            SetManifest::from_json(&fs::read_to_string(&path).at(&path)?, &path)?
+        let (manifest, migrated) = if exists {
+            SetManifest::from_json_migrated(&fs::read_to_string(&path).at(&path)?, &path)?
         } else {
             fs::create_dir_all(folder).at(folder)?;
             let name = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            SetManifest::new(name, language)
+            (SetManifest::new(name, language), false)
         };
         let mut set = Self { folder: folder.to_owned(), manifest, missing_images: BTreeSet::new(), bin };
         // Drop pages whose file name isn't a plain name in `pages/`: a manifest from elsewhere
@@ -71,7 +71,7 @@ impl DocumentSet {
         let before = set.manifest.pages.len();
         set.manifest.pages.retain(|p| is_plain_file_name(&p.file_name));
         set.check_images();
-        if set.manifest.pages.len() != before || !exists {
+        if set.manifest.pages.len() != before || !exists || migrated {
             set.save()?;
         }
         Ok(set)
@@ -81,6 +81,10 @@ impl DocumentSet {
 
     pub fn folder(&self) -> &Path {
         &self.folder
+    }
+    /// The set's lasting id: kept when it's renamed.
+    pub fn id(&self) -> Uuid {
+        self.manifest.id
     }
     pub fn name(&self) -> &str {
         &self.manifest.name
@@ -147,8 +151,17 @@ impl DocumentSet {
         fs::create_dir_all(&pages).at(&pages)?;
         let path = self.manifest_path();
         let temporary = self.folder.join(format!(".{MANIFEST_NAME}.{}.tmp", Uuid::new_v4().simple()));
-        fs::write(&temporary, self.manifest.to_json()).at(&temporary)?;
-        fs::rename(&temporary, &path).inspect_err(|_| _ = fs::remove_file(&temporary)).at(&path)
+        write_durably(&temporary, self.manifest.to_json().as_bytes()).at(&temporary)?;
+        fs::rename(&temporary, &path).inspect_err(|_| _ = fs::remove_file(&temporary)).at(&path)?;
+        // The rename itself reaches the disk once the folder is synced (Linux; elsewhere a no-op).
+        sync_folder(&self.folder);
+        Ok(())
+    }
+
+    /// Gives the set a new lasting id: when a copy of another set's folder has the same one.
+    pub fn new_id(&mut self) -> Result<()> {
+        self.manifest.id = Uuid::new_v4();
+        self.save()
     }
 
     // MARK: Editing the set
@@ -219,10 +232,7 @@ impl DocumentSet {
         let index = self.index(id).ok_or(Error::NoPage(id))?;
         let old = self.image_path(&self.manifest.pages[index]);
         let file_name = self.store_image(source, transfer)?;
-        // The old scan goes to the bin; if that fails it stays where it was, unused.
-        if old.exists() {
-            _ = self.bin.discard(&old);
-        }
+        let before = self.manifest.pages[index].clone();
         let page = &mut self.manifest.pages[index];
         page.file_name = file_name;
         page.image_version += 1;
@@ -232,8 +242,19 @@ impl DocumentSet {
         page.figures.clear();
         page.crop = None;
         page.fitted = None;
+        // Saved before the old scan goes, so the manifest never points at a binned file.
+        if let Err(e) = self.save() {
+            let new = self.image_path(&self.manifest.pages[index]);
+            self.manifest.pages[index] = before;
+            _ = fs::remove_file(new);
+            return Err(e);
+        }
         self.missing_images.remove(&id);
-        self.save()
+        // The old scan goes to the bin; if that fails it stays where it was, unused.
+        if old.exists() {
+            _ = self.bin.discard(&old);
+        }
+        Ok(())
     }
 
     /// Turns a page a quarter turn. `rotate_image(from, to)` writes the turned image (image
@@ -252,7 +273,7 @@ impl DocumentSet {
         let file_name = format!("{}.png", Uuid::new_v4());
         let new = self.pages_folder().join(&file_name);
         rotate_image(&old, &new).at(&old)?;
-        _ = self.bin.discard(&old);
+        let before = self.manifest.pages[index].clone();
         let page = &mut self.manifest.pages[index];
         page.file_name = file_name;
         page.image_version += 1;
@@ -264,7 +285,14 @@ impl DocumentSet {
         if let Some(f) = &mut page.fitted {
             f.rect = f.rect.rotated(clockwise, w, h);
         }
-        self.save()
+        // Saved before the old image goes, so the manifest never points at a binned file.
+        if let Err(e) = self.save() {
+            self.manifest.pages[index] = before;
+            _ = fs::remove_file(&new);
+            return Err(e);
+        }
+        _ = self.bin.discard(&old);
+        Ok(())
     }
 
     /// Sets the page's rectangle on its `size` (pixels) scan, kept inside it. Returns whether
@@ -531,7 +559,49 @@ pub fn folder_name(name: &str) -> String {
                 }
             })
             .collect();
-    replaced.trim_matches(|c: char| c.is_whitespace() || c == '.').to_owned()
+    let trimmed = replaced.trim_matches(|c: char| c.is_whitespace() || c == '.');
+    // At most 200 bytes (a folder name may have 255, and " 2" may be added), whole characters.
+    let mut name = String::new();
+    for c in trimmed.chars() {
+        if name.len() + c.len_utf8() > MAX_FOLDER_NAME {
+            break;
+        }
+        name.push(c);
+    }
+    let name = name.trim_end_matches(|c: char| c.is_whitespace() || c == '.');
+    if is_reserved_name(name) { format!("_{name}") } else { name.to_owned() }
+}
+
+const MAX_FOLDER_NAME: usize = 200;
+
+/// Names Windows keeps for devices (`CON`, `NUL`, `COM1`, …), also with an extension.
+pub fn is_reserved_name(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or_default().trim_end().to_uppercase();
+    let numbered = |prefix: &str| {
+        stem.strip_prefix(prefix).is_some_and(|n| {
+            let mut chars = n.chars();
+            matches!((chars.next(), chars.next()), (Some('0'..='9' | '¹' | '²' | '³'), None))
+        })
+    };
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$") || numbered("COM") || numbered("LPT")
+}
+
+/// Writes `bytes` to `path` and waits until they're on the disk.
+pub fn write_durably(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut file = fs::File::create(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()
+}
+
+/// Syncs a folder's entries (a rename in it) to the disk where the system allows it.
+fn sync_folder(folder: &Path) {
+    #[cfg(unix)]
+    if let Ok(dir) = fs::File::open(folder) {
+        _ = dir.sync_all();
+    }
+    #[cfg(not(unix))]
+    let _ = folder;
 }
 
 #[cfg(test)]
@@ -869,6 +939,11 @@ pub(crate) mod tests {
         assert_eq!(folder_name("Kirjeet 1950/51: osa 2"), "Kirjeet 1950-51- osa 2");
         assert_eq!(folder_name("  .piilo. "), "piilo");
         assert_eq!(folder_name("a*b?c\"d<e>f|g\\h"), "a-b-c-d-e-f-g-h");
+        assert_eq!(folder_name("con"), "_con");
+        assert_eq!(folder_name("COM1.txt"), "_COM1.txt");
+        assert_eq!(folder_name("Console"), "Console");
+        let long = folder_name(&"ä".repeat(300));
+        assert!(long.len() <= 200 && long.chars().all(|c| c == 'ä'));
         assert!(is_plain_file_name("a.png"));
         for bad in ["", ".", "..", "../a.png", "a/b.png", "a\\b.png", "C:a.png"] {
             assert!(!is_plain_file_name(bad), "{bad:?}");

@@ -57,7 +57,12 @@ impl Default for Settings {
 impl Settings {
     /// The settings in `path`, or the defaults when there are none or they can't be read.
     pub fn load(path: &Path) -> Self {
-        std::fs::read_to_string(path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        let Ok(json) = std::fs::read_to_string(path) else { return Self::default() };
+        serde_json::from_str(&json).unwrap_or_else(|_| {
+            // Kept aside rather than overwritten by the next save.
+            _ = std::fs::rename(path, path.with_extension("json.broken"));
+            Self::default()
+        })
     }
 
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
@@ -65,7 +70,10 @@ impl Settings {
             std::fs::create_dir_all(parent)?;
         }
         let temporary = path.with_extension("json.tmp");
-        std::fs::write(&temporary, serde_json::to_string_pretty(self).expect("plain data"))?;
+        scanman_core::set::write_durably(
+            &temporary,
+            serde_json::to_string_pretty(self).expect("plain data").as_bytes(),
+        )?;
         std::fs::rename(&temporary, path)
     }
 }
@@ -73,6 +81,15 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn broken_settings_are_kept_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, "{ rikki").unwrap();
+        assert_eq!(Settings::load(&path), Settings::default());
+        assert_eq!(std::fs::read_to_string(dir.path().join("settings.json.broken")).unwrap(), "{ rikki");
+    }
 
     #[test]
     fn settings_round_trip_and_default() {

@@ -1,4 +1,4 @@
-//! The library: a root folder (by default `Scanman` in the user's Documents folder) in which
+//! The library: a root folder (by default `Scanman 2` in the user's Documents folder) in which
 //! every subfolder is one document set.
 
 use std::cmp::Ordering;
@@ -10,6 +10,7 @@ use crate::bin::Bin;
 use crate::error::{Error, IoContext, Result};
 use crate::language::TextLanguage;
 use crate::set::{DocumentSet, folder_name};
+use uuid::Uuid;
 
 #[derive(Debug)]
 pub struct Library {
@@ -20,10 +21,13 @@ pub struct Library {
     bin: Arc<dyn Bin>,
 }
 
-/// `Scanman` in the user's Documents folder (macOS and Windows: Documents, Linux:
+/// The library's folder name until 1.0: kept apart from the Swift version's `Scanman`.
+pub const LIBRARY_FOLDER: &str = "Scanman 2";
+
+/// `Scanman 2` in the user's Documents folder (macOS and Windows: Documents, Linux:
 /// `$XDG_DOCUMENTS_DIR`), or in the home folder when there's no Documents folder.
 pub fn default_root() -> Option<PathBuf> {
-    dirs::document_dir().or_else(dirs::home_dir).map(|d| d.join("Scanman"))
+    dirs::document_dir().or_else(dirs::home_dir).map(|d| d.join(LIBRARY_FOLDER))
 }
 
 impl Library {
@@ -47,6 +51,15 @@ impl Library {
         self.sets.iter_mut().find(|s| s.folder() == folder)
     }
 
+    /// The set with lasting id `id`.
+    pub fn set_by_id(&self, id: Uuid) -> Option<&DocumentSet> {
+        self.sets.iter().find(|s| s.id() == id)
+    }
+
+    pub fn set_by_id_mut(&mut self, id: Uuid) -> Option<&mut DocumentSet> {
+        self.sets.iter_mut().find(|s| s.id() == id)
+    }
+
     pub fn unreadable(&self) -> &[(String, Error)] {
         &self.unreadable
     }
@@ -65,7 +78,16 @@ impl Library {
         folders.sort();
         for folder in folders {
             match DocumentSet::open(&folder, TextLanguage::default(), self.bin.clone()) {
-                Ok(set) => self.sets.push(set),
+                Ok(mut set) => {
+                    // A folder copied in the file manager has its original's id: give it its own.
+                    if self.sets.iter().any(|s| s.id() == set.id())
+                        && let Err(e) = set.new_id()
+                    {
+                        self.unreadable.push((folder.file_name().unwrap().to_string_lossy().into_owned(), e));
+                        continue;
+                    }
+                    self.sets.push(set)
+                }
                 Err(e) => self.unreadable.push((folder.file_name().unwrap().to_string_lossy().into_owned(), e)),
             }
         }
@@ -146,7 +168,7 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
                 }
             }
             (Some(c), Some(d)) => {
-                let order = c.to_lowercase().cmp(d.to_lowercase());
+                let order = letter_key(c).cmp(&letter_key(d));
                 if order != Ordering::Equal {
                     return order;
                 }
@@ -154,6 +176,18 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
                 y.next();
             }
         }
+    }
+}
+
+/// A letter's place in the order: case-insensitive, with å, ä and ö after z as in the Finnish
+/// and Swedish alphabets (æ and ø with ä and ö).
+fn letter_key(c: char) -> (char, u8) {
+    let lower = c.to_lowercase().next().unwrap_or(c);
+    match lower {
+        'å' => ('z', 1),
+        'ä' | 'æ' => ('z', 2),
+        'ö' | 'ø' => ('z', 3),
+        other => (other, 0),
     }
 }
 
@@ -218,9 +252,26 @@ mod tests {
     }
 
     #[test]
+    fn a_copied_set_folder_gets_its_own_id() {
+        let (_dir, mut library) = library();
+        let a = library.create_set("Kirjeet", TextLanguage::default(), "U").unwrap();
+        let (id, folder) = (a.id(), a.folder().to_owned());
+        let copy = library.root().join("Kirjeet kopio");
+        fs::create_dir(&copy).unwrap();
+        fs::copy(folder.join("scanman.json"), copy.join("scanman.json")).unwrap();
+        library.reload().unwrap();
+        let ids: std::collections::HashSet<Uuid> = library.sets().iter().map(DocumentSet::id).collect();
+        assert_eq!(ids.len(), 2);
+        assert_eq!(library.set_by_id(id).unwrap().folder(), folder, "the original keeps its id");
+    }
+
+    #[test]
     fn natural_order() {
         let mut v = vec!["kirjeet 10", "Kirjeet 2", "kirjeet 1", "Albumi", "älä", "Kirjeet 02b"];
         v.sort_by(|a, b| natural_cmp(a, b));
         assert_eq!(v, ["Albumi", "kirjeet 1", "Kirjeet 2", "Kirjeet 02b", "kirjeet 10", "älä"]);
+        let mut nordic = vec!["Örkki", "Äiti", "Åbo", "Zeta"];
+        nordic.sort_by(|a, b| natural_cmp(a, b));
+        assert_eq!(nordic, ["Zeta", "Åbo", "Äiti", "Örkki"]);
     }
 }

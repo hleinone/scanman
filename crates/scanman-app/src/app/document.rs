@@ -53,6 +53,20 @@ fn figure_key(rect: PageRect, quad: &Quad) -> String {
 /// Image areas' pictures kept for the preview.
 const FIGURE_IMAGES: usize = 80;
 
+/// The pages' texts and breaks of a document, to be joined outside the lock.
+pub(super) struct ToJoin {
+    texts: Vec<String>,
+    continues: Vec<bool>,
+    joining: super::spelling::Joining,
+}
+
+impl ToJoin {
+    /// The pages' texts joined into paragraphs across the breaks that continue.
+    pub(super) fn join(self) -> String {
+        scanman_core::page_breaks::joined(&self.texts, &self.continues, &mut *self.joining.preference())
+    }
+}
+
 impl State {
     /// Page `page`'s text as the editors have it: typing not saved yet, else the saved text.
     pub(super) fn page_text(&self, set: &str, page: Uuid) -> AppResult<String> {
@@ -67,12 +81,14 @@ impl State {
         s.pages().iter().map(|p| self.page_text(set, p.id)).collect()
     }
 
-    /// The document as the exports that make new text and the preview have it: the pages'
-    /// texts joined into paragraphs across the breaks that continue.
-    pub(super) fn joined_text(&mut self, set: &str) -> AppResult<String> {
+    /// What it takes to make the document as the exports that make new text and the preview
+    /// have it. The joining itself may ask the spelling helper, so it's done with
+    /// `ToJoin::join` after the lock is let go.
+    pub(super) fn join_parts(&mut self, set: &str) -> AppResult<ToJoin> {
         let texts = self.page_texts(set)?;
+        let continues = self.set(set)?.page_breaks(&texts).iter().map(|b| b.continues).collect();
         let joining = self.joining(set)?;
-        Ok(self.set(set)?.joined_text(&texts, &mut *joining.preference()))
+        Ok(ToJoin { texts, continues, joining })
     }
 }
 
@@ -160,8 +176,9 @@ impl App {
             let mut state = self.lock();
             let figures: std::collections::HashSet<String> =
                 state.set(set)?.pages().iter().flat_map(|p| p.figures.iter().map(|f| f.id.clone())).collect();
-            (state.joined_text(set)?, figures)
+            (state.join_parts(set)?, figures)
         };
+        let text = text.join();
         Ok(scanman_export::preview::preview_html(&text, |id| figures.contains(id)))
     }
 

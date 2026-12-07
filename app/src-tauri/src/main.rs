@@ -18,6 +18,7 @@ use scanman_app::{App, AppConfig, AppResult, Event};
 use scanman_core::bin::SystemTrash;
 use scanman_core::document_date::Precision;
 use scanman_core::geometry::{PageRect, Quad};
+use scanman_core::library::LIBRARY_FOLDER;
 use scanman_core::metadata::DocumentMetadata;
 use scanman_ocr::{ModelStore, Tesseract};
 use scanman_text::{HelperSpelling, SPELL_PROGRAM};
@@ -32,19 +33,11 @@ use menus::EditMenu;
 const WEBSITE: &str = "https://github.com/hleinone/scanman";
 const LICENSE: &str = "https://github.com/hleinone/scanman/blob/main/LICENSE";
 
-/// The library of this version until 1.0: kept apart from the Swift version's `Scanman`.
-const LIBRARY_FOLDER: &str = "Scanman 2";
-
 // MARK: Commands. Async, so they run off the main thread, which ImageCaptureCore needs free.
 
 #[tauri::command]
 async fn sets(app: State<'_, App>) -> AppResult<Vec<SetRow>> {
     Ok(app.sets())
-}
-
-#[tauri::command]
-async fn library_root(app: State<'_, App>) -> AppResult<String> {
-    Ok(app.library_root().display().to_string())
 }
 
 #[tauri::command]
@@ -163,6 +156,12 @@ async fn reading(app: State<'_, App>) -> AppResult<ReadingView> {
 #[tauri::command]
 async fn download_model(app: State<'_, App>, model: String) -> AppResult<()> {
     app.download_model(&model)
+}
+
+#[tauri::command]
+async fn cancel_download(app: State<'_, App>, model: String) -> AppResult<()> {
+    app.cancel_download(&model);
+    Ok(())
 }
 
 #[tauri::command]
@@ -364,11 +363,6 @@ async fn document(app: State<'_, App>, set: String) -> AppResult<DocumentView> {
 }
 
 #[tauri::command]
-async fn edit_document_text(app: State<'_, App>, set: String, text: String, pages: Vec<Uuid>) -> AppResult<()> {
-    app.edit_document_text(&set, &text, &pages)
-}
-
-#[tauri::command]
 async fn set_page_break(app: State<'_, App>, set: String, page: Uuid, continues: bool) -> AppResult<()> {
     app.set_page_break(&set, page, continues)
 }
@@ -394,8 +388,9 @@ async fn suggest_details(app: State<'_, App>, set: String) -> AppResult<DetailsS
 }
 
 #[tauri::command]
-fn cancel_suggest_details(app: State<'_, App>) {
+async fn cancel_suggest_details(app: State<'_, App>) -> AppResult<()> {
     app.cancel_suggest_details();
+    Ok(())
 }
 
 #[tauri::command]
@@ -430,12 +425,12 @@ async fn spelling_suggestions(
 }
 
 #[tauri::command]
-fn learn_word(app: State<'_, App>, set: String, page: Option<Uuid>, word: String) -> AppResult<()> {
+async fn learn_word(app: State<'_, App>, set: String, page: Option<Uuid>, word: String) -> AppResult<()> {
     app.learn_word(&set, page, &word)
 }
 
 #[tauri::command]
-fn ignore_word(app: State<'_, App>, set: String, word: String) -> AppResult<()> {
+async fn ignore_word(app: State<'_, App>, set: String, word: String) -> AppResult<()> {
     app.ignore_word(&set, &word)
 }
 
@@ -585,7 +580,12 @@ fn image_response(app: &App, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     };
     let (set, Ok(page)) = (percent_decode(set), Uuid::parse_str(page)) else { return not_found() };
     let query = request.uri().query().unwrap_or("");
-    let size = query.split('&').find_map(|kv| kv.strip_prefix("size=")).and_then(|v| v.parse().ok()).unwrap_or(240);
+    let size = query
+        .split('&')
+        .find_map(|kv| kv.strip_prefix("size="))
+        .and_then(|v| v.parse::<u32>().ok())
+        .unwrap_or(240)
+        .clamp(16, 4000);
     let (bytes, mime) = match kind {
         "figure" => match app.figure_image(&set, page, figure.as_deref().unwrap_or_default(), size) {
             Ok(jpeg) => (jpeg.as_ref().clone(), "image/jpeg"),
@@ -664,6 +664,14 @@ fn start(app: &tauri::AppHandle) -> Result<App, Box<dyn std::error::Error>> {
 
 fn main() {
     let app = tauri::Builder::default()
+        // Opening the application again brings its window forward instead of a second copy.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                _ = window.unminimize();
+                _ = window.show();
+                _ = window.set_focus();
+            }
+        }))
         .manage(EditMenu::default())
         .menu(|app| menus::build(app, &HashMap::new()))
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -686,7 +694,6 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             sets,
-            library_root,
             languages,
             last_language,
             create_set,
@@ -708,6 +715,7 @@ fn main() {
             reading,
             download_model,
             remove_model,
+            cancel_download,
             scanner,
             set_scan_settings,
             scan,
@@ -722,7 +730,6 @@ fn main() {
             cancel_ai,
             locate_gap,
             document,
-            edit_document_text,
             set_page_break,
             set_page_breaks,
             undo,

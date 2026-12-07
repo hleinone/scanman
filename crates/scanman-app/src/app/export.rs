@@ -140,7 +140,7 @@ impl App {
         let (source, plan) = {
             let mut state = self.lock();
             state.set_mut(set)?.check_images();
-            let text = state.joined_text(set)?;
+            let join_parts = state.join_parts(set)?;
             let texts = state.page_texts(set)?;
             let s = state.set(set)?;
             let pages = s
@@ -158,7 +158,7 @@ impl App {
             let metadata = s.export_metadata();
             let mut plan = Plan::new(formats, destination, &metadata.title, words);
             plan.settle();
-            let source = ExportSource { text, metadata, pages };
+            let parts = (join_parts, metadata, pages);
             if plan.formats.is_empty() {
                 return Err(AppError::new(ErrorCode::ExportFailed, "no formats"));
             }
@@ -167,8 +167,10 @@ impl App {
             let settings = state.settings.clone();
             drop(state);
             self.save_settings(&settings);
-            (source, plan)
+            (parts, plan)
         };
+        let (join_parts, metadata, pages) = source;
+        let source = ExportSource { text: join_parts.join(), metadata, pages };
         write(&source, &plan, words).map_err(|e| AppError::new(ErrorCode::ExportFailed, e))?;
         Ok(plan.folder)
     }
@@ -190,6 +192,10 @@ const PDF_IMAGE_SIDE: u32 = 1800;
 fn write(source: &ExportSource, plan: &Plan, words: &Words) -> Result<(), String> {
     let failed = |what: &Path, e: &dyn std::fmt::Display| format!("{}: {e}", what.display());
     std::fs::create_dir_all(&plan.folder).map_err(|e| failed(&plan.folder, &e))?;
+    // Marks the folder as an export's, so exporting again may replace its files.
+    let marker = plan.folder.join(scanman_export::plan::EXPORT_MARKER);
+    std::fs::write(&marker, "Made by Scanman. Exporting again replaces the files here.\n")
+        .map_err(|e| failed(&marker, &e))?;
     let figure_ids: Vec<Vec<&str>> =
         source.pages.iter().map(|p| p.figures.iter().map(|(id, _)| id.as_str()).collect()).collect();
     // Only areas whose page image is there can be cut out.

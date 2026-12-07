@@ -13,7 +13,17 @@
     "windows": [
       { "label": "main", "title": "Scanman", "width": 1440, "height": 900, "minWidth": 1100, "minHeight": 640 }
     ],
-    "security": { "csp": null }
+    "security": {
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' scanman: http://scanman.localhost data: blob:",
+        "font-src": "'self' data:",
+        "connect-src": "'self' ipc: http://ipc.localhost scanman: http://scanman.localhost"
+      },
+      "devCsp": null
+    }
   },
   "bundle": {
     "active": true,

@@ -1,6 +1,6 @@
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -128,6 +128,8 @@ struct State {
     running: BTreeSet<Job>,
     waiting: Vec<(&'static OcrLanguage, Job)>,
     downloading: HashMap<&'static str, f64>,
+    /// Each download's cancel flag (Cancel in Manage Languages, quitting).
+    download_cancels: HashMap<&'static str, Arc<AtomicBool>>,
     /// Downloads that failed, with the reason: not started again by themselves until retried.
     failed: HashMap<&'static str, String>,
     /// Pages read since the queue was last empty.
@@ -138,8 +140,6 @@ struct State {
     looked_long_enough: bool,
     scan_cancel: Option<CancelToken>,
     stopping: bool,
-    /// Sets renamed while one of their pages was being read: old id → new id.
-    renamed: HashMap<SetId, SetId>,
     /// Pages Claude is reading.
     improving: HashMap<Job, ai::Improving>,
     /// Rows of writing found on pages, for Fill Gaps: by page, for its image version and area.
@@ -178,6 +178,8 @@ struct Shared {
     keys: Arc<dyn KeyStore>,
     /// The key once read, so the keyring is asked once (`None`: not read yet).
     key: Mutex<Option<Option<String>>>,
+    /// Held while a page is turned, so a second click waits and turns it once more.
+    turning: Mutex<()>,
 }
 
 /// The application. Cheap to clone; all clones are the same application.
@@ -192,13 +194,11 @@ fn not_found_set(id: &str) -> AppError {
 
 impl State {
     fn set(&self, id: &str) -> AppResult<&DocumentSet> {
-        let folder = self.library.root().join(id);
-        self.library.sets().iter().find(|s| s.folder() == folder).ok_or_else(|| not_found_set(id))
+        Uuid::parse_str(id).ok().and_then(|uuid| self.library.set_by_id(uuid)).ok_or_else(|| not_found_set(id))
     }
 
     fn set_mut(&mut self, id: &str) -> AppResult<&mut DocumentSet> {
-        let folder = self.library.root().join(id);
-        self.library.set_mut(&folder).ok_or_else(|| not_found_set(id))
+        Uuid::parse_str(id).ok().and_then(|uuid| self.library.set_by_id_mut(uuid)).ok_or_else(|| not_found_set(id))
     }
 
     fn page(&self, set: &str, page: Uuid) -> AppResult<(&DocumentSet, &Page)> {
@@ -208,15 +208,7 @@ impl State {
     }
 
     fn is_reading(&self, job: &Job) -> bool {
-        self.queue.contains(job) || self.running.iter().any(|j| self.current(j.clone()) == *job)
-    }
-
-    /// The job with its set's id as it is now, after any renames.
-    fn current(&self, mut job: Job) -> Job {
-        while let Some(new) = self.renamed.get(&job.set) {
-            job.set = new.clone();
-        }
-        job
+        self.queue.contains(job) || self.running.contains(job)
     }
 
     fn waiting_for(&self, job: &Job) -> Option<&'static OcrLanguage> {
@@ -361,6 +353,7 @@ impl App {
                 running: BTreeSet::new(),
                 waiting: Vec::new(),
                 downloading: HashMap::new(),
+                download_cancels: HashMap::new(),
                 failed: HashMap::new(),
                 done: 0,
                 drafts: HashMap::new(),
@@ -373,7 +366,6 @@ impl App {
                 looked_long_enough: false,
                 scan_cancel: None,
                 stopping: false,
-                renamed: HashMap::new(),
                 improving: HashMap::new(),
                 rows: HashMap::new(),
                 suggesting: None,
@@ -391,6 +383,7 @@ impl App {
             claude: config.claude,
             keys: config.keys,
             key: Mutex::new(None),
+            turning: Mutex::new(()),
         });
         let app = App { shared };
         {
@@ -433,7 +426,10 @@ impl App {
     /// Saves typed text and stops the threads.
     pub fn stop(&self) {
         self.flush_drafts();
-        self.lock().stopping = true;
+        let mut state = self.lock();
+        state.stopping = true;
+        state.download_cancels.values().for_each(|c| c.store(true, Ordering::Relaxed));
+        drop(state);
         self.shared.work.notify_all();
         _ = self.shared.scan_tx.lock().unwrap().send(ScanMsg::Stop);
     }
@@ -457,10 +453,6 @@ impl App {
     }
 
     // MARK: Library and sets
-
-    pub fn library_root(&self) -> PathBuf {
-        self.lock().library.root().to_owned()
-    }
 
     pub fn sets(&self) -> Vec<SetRow> {
         let state = self.lock();
@@ -549,46 +541,17 @@ impl App {
         Ok(id)
     }
 
-    /// Renames a set and its folder; returns its new id.
+    /// Renames a set and its folder. Its id stays, so work under way (reading, scanning,
+    /// Claude) carries on; returns the id.
     pub fn rename_set(&self, id: &str, name: &str) -> AppResult<SetId> {
         self.flush_drafts();
         let mut state = self.lock();
         let folder = state.set(id)?.folder().to_owned();
         state.library.rename_set(&folder, name)?;
-        // The folder takes a folder-safe version of the name (`DocumentSet::rename`).
-        let clean = scanman_core::set::folder_name(name);
-        let new_id = if clean.is_empty() { id.to_owned() } else { clean };
-        // Queued work follows the set to its new folder.
-        if new_id != id {
-            let rename = |job: &mut Job| {
-                if job.set == id {
-                    job.set = new_id.clone();
-                }
-            };
-            state.queue.iter_mut().for_each(rename);
-            state.waiting.iter_mut().for_each(|(_, j)| rename(j));
-            let drafts: Vec<Job> = state.drafts.keys().filter(|j| j.set == id).cloned().collect();
-            for job in drafts {
-                let draft = state.drafts.remove(&job).unwrap();
-                state.drafts.insert(Job { set: new_id.clone(), page: job.page }, draft);
-            }
-            let improving: Vec<Job> = state.improving.keys().filter(|j| j.set == id).cloned().collect();
-            for job in improving {
-                let entry = state.improving.remove(&job).unwrap();
-                state.improving.insert(Job { set: new_id.clone(), page: job.page }, entry);
-            }
-            // A page being read finds its set by the new name when it's done.
-            if state.running.iter().any(|j| state.current(j.clone()).set == id) {
-                state.renamed.insert(id.to_owned(), new_id.clone());
-            }
-            if let Some(history) = state.history.remove(id) {
-                state.history.insert(new_id.clone(), history);
-            }
-        }
         drop(state);
         self.emit(Event::Library);
-        self.emit(Event::Set { set: new_id.clone() });
-        Ok(new_id)
+        self.emit(Event::Set { set: id.to_owned() });
+        Ok(id.to_owned())
     }
 
     /// Moves a set's folder to the Trash.
@@ -896,6 +859,7 @@ impl App {
     /// Turns a page a quarter turn and reads it again; hand-edited text stays.
     pub fn rotate_page(&self, set: &str, page: Uuid, clockwise: bool) -> AppResult<()> {
         self.flush_drafts();
+        let _turning = self.shared.turning.lock().unwrap_or_else(|e| e.into_inner());
         let (source, version, temporary) = {
             let state = self.lock();
             let (s, p) = state.page(set, page)?;
@@ -935,12 +899,12 @@ impl App {
         for &page in pages {
             let job = Job { set: set.to_owned(), page };
             state.forget(&job);
-            if let Err(e) = state.set_mut(set).and_then(|s| Ok(s.remove_page(page)?)) {
-                result = Err(e);
-                break;
-            }
             if let Some(improving) = state.improving.remove(&job) {
                 improving.cancel();
+            }
+            // The rest are removed even if one can't be (its image couldn't go to the Trash).
+            if let Err(e) = state.set_mut(set).and_then(|s| Ok(s.remove_page(page)?)) {
+                result = result.and(Err(e));
             }
         }
         self.emit_reading(&state);
@@ -966,12 +930,14 @@ impl App {
     /// Downloads a language model; pages waiting for it are read when it's there.
     pub fn download_model(&self, code: &str) -> AppResult<()> {
         let language = for_code(code).ok_or_else(|| AppError::new(ErrorCode::UnsupportedLanguage, code))?;
+        let cancel = Arc::new(AtomicBool::new(false));
         {
             let mut state = self.lock();
             if state.downloading.contains_key(language.code) {
                 return Ok(());
             }
             state.downloading.insert(language.code, 0.0);
+            state.download_cancels.insert(language.code, cancel.clone());
             state.failed.remove(language.code);
             self.emit_reading(&state);
         }
@@ -989,10 +955,12 @@ impl App {
                         app.emit_reading(&state);
                     }
                 },
-                &AtomicBool::new(false),
+                &cancel,
             );
             let mut state = app.lock();
             state.downloading.remove(language.code);
+            state.download_cancels.remove(language.code);
+            let cancelled = cancel.load(Ordering::Relaxed);
             // Readable even if the spelling part failed: the waiting pages go ahead.
             if result.is_ok() || app.shared.models.is_downloaded(language) {
                 let ready: Vec<Job> =
@@ -1002,7 +970,11 @@ impl App {
                 }
                 app.shared.work.notify_all();
             }
-            if let Err(e) = result {
+            // A cancelled download isn't a failure: it can simply be started again (and goes
+            // on from where it stopped).
+            if let Err(e) = result
+                && !cancelled
+            {
                 state.failed.insert(language.code, e);
             }
             app.emit_reading(&state);
@@ -1013,6 +985,13 @@ impl App {
             }
         });
         Ok(())
+    }
+
+    /// Stops a language download; what's downloaded so far is kept for the next try.
+    pub fn cancel_download(&self, code: &str) {
+        if let Some(cancel) = self.lock().download_cancels.get(code) {
+            cancel.store(true, Ordering::Relaxed);
+        }
     }
 
     /// Removes a downloaded language. Pages that need it again download it again.
@@ -1058,10 +1037,6 @@ impl App {
     fn finish_reading(&self, job: Job, version: u32, placed: Placed, outcome: Result<ReadPage, ReadError>) {
         let mut state = self.lock();
         state.running.remove(&job);
-        let job = state.current(job);
-        if state.running.is_empty() {
-            state.renamed.clear();
-        }
         let number = state.set(&job.set).ok().and_then(|s| s.list_number(job.page));
         match state.page(&job.set, job.page).map(|(_, p)| (p.image_version, Placed::of(p))) {
             // Removed meanwhile: the result is of no use.
@@ -1263,7 +1238,9 @@ impl App {
                     .map_err(AppError::from),
                     Err(e) => Err(e),
                 };
-                if stored.is_err() {
+                // A scan for a set deleted meanwhile goes; any other failure (a full disk, …)
+                // leaves the file where the scanner put it, so the page isn't lost.
+                if stored.as_ref().is_err_and(|e| e.code == ErrorCode::NoSet) {
                     _ = std::fs::remove_file(&scanned.path);
                 }
                 match stored {
@@ -1305,7 +1282,7 @@ impl App {
 }
 
 fn set_id(set: &DocumentSet) -> SetId {
-    set.folder().file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+    set.id().to_string()
 }
 
 fn parse_language(tag: &str) -> AppResult<TextLanguage> {

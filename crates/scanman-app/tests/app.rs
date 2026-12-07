@@ -425,13 +425,16 @@ fn sets_are_made_renamed_and_deleted() {
     let h = Harness::new();
     let a = h.set("Kirjeet");
     let b = h.set("Kirjeet");
-    assert_eq!((a.as_str(), b.as_str()), ("Kirjeet", "Kirjeet 2"));
+    assert_ne!(a, b);
+    assert_eq!(h.app.set_view(&a).unwrap().name, "Kirjeet");
+    assert_eq!(h.app.set_view(&b).unwrap().name, "Kirjeet 2");
     let untitled = h.app.create_set("", "und", "Nimetön").unwrap();
-    assert_eq!(untitled, "Nimetön");
+    assert_eq!(h.app.set_view(&untitled).unwrap().name, "Nimetön");
     assert_eq!(h.app.last_language(), "und", "new sets start in the last language chosen");
     let page = h.scan(&a);
     let renamed = h.app.rename_set(&a, "Kirjeet: 1950").unwrap();
-    assert_eq!(renamed, "Kirjeet- 1950");
+    assert_eq!(renamed, a, "the id stays");
+    assert!(h.dir.path().join("library/Kirjeet- 1950/scanman.json").is_file());
     assert_eq!(h.app.set_view(&renamed).unwrap().name, "Kirjeet: 1950");
     assert_eq!(h.pages(&renamed), [page]);
     h.wait("reading after the rename", || h.statuses(&renamed) == [PageStatus::Ok]);
@@ -442,6 +445,50 @@ fn sets_are_made_renamed_and_deleted() {
     h.app.set_language(&b, "sv-SE").unwrap();
     assert_eq!(h.app.set_view(&b).unwrap().language, "sv-SE");
     assert_eq!(h.app.create_set("X", "not a tag", "").unwrap_err().code, ErrorCode::UnsupportedLanguage);
+}
+
+#[test]
+fn renaming_a_set_back_while_a_page_is_read_carries_on() {
+    let h = Harness::new();
+    let set = h.set("Kirjeet");
+    h.hold_reading(true);
+    let page = h.scan(&set);
+    h.wait("the reading to start", || h.statuses(&set) == [PageStatus::Reading]);
+    h.app.rename_set(&set, "Kirjeet 1950").unwrap();
+    h.app.rename_set(&set, "Kirjeet").unwrap();
+    assert_eq!(h.statuses(&set), [PageStatus::Reading], "no hang, still reading");
+    h.hold_reading(false);
+    h.wait("the page to be read", || h.statuses(&set) == [PageStatus::Ok]);
+    assert_eq!(h.pages(&set), [page]);
+}
+
+#[test]
+fn a_scan_lands_in_its_set_even_if_the_set_is_renamed_meanwhile() {
+    let mut scanner = FakeBackend::default();
+    scanner.duration = Duration::from_millis(400);
+    let h = Harness::with_scanner(scanner);
+    let set = h.set("Kirjeet");
+    h.wait("the scanner", || matches!(h.app.scanner().status, ScannerStatus::Ready { .. }));
+    h.app.scan(&set, None).unwrap();
+    h.app.rename_set(&set, "Kirjeet 1950").unwrap();
+    h.wait("the scanned page", || h.pages(&set).len() == 1);
+    assert_eq!(h.app.set_view(&set).unwrap().name, "Kirjeet 1950");
+}
+
+#[test]
+fn two_quick_turns_both_happen() {
+    let h = Harness::new();
+    let set = h.set("Kääntö");
+    let page = h.scan(&set);
+    h.wait("the page to be read", || h.statuses(&set) == [PageStatus::Ok]);
+    let version = h.app.page(&set, page).unwrap().version;
+    std::thread::scope(|s| {
+        let turns: Vec<_> = (0..2).map(|_| s.spawn(|| h.app.rotate_page(&set, page, true))).collect();
+        for turn in turns {
+            turn.join().unwrap().unwrap();
+        }
+    });
+    assert_eq!(h.app.page(&set, page).unwrap().version, version + 2);
 }
 
 #[test]
@@ -943,6 +990,7 @@ fn exports_go_into_one_folder_named_after_the_title() {
     assert!(planned.parent.ends_with(std::path::MAIN_SEPARATOR), "{}", planned.parent);
     let folder = h.app.export(&set, &[Format::Website, Format::Markdown], out.path(), &words).unwrap();
     assert_eq!(folder, out.path().join("Kirje- Liisalle"));
+    assert!(folder.join(".scanman-export").is_file(), "marked as an export");
     assert_eq!(folder.to_string_lossy(), planned.path);
     assert_eq!(h.app.export_folder(&set, out.path(), "Nimetön").unwrap().existing, Existing::Update);
     let md = std::fs::read_to_string(folder.join("Kirje- Liisalle.md")).unwrap();

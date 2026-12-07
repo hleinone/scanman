@@ -129,7 +129,7 @@ impl App {
         Ok(())
     }
 
-    /// The job whose cancel flag is `cancel`: found that way, it follows a renamed set.
+    /// The job whose cancel flag is `cancel`.
     fn improving_job(state: &State, cancel: &Arc<AtomicBool>) -> Option<Job> {
         state.improving.iter().find(|(_, i)| Arc::ptr_eq(&i.cancel, cancel)).map(|(j, _)| j.clone())
     }

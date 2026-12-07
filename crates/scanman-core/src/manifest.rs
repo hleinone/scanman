@@ -7,6 +7,7 @@ use std::path::Path;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use uuid::Uuid;
 
 use crate::error::{Error, Result};
 use crate::language::TextLanguage;
@@ -17,18 +18,24 @@ pub const MANIFEST_NAME: &str = "scanman.json";
 
 /// The format this version writes. Bump it and add a migration whenever a change would make
 /// an older manifest read differently.
-pub const FORMAT_VERSION: u64 = 1;
+pub const FORMAT_VERSION: u64 = 2;
 
 /// Brings a manifest one version up, in place: `MIGRATIONS[0]` takes version 1 to 2, and so on.
 pub type Migration = fn(&mut serde_json::Map<String, Value>);
 
-/// None yet: version 1 is the first.
-pub const MIGRATIONS: &[Migration] = &[];
+/// 1 → 2: each set gets a lasting id (`id`), so it's known by it rather than by its folder.
+pub const MIGRATIONS: &[Migration] = &[add_id];
+
+fn add_id(manifest: &mut serde_json::Map<String, Value>) {
+    manifest.entry("id").or_insert_with(|| Value::String(Uuid::new_v4().to_string()));
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SetManifest {
     pub format_version: u64,
+    /// The set's lasting id: it stays when the set (and its folder) is renamed.
+    pub id: Uuid,
     pub name: String,
     pub created_at: Timestamp,
     /// The language the pages are written in (`und` to detect it).
@@ -47,6 +54,7 @@ impl SetManifest {
     pub fn new(name: impl Into<String>, text_language: TextLanguage) -> Self {
         Self {
             format_version: FORMAT_VERSION,
+            id: Uuid::new_v4(),
             name: name.into(),
             created_at: Timestamp::now(),
             text_language,
@@ -58,10 +66,15 @@ impl SetManifest {
 
     /// Reads a manifest, migrating it from an older format. `path` is for error messages.
     pub fn from_json(json: &str, path: &Path) -> Result<Self> {
+        Self::from_json_with(json, path, MIGRATIONS).map(|(manifest, _)| manifest)
+    }
+
+    /// As `from_json`, and whether it was migrated (then it should be saved).
+    pub fn from_json_migrated(json: &str, path: &Path) -> Result<(Self, bool)> {
         Self::from_json_with(json, path, MIGRATIONS)
     }
 
-    pub(crate) fn from_json_with(json: &str, path: &Path, migrations: &[Migration]) -> Result<Self> {
+    pub(crate) fn from_json_with(json: &str, path: &Path, migrations: &[Migration]) -> Result<(Self, bool)> {
         let invalid = |source| Error::Manifest { path: path.to_owned(), source };
         let mut value: Value = serde_json::from_str(json).map_err(invalid)?;
         let Some(object) = value.as_object_mut() else {
@@ -71,14 +84,17 @@ impl SetManifest {
             return Err(Error::NoFormatVersion { path: path.to_owned() });
         };
         let supported = migrations.len() as u64 + 1;
-        if found > supported || found == 0 {
+        if found == 0 {
+            return Err(Error::NoFormatVersion { path: path.to_owned() });
+        }
+        if found > supported {
             return Err(Error::NewerFormat { path: path.to_owned(), found, supported });
         }
         for migrate in &migrations[(found - 1) as usize..] {
             migrate(object);
         }
         object.insert("formatVersion".into(), supported.into());
-        serde_json::from_value(value).map_err(invalid)
+        serde_json::from_value(value).map(|manifest| (manifest, found < supported)).map_err(invalid)
     }
 
     /// Pretty-printed JSON, ending with a line break.
@@ -127,7 +143,7 @@ mod tests {
         let m = full();
         let json = m.to_json();
         assert_eq!(SetManifest::from_json(&json, path()).unwrap(), m);
-        assert!(json.contains("\"formatVersion\": 1"));
+        assert!(json.contains("\"formatVersion\": 2"));
         assert!(json.contains("\"textLanguage\": \"fi-FI\""));
     }
 
@@ -149,11 +165,24 @@ mod tests {
 
     #[test]
     fn a_newer_format_is_refused_not_misread() {
-        let newer = r#"{"formatVersion":2,"name":"T","createdAt":"2026-11-01T10:00:00Z","textLanguage":"fi"}"#;
+        let newer = r#"{"formatVersion":3,"name":"T","createdAt":"2026-11-01T10:00:00Z","textLanguage":"fi"}"#;
         assert!(matches!(
             SetManifest::from_json(newer, path()),
-            Err(Error::NewerFormat { found: 2, supported: 1, .. })
+            Err(Error::NewerFormat { found: 3, supported: 2, .. })
         ));
+        let zero = r#"{"formatVersion":0,"name":"T","createdAt":"2026-11-01T10:00:00Z","textLanguage":"fi"}"#;
+        assert!(matches!(SetManifest::from_json(zero, path()), Err(Error::NoFormatVersion { .. })));
+    }
+
+    #[test]
+    fn version_1_gets_a_lasting_id() {
+        let v1 = r#"{"formatVersion":1,"name":"T","createdAt":"2026-11-01T10:00:00Z","textLanguage":"fi"}"#;
+        let (m, migrated) = SetManifest::from_json_migrated(v1, path()).unwrap();
+        assert!(migrated);
+        assert_eq!(m.format_version, FORMAT_VERSION);
+        let (again, migrated) = SetManifest::from_json_migrated(&m.to_json(), path()).unwrap();
+        assert!(!migrated);
+        assert_eq!(again.id, m.id, "the id is kept once written");
     }
 
     #[test]
@@ -168,20 +197,19 @@ mod tests {
             m.entry("pages").or_insert(Value::Array(vec![]));
         }
         let migrations: &[Migration] = &[rename, add_pages];
-        let v1 = r#"{"formatVersion":1,"title":"Vanha","createdAt":"2026-11-01T10:00:00Z","textLanguage":"sv"}"#;
-        let m = SetManifest::from_json_with(v1, path(), migrations).unwrap();
+        let v1 = r#"{"formatVersion":1,"id":"7f0e5a0c-3b8e-4f3e-9a51-0c2b6f1d2e3a","title":"Vanha","createdAt":"2026-11-01T10:00:00Z","textLanguage":"sv"}"#;
+        let (m, _) = SetManifest::from_json_with(v1, path(), migrations).unwrap();
         assert_eq!(m.name, "Vanha");
         assert_eq!(m.format_version, 3);
-        let v2 = r#"{"formatVersion":2,"name":"Uudempi","createdAt":"2026-11-01T10:00:00Z","textLanguage":"sv"}"#;
-        assert_eq!(SetManifest::from_json_with(v2, path(), migrations).unwrap().name, "Uudempi");
+        let v2 = r#"{"formatVersion":2,"id":"7f0e5a0c-3b8e-4f3e-9a51-0c2b6f1d2e3a","name":"Uudempi","createdAt":"2026-11-01T10:00:00Z","textLanguage":"sv"}"#;
+        assert_eq!(SetManifest::from_json_with(v2, path(), migrations).unwrap().0.name, "Uudempi");
     }
 
     #[test]
     fn broken_manifests_say_where() {
         let err = SetManifest::from_json("{", path()).unwrap_err();
         assert!(err.to_string().starts_with("Kirjeet/scanman.json"), "{err}");
-        let bad_language =
-            r#"{"formatVersion":1,"name":"T","createdAt":"2026-11-01T10:00:00Z","textLanguage":"fi_FI"}"#;
+        let bad_language = r#"{"formatVersion":2,"id":"7f0e5a0c-3b8e-4f3e-9a51-0c2b6f1d2e3a","name":"T","createdAt":"2026-11-01T10:00:00Z","textLanguage":"fi_FI"}"#;
         assert!(matches!(SetManifest::from_json(bad_language, path()), Err(Error::Manifest { .. })));
     }
 }

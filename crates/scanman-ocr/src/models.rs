@@ -220,6 +220,9 @@ impl ModelStore {
         let dir = self.spelling_dir();
         fs::create_dir_all(&dir).map_err(io(&dir))?;
         let mut before = 0;
+        // Two packs downloading at once would both fetch the helper into one folder.
+        static HELPER_DOWNLOAD: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let helper_lock = HELPER_DOWNLOAD.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(helper) = HELPER.filter(|_| !self.has_helper()) {
             let unpacked = dir.join(".helper.unpacked");
             _ = fs::remove_dir_all(&unpacked);
@@ -243,6 +246,7 @@ impl ModelStore {
             _ = fs::remove_dir_all(&unpacked);
             before = helper.size;
         }
+        drop(helper_lock);
         if !self.has_dictionary(dictionary) {
             let unpacked = dir.join(format!(".{}.unpacked", dictionary.tag));
             _ = fs::remove_dir_all(&unpacked);
@@ -409,7 +413,13 @@ fn fetch(
     if have >= expected && expected > 0 {
         return Ok(());
     }
-    let agent = ureq::Agent::new_with_defaults();
+    // A stalled download ends with an error (and can be retried) instead of waiting forever.
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_connect(Some(std::time::Duration::from_secs(30)))
+        .timeout_recv_response(Some(std::time::Duration::from_secs(60)))
+        .timeout_per_read(Some(std::time::Duration::from_secs(60)))
+        .build()
+        .into();
     let mut request = agent.get(url);
     if have > 0 {
         request = request.header("Range", &format!("bytes={have}-"));

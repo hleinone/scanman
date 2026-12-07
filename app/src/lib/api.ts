@@ -242,7 +242,6 @@ export function isAppError(e: unknown): e is AppError {
 
 export const api = {
   sets: () => invoke<SetRow[]>("sets"),
-  libraryRoot: () => invoke<string>("library_root"),
   languages: () => invoke<LanguageChoice[]>("languages"),
   lastLanguage: () => invoke<string>("last_language"),
   uiLanguage: () => invoke<string | null>("ui_language"),
@@ -275,6 +274,7 @@ export const api = {
   reading: () => invoke<ReadingView>("reading"),
   downloadModel: (model: string) => invoke<void>("download_model", { model }),
   removeModel: (model: string) => invoke<void>("remove_model", { model }),
+  cancelDownload: (model: string) => invoke<void>("cancel_download", { model }),
   scanner: () => invoke<ScannerView>("scanner"),
   setScanSettings: (dpi: number, color: boolean, scanner: string | null) =>
     invoke<void>("set_scan_settings", { dpi, color, scanner }),
@@ -290,7 +290,6 @@ export const api = {
   cancelAi: (set: SetId, page: string) => invoke<void>("cancel_ai", { set, page }),
   document: (set: SetId) => invoke<DocumentView>("document", { set }),
   /** Text typed in the document: `pages` are the pages its markers are of, in order. */
-  editDocumentText: (set: SetId, text: string, pages: string[]) => invoke<void>("edit_document_text", { set, text, pages }),
   /** The break before page `page`, from its marker: continues or breaks. */
   setPageBreak: (set: SetId, page: string, continues: boolean) => invoke<void>("set_page_break", { set, page, continues }),
   /** Join Paragraphs Across Pages (`continues`) or Keep Page Breaks for the selected pages. */

@@ -29,6 +29,8 @@ scanman-text = { path = "../../crates/scanman-text" }
 scanman-export = { path = "../../crates/scanman-export" }
 # The native file pickers (the export folder, images to import).
 rfd = "0.18"
+# One copy of the application at a time: two would write the same library.
+tauri-plugin-single-instance = "2"
 
 [lints]
 workspace = true

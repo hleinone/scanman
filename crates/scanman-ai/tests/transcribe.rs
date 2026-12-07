@@ -120,6 +120,15 @@ fn refusals_and_cut_off_replies_are_told() {
 }
 
 #[test]
+fn json_that_isnt_a_transcription_never_becomes_page_text() {
+    let server =
+        MockServer::start(vec![stream(&[Some("{\"transcription\": \"Kesken")], json!({"stop_reason": "end_turn"}))]);
+    assert!(matches!(transcribe(&server), Err(AiError::BadResponse(_))));
+    let server = MockServer::start(vec![stream(&[Some("Pelkkää tekstiä.")], json!({"stop_reason": "end_turn"}))]);
+    assert_eq!(transcribe(&server).unwrap().text, "Pelkkää tekstiä.", "plain text is still taken");
+}
+
+#[test]
 fn an_error_in_the_stream_and_a_busy_api_are_told() {
     let server = MockServer::start(vec![MockReply::events(&[
         ("message_start", json!({"type": "message_start", "message": {}})),

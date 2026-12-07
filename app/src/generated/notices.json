@@ -1831,6 +1831,11 @@
    "license": "Apache-2.0 OR MIT"
   },
   {
+   "name": "tauri-plugin-single-instance",
+   "version": "2.5.5",
+   "license": "Apache-2.0 OR MIT"
+  },
+  {
    "name": "tauri-runtime",
    "version": "2.13.0",
    "license": "Apache-2.0 OR MIT"
@@ -1954,6 +1959,21 @@
    "name": "toml_writer",
    "version": "1.2.0+spec-1.1.0",
    "license": "MIT OR Apache-2.0"
+  },
+  {
+   "name": "tracing",
+   "version": "0.1.44",
+   "license": "MIT"
+  },
+  {
+   "name": "tracing-attributes",
+   "version": "0.1.31",
+   "license": "MIT"
+  },
+  {
+   "name": "tracing-core",
+   "version": "0.1.36",
+   "license": "MIT"
   },
   {
    "name": "trash",

@@ -48,12 +48,33 @@ impl App {
     }
 
     fn add_imported(&self, set: &str, paths: &[PathBuf], at: Option<usize>) -> AppResult<Vec<Uuid>> {
+        // Copied next to the pages first, without the lock (large files take a while); then
+        // each is only renamed into place.
+        let pages = self.lock().set(set)?.pages_folder();
+        std::fs::create_dir_all(&pages).map_err(|e| AppError::new(ErrorCode::Library, e))?;
+        let mut copies = Vec::new();
+        for path in paths {
+            let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+            let copy = pages.join(format!(".import-{}.{ext}", Uuid::new_v4()));
+            if let Err(e) = std::fs::copy(path, &copy) {
+                copies.iter().for_each(|c| _ = std::fs::remove_file(c));
+                return Err(AppError::new(ErrorCode::Library, format!("{}: {e}", path.display())));
+            }
+            copies.push(copy);
+        }
+        let result = self.add_copies(set, &copies, at);
+        // Any not taken in (an error on the way) go.
+        copies.iter().filter(|c| c.exists()).for_each(|c| _ = std::fs::remove_file(c));
+        result
+    }
+
+    fn add_copies(&self, set: &str, paths: &[PathBuf], at: Option<usize>) -> AppResult<Vec<Uuid>> {
         let mut state = self.lock();
         let s = state.set_mut(set)?;
         let before = s.pages().len();
         let mut added = Vec::new();
         for path in paths {
-            added.push(s.add_page(path, Transfer::Copy)?);
+            added.push(s.add_page(path, Transfer::Move)?);
         }
         if let Some(at) = at.filter(|&at| at < before) {
             s.move_pages(&(before..before + added.len()).collect::<BTreeSet<_>>(), at)?;
@@ -62,7 +83,7 @@ impl App {
         for &page in &added {
             state.enqueue(Job { set: set_id.clone(), page });
         }
-        self.shared.work.notify_one();
+        self.shared.work.notify_all();
         self.emit_reading(&state);
         Ok(added)
     }

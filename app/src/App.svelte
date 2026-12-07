@@ -1101,6 +1101,7 @@
 {#if manager}
   <ManageLanguages {languages} {reading} preselect={manager.preselect}
     ondownload={(models) => models.forEach(download)} onremove={(model) => run(() => api.removeModel(model))}
+    oncancel={(model) => run(() => api.cancelDownload(model))}
     onclose={() => (manager = null)} />
 {/if}
 

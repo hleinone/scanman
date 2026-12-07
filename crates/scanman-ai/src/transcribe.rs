@@ -215,6 +215,10 @@ impl Claude {
         {
             return Ok(t);
         }
+        // JSON that isn't the transcription (cut short, another shape) never becomes page text.
+        if structured(&text).is_none() && text.trim_start().starts_with('{') {
+            return Err(AiError::BadResponse("the reply isn't the expected JSON".into()));
+        }
         Ok(parse(&text))
     }
 }

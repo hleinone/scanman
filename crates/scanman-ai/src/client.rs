@@ -56,6 +56,11 @@ impl Claude {
         let agent = Agent::config_builder()
             .http_status_as_error(false)
             .timeout_connect(Some(Duration::from_secs(30)))
+            // A stalled connection ends with an error instead of waiting forever. The stream
+            // carries pings between its parts, so two minutes of silence means it's gone.
+            .timeout_send_body(Some(Duration::from_secs(120)))
+            .timeout_recv_response(Some(Duration::from_secs(120)))
+            .timeout_per_read(Some(Duration::from_secs(120)))
             .build()
             .into();
         Self { base: base.trim_end_matches('/').to_owned(), agent, retry: Retry::default() }

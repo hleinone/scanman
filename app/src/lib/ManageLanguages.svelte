@@ -13,6 +13,7 @@
     preselect = [],
     ondownload,
     onremove,
+    oncancel,
     onclose,
   }: {
     languages: LanguageChoice[];
@@ -20,6 +21,7 @@
     preselect?: string[];
     ondownload: (models: string[]) => void;
     onremove: (model: string) => void;
+    oncancel: (model: string) => void;
     onclose: () => void;
   } = $props();
 
@@ -60,6 +62,7 @@
           </label>
           {#if p?.downloading != null}
             <span class="muted">{t("reading-downloading", { percent: Math.round(p.downloading * 100) })}</span>
+            <button class="plain" onclick={() => oncancel(l.model!)}>{t("cancel")}</button>
           {:else if l.downloaded && l.size > 0 && !p?.failed}
             <span class="muted">{t("language-spelling-missing")}</span>
             <button onclick={() => ondownload([l.model!])}>{t("reading-download", { size: megabytes(l.size) })}</button>

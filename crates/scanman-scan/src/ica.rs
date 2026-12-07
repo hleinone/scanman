@@ -405,8 +405,14 @@ impl ScanSession for IcaSession {
         progress(0.0);
 
         let deadline = Instant::now() + SCAN_TIMEOUT;
-        let mut file = None;
+        let mut file: Option<PathBuf> = None;
         let mut cancelling = false;
+        // A scan that ends in an error leaves no file behind in the downloads folder.
+        let discard = |file: &Option<PathBuf>| {
+            if let Some(path) = file {
+                _ = std::fs::remove_file(path);
+            }
+        };
         loop {
             match self.rx.recv_timeout(POLL) {
                 Ok(SessionEvent::ScannedTo(path)) => file = Some(path),
@@ -418,17 +424,21 @@ impl ScanSession for IcaSession {
                         return Err(ScanError::Cancelled);
                     }
                     if let Some(e) = error {
+                        discard(&file);
                         return Err(ScanError::Failed(e));
                     }
                     progress(1.0);
                     let path = file.ok_or_else(|| ScanError::Failed("the scanner returned no image".into()))?;
                     return Ok(ScannedImage { path, dpi });
                 }
-                Ok(SessionEvent::Closed | SessionEvent::Removed) => return Err(ScanError::Disconnected),
+                Ok(SessionEvent::Closed | SessionEvent::Removed) | Err(RecvTimeoutError::Disconnected) => {
+                    discard(&file);
+                    return Err(ScanError::Disconnected);
+                }
                 Ok(_) => {}
-                Err(RecvTimeoutError::Disconnected) => return Err(ScanError::Disconnected),
                 Err(RecvTimeoutError::Timeout) => {
                     if Instant::now() > deadline {
+                        discard(&file);
                         return Err(ScanError::Timeout("scanning"));
                     }
                     if cancel.is_cancelled() && !cancelling {

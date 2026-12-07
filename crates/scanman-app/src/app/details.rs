@@ -25,7 +25,7 @@ impl App {
         let cancel = Arc::new(AtomicBool::new(false));
         let (text, language) = {
             let mut state = self.lock();
-            let text = state.joined_text(set)?;
+            let text = state.join_parts(set)?;
             let s = state.set(set)?;
             let chosen = &s.metadata().language;
             let language = if chosen.trim().is_empty() { s.text_language().to_string() } else { chosen.clone() };
@@ -34,6 +34,7 @@ impl App {
             }
             (text, language)
         };
+        let text = text.join();
         let sent = source_text(&markdown::plain_text(&text));
         let reply = self.shared.claude.suggest_details(&key, &sent, &language, &cancel);
         {

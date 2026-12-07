@@ -33,6 +33,9 @@ impl Format {
 /// The folder the Markdown and the web page take their images from.
 pub const IMAGES_FOLDER: &str = "images";
 
+/// Left in every export's folder, so exporting again knows the folder is its own.
+pub const EXPORT_MARKER: &str = ".scanman-export";
+
 /// The UI's words for what an export names and writes, in its language.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -111,12 +114,23 @@ impl Plan {
     }
 
     /// An empty folder, or one with a file an export of this name writes.
+    /// An empty folder, or one an export made: it holds the marker an export leaves, or
+    /// nothing but an export's own files. A folder with anything else in it is left alone,
+    /// as exporting into it again replaces its `images` folder.
     fn is_ours(&self, folder: &Path) -> bool {
         if !folder.is_dir() {
             return false;
         }
-        let empty = std::fs::read_dir(folder).map(|mut d| d.next().is_none()).unwrap_or(false);
-        empty || Format::ALL.into_iter().any(|f| folder.join(self.file_name(f)).is_file())
+        if folder.join(EXPORT_MARKER).is_file() {
+            return true;
+        }
+        let Ok(entries) = std::fs::read_dir(folder) else { return false };
+        let names: Vec<String> =
+            entries.filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        let ours: Vec<String> = Format::ALL.into_iter().map(|f| self.file_name(f)).collect();
+        let only_ours = names.iter().all(|n| ours.contains(n) || n == IMAGES_FOLDER || n == ".DS_Store");
+        let any_file = names.iter().any(|n| ours.contains(n));
+        names.is_empty() || (only_ours && any_file)
     }
 
     /// The file a format is written to.
@@ -189,14 +203,7 @@ fn trim(name: &str) -> &str {
 
 /// Names Windows keeps for devices, with or without an extension ("CON", "com1.txt").
 fn is_reserved(name: &str) -> bool {
-    let stem = name.split('.').next().unwrap_or_default().trim_end().to_uppercase();
-    let numbered = |prefix: &str| {
-        stem.strip_prefix(prefix).is_some_and(|n| {
-            let mut chars = n.chars();
-            matches!((chars.next(), chars.next()), (Some('0'..='9' | '¹' | '²' | '³'), None))
-        })
-    };
-    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$") || numbered("COM") || numbered("LPT")
+    scanman_core::set::is_reserved_name(name)
 }
 
 #[cfg(test)]
@@ -294,6 +301,16 @@ mod tests {
         let mut p = Plan::new(&[Format::Markdown], &root, "Muut", &words());
         assert_eq!(p.settle(), Existing::Numbered, "its earlier numbered export");
         assert_eq!(p.folder, root.join("Muut 2"));
+
+        // A website of someone else's with the same name: its index.html isn't enough.
+        std::fs::create_dir_all(root.join("Sivut/images")).unwrap();
+        std::fs::write(root.join("Sivut/index.html"), "").unwrap();
+        std::fs::write(root.join("Sivut/style.css"), "").unwrap();
+        let mut p = Plan::new(&[Format::Website], &root, "Sivut", &words());
+        assert_eq!(p.settle(), Existing::Numbered, "not ours: other files beside it");
+        std::fs::write(root.join("Sivut/.scanman-export"), "").unwrap();
+        let mut p = Plan::new(&[Format::Website], &root, "Sivut", &words());
+        assert_eq!(p.settle(), Existing::Update, "the marker says it's an export");
         std::fs::remove_dir_all(&root).unwrap();
     }
 }
