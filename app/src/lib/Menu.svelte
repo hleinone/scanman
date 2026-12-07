@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export interface MenuItem { label: string; action: () => void; disabled?: boolean; danger?: boolean; separator?: boolean }
+  export interface MenuItem { label: string; action: () => void; disabled?: boolean; danger?: boolean; separator?: boolean; /** Its tooltip: what it does, or why it can't. */ hint?: string }
 </script>
 
 <script lang="ts">
@@ -34,16 +34,18 @@
   onkeydown={(e) => e.key === "Escape" && onclose()}>
   {#each items as item}
     {#if item.separator}<hr />{/if}
-    <button role="menuitem" class:danger={item.danger} disabled={item.disabled} onclick={() => choose(item)}>{item.label}</button>
+    <button role="menuitem" class:danger={item.danger} aria-disabled={item.disabled} class:off={item.disabled} title={item.hint} onclick={() => choose(item)}>{item.label}</button>
   {/each}
 </div>
 
 <style>
   .cover { position: fixed; inset: 0; z-index: 1000; }
-  .menu { position: fixed; z-index: 1001; max-height: calc(100vh - 8px); overflow: auto; min-width: 180px; background: var(--menu-bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); outline: none; }
+  .menu { position: fixed; z-index: 1001; max-height: calc(100vh - 8px); overflow: auto; min-width: 180px; background: var(--menu-bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 4px; box-shadow: 0 8px 24px var(--shadow); outline: none; }
   button { display: block; width: 100%; text-align: left; border: none; border-radius: 4px; background: transparent; padding: 4px 10px; }
-  button:hover:not(:disabled) { background: var(--accent); color: white; }
+  button:hover:not(.off) { background: var(--accent); color: white; }
+  /* Unavailable, but still hovered for its tooltip (a disabled button may show none). */
+  button.off { opacity: 0.45; }
   button.danger { color: var(--error); background: transparent; }
-  button.danger:hover:not(:disabled) { background: var(--error); color: white; }
+  button.danger:hover:not(.off) { background: var(--error); color: white; }
   hr { border: none; border-top: 1px solid var(--line); margin: 4px 6px; }
 </style>

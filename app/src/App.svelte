@@ -591,10 +591,8 @@
     menu = {
       x, y,
       items: [
-        { label: t("page-read-again"), action: () => readAgain(page), disabled: many || page.status.kind === "imageMissing" },
-        { label: t("page-rotate-left"), action: () => run(() => api.rotatePage(set, page.id, false)), disabled: many || page.status.kind === "imageMissing", separator: true },
-        { label: t("page-rotate-right"), action: () => run(() => api.rotatePage(set, page.id, true)), disabled: many || page.status.kind === "imageMissing" },
-        { label: t("page-rescan"), action: () => rescan(page), disabled: many || scanner?.status.kind !== "ready" },
+        { label: t("page-rescan"), action: () => rescan(page), disabled: many || scanner?.status.kind !== "ready",
+          hint: many ? t("page-menu-one-page") : scanner?.status.kind !== "ready" ? t("page-rescan-no-scanner") : t("page-rescan-help") },
         { label: t("page-move-first"), action: () => run(() => api.movePages(set, indices(), 0)), separator: true },
         { label: t("page-move-last"), action: () => run(() => api.movePages(set, indices(), last)) },
         { label: t("page-remove"), action: () => (dialog = { kind: "removePage", page }), disabled: many, danger: true, separator: true },
@@ -1021,12 +1019,12 @@
               <span class="sep"></span>
               {@render readingButtons(detail, selectedRow)}
               <span class="sep"></span>
-              <button class="plain icon" title={t("page-rotate-left")} aria-label={t("page-rotate-left")}
-                disabled={detail.status.kind === "imageMissing"} onclick={() => run(() => api.rotatePage(detail!.set, detail!.id, false))}><Icon name="rotateLeft" /></button>
-              <button class="plain icon" title={t("page-rotate-right")} aria-label={t("page-rotate-right")}
-                disabled={detail.status.kind === "imageMissing"} onclick={() => run(() => api.rotatePage(detail!.set, detail!.id, true))}><Icon name="rotateRight" /></button>
-              <button disabled={scanner?.status.kind !== "ready"} title={t("page-rescan")} aria-label={t("page-rescan")}
-                onclick={() => rescan(selectedRow!)}>{@render label("rescan", t("page-rescan"), true)}</button>
+              <div class="group" role="group" aria-label={t("page-rotate")}>
+                <button title={t("page-rotate-left")} aria-label={t("page-rotate-left")}
+                  disabled={detail.status.kind === "imageMissing"} onclick={() => run(() => api.rotatePage(detail!.set, detail!.id, false))}><Icon name="rotateLeft" /></button>
+                <button title={t("page-rotate-right")} aria-label={t("page-rotate-right")}
+                  disabled={detail.status.kind === "imageMissing"} onclick={() => run(() => api.rotatePage(detail!.set, detail!.id, true))}><Icon name="rotateRight" /></button>
+              </div>
             </div>
             <div class="scan-area">
               {#if detail.status.kind === "imageMissing"}
@@ -1268,6 +1266,9 @@
   /* A bar whose contents don't fit (packed.ts): buttons keep their icons (their names in the
      tooltips), and what's only said goes. */
   .ic { display: none; }
+  /* The bars' buttons alike: one height, their icons centred, names and icons spaced the same. */
+  .page-bar button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box; height: 26px; padding: 0 8px; }
+  .page-bar button :global(svg) { display: block; flex: none; }
   .page-bar .optional { flex-shrink: 0; }
   .page-bar:global(.tight) .optional { display: none; }
   .page-bar:global(.compact) .ic, .page-bar:global(.brief) .ic.minor { display: inline; }
