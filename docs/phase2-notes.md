@@ -1205,3 +1205,34 @@ This replaces the "pinned" rule above: nothing the application does to the text 
 - **Click versus selection.** CodeMirror starts a drag selection at the first movement of the pressed pointer, however small. A trackpad click that moves a pixel or two selected the characters in between. So did a click while the text moved under the pointer, as when the shown page changed with the click and the text was re-laid out. Now a press selects only once the pointer has gone 4 px from where it went down (`plainClick.ts`). Until then it stays a cursor where the press began. Double and triple clicks and Shift-click work as before.
   - Checked in a test page with made-up text: a 2 px press, and a press while the text scrolled by 200 px, both only place the cursor; a longer drag and a double click still select.
   - I couldn't reproduce WebKit itself. In Chromium, focusing the editor with its cursor off screen didn't move the text.
+
+## One look for icon buttons
+
+Hannu: "Can you ensure that all the icon buttons are the same style & size."
+
+- Every icon-only button now uses one global class, `button.icon-button` (app.css):
+  - 26 × 26 px, with the other buttons' border, surface and 6 px corners
+  - the icon 16 px, centered
+  - hover in the surface's hover color
+  - pressed (`aria-pressed`, or `on`) in the accent tint with an accent border and icon
+  - disabled at the usual 45 %
+- It's on:
+  - New Document (+), which was a bare blue glyph
+  - Add Page, which was a filled blue square and is now neutral, and its scan Cancel (×)
+  - Join, which was borderless and gray
+  - Details (ⓘ), Find, Preview, and Rotate Left and Right (still joined)
+  - the error banners' ×
+  - the Find bar's Previous, Next and Close (Close was a round borderless ×; its × is now the Lucide one)
+  - the calendar's ‹ ›
+  - the gap filler's zoom − and +
+- The scanner's progress ring takes the same 26 × 26 place as the button it replaces.
+- **Buttons that shrink to their icons** when a bar is short of room (packed.ts) become the same 26 × 26 square with a 16 px icon:
+  - Add Image Area, Read Again, Improve with AI, Export
+  - the zoom bar's Fit Page, Fit Width and Page Area; on that floating bar they're also bordered then, like the others
+  - the Find bar's Replace and Replace All, in its tight mode
+- Two kinds keep their color: Export stays the blue primary, and Improve with AI keeps its purple (its ✦ and border) as an icon too, so the AI action still stands out.
+- Not changed:
+  - The Find field's match-case, whole-word and regular-expression toggles stay small (20 px) inside the 26 px field, where a 26 px button wouldn't fit.
+  - The page-break toggle inside the text's page markers is part of the line, not a toolbar button.
+  - The empty list's Add Page keeps its icon inside its text button.
+- Checked in light and dark, at full width and at a narrow width where the bars pack: every icon button measures 26 × 26 with a 16 px icon.

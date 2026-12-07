@@ -187,8 +187,8 @@
     </div>
 
     <div class="tools">
-      <button class="plain" title={t("gaps-zoom-out")} aria-label={t("gaps-zoom-out")} onclick={() => zoomAt(1 / 1.4, ...middle())}><Icon name="minus" /></button>
-      <button class="plain" title={t("gaps-zoom-in")} aria-label={t("gaps-zoom-in")} onclick={() => zoomAt(1.4, ...middle())}><Icon name="plus" /></button>
+      <button class="icon-button" title={t("gaps-zoom-out")} aria-label={t("gaps-zoom-out")} onclick={() => zoomAt(1 / 1.4, ...middle())}><Icon name="minus" /></button>
+      <button class="icon-button" title={t("gaps-zoom-in")} aria-label={t("gaps-zoom-in")} onclick={() => zoomAt(1.4, ...middle())}><Icon name="plus" /></button>
       <button disabled={!location} onclick={focusGap}>{t("gaps-back")}</button>
       <button disabled={whole} onclick={fitWhole}>{t("gaps-whole")}</button>
       <span class="grow"></span>

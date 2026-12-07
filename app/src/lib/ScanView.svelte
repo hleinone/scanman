@@ -861,16 +861,16 @@
   {/if}
 
   <div class="tools" bind:this={zoomBar} use:packed={true} role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
-    <button class="plain" class:on={fitMode === "page"} title={t("fit-page")} aria-label={t("fit-page")} onclick={fitPage}>
+    <button class="plain packs" class:on={fitMode === "page"} title={t("fit-page")} aria-label={t("fit-page")} onclick={fitPage}>
       <span class="ic"><Icon name="fitPage" /></span><span class="label">{t("fit-page")}</span></button>
-    <button class="plain" class:on={fitMode === "width"} title={t("fit-width")} aria-label={t("fit-width")} onclick={fitWidth}>
+    <button class="plain packs" class:on={fitMode === "width"} title={t("fit-width")} aria-label={t("fit-width")} onclick={fitWidth}>
       <span class="ic"><Icon name="fitWidth" /></span><span class="label">{t("fit-width")}</span></button>
     <span title={t("scan-view-help", { key: zoomKey })}>{Math.round(view.scale * 100)} %</span>
     {#if editing || areaEditable}<span class="divider"></span>{/if}
     {#if editing}
       <button class="primary done" title={t("page-area-done-help")} onclick={finishEditing}>{t("page-area-done")}</button>
     {:else if areaEditable}
-      <button class="plain" class:check={fit === "text"} title={tip(t("page-area"), undefined, fitText)} aria-label={t("page-area")} disabled={!shown} onclick={() => setEditing(true)}>
+      <button class="plain packs" class:check={fit === "text"} title={tip(t("page-area"), undefined, fitText)} aria-label={t("page-area")} disabled={!shown} onclick={() => setEditing(true)}>
         <span class="ic"><Icon name="area" /></span><span class="label">{t("page-area")}</span>{#if fit === "text"}&nbsp;⚠︎{/if}
       </button>
     {/if}
@@ -918,6 +918,12 @@
   .tools .ic { display: none; }
   .tools:global(.compact) .ic { display: inline; }
   .tools:global(.compact) .label { display: none; }
+  /* Down to their icons: the icon buttons' size and look. */
+  .tools:global(.compact) .packs { box-sizing: border-box; width: 26px; height: 26px; padding: 0; display: inline-flex;
+    align-items: center; justify-content: center; background: var(--surface); border: 1px solid var(--line); }
+  .tools:global(.compact) .packs:hover:not(:disabled) { background: var(--surface-hover); }
+  .tools:global(.compact) .packs.on { background: var(--accent-soft); border-color: var(--accent); }
+  .tools:global(.compact) .packs :global(svg) { display: block; width: 16px; height: 16px; }
   .tools > span:last-child { margin-right: 6px; }
   .tools .divider { width: 1px; height: 16px; background: var(--line); margin: 0 4px 0 8px; }
   .tools .on { color: var(--accent-text); font-weight: 600; }

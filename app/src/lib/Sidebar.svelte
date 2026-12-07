@@ -30,7 +30,7 @@
 <aside>
   <header>
     <h1>{t("sets-title")}</h1>
-    <button class="plain add" onclick={onnew} title={tip(t("set-new"), "⌘N", t("set-new-help"))} aria-label={t("set-new")}><Icon name="plus" /></button>
+    <button class="icon-button" onclick={onnew} title={tip(t("set-new"), "⌘N", t("set-new-help"))} aria-label={t("set-new")}><Icon name="plus" /></button>
   </header>
   <nav>
     {#each sets as set (set.id)}
@@ -80,7 +80,6 @@
   aside { display: flex; flex-direction: column; height: 100%; background: var(--sidebar); border-right: 1px solid var(--line); }
   header { display: flex; align-items: center; justify-content: space-between; padding: 14px 10px 8px 16px; }
   h1 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0; font-weight: 600; }
-  .add { font-size: 16px; line-height: 1; color: var(--accent-text); }
   nav { flex: 1; overflow-y: auto; padding: 0 8px; }
   .set { display: flex; width: 100%; align-items: center; gap: 6px; border: none; background: transparent; border-radius: 6px; padding: 6px 8px; text-align: left; }
   .set:hover:not(.selected) { background: var(--hover-tint); }

@@ -77,8 +77,8 @@
 <div class="outside" role="presentation" onmousedown={(e) => e.preventDefault()} onclick={(e) => { e.stopPropagation(); onclose(); }}></div>
 <div class="calendar" role="dialog" aria-label={t("details-date-pick")} tabindex="-1" bind:this={popup} onkeydown={key}>
   <div class="head">
-    <button class="nav" title={t("calendar-previous-month")} aria-label={t("calendar-previous-month")} onclick={() => go(addMonths(cursor, -1), false)}><Icon name="chevronLeft" /></button>
-    <button class="nav" title={t("calendar-next-month")} aria-label={t("calendar-next-month")} onclick={() => go(addMonths(cursor, 1), false)}><Icon name="chevronRight" /></button>
+    <button class="icon-button nav" title={t("calendar-previous-month")} aria-label={t("calendar-previous-month")} onclick={() => go(addMonths(cursor, -1), false)}><Icon name="chevronLeft" /></button>
+    <button class="icon-button nav" title={t("calendar-next-month")} aria-label={t("calendar-next-month")} onclick={() => go(addMonths(cursor, 1), false)}><Icon name="chevronRight" /></button>
     <select class="month" value={cursor.month} aria-label={t("details-date-month")}
       onchange={(e) => go(at(cursor.year, parseInt(e.currentTarget.value, 10)), false)}>
       {#each months as m (m.value)}<option value={m.value}>{m.name}</option>{/each}
@@ -107,7 +107,6 @@
     background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 28px var(--shadow); }
   .head { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
   .nav + .nav { margin-right: 4px; }
-  .nav { width: 26px; padding: 3px 0; display: inline-flex; align-items: center; justify-content: center; }
   .head select { font-weight: 600; padding: 2px 4px; }
   .month { flex: 1; min-width: 0; }
   .year { font-variant-numeric: tabular-nums; }

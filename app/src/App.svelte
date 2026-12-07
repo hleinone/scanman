@@ -896,7 +896,7 @@
 {#snippet label(icon: string, text: string, minor = false)}<span class="ic" class:minor>{#if isIconName(icon)}<Icon name={icon} />{:else}{icon}{/if}</span><span class="label" class:minor>{text}</span>{/snippet}
 
 {#snippet addAreaButton(drawable: boolean, drawing: boolean, view: () => ScanView | undefined)}
-  <button class:on={drawing} aria-pressed={drawing} disabled={!drawable && !drawing} title={tip(t("image-area-add"), undefined, t("image-area-add-help"))} aria-label={t("image-area-add")}
+  <button class="packs minor" class:on={drawing} aria-pressed={drawing} disabled={!drawable && !drawing} title={tip(t("image-area-add"), undefined, t("image-area-add-help"))} aria-label={t("image-area-add")}
     onclick={() => view()?.toggleDrawing()}>{@render label("addArea", t("image-area-add"), true)}</button>
 {/snippet}
 
@@ -908,17 +908,17 @@
     <button title={tip(t("cancel"), undefined, t("ai-cancel-help"))} onclick={() => run(() => api.cancelAi(detail.set, detail.id))}>{t("cancel")}</button>
   {:else}
     <div class="group" role="group" aria-label={t("text-reading")}>
-      <button title={tip(t("page-read-again"), undefined, t("page-read-again-help"))} aria-label={t("page-read-again")}
+      <button class="packs" title={tip(t("page-read-again"), undefined, t("page-read-again-help"))} aria-label={t("page-read-again")}
         disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
         onclick={() => readAgain(row)}>{@render label("again", t("page-read-again"))}</button>
-      <button class="ai" title={tip(t("ai-improve"), undefined, t("ai-improve-help"))} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
+      <button class="ai packs" title={tip(t("ai-improve"), undefined, t("ai-improve-help"))} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
         onclick={() => improve(detail)}><Icon name="sparkle" /> <span class="label">{t("ai-improve")}</span></button>
     </div>
   {/if}
 {/snippet}
 
 {#snippet findButton(editor: () => TextEditor | undefined)}
-  <button class="find" title={tip(t("find-and-replace"), "⌘F", t("find-help"))} aria-label={t("find-and-replace")} onclick={() => editor()?.find()}>
+  <button class="icon-button" title={tip(t("find-and-replace"), "⌘F", t("find-help"))} aria-label={t("find-and-replace")} onclick={() => editor()?.find()}>
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
       <circle cx="6.5" cy="6.5" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6" />
       <path d="M10 10l4.4 4.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
@@ -940,7 +940,7 @@
       <div class="pages-header">
         <AddPage {scanner} onscan={scan} oncancel={() => run(api.cancelScan)}
           onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} onimport={chooseImages} />
-        <button class="plain icon" class:on={joined} aria-pressed={joined} disabled={!selectedBreaks.length}
+        <button class="icon-button" aria-pressed={joined} disabled={!selectedBreaks.length}
           aria-label={t("page-join")} onclick={() => setBreaksOfSelected(!joined)}
           title={tip(t("page-join"), "⌘J", !selectedBreaks.length ? t("page-join-none")
             : joined ? `${t("page-joined")}\n${t("page-keep-breaks")} (⇧⌘J)`
@@ -976,15 +976,15 @@
         {/if}
         <div class="spacer"></div>
         <!-- What's done with the whole document, at the set's own bar: its details, and export. -->
-        <button class="find" title={tip(t("details"), undefined, t("details-help"))} aria-label={t("details")} onclick={() => (showDetails = true)}><Icon name="info" /></button>
-        <button class="primary" title={tip(t("export"), undefined, t("export-help"))} aria-label={t("export")} disabled={!current.pages.length}
+        <button class="icon-button" title={tip(t("details"), undefined, t("details-help"))} aria-label={t("details")} onclick={() => (showDetails = true)}><Icon name="info" /></button>
+        <button class="primary packs" title={tip(t("export"), undefined, t("export-help"))} aria-label={t("export")} disabled={!current.pages.length}
           onclick={() => (exportOpen = true)}>{@render label("export", t("export"))}</button>
       </header>
 
       {#each errors as error (error.id)}
         <div class="error" role="alert" title={t("error-details", { detail: error.detail })}>
           <span>{errorText(error)}</span>
-          <button class="plain" aria-label={t("close")} onclick={() => (errors = errors.filter((x) => x.id !== error.id))}><Icon name="x" /></button>
+          <button class="icon-button" aria-label={t("close")} onclick={() => (errors = errors.filter((x) => x.id !== error.id))}><Icon name="x" /></button>
         </div>
       {/each}
 
@@ -1002,9 +1002,9 @@
               {@render readingButtons(detail, selectedRow)}
               <span class="sep"></span>
               <div class="group" role="group" aria-label={t("page-rotate")}>
-                <button title={t("page-rotate-left")} aria-label={t("page-rotate-left")}
+                <button class="icon-button" title={t("page-rotate-left")} aria-label={t("page-rotate-left")}
                   disabled={detail.status.kind === "imageMissing"} onclick={() => run(() => api.rotatePage(detail!.set, detail!.id, false))}><Icon name="rotateLeft" /></button>
-                <button title={t("page-rotate-right")} aria-label={t("page-rotate-right")}
+                <button class="icon-button" title={t("page-rotate-right")} aria-label={t("page-rotate-right")}
                   disabled={detail.status.kind === "imageMissing"} onclick={() => run(() => api.rotatePage(detail!.set, detail!.id, true))}><Icon name="rotateRight" /></button>
               </div>
             </div>
@@ -1040,7 +1040,7 @@
                   {/if}
                 </div>
               {/if}
-              <button class="find" class:on={showPreview} aria-pressed={showPreview} title={tip(t("preview"), undefined, t("preview-help"))} aria-label={t("preview")} onclick={togglePreview}><Icon name="preview" /></button>
+              <button class="icon-button" aria-pressed={showPreview} title={tip(t("preview"), undefined, t("preview-help"))} aria-label={t("preview")} onclick={togglePreview}><Icon name="preview" /></button>
             </div>
             <div class="text-area">
               {#if doc && doc.set === current.id && showPreview}
@@ -1082,7 +1082,7 @@
       {#each errors as error (error.id)}
         <div class="error" role="alert" title={t("error-details", { detail: error.detail })}>
           <span>{errorText(error)}</span>
-          <button class="plain" aria-label={t("close")} onclick={() => (errors = errors.filter((x) => x.id !== error.id))}><Icon name="x" /></button>
+          <button class="icon-button" aria-label={t("close")} onclick={() => (errors = errors.filter((x) => x.id !== error.id))}><Icon name="x" /></button>
         </div>
       {/each}
       <div class="placeholder">
@@ -1172,9 +1172,6 @@
   /* As tall as the set's toolbar beside it. */
   .pages-header { padding: 8px 10px; display: flex; align-items: center; gap: 4px; min-height: 34px; border-bottom: 1px solid var(--line); }
   .pages > .count { padding: 8px 14px 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pages-header button.icon { padding: 3px 5px; display: inline-flex; align-items: center; justify-content: center; }
-  .pages-header button.icon :global(svg) { display: block; }
-  .pages-header button.icon.on { background: var(--accent-soft); color: var(--accent); }
   .pages.file-drop { box-shadow: inset 0 0 0 2px var(--accent); }
   .pages :global(.list) { flex: 1; min-height: 0; }
   main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -1199,16 +1196,21 @@
      tooltips), and what's only said goes. */
   .ic { display: none; }
   /* The bars' buttons alike: one height, their icons centred, names and icons spaced the same. */
-  .page-bar button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box; height: 26px; padding: 0 8px; }
+  .page-bar button:not(.icon-button) { display: inline-flex; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box; height: 26px; padding: 0 8px; }
   .page-bar button :global(svg) { display: block; flex: none; }
   .page-bar:global(.compact) .ic, .page-bar:global(.brief) .ic.minor { display: inline; }
   .page-bar:global(.brief) .label.minor { display: none; }
   .page-bar .sep { width: 1px; height: 18px; background: var(--line); flex: none; }
   .page-bar:global(.compact) .label { display: none; }
+  /* Down to their icons, as big as the icon buttons. */
+  .page-bar:global(.compact) button.packs, .page-bar:global(.brief) button.packs.minor { width: 26px; padding: 0; }
+  .page-bar button.packs :global(svg) { width: 16px; height: 16px; }
+  .toolbar:global(.compact) button.packs { box-sizing: border-box; width: 26px; height: 26px; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center; }
+  .toolbar:global(.compact) button.packs :global(svg) { display: block; width: 16px; height: 16px; }
   .toolbar:global(.tight) .language > .muted, .toolbar:global(.tight) .hint-inline:not(.warn) { display: none; }
   .toolbar:global(.compact) .label, .toolbar:global(.compact) :global(.status .line) { display: none; }
   .toolbar:global(.compact) .ic { display: inline; }
-  .icon { padding: 3px 6px; }
   .scan-area { flex: 1; position: relative; min-height: 120px; }
   .scan-pane :global(.issues) { border-top: 1px solid var(--line); flex: none; }
   .text-area { flex: 1; position: relative; min-height: 0; }
@@ -1223,8 +1225,6 @@
   .group > :global(button:last-child) { border-radius: 0 6px 6px 0; }
   .group > :global(button:only-child) { border-radius: 6px; }
   .group > :global(button.ai) { position: relative; }
-  :global(button.find) { display: inline-flex; align-items: center; padding: 3px 8px; }
-  :global(button.find svg) { display: block; }
   .placeholder { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 30px; line-height: 1.4; }
   .placeholder p { margin: 0 0 6px; max-width: 380px; }
   .placeholder.small { padding: 20px 12px; }

@@ -70,9 +70,9 @@
       <circle cx="8" cy="8" r="6" class="done" pathLength="100" stroke-dasharray="{status.kind === 'scanning' ? percent : 25} 100" />
     </svg>
   </span>
-  <button class="plain icon" title={tip(t("scan-cancel"), undefined, t("scan-cancel-help"))} aria-label={t("scan-cancel")} onclick={oncancel}><Icon name="x" /></button>
+  <button class="icon-button" title={tip(t("scan-cancel"), undefined, t("scan-cancel-help"))} aria-label={t("scan-cancel")} onclick={oncancel}><Icon name="x" /></button>
 {:else}
-  <button bind:this={button} class="primary add" class:icon={!label} class:big={!!label} aria-label={label ?? t("add-page")}
+  <button bind:this={button} class={label ? "primary add" : "icon-button"} aria-label={label ?? t("add-page")}
     title={tip(label ?? t("add-page"), undefined, t("add-page-help"))}
     aria-haspopup="dialog" aria-expanded={open} onclick={() => (open = !open)}><Icon name="filePlus" />{#if label}<span>{label}</span>{/if}</button>
 {/if}
@@ -121,13 +121,12 @@
 {/if}
 
 <style>
-  .add, .plain { padding: 3px 5px; display: inline-flex; align-items: center; justify-content: center; }
-  .add :global(svg), .plain :global(svg) { display: block; }
   /* As the other buttons with words, the icon before them. */
-  .add.big { gap: 6px; padding: 4px 10px; max-width: 100%; min-width: 0; }
-  .add.big :global(svg) { flex: none; }
-  .add.big span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .progress { display: inline-flex; padding: 3px 4px; }
+  .add { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 4px 10px; max-width: 100%; min-width: 0; }
+  .add :global(svg) { display: block; flex: none; }
+  .add span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* Where the icon button was, as big. */
+  .progress { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; flex: none; }
   .progress svg { width: 16px; height: 16px; transform: rotate(-90deg); }
   .progress circle { fill: none; stroke-width: 2.2; }
   .progress .track { stroke: var(--line); }

@@ -122,6 +122,17 @@ button.plain:hover:not(:disabled) { background: var(--hover-tint); }
 /* A button's icon (Icon.svelte, icons.ts): 1.15em square, its middle at the capitals' middle
    (about 0.35em over the baseline). */
 .icon-svg { width: 1.15em; height: 1.15em; vertical-align: -0.225em; flex: none; overflow: visible; }
+/* An icon-only button, the same everywhere: 26 × 26, bordered as the other buttons, its icon
+   16 px in the middle; pressed (aria-pressed, or `on`) in the accent's tint. Bars whose
+   buttons shrink to their icons (packed.ts) give them the same size. */
+button.icon-button {
+  box-sizing: border-box; width: 26px; height: 26px; padding: 0; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 6px; color: var(--text);
+}
+button.icon-button:hover:not(:disabled) { background: var(--surface-hover); }
+button.icon-button[aria-pressed="true"], button.icon-button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
+button.icon-button svg { display: block; width: 16px; height: 16px; flex: none; }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 select, input[type="text"] {

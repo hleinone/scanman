@@ -33,17 +33,6 @@ export function matchCount(view: EditorView, query: SearchQuery): { current: num
   return { current, total };
 }
 
-/** Close's ×: two strokes centred in a 10 px box. */
-function crossIcon(): SVGSVGElement {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  for (const [k, v] of Object.entries({ width: "10", height: "10", viewBox: "0 0 10 10", "aria-hidden": "true" })) svg.setAttribute(k, v);
-  const path = document.createElementNS(ns, "path");
-  for (const [k, v] of Object.entries({ d: "M1 1l8 8M9 1l-8 8", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round" })) path.setAttribute(k, v);
-  svg.append(path);
-  return svg;
-}
-
 /** The panel for `view`, worded by the editor's phrases (the UI's language). */
 export function searchPanel(view: EditorView): Panel {
   const phrase = (p: string) => view.state.phrase(p);
@@ -152,11 +141,11 @@ export function searchPanel(view: EditorView): Panel {
     make("div", { class: "sc-row" },
       make("span", { class: "sc-field" }, field, optionsBox),
       make("span", { class: "sc-group" },
-        button(iconElement("chevronLeft"), () => findPrevious(view), { title: phrase("previous"), "aria-label": phrase("previous") }),
-        button(iconElement("chevronRight"), () => findNext(view), { title: phrase("next"), "aria-label": phrase("next") })),
+        button(iconElement("chevronLeft"), () => findPrevious(view), { class: "icon-button", title: phrase("previous"), "aria-label": phrase("previous") }),
+        button(iconElement("chevronRight"), () => findNext(view), { class: "icon-button", title: phrase("next"), "aria-label": phrase("next") })),
       counter,
       make("span", { class: "sc-spacer" }),
-      button(crossIcon(), close, { class: "sc-close", title: phrase("close"), "aria-label": phrase("close") })),
+      button(iconElement("x"), close, { class: "icon-button sc-close", title: phrase("close"), "aria-label": phrase("close") })),
     replaceRow,
   );
   dom.addEventListener("keydown", (e) => {
@@ -213,9 +202,8 @@ export const searchPanelTheme = EditorView.theme({
   ".sc-row > .sc-count": { minWidth: "52px" },
   ".sc-count": { color: "var(--muted)", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
   ".sc-count.sc-none": { color: "var(--error)" },
-  ".sc-row button": { height: "26px", boxSizing: "border-box", padding: "0 10px" },
+  ".sc-row .sc-named": { height: "26px", boxSizing: "border-box", padding: "0 10px" },
   ".sc-group": { display: "inline-flex" },
-  ".sc-group button": { padding: "0 7px", display: "inline-flex", alignItems: "center" },
   ".sc-group button:first-child": { borderRadius: "6px 0 0 6px" },
   ".sc-group button:last-child": { borderRadius: "0 6px 6px 0", marginLeft: "-1px" },
   ".sc-spacer": { flex: "1" },
@@ -224,13 +212,9 @@ export const searchPanelTheme = EditorView.theme({
   ".sc-icon": { display: "none" },
   ".sc-search.tight .sc-named .sc-label": { display: "none" },
   ".sc-search.tight .sc-named .sc-icon": { display: "inline-flex" },
-  ".sc-search.tight .sc-row .sc-named": { padding: "0 8px" },
+  // As big as the icon buttons.
+  ".sc-search.tight .sc-row .sc-named": { width: "26px", padding: "0", display: "inline-flex", alignItems: "center", justifyContent: "center" },
+  ".sc-search.tight .sc-named svg": { display: "block", width: "16px", height: "16px" },
   ".sc-group, .sc-row > .sc-count, .sc-close": { flexShrink: "0" },
   ".sc-row input[type=text]:disabled": { background: "var(--readonly)", color: "var(--dim)" },
-  ".sc-row .sc-close": {
-    width: "24px", height: "24px", padding: "0", border: "none", background: "transparent", color: "var(--muted)",
-    borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: "0",
-  },
-  ".sc-close svg": { display: "block" },
-  ".sc-row .sc-close:hover": { background: "var(--hover-tint)", color: "var(--text)" },
 });
