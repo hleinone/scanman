@@ -58,7 +58,7 @@ reading-pack-missing = Pages wait for the { $language } language pack.
 
 page-number = Page { $number }
 no-pages = No pages yet
-no-pages-help = Place a page face down in the scanner's corner and click Scan Page. You can also drag image files here.
+no-pages-help = Place a page face down in the scanner's corner, then click Add Page and choose Scan Page, or import images. You can also drag image files here.
 drag-help = Drag pages to change their order.
 no-page-selected = No page selected
 no-page-selected-help = Select a page to see the scan, the check result and the text.
@@ -152,6 +152,7 @@ issue-hard-to-read = The text was hard to read, which is common for handwriting.
 scan-page = Scan Page
 scan-page-help = Scan a page and add it to the end
 add-page = Add Page
+add-first-page = Add First Page
 add-page-help = Scan a page (⇧⌘S) or import images (⇧⌘I), to the end
 scan-cancel = Cancel
 scan-cancel-help = Stop the scan in progress

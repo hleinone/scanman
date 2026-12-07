@@ -892,6 +892,8 @@
       {:else}
         <div class="placeholder small">
           <p><strong>{t("no-pages")}</strong></p>
+          <p class="first-page"><AddPage {scanner} label={t("add-first-page")} onscan={scan} oncancel={() => run(api.cancelScan)}
+            onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} onimport={chooseImages} /></p>
           <p class="muted">{t("no-pages-help")}</p>
         </div>
       {/if}
@@ -1164,6 +1166,7 @@
   .placeholder { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 30px; line-height: 1.4; }
   .placeholder p { margin: 0 0 6px; max-width: 380px; }
   .placeholder.small { padding: 20px 12px; }
+  .placeholder .first-page { margin: 10px 0 12px; display: flex; gap: 4px; justify-content: center; max-width: 100%; }
   .field { display: grid; gap: 4px; }
   .field span { font-weight: 600; }
   .hint { margin: 0; font-size: 12px; line-height: 1.35; }

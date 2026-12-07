@@ -13,12 +13,15 @@
     oncancel,
     onsettings,
     onimport,
+    label,
   }: {
     scanner: ScannerView | null;
     onscan: () => void;
     oncancel: () => void;
     onsettings: (dpi: number, color: boolean, scanner: string | null) => void;
     onimport: () => void;
+    /** Shown beside the icon on a bigger button: the empty page list's Add First Page. */
+    label?: string;
   } = $props();
 
   function portal(node: HTMLElement) {
@@ -69,8 +72,9 @@
   </span>
   <button class="plain icon" title={tip(t("scan-cancel"), undefined, t("scan-cancel-help"))} aria-label={t("scan-cancel")} onclick={oncancel}><Icon name="x" /></button>
 {:else}
-  <button bind:this={button} class="primary icon add" aria-label={t("add-page")} title={tip(t("add-page"), undefined, t("add-page-help"))}
-    aria-haspopup="dialog" aria-expanded={open} onclick={() => (open = !open)}><Icon name="filePlus" /></button>
+  <button bind:this={button} class="primary add" class:icon={!label} class:big={!!label} aria-label={label ?? t("add-page")}
+    title={tip(label ?? t("add-page"), undefined, t("add-page-help"))}
+    aria-haspopup="dialog" aria-expanded={open} onclick={() => (open = !open)}><Icon name="filePlus" />{#if label}<span>{label}</span>{/if}</button>
 {/if}
 {#if open && !busy}
   <div class="cover" use:portal role="presentation" onpointerdown={() => (open = false)}></div>
@@ -119,6 +123,8 @@
 <style>
   .add, .plain { padding: 3px 5px; display: inline-flex; align-items: center; justify-content: center; }
   .add :global(svg), .plain :global(svg) { display: block; }
+  .add.big { gap: 8px; padding: 7px 14px; font-size: 13px; border-radius: 8px; }
+  .add.big :global(svg) { width: 18px; height: 18px; }
   .progress { display: inline-flex; padding: 3px 4px; }
   .progress svg { width: 16px; height: 16px; transform: rotate(-90deg); }
   .progress circle { fill: none; stroke-width: 2.2; }

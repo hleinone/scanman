@@ -58,7 +58,7 @@ reading-pack-missing = Sivut odottavat kielipakettia: { $language }.
 
 page-number = Sivu { $number }
 no-pages = Ei vielä sivuja
-no-pages-help = Aseta sivu tekstipuoli alaspäin skannerin kulmaan ja klikkaa Skannaa sivu. Voit myös vetää kuvatiedostoja tähän.
+no-pages-help = Aseta sivu tekstipuoli alaspäin skannerin kulmaan, klikkaa Lisää sivu ja valitse Skannaa sivu, tai tuo kuvia. Voit myös vetää kuvatiedostoja tähän.
 drag-help = Muuta sivujen järjestystä vetämällä.
 no-page-selected = Ei valittua sivua
 no-page-selected-help = Valitse sivu, niin näet skannauksen, tarkistuksen tuloksen ja tekstin.
@@ -152,6 +152,7 @@ issue-hard-to-read = Tekstiä oli vaikea lukea, mikä on tavallista käsialalle.
 scan-page = Skannaa sivu
 scan-page-help = Skannaa sivu ja lisää se loppuun
 add-page = Lisää sivu
+add-first-page = Lisää ensimmäinen sivu
 add-page-help = Skannaa sivu (⇧⌘S) tai tuo kuvia (⇧⌘I) loppuun
 scan-cancel = Keskeytä
 scan-cancel-help = Keskeytä käynnissä oleva skannaus
