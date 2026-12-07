@@ -1153,3 +1153,7 @@ Hannu: "UI says "scan page" when the button's name is "add page". The empty page
 - The empty document's help text now says to click Add Page and choose Scan Page, or import images, or drag image files in. fi: "klikkaa Lisää sivu ja valitse Skannaa sivu, tai tuo kuvia".
 - Nothing else in the UI still referred to the old Scan Page button. "Scan Page" stays as the item's name in the Add Page menu.
 - The empty page list has an "Add First Page" button (as slim as the other buttons with words, after Hannu: "The button is too thick now.") (fi "Lisää ensimmäinen sivu") with the file-plus icon, between "No pages yet" and the help text. It opens the same Add Page menu (`AddPage` with a `label`). While the scanner works, it too shows the progress ring and Cancel.
+
+## US English
+
+Hannu chose US English. The shown strings now say Color (twice), Grayscale, license and licenses, and neighbors. recognize and Minimize were already US. Message keys and code names are unchanged (for example `licence-and` and `$licence`).

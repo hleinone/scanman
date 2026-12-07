@@ -43,7 +43,7 @@ language-spelling = Spelling: { $licence }
 licence-and = and
 licence-or = or
 language-spelling-missing = Spelling not downloaded
-languages-spelling-help = Each spelling dictionary comes with its own licence, named under the language. The spelling helper (GPL-2.0-or-later) is downloaded with the first one.
+languages-spelling-help = Each spelling dictionary comes with its own license, named under the language. The spelling helper (GPL-2.0-or-later) is downloaded with the first one.
 languages-download = { $count ->
     [one] Download 1 language ({ $size })
    *[other] Download { $count } languages ({ $size })
@@ -166,9 +166,9 @@ resolution = Resolution
 dpi-150 = 150 dpi (fast)
 dpi-300 = 300 dpi (recommended)
 dpi-600 = 600 dpi (small or faint writing)
-color-mode = Colour
-color-gray = Greyscale
-color-color = Colour
+color-mode = Color
+color-gray = Grayscale
+color-color = Color
 
 ## Reading
 
@@ -340,7 +340,7 @@ image-area-caption = Image
 image-area-add = Add Image Area
 image-area-add-help = Mark a picture on the page: drag over it. Its image tag goes into the text where it is on the page.
 image-area-draw-hint = Drag over the picture to mark its area. Esc cancels.
-image-area-selected-hint = Drag the corners or edges to fit the picture: an edge moves straight in or out. Hold { $key } to turn it by a corner or skew it by an edge, Shift to make a corner stick to a right angle or level or plumb with its neighbours (with { $key }: turn in half degrees). Delete removes it, Esc lets go.
+image-area-selected-hint = Drag the corners or edges to fit the picture: an edge moves straight in or out. Hold { $key } to turn it by a corner or skew it by an edge, Shift to make a corner stick to a right angle or level or plumb with its neighbors (with { $key }: turn in half degrees). Delete removes it, Esc lets go.
 image-area-fit = Fit Corners
 image-area-fit-help = Move the area's corners onto the edges of the photo or card found there
 image-area-fit-none = No photo or card was found there. The area stays as it was.
@@ -497,7 +497,7 @@ about-role-ui = the user interface
 about-role-icons = some of the button icons
 about-role-translations = translations
 about-spelling = Spelling
-about-spelling-help = Spelling is checked by a separate program, the spelling helper, which is downloaded with the first language pack that has spelling. It and the Finnish dictionary (Voikko) are under the GNU General Public License, version 2 or later; the other dictionaries' licences are shown in Manage Languages. { $app } itself contains nothing under the GPL.
+about-spelling-help = Spelling is checked by a separate program, the spelling helper, which is downloaded with the first language pack that has spelling. It and the Finnish dictionary (Voikko) are under the GNU General Public License, version 2 or later; the other dictionaries' licenses are shown in Manage Languages. { $app } itself contains nothing under the GPL.
 about-all = All third-party components ({ $count })
 
 ## Importing image files as pages
