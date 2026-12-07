@@ -146,8 +146,8 @@ async fn rotate_page(app: State<'_, App>, set: String, page: Uuid, clockwise: bo
 }
 
 #[tauri::command]
-async fn remove_page(app: State<'_, App>, set: String, page: Uuid) -> AppResult<()> {
-    app.remove_page(&set, page)
+async fn remove_pages(app: State<'_, App>, set: String, pages: Vec<Uuid>) -> AppResult<()> {
+    app.remove_pages(&set, &pages)
 }
 
 #[tauri::command]
@@ -703,7 +703,7 @@ fn main() {
             rotate_page,
             set_page_rect,
             reset_page_rect,
-            remove_page,
+            remove_pages,
             move_pages,
             reading,
             download_model,

@@ -93,6 +93,9 @@ page-move-first = Siirrä ensimmäiseksi
 page-move-last = Siirrä viimeiseksi
 page-remove-title = Poistetaanko sivu { $number }?
 page-remove-detail = Sen kuva siirtyy roskakoriin, ja sen teksti poistetaan asiakirjasta.
+page-remove-many = Poista { $count } sivua
+page-remove-many-title = Poistetaanko { $count } sivua?
+page-remove-many-detail = Niiden kuvat siirtyvät roskakoriin, ja niiden tekstit poistetaan asiakirjasta.
 page-rescan-title = Olet muuttanut sivun { $number } tekstiä. Skannataanko se uudelleen?
 page-rescan-detail = Uusi skannaus luetaan alusta, joten tälle sivulle kirjoittamasi teksti korvataan.
 

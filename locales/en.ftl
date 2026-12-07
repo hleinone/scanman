@@ -93,6 +93,9 @@ page-move-first = Move to First
 page-move-last = Move to Last
 page-remove-title = Remove page { $number }?
 page-remove-detail = Its image goes to the Trash, and its text is removed from the document.
+page-remove-many = Remove { $count } Pages
+page-remove-many-title = Remove { $count } pages?
+page-remove-many-detail = Their images go to the Trash, and their texts are removed from the document.
 page-rescan-title = You've changed page { $number }'s text. Rescan it?
 page-rescan-detail = The new scan is read from scratch, so what you typed on this page is replaced.
 

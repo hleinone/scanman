@@ -395,10 +395,16 @@ fn pages_move_and_are_removed() {
     let (a, b, c) = (h.scan(&set), h.scan(&set), h.scan(&set));
     h.app.move_pages(&set, &[2], 0).unwrap();
     assert_eq!(h.pages(&set), [c, a, b]);
-    h.app.remove_page(&set, a).unwrap();
+    h.app.remove_pages(&set, &[a]).unwrap();
     assert_eq!(h.pages(&set), [c, b]);
     assert_eq!(h.app.page(&set, a).unwrap_err().code, ErrorCode::NoPage);
     assert_eq!(h.app.set_view(&set).unwrap().pages[1].number, 2);
+    // Several at once; a break set before a page after a removed one is guessed again.
+    let (d, e) = (h.scan(&set), h.scan(&set));
+    h.app.set_page_break(&set, e, true).unwrap();
+    h.app.remove_pages(&set, &[b, d]).unwrap();
+    assert_eq!(h.pages(&set), [c, e]);
+    assert!(h.app.document(&set).unwrap().breaks.iter().all(|b| !b.set));
 }
 
 #[test]
@@ -408,7 +414,7 @@ fn a_page_removed_while_read_is_left_alone() {
     h.hold_reading(true);
     let page = h.scan(&set);
     h.wait("reading to start", || h.app.reading().active == 1);
-    h.app.remove_page(&set, page).unwrap();
+    h.app.remove_pages(&set, &[page]).unwrap();
     h.hold_reading(false);
     h.wait("the reader to finish", || h.app.reading().active == 0);
     assert!(h.pages(&set).is_empty());

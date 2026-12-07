@@ -269,7 +269,8 @@ export const api = {
   setPageRect: (set: SetId, page: string, rect: PageRect) => invoke<void>("set_page_rect", { set, page, rect }),
   resetPageRect: (set: SetId, page: string) => invoke<void>("reset_page_rect", { set, page }),
   rotatePage: (set: SetId, page: string, clockwise: boolean) => invoke<void>("rotate_page", { set, page, clockwise }),
-  removePage: (set: SetId, page: string) => invoke<void>("remove_page", { set, page }),
+  /** Not undoable: the images go to the Trash. */
+  removePages: (set: SetId, pages: string[]) => invoke<void>("remove_pages", { set, pages }),
   movePages: (set: SetId, from: number[], to: number) => invoke<void>("move_pages", { set, from, to }),
   reading: () => invoke<ReadingView>("reading"),
   downloadModel: (model: string) => invoke<void>("download_model", { model }),

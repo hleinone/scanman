@@ -54,7 +54,7 @@
     | { kind: "newSet"; name: string; language: string }
     | { kind: "renameSet"; set: SetRow; name: string }
     | { kind: "deleteSet"; set: SetRow }
-    | { kind: "removePage"; page: PageRow }
+    | { kind: "removePages"; pages: PageRow[] }
     | { kind: "rescan"; page: PageRow }
     | { kind: "readAgain"; page: PageRow }
     | { kind: "improve"; page: PageDetail };
@@ -634,6 +634,7 @@
     const set = current.id, last = current.pages.length;
     const many = extra.length > 0;
     const indices = () => current!.pages.flatMap((p, i) => (p.id === selected || extra.includes(p.id) ? [i] : []));
+    const chosen = () => current!.pages.filter((p) => p.id === selected || extra.includes(p.id));
     const breaks = breaksTouched(current.pages.filter((p) => p.id === selected || extra.includes(p.id)).map((p) => p.id));
     menu = {
       x, y,
@@ -646,7 +647,8 @@
           hint: breaks ? t(many ? "page-keep-breaks-help-many" : "page-keep-breaks-help") : t("page-join-none") },
         { label: t("page-move-first"), action: () => run(() => api.movePages(set, indices(), 0)), separator: true },
         { label: t("page-move-last"), action: () => run(() => api.movePages(set, indices(), last)) },
-        { label: t("page-remove"), action: () => (dialog = { kind: "removePage", page }), disabled: many, danger: true, separator: true },
+        { label: many ? t("page-remove-many", { count: chosen().length }) : t("page-remove"), action: () => (dialog = { kind: "removePages", pages: chosen() }),
+          danger: true, separator: true },
       ],
     };
   }
@@ -732,8 +734,8 @@
           if (current?.id === d.set.id) await openSet(sets[Math.min(was, sets.length - 1)]?.id ?? null);
           break;
         }
-        case "removePage":
-          if (current) await api.removePage(current.id, d.page.id);
+        case "removePages":
+          if (current) await api.removePages(current.id, d.pages.map((p) => p.id));
           break;
         case "rescan":
           if (current) await api.scan(current.id, d.page.id);
@@ -793,9 +795,9 @@
     if (e.metaKey && e.shiftKey && e.key.toLowerCase() === "i" && current) { e.preventDefault(); void chooseImages(); }
     if (e.metaKey && !e.altKey && e.key.toLowerCase() === "j" && current) { e.preventDefault(); setBreaksOfSelected(!e.shiftKey); }
     const inList = (e.target as HTMLElement | null)?.closest?.(".pages");
-    if (inList && (e.key === "Backspace" || e.key === "Delete") && selectedRow && !extra.length) {
+    if (inList && (e.key === "Backspace" || e.key === "Delete") && selectedRow) {
       e.preventDefault();
-      dialog = { kind: "removePage", page: selectedRow };
+      dialog = { kind: "removePages", pages: current!.pages.filter((p) => p.id === selected || extra.includes(p.id)) };
     }
   }
 
@@ -1075,8 +1077,10 @@
 {:else if dialog?.kind === "deleteSet"}
   <Dialog title={t("set-delete-title", { name: dialog.set.name })} detail={t("set-delete-detail")} confirm={t("delete")}
     confirmKind="danger" onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
-{:else if dialog?.kind === "removePage"}
-  <Dialog title={t("page-remove-title", { number: dialog.page.number })} detail={t("page-remove-detail")} confirm={t("remove")}
+{:else if dialog?.kind === "removePages"}
+  {@const one = dialog.pages.length === 1}
+  <Dialog title={one ? t("page-remove-title", { number: dialog.pages[0].number }) : t("page-remove-many-title", { count: dialog.pages.length })}
+    detail={t(one ? "page-remove-detail" : "page-remove-many-detail")} confirm={t("remove")}
     confirmKind="danger" onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
 {:else if dialog?.kind === "improve"}
   <Dialog title={t("ai-improve-title", { number: dialog.page.number })} detail={t("ai-improve-detail")} confirm={t("ai-send")}

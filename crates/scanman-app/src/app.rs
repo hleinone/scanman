@@ -925,18 +925,26 @@ impl App {
         Ok(())
     }
 
-    /// Removes a page; its image goes to the Trash.
-    pub fn remove_page(&self, set: &str, page: Uuid) -> AppResult<()> {
+    /// Removes pages; their images go to the Trash. Not undoable. A break set before a page
+    /// after a removed one is guessed again, as it's no longer after the same page.
+    pub fn remove_pages(&self, set: &str, pages: &[Uuid]) -> AppResult<()> {
         let mut state = self.lock();
-        state.forget(&Job { set: set.to_owned(), page });
-        state.set_mut(set)?.remove_page(page)?;
-        if let Some(improving) = state.improving.remove(&Job { set: set.to_owned(), page }) {
-            improving.cancel();
+        let mut result = Ok(());
+        for &page in pages {
+            let job = Job { set: set.to_owned(), page };
+            state.forget(&job);
+            if let Err(e) = state.set_mut(set).and_then(|s| Ok(s.remove_page(page)?)) {
+                result = Err(e);
+                break;
+            }
+            if let Some(improving) = state.improving.remove(&job) {
+                improving.cancel();
+            }
         }
         self.emit_reading(&state);
         drop(state);
         self.emit(Event::Set { set: set.to_owned() });
-        Ok(())
+        result
     }
 
     /// Moves the pages at `from` (list indices) to before index `to`, as a drag does.

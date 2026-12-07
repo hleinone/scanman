@@ -1135,3 +1135,13 @@ Hannu: "The image area rotate works differently from page area rotation. Page ca
 - An area is therefore never outside the page. The saving rule (`figures::is_usable`), the crops and the exports see only areas on the page, as before, and need no change.
 - Shift still snaps to half degrees and to upright within 1°.
 - Tested with made-up areas: a rectangle at the page's corner turned 30° stays a 30° rectangle on the page, and a non-rectangular area is shrunk to fit.
+
+## Removing several pages
+
+Hannu: "Remove page should be enabled when multiple pages selected."
+
+- With several pages selected, the page menu has "Remove N Pages" (fi "Poista N sivua"), and so do Delete / Backspace in the page list. One confirmation names the count, and then every selected page is removed.
+- The backend has `remove_pages(set, pages)` in place of `remove_page`.
+- A break set before a page that came after a removed one is guessed again, since it is no longer after the same page.
+- Removing pages is not undoable, for one page or many: the images go to the Trash. Same as before.
+- Move to First and Move to Last already worked with several pages: they move the selection as a block, keeping its order.
