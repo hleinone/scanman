@@ -1043,3 +1043,31 @@ with AI writes italics); a `*` with spaces on both sides, between digits or esca
 - Every colour in the interface is a CSS variable in app.css, with a dark set under `:root[data-theme="dark"]`. The fixed colours stay: the accent #1f6fd6 and the AI purple as fills. In dark mode, text in those colours uses lighter shades (`--accent-text`, `--ai-text`) to keep AA contrast.
 - The editor, Find bar, preview, menus, sheets, calendar and lists follow the theme.
 - Not themed, on purpose: the scan itself, its paper (white behind the scan view, thumbnails and the gap filler), the overlays drawn on the scan, figures in the preview, and every export.
+
+## One document per set, no Finishing
+
+Hannu's call: drop the Pages | Finishing split. Combining becomes a setting on each page break, not a step that copies the text.
+
+- **The text is stored per page, as read.** The document is the pages' texts in order, a "— Page N —" marker line before each page but the first (`document_text::line_by_line`). Typing goes back to the page it was typed in (`split_pages`, the per-page drafts and autosave as before). The window sends only the pages whose part changed, so a page read again meanwhile isn't overwritten with what the editor had.
+- **Each page break continues the paragraph or breaks** (`Page.break_before`, `scanman_core::page_breaks`).
+  - Until set, it's guessed from the texts: it continues when the page before ends mid-sentence or in a hyphen, or the page starts in lowercase.
+  - A setting holds only while the same page is before it. After a move, the break is guessed again.
+  - Setting breaks is one step for Undo (`Step::Breaks`, "Undo Join Paragraphs Across Pages" / "Undo Keep Page Breaks").
+- **Exports.** Markdown, the PDF from the document text, the web page and the preview use the joined text. That means hyphens rejoined (Voikko-aware as before), lines joined into paragraphs, paragraphs joined across the breaks that continue, and markers dropped. The line joiner gets a continuing marker (`\u{E000}N+`) where a break continues, and joins over it whatever its rules would say. The searchable PDF of the scans uses each page's text as read.
+- **No migration (Hannu: "No, drop them").** Old manifests load; their `document` field is ignored and gone at the next save. The format version stays 1. Every break starts as guessed.
+- **The window is one view**: page list | scan | text.
+  - The scan pane is the old Pages one: Add Image Area, Read Again, Improve with AI / Compare, rotate, the page rectangle and the issues.
+  - The text pane always shows the whole document. Each marker carries its break's toggle: "↪ continues" / "¶ break" (fi "↪ jatkuu" / "¶ katko"), dashed while guessed, with a tooltip saying what it does. A click flips it, and ⌘Z undoes. The app's change goes first in Undo when it came after the typing.
+  - Markers can't be typed into or deleted, so each edit stays within its page's section.
+  - Selecting a page scrolls the text to it without moving the cursor. Scrolling or moving the cursor selects the page and moves the scan, as Finishing did.
+  - The page list shows a short accent link between two thumbnails where the text continues.
+  - The page's context menu and the Edit menu have Join Paragraphs Across Pages (⌘J) and Keep Page Breaks (⇧⌘J). They act on the breaks between the selected pages, or with one page, the break before it.
+- **Always there:**
+  - Read Again (still asks if the text was typed), Rescan, Improve with AI and Improve All.
+  - Compare with AI: the page's own text beside Claude's in the text pane. Use AI Text replaces it. AI text never goes into the document by itself.
+  - Fill Gaps: the count is the whole document's; it opens the page shown if that has gaps, else the first that has.
+  - Find & Replace over the whole document; Preview; Add Image Area.
+- **Details and Export** stay at the right end of the set's toolbar, now always shown (Export is off while the set has no pages).
+- **Find over broken words**: a plain search also finds "kirjees-⏎tä" for "kirjeestä", also with a page marker in between (`brokenWords.ts`). It does this by searching as a pattern. Spelling already checked such words joined.
+- **The preview** opens at the page the text was at and goes back by page. Its lines are the joined text's, not the editor's. While it's open, the scan follows the page shown rather than the line.
+- Gone: the stages, Combine / Combine Again, the add/remove/reorder banners, the read-only section and its dialogs, `CombinedDocument`, `SetStage`, the `NotCombined` error and their strings.

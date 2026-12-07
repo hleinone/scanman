@@ -78,6 +78,15 @@ page-rotate = Kierrä
 page-rescan-help = Skannaa tämä sivu uudelleen sen paikalle
 page-rescan-no-scanner = Skanneri ei ole valmiina. Tarkista, että se on päällä ja yhdistetty.
 page-menu-one-page = Toimii yhdelle sivulle kerrallaan
+page-join = Yhdistä kappaleet sivujen yli
+page-keep-breaks = Säilytä sivukatkot
+page-join-help = Kappale jatkuu edelliseltä sivulta tälle sivulle: viennit yhdistävät sen yhdeksi.
+page-join-help-many = Kappaleet jatkuvat valittujen sivujen välisten katkojen yli: viennit yhdistävät ne.
+page-keep-breaks-help = Tällä sivulla alkaa uusi kappale: viennit pitävät sen erillään edellisestä sivusta.
+page-keep-breaks-help-many = Jokaisella valitulla sivulla ensimmäisen jälkeen alkaa uusi kappale.
+page-join-none = Valitse jokin muu kuin ensimmäinen sivu tai vierekkäisiä sivuja
+page-continues = Teksti jatkuu sivulle { $number }
+page-continues-help = Kappale jatkuu sivulle { $number }: viennit yhdistävät sen sivun yli. Yhdistä kappaleet sivujen yli (⌘J) ja Säilytä sivukatkot (⇧⌘J) asettavat sen.
 page-rescan = Skannaa uudelleen
 page-remove = Poista sivu
 page-move-first = Siirrä ensimmäiseksi
@@ -306,53 +315,20 @@ ai-fill-gaps-help = Käytä tekoälyn tekstiä sivun tekstinä ja täytä sanat,
 
 split-help = Vedä muuttaaksesi skannauksen ja tekstin leveyksiä. Kaksoisosoitus tasaa leveydet.
 
-# Stages and the document text (Finishing)
-stage-label = Vaihe
-stage-pages = Sivut
-stage-finishing = Viimeistely
-stage-pages-help = Skannaa, tarkista ja lue sivut.
-stage-finishing-help = Sivut yhdistettynä yhdeksi asiakirjan tekstiksi, jossa rakenne laitetaan kohdalleen, kirjoitusvirheet korjataan ja asiakirja viedään.
-stage-continue-help = Kaikki sivut on luettu ja tarkistettu: yhdistä ne yhdeksi asiakirjan tekstiksi
-combine-title = Siirrytäänkö viimeistelyyn?
-combine-detail = Sivut yhdistetään yhdeksi asiakirjan tekstiksi. Tästä eteenpäin tekstiä muokataan Viimeistelyssä, ja sivujen tekstit Sivut-vaiheessa ovat vain luettavia. Uudelleen lukeminen, uudelleen skannaus ja tekoälyllä parantaminen korvaavat edelleen sivun oman osuuden asiakirjan tekstissä, kysyttyään ensin.
-combine-confirm = Yhdistä ja jatka
-combine-again-title = Yhdistetäänkö sivut uudelleen?
-combine-again-detail = Asiakirjan teksti tehdään uudelleen sivuista. Kaikki asiakirjan tekstiin tekemäsi muutokset (otsikot, kappaleet, kuvat, korjaukset) korvataan. Kumoa (⌘Z) tuo ne takaisin.
+# The document text: the pages' texts, with a marker and its break toggle before each page
 document-title = Asiakirjan teksti
 document-empty = Asiakirjan teksti on tyhjä.
 document-page-marker = — Sivu { $number } —
-document-markers-help = Nämä ”— Sivu —” -rivit merkitsevät, mistä kukin skannattu sivu alkaa. Tekstistä tehdyistä vienneistä ne jätetään pois.
-document-page-not-in = ei vielä asiakirjan tekstissä
-document-combine = Yhdistä
-document-combine-help = Yhdistä sivujen tekstit yhdeksi asiakirjan tekstiksi ja siirry viimeistelyyn. Kaikkia sivuja ei ole vielä tarkistettu.
-document-combine-none = Skannaa tai tuo ensin sivuja
+document-markers-help = Nämä ”— Sivu —” -rivit merkitsevät, mistä kukin skannattu sivu alkaa; viennit jättävät ne pois. Kunkin painike kertoo, jatkuuko kappale sivulle.
+break-continues = ↪ jatkuu
+break-breaks = ¶ katko
+break-continues-help = Kappale jatkuu edelliseltä sivulta tälle: Markdown, asiakirjan tekstistä tehty PDF ja verkkosivu yhdistävät sen yhdeksi kappaleeksi ja sivun yli tavutetun sanan yhdeksi sanaksi. Napsauta, niin tästä alkaa uusi kappale.
+break-breaks-help = Tällä sivulla alkaa uusi kappale: viennit pitävät sen erillään edellisestä sivusta. Napsauta, niin kappale jatkuu sivun yli.
+break-guessed-help = Arvattu siitä, miten edellinen sivu päättyy ja tämä alkaa, kunnes asetat sen itse.
+break-set-help = Asetettu itse; Kumoa (⌘Z) peruu sen.
 ai-improve-all-none = Ei lähetettäviä sivuja: Claude lukee niitä jo, tai niiden kuvat puuttuvat
-document-combine-again = Yhdistä uudelleen
-document-combine-again-help = Tee asiakirjan teksti uudelleen sivujen teksteistä. Kysyy ensin; Kumoa palauttaa entisen tekstin.
-document-undo-combine-again = Kumoa uudelleen yhdistäminen
-document-undo-add = Kumoa asiakirjaan lisääminen
-document-undo-remove = Kumoa asiakirjasta poistaminen
-document-undo-reorder = Kumoa asiakirjan järjestäminen
-document-undo-fill-gaps = Kumoa aukkojen täyttö
-document-new-pages = { $count ->
-    [one] 1 uusi sivu ei ole vielä asiakirjassa
-   *[other] { $count } uutta sivua ei ole vielä asiakirjassa
 }
-document-add = Lisää asiakirjaan
-document-add-help = Lisää uusien sivujen tekstit asiakirjan tekstiin, kukin edeltävän sivunsa jälkeen sivumerkintöineen. Kumoa (⌘Z) poistaa ne taas.
-document-removed-pages = { $count ->
-    [one] 1 poistetun sivun teksti on yhä asiakirjassa
-   *[other] { $count } poistetun sivun teksti on yhä asiakirjassa
 }
-document-remove = Poista asiakirjasta
-document-remove-help = Poista poistettujen sivujen osuudet sivumerkintöineen asiakirjan tekstistä. Kumoa (⌘Z) palauttaa ne.
-document-order-changed = Sivujen järjestys on muuttunut yhdistämisen jälkeen
-document-reorder = Järjestä asiakirja
-document-reorder-help = Järjestä sivujen osuudet asiakirjan tekstissä sivujen uuteen järjestykseen ja numeroi sivumerkinnät uudelleen. Kumoa (⌘Z) palauttaa entisen järjestyksen.
-section-caption = vain luettava: muokataan asiakirjan tekstissä
-section-help = Tekstiä muokataan nyt asiakirjan tekstissä. Tämä on tämän sivun osuus siitä.
-section-empty = Tällä sivulla ei ole omaa osuutta asiakirjan tekstissä: sen sivumerkintä on poistettu, joten sen teksti on edeltävän sivun osuudessa.
-section-fill-gaps-help = Täytä [?]-merkityt sanat tämän sivun osuudessa asiakirjan tekstiä; skannauksesta näytetään vastaava kohta
 
 # The editor: Find & Replace, Markdown
 find-and-replace = Etsi ja korvaa
@@ -370,7 +346,7 @@ find-regexp = Säännöllinen lauseke
 find-by-word = Kokonaiset sanat
 find-replace = Korvaa
 find-replace-all = Korvaa kaikki
-find-replace-read-only = Sivujen tekstit ovat yhdistämisen jälkeen vain luettavia: korvaa Viimeistelyssä, asiakirjan tekstissä.
+find-replace-read-only = Tämä teksti on vain luettava.
 find-current = nykyinen osuma
 find-on-line = rivillä
 find-replaced-count = Korvattiin { $n } osumaa
@@ -386,17 +362,6 @@ preview-missing-figure = Tällä kuvalla ei ole vielä kuva-aluetta: merkitse se
 page-read-again-help = Lue sivun teksti skannauksesta uudelleen. Clauden tai sinun tälle sivulle kirjoittama teksti korvataan luetulla.
 page-read-again-title = Olet muuttanut sivun { $number } tekstiä. Korvataanko se uudelleen luetulla tekstillä?
 page-read-again-detail = Tälle sivulle kirjoittamasi teksti korvataan skannauksesta luetulla.
-document-undo-read-again = Kumoa uudelleen lukeminen
-document-undo-rescan = Kumoa uudelleen skannaus
-document-undo-improve = Kumoa tekoälyllä parantaminen
-section-read-again-help = Lue sivu skannauksesta uudelleen ja korvaa sen osuus asiakirjan tekstissä uudella tekstillä
-section-improve-help = Lähetä sivu Claudelle ja korvaa sen osuus asiakirjan tekstissä Clauden tekstillä
-into-document-read-title = Luetaanko sivu { $number } uudelleen?
-into-document-read-detail = Sivu { $number } luetaan uudelleen, ja sen osuus asiakirjan tekstissä (sivumerkintöjen välissä) korvataan uudella tekstillä. Muut muutoksesi säilyvät. Kumoa (⌘Z) palauttaa entisen tekstin.
-into-document-ai-title = Parannetaanko sivu { $number } tekoälyllä?
-into-document-ai-detail = Sivu { $number } lähetetään Claudelle, ja sen osuus asiakirjan tekstissä (sivumerkintöjen välissä) korvataan Clauden tekstillä. Muut muutoksesi säilyvät. Kumoa (⌘Z) palauttaa entisen tekstin.
-into-document-rescan-title = Skannataanko sivu { $number } uudelleen?
-into-document-rescan-detail = Sivun { $number } uusi skannaus luetaan, ja sen osuus asiakirjan tekstissä (sivumerkintöjen välissä) korvataan uudella tekstillä. Muut muutoksesi säilyvät. Kumoa (⌘Z) palauttaa entisen tekstin.
 error-no-area = Kuva-aluetta ei voitu muuttaa näin (liian pieni, sivun ulkopuolella tai taittunut itsensä päälle), joten se pysyy ennallaan.
 error-spelling = Oikeinkirjoitusta ei voitu tarkistaa: { $detail }
 image-area-caption = Kuva
@@ -410,6 +375,10 @@ image-area-fit-none = Siinä ei löytynyt valokuvaa tai korttia. Alue jää enna
 image-area-remove = Poista
 image-area-remove-help = Poista kuva-alue ja sen kuvamerkinnät teksteistä (Delete)
 image-area-undo-add = Kumoa kuva-alueen lisäys
+breaks-undo-join = Kumoa kappaleiden yhdistäminen sivujen yli
+breaks-redo-join = Tee uudelleen kappaleiden yhdistäminen sivujen yli
+breaks-undo-keep = Kumoa sivukatkojen säilyttäminen
+breaks-redo-keep = Tee uudelleen sivukatkojen säilyttäminen
 image-area-undo-change = Kumoa kuva-alueen muutos
 image-area-undo-fit = Kumoa kulmien sovitus
 image-area-undo-remove = Kumoa kuva-alueen poisto
@@ -459,20 +428,12 @@ spelling-ignore = Ohita
 ## Edit > Undo and Redo: the typing in a text, or the application's last change
 edit-undo = Kumoa
 edit-redo = Tee uudelleen
-document-redo-combine-again = Toista uudelleen yhdistäminen
-document-redo-add = Tee uudelleen asiakirjaan lisääminen
-document-redo-remove = Tee uudelleen asiakirjasta poistaminen
-document-redo-reorder = Tee uudelleen asiakirjan järjestäminen
-document-redo-fill-gaps = Tee uudelleen aukkojen täyttö
-document-redo-read-again = Toista uudelleen lukeminen
-document-redo-rescan = Toista uudelleen skannaus
-document-redo-improve = Tee uudelleen tekoälyllä parantaminen
 image-area-redo-add = Tee uudelleen kuva-alueen lisäys
 image-area-redo-change = Tee uudelleen kuva-alueen muutos
 image-area-redo-fit = Tee uudelleen kulmien sovitus
 image-area-redo-remove = Tee uudelleen kuva-alueen poisto
 
-## Export (Finishing)
+## Export
 export = Vie…
 export-help = Vie dokumentti PDF:inä, Markdownina tai verkkosivuna yhteen kansioon
 export-title = Vie ”{ $title }”
@@ -579,3 +540,5 @@ error-import-unsupported = Näitä tiedostoja ei voi lisätä sivuiksi: { $detai
 
 menu-spelling = Oikoluku
 menu-next-unknown-word = Seuraava tuntematon sana
+menu-join-pages = Yhdistä kappaleet sivujen yli
+menu-keep-page-breaks = Säilytä sivukatkot

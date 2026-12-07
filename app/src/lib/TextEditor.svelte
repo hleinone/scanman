@@ -1,24 +1,26 @@
 <script lang="ts">
   // A page's text, or the set's document text. Each change goes to the application, which
   // saves it shortly after typing stops. Text from outside (a new reading) replaces the
-  // document only when it differs from what was typed, and starts a fresh undo history when
-  // the page changes; a new `revision` (a whole-document change) always replaces it.
+  // document only when it differs from what was typed (`live`: even while typing, as an edit
+  // of only what differs, which Undo leaves alone), and starts a fresh undo history when the
+  // page changes; a new `revision` (the pages moved) always replaces it.
   import { onMount, untrack } from "svelte";
   import { EditorView, keymap, highlightActiveLine, placeholder } from "@codemirror/view";
-  import { Compartment, EditorState, type Extension } from "@codemirror/state";
+  import { Compartment, EditorState, Transaction, type Extension } from "@codemirror/state";
   import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
   import { openSearchPanel, search, searchKeymap } from "@codemirror/search";
-  import { pageMarkers } from "./markers";
+  import { pageMarkers, setBreaks, type BreakToggle } from "./markers";
+  import type { PageBreak } from "./api";
   import { searchPanel, searchPanelTheme } from "./searchPanel";
   import { figureIdInLine, markdownStyle, setFigures } from "./markdownStyle";
   import { forgetSpelling, spellChecking, type Speller, type WordAt } from "./spelling";
   import Menu, { type MenuItem } from "./Menu.svelte";
   import { locale, t } from "./i18n";
-  import { keyUndo } from "./undoing";
+  import { keyUndo, typingClock } from "./undoing";
 
   let {
     pageKey, text, empty, onchange, readonly = false, markers, markerHelp = "", oncursor, jump, revision = 0, figures, select, onscroll, ontag,
-    spelling,
+    spelling, breaks, breakToggle, live = false,
   }: {
     pageKey: string;
     text: string;
@@ -46,6 +48,12 @@
     ontag?: (id: string | null) => void;
     /** Underlines misspelled words; a right-click on one offers corrections. */
     spelling?: Speller;
+    /** The breaks before the pages (`[i]` before page `i + 2`), shown on the markers. */
+    breaks?: PageBreak[];
+    /** The markers' break toggles' words and what a click does. */
+    breakToggle?: BreakToggle;
+    /** Text from outside goes in even while typing, as an edit of only what differs. */
+    live?: boolean;
   } = $props();
 
   // MARK: Spelling
@@ -163,7 +171,7 @@
       markdownStyle(figures ? new Set(figures) : undefined, {
         missing: t("image-no-area-help"), uncaptioned: t("image-no-caption-help", { caption: t("image-area-caption") }), defaultCaption: t("image-area-caption"),
       }),
-      ...(markers ? [pageMarkers(markers, markerHelp, oncursor)] : []),
+      ...(markers ? [pageMarkers(markers, markerHelp, oncursor, breakToggle)] : []),
     ];
   }
 
@@ -171,6 +179,7 @@
     const extensions: Extension[] = [
       highlightActiveLine(),
       history(),
+      typingClock,
       keymap.of([
         // The typing first, then the application's changes (image areas, the whole document).
         { key: "Mod-z", run: (v) => keyUndo(v, false), preventDefault: true },
@@ -223,12 +232,49 @@
         ".cm-activeLine": { backgroundColor: readonly ? "transparent" : "var(--active-line)" },
         ".cm-placeholder": { color: "var(--dim)" },
         ".cm-page-marker": { color: "var(--dim)", fontFamily: "-apple-system, system-ui, sans-serif", fontSize: "12px",
-          letterSpacing: "0.02em", userSelect: "none" },
+          letterSpacing: "0.02em", userSelect: "none", display: "inline-flex", alignItems: "center", gap: "8px" },
+        // The break's toggle: "↪ continues" in the accent's colours, "¶ break" plain; a guessed
+        // one dashed, as it's the application's guess until set.
+        ".cm-page-break": { font: "inherit", fontSize: "11px", lineHeight: "16px", padding: "0 7px", borderRadius: "9px",
+          border: "1px solid var(--line)", background: "var(--surface)", color: "var(--muted)", cursor: "pointer" },
+        ".cm-page-break.continues": { borderColor: "var(--accent)", background: "var(--accent-soft)", color: "var(--accent-text)" },
+        ".cm-page-break.guessed": { borderStyle: "dashed" },
+        ".cm-page-break:hover": { borderStyle: "solid", borderColor: "var(--accent)" },
         ".cm-panels": { background: "var(--panel-2)", color: "inherit" },
         ".cm-page-marker-line": { textAlign: "center", backgroundColor: "var(--sidebar)" },
       }),
     ];
     return EditorState.create({ doc, extensions });
+  }
+
+  /** The markers show `breaks`. */
+  function giveBreaks() {
+    if (view && breaks) view.dispatch({ effects: setBreaks.of(breaks) });
+  }
+
+  $effect(() => {
+    void breaks;
+    untrack(giveBreaks);
+  });
+
+  /** Text from outside put in as an edit of only what differs from what's shown: the cursor,
+   * the scroll and the undo history of the typing stay. */
+  function patch(incoming: string) {
+    if (!view) return;
+    const current = view.state.doc.toString();
+    let start = 0;
+    while (start < current.length && start < incoming.length && current[start] === incoming[start]) start++;
+    let end = 0;
+    while (end < current.length - start && end < incoming.length - start &&
+      current[current.length - 1 - end] === incoming[incoming.length - 1 - end]) end++;
+    replacing = true;
+    view.dispatch({
+      changes: { from: start, to: current.length - end, insert: incoming.slice(start, incoming.length - end) },
+      // Not held back by the markers' protection: this is the application's text.
+      filter: false,
+      annotations: Transaction.addToHistory.of(false),
+    });
+    replacing = false;
   }
 
   /** The whole text replaced from outside, the cursor kept where it was if it still fits. */
@@ -255,11 +301,13 @@
       shownKey = key;
       shownRevision = rev;
       view.setState(editorState(incoming));
+      untrack(giveBreaks);
     } else if (rev !== shownRevision) {
       shownRevision = rev;
-      if (incoming !== view.state.doc.toString()) replace(incoming, true);
-    } else if (incoming !== view.state.doc.toString() && !view.hasFocus) {
-      replace(incoming, false);
+      if (incoming !== view.state.doc.toString()) { replace(incoming, true); untrack(giveBreaks); }
+    } else if (incoming !== view.state.doc.toString()) {
+      if (untrack(() => live)) patch(incoming);
+      else if (!view.hasFocus) replace(incoming, false);
     }
   });
 
@@ -281,6 +329,7 @@
     if (!view || l === shownLocale) return;
     shownLocale = l;
     view.dispatch({ effects: wording.reconfigure(untrack(worded)) });
+    untrack(giveBreaks);
   });
 
   /** The areas there are: a tag's look follows as areas are drawn and removed. */
@@ -296,6 +345,7 @@
     shownKey = pageKey;
     shownRevision = revision;
     view = new EditorView({ parent: host, state: editorState(text) });
+    giveBreaks();
     goTo(jump);
     const scrolled = () => onscroll?.();
     view.scrollDOM.addEventListener("scroll", scrolled, { passive: true });

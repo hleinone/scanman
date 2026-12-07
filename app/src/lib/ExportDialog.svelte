@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Export (Finishing): which formats, and where their folder goes. Everything goes into one
+  // Export: which formats, and where their folder goes. Everything goes into one
   // folder named after the document's title; the Markdown and the web page share its images
   // folder. The choices and the folder are remembered. When it's written, the folder is shown
   // in the file manager.

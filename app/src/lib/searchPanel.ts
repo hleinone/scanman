@@ -10,6 +10,10 @@ import {
 import { EditorView, type Panel, type ViewUpdate } from "@codemirror/view";
 import { iconElement, type IconName } from "./icons";
 import { packed } from "./packed";
+import { searched } from "./brokenWords";
+
+/** The query typed for each one sent (`searched`), to show it back as typed. */
+const typedOf = new WeakMap<SearchQuery, SearchQuery>();
 
 /** Counting stops here ("1000+"). */
 const MOST = 1000;
@@ -75,8 +79,11 @@ export function searchPanel(view: EditorView): Panel {
   const inner = make("span", { class: "sc-count sc-inner", "aria-hidden": "true" });
 
   const typed = () => new SearchQuery({ search: field.value, replace: replacement.value, ...options });
+  /** The query last sent for `typed()`: not shown back in the fields. */
+  let sent: SearchQuery | null = null;
 
-  function show(q: SearchQuery) {
+  function show(shown: SearchQuery) {
+    const q = typedOf.get(shown) ?? shown;
     field.value = q.search;
     replacement.value = q.replace;
     options.caseSensitive = q.caseSensitive;
@@ -87,7 +94,7 @@ export function searchPanel(view: EditorView): Panel {
 
   function count() {
     const q = getSearchQuery(view.state);
-    const bad = !!q.search && !q.valid;
+    const bad = !!q.search && !q.valid && !(sent && q.eq(sent));
     field.classList.toggle("sc-invalid", bad);
     field.title = bad ? phrase("invalid regexp") : "";
     const n = matchCount(view, q);
@@ -100,7 +107,9 @@ export function searchPanel(view: EditorView): Panel {
   }
 
   function commit() {
-    const q = typed();
+    const q = searched(typed());
+    typedOf.set(q, typed());
+    sent = q;
     for (const t of toggles) t.b.setAttribute("aria-pressed", String(options[t.option]));
     if (!q.eq(getSearchQuery(view.state))) view.dispatch({ effects: setSearchQuery.of(q) });
     count();
@@ -165,7 +174,7 @@ export function searchPanel(view: EditorView): Panel {
     update(u: ViewUpdate) {
       // Changed from outside (⌘E, Find Next with a new selection…): the fields follow.
       for (const tr of u.transactions) {
-        for (const e of tr.effects) if (e.is(setSearchQuery) && !e.value.eq(typed())) show(e.value);
+        for (const e of tr.effects) if (e.is(setSearchQuery) && !e.value.eq(typed()) && !(sent && e.value.eq(sent))) show(e.value);
       }
       if (u.docChanged || u.selectionSet || u.transactions.some((tr) => tr.effects.some((e) => e.is(setSearchQuery)))) count();
     },

@@ -8,8 +8,8 @@
   import { getCurrentWebview, type DragDropEvent } from "@tauri-apps/api/webview";
   import {
     api, isAppError, onEvent, pageImageUrl,
-    type AppError, type AppEvent, type DocumentAction, type DocumentView, type LanguageChoice, type PageDetail,
-    type PageRow, type Quad, type AreaAction, type ReadingView, type ScanPlace, type ScannerView, type SetId, type SetRow, type SetStage, type SetView,
+    type AppError, type AppEvent, type BreakAction, type DocumentView, type LanguageChoice, type PageDetail,
+    type PageRow, type Quad, type AreaAction, type ReadingView, type ScanPlace, type ScannerView, type SetId, type SetRow, type SetView,
   } from "./lib/api";
   import { errorMessage, languageName, locale, megabytes, t } from "./lib/i18n";
   import { statusText } from "./lib/issues";
@@ -34,9 +34,9 @@
   import ExportDialog from "./lib/ExportDialog.svelte";
   import { follow, readingLine } from "./lib/scrollSync";
   import * as gaps from "./lib/gaps";
-  import { markerLineOf } from "./lib/markers";
+  import { markerLineOf, pageSections, withMarkers, type BreakToggle } from "./lib/markers";
   import { packed } from "./lib/packed";
-  import { editorOf, isField, keyAppUndo, menuUndo, setAppHistory, undoTarget } from "./lib/undoing";
+  import { editorOf, isField, keyAppUndo, menuUndo, noteAppChange, setAppHistory, undoTarget } from "./lib/undoing";
   import { openSearchPanel } from "@codemirror/search";
 
   let sets = $state<SetRow[]>([]);
@@ -57,11 +57,8 @@
     | { kind: "removePage"; page: PageRow }
     | { kind: "rescan"; page: PageRow }
     | { kind: "readAgain"; page: PageRow }
-    | { kind: "intoDocument"; what: "readAgain" | "rescan" | "ai"; page: PageRow }
     | { kind: "useAi"; page: PageDetail; fill: boolean }
-    | { kind: "improveAll"; again: boolean }
-    | { kind: "combine" }
-    | { kind: "combineAgain" };
+    | { kind: "improveAll"; again: boolean };
   let dialog = $state<DialogState | null>(null);
   let settingsOpen = $state(false);
   let aboutOpen = $state(false);
@@ -104,8 +101,8 @@
     void run(() => api.setSplit(split));
   }
 
-  /** Fill Gaps: the page and the text being filled (`section`: its section of the document). */
-  let filling = $state<{ page: PageDetail; text: string; section?: boolean } | null>(null);
+  /** Fill Gaps: the page and the text being filled. */
+  let filling = $state<{ page: PageDetail; text: string } | null>(null);
   /** Claude's text shown next to the page's. */
   let compare = $state(false);
   /** The page Claude was last seen reading: its text is shown for comparing once ready. */
@@ -114,49 +111,143 @@
   /** The page shown in each set, to come back to it. */
   const shownPages = new Map<SetId, string>();
 
-  // MARK: Finishing
+  // MARK: The document
 
-  /** The combined document of the set shown in Finishing. */
+  /** The set's document: its pages' texts, each after its page marker, edited in one editor. */
   let doc = $state<{ set: SetId; view: DocumentView } | null>(null);
-  /** Goes up when the document was changed as a whole: the editor shows it even if focused. */
+  /** Goes up when the pages moved, came or went: the editor shows the text anew. */
   let docRevision = $state(0);
   /** The document text as last typed (the editor's), to find page markers in. */
   let docText = $state("");
-  /** Brings a line to the top of the document editor. */
-  let docJump = $state<{ line: number; n: number } | null>(null);
-  let jumps = 0;
-  /** The page the editor's cursor is in, shown in the scan pane: the list's selection
-   * follows it, and choosing a page in the list goes to its place in the text. */
+  /** Each page's text as the editor last had it, to send only the pages typed in. */
+  let shownSections: string[] = [];
+  /** When each page was last typed in (a count): a document asked for before that keeps
+   * what was typed. */
+  let typings = 0;
+  const typedAt = new Map<string, number>();
+  /** The page the editor's cursor (or the text's reading line) is in, shown in the scan pane:
+   * the list's selection follows it, and choosing a page in the list goes to its place. */
   let followed: string | null = null;
+  /** Until then the text was scrolled to a page chosen in the list: the scan doesn't follow. */
+  let heldUntil = 0;
   let documentEditor = $state<TextEditor>();
   let preview = $state<Preview>();
-  /** The document shown rendered (the text stays open underneath), and from which line. */
+  /** The document shown as exported (the text stays open underneath), and from which page. */
   let showPreview = $state(false);
-  let previewStart = $state(0);
+  let previewStart = $state(1);
 
   async function togglePreview() {
     if (!showPreview) {
-      previewStart = documentEditor?.topLine() ?? 0;
+      previewStart = pageAtTop();
       showPreview = true;
     } else {
-      const line = preview?.topLine() ?? 0;
+      const page = preview?.topPage() ?? 1;
       showPreview = false;
       await tick();
-      documentEditor?.scrollToLine(line);
+      scrollToPage(page);
     }
   }
+
+  /** The page whose section is at the top of the text. */
+  function pageAtTop(): number {
+    const line = documentEditor?.topLine() ?? 0;
+    const lines = docText.split("\n");
+    for (let i = Math.min(line, lines.length - 1); i >= 0; i--) {
+      const m = /^\uE000(\d+)/.exec(lines[i]);
+      if (m) return parseInt(m[1], 10);
+    }
+    return 1;
+  }
+
   let pageEditor = $state<TextEditor>();
-  let sectionEditor = $state<TextEditor>();
-  let finishingScan = $state<ScanView>();
-  /** The Details sheet is open (Finishing). */
+  /** The Details sheet is open. */
   let showDetails = $state(false);
-  /** The export dialog is open (Finishing). */
+  /** The export dialog is open. */
   let exportOpen = $state(false);
   let pageScan = $state<ScanView>();
-  /** Add Image Area is on, and can be (the page is shown with its areas), in each scan view. */
+  /** Add Image Area is on, and can be (the page is shown with its areas). */
   let pageDrawing = $state(false), pageDrawable = $state(false);
-  let finishingDrawing = $state(false), finishingDrawable = $state(false);
 
+  /** The document asked for again shortly, after the pages' texts, order or breaks changed. */
+  let docTimer: ReturnType<typeof setTimeout> | undefined;
+  function reloadDocument(after = 120) {
+    clearTimeout(docTimer);
+    docTimer = setTimeout(() => void run(loadDocument), after);
+  }
+
+  /** The document from the application. Pages typed in since it was asked for keep what was
+   * typed; the rest goes into the editor as it is, even while typing elsewhere. */
+  async function loadDocument() {
+    if (!current) { doc = null; return; }
+    const set = current.id;
+    const asked = typings;
+    const view = await api.document(set);
+    if (current?.id !== set) return;
+    const samePages = doc?.set === set && doc.view.pages.join() === view.pages.join();
+    let text = view.text;
+    if (samePages) {
+      const incoming = pageSections(view.text, view.pages.length);
+      const mine = pageSections(docText, view.pages.length);
+      text = withMarkers(view.pages.map((id, i) => ((typedAt.get(id) ?? 0) > asked ? mine[i] : incoming[i])));
+    } else {
+      docRevision++;
+    }
+    doc = { set, view: { ...view, text } };
+    docText = text;
+    shownSections = pageSections(text, view.pages.length);
+    refreshPlaces(true);
+  }
+
+  /** Typed in the document: the pages typed in get their new text. */
+  function typed(text: string) {
+    const d = doc;
+    if (!d) return;
+    docText = text;
+    refreshPlaces();
+    const sections = pageSections(text, d.view.pages.length);
+    d.view.pages.forEach((id, i) => {
+      if (sections[i] === shownSections[i]) return;
+      typedAt.set(id, ++typings);
+      void run(() => api.editPageText(d.set, id, sections[i]));
+    });
+    shownSections = sections;
+    // Once typing rests: the breaks guessed anew from what was typed.
+    reloadDocument(1000);
+  }
+
+  /** The markers' break toggles: "↪ continues" or "¶ break", guessed until set. */
+  const breakToggle: BreakToggle = {
+    words: (continues, set) => ({
+      label: t(continues ? "break-continues" : "break-breaks"),
+      help: t(continues ? "break-continues-help" : "break-breaks-help") + "\n" + t(set ? "break-set-help" : "break-guessed-help"),
+    }),
+    toggle: (page, continues) => {
+      const d = doc;
+      const id = d?.view.pages[page - 1];
+      if (!d || !id) return;
+      noteAppChange();
+      void run(() => api.setPageBreak(d.set, id, continues));
+    },
+  };
+
+  /** Join Paragraphs Across Pages (`continues`) or Keep Page Breaks for the selected pages:
+   * the breaks between them, or with one page, the break before it. */
+  function setBreaksOfSelected(continues: boolean) {
+    if (!current || !selected || covered()) return;
+    const set = current.id;
+    const pages = current.pages.filter((p) => p.id === selected || extra.includes(p.id)).map((p) => p.id);
+    if (!breaksTouched(pages)) return;
+    noteAppChange();
+    void run(() => api.setPageBreaks(set, pages, continues));
+  }
+
+  /** Whether the selected `pages` have a break to set: one page after the first, or two
+   * pages next to each other. */
+  function breaksTouched(pages: string[]): boolean {
+    const order = current?.pages.map((p) => p.id) ?? [];
+    if (pages.length === 1) return order.indexOf(pages[0]) > 0;
+    return order.some((id, i) => i > 0 && pages.includes(id) && pages.includes(order[i - 1]));
+  }
   // MARK: Image areas
 
   /** The image area selected: on the scan, by the text cursor on its tag, or in the preview. */
@@ -164,7 +255,7 @@
   /** A tag in the text without an area, the cursor on it: the next area drawn gets its id. */
   let waitingTag: string | null = null;
 
-  const scanView = () => (finishing ? finishingScan : pageScan);
+  const scanView = () => pageScan;
 
   $effect(() => {
     // Another page shown: an area of the page before isn't selected any more.
@@ -185,18 +276,14 @@
 
   /** The page area `id` is on. */
   function areaPage(id: string): string | null {
-    if (finishing && doc) return doc.view.figures.find((f) => f.id === id)?.page ?? null;
-    return detail?.areas.some((a) => a.id === id) ? detail.id : null;
+    if (detail?.areas.some((a) => a.id === id)) return detail.id;
+    return doc?.view.figures.find((f) => f.id === id)?.page ?? null;
   }
 
   function showPage(id: string) {
-    if (finishing && doc) {
-      const number = doc.view.pages.indexOf(id) + 1;
-      if (number) cursorPage(number);
-    } else {
-      selected = id;
-      extra = [];
-    }
+    const number = doc ? doc.view.pages.indexOf(id) + 1 : 0;
+    if (number) cursorPage(number);
+    else { selected = id; extra = []; }
   }
 
   async function areaDrawn(quad: Quad | null) {
@@ -227,10 +314,11 @@
   }
 
   let pageTimer: ReturnType<typeof setTimeout> | undefined;
-  /** The text (or preview) scrolled: the scan shows the reading line's page, at its place. */
+  /** The text scrolled: the scan shows the reading line's page, at its place. (The preview
+   * shows its page, `onpage`.) */
   function syncScan() {
-    const source = showPreview ? preview : documentEditor;
-    if (!finishing || !doc || !source || !places.length) return;
+    const source = documentEditor;
+    if (showPreview || !doc || !source || !places.length || performance.now() < heldUntil) return;
     const { top, height, visible } = source.scrollState();
     const at = readingLine(top, height, visible);
     const found = follow(places, (line) => source.lineTop(line), top + at * visible, height);
@@ -239,54 +327,37 @@
     if (id && id !== followed) {
       // Another page: once the scrolling slows down, so pages flown past aren't loaded.
       clearTimeout(pageTimer);
-      pageTimer = setTimeout(() => { finishingScan?.follow(found.y, at, false); cursorPage(found.page); }, 120);
+      pageTimer = setTimeout(() => { pageScan?.follow(found.y, at, false); cursorPage(found.page); }, 120);
       return;
     }
     clearTimeout(pageTimer);
-    finishingScan?.follow(found.y, at);
-  }
-
-  const finishing = $derived(current?.stage === "finishing" && current.combined);
-
-  async function loadDocument(whole: boolean) {
-    if (!current?.combined) { doc = null; return; }
-    const set = current.id;
-    const view = await api.document(set);
-    if (current?.id !== set) return;
-    doc = { set, view };
-    docText = view.text;
-    if (whole) docRevision++;
-    refreshPlaces(true);
-  }
-
-  /** A page's image areas changed: the document's pictures (their addresses) again, the text
-   * left as it is. */
-  async function refreshFigures() {
-    const set = doc?.set;
-    if (!set) return;
-    const view = await api.document(set);
-    if (doc?.set === set && JSON.stringify(doc.view.figures) !== JSON.stringify(view.figures)) {
-      doc = { set, view: { ...doc.view, figures: view.figures } };
-    }
+    pageScan?.follow(found.y, at);
   }
 
   $effect(() => {
-    // Entering Finishing, or another set in it: its document.
-    if (finishing && current && doc?.set !== current.id) void run(() => loadDocument(false));
+    // Another set: its document.
+    if (current && doc?.set !== current.id) reloadDocument(0);
   });
 
-  /** Goes to page `id`'s marker in the document text. */
+  /** Brings page `number`'s marker (the start for page 1) to the top of the text. */
+  function scrollToPage(number: number) {
+    if (showPreview) { preview?.scrollToPage(number); return; }
+    const line = markerLineOf(docText.split("\n"), number);
+    if (line !== null) documentEditor?.scrollToLine(line);
+  }
+
+  /** Scrolls the text to page `id`'s place, the cursor left where it is. */
   function jumpTo(id: string) {
     if (!doc) return;
     const number = doc.view.pages.indexOf(id) + 1;
     followed = id;
     if (!number) return;
-    if (showPreview) { preview?.scrollToPage(number); return; }
-    const line = markerLineOf(docText.split("\n"), number);
-    if (line !== null) docJump = { line, n: ++jumps };
+    heldUntil = performance.now() + 400;
+    scrollToPage(number);
   }
 
-  /** The cursor went into marker `number`'s section: the scan shows that page. */
+  /** The cursor (or the reading line) went into marker `number`'s section: the scan shows
+   * that page. */
   function cursorPage(number: number) {
     const id = doc?.view.pages[number - 1];
     if (!id || !current?.pages.some((p) => p.id === id)) return;
@@ -296,34 +367,20 @@
   }
 
   $effect(() => {
-    // A page chosen in the list while in Finishing: go to its place in the text.
-    if (finishing && selected && selected !== followed && doc?.set === current?.id) jumpTo(selected);
+    // A page chosen in the list: the text goes to its place.
+    if (selected && selected !== followed && doc?.set === current?.id) jumpTo(selected);
   });
 
-  function switchStage(stage: SetStage) {
-    if (!current || stage === current.stage) return;
-    if (stage === "finishing" && !current.combined) { dialog = { kind: "combine" }; return; }
-    const set = current.id;
-    void run(() => api.setStage(set, stage));
-  }
-
-  function documentChange(change: (set: SetId) => Promise<void>) {
+  function appChange(change: (set: SetId) => Promise<void>) {
     if (current) { const set = current.id; void run(() => change(set)); }
   }
 
   // MARK: Edit > Undo and Redo
 
   /** The application's changes, by name: Edit > Undo's and Redo's strings. */
-  const changeNames: Record<AreaAction | DocumentAction, string> = {
+  const changeNames: Record<AreaAction | BreakAction, string> = {
     add: "image-area-%-add", change: "image-area-%-change", fit: "image-area-%-fit", remove: "image-area-%-remove",
-    combineAgain: "document-%-combine-again",
-    addToDocument: "document-%-add",
-    removeFromDocument: "document-%-remove",
-    reorderDocument: "document-%-reorder",
-    fillGaps: "document-%-fill-gaps",
-    readAgain: "document-%-read-again",
-    rescan: "document-%-rescan",
-    improveWithAi: "document-%-improve",
+    join: "breaks-%-join", keep: "breaks-%-keep",
   };
 
   /** Bumped when the focus or the typing changes: Undo's name may follow. */
@@ -332,7 +389,7 @@
   $effect(() => {
     void focusChanged;
     const { undo: undoing, redo: redoing } = undoTarget();
-    const name = (which: "undo" | "redo", target: "own" | "app", action: AreaAction | DocumentAction | null | undefined) =>
+    const name = (which: "undo" | "redo", target: "own" | "app", action: AreaAction | BreakAction | null | undefined) =>
       target === "app" && action ? t(changeNames[action].replace("%", which)) : t(`edit-${which}`);
     const names = [name("undo", undoing, current?.undo), name("redo", redoing, current?.redo)];
     if (names.join("\n") === undoNamed) return;
@@ -343,7 +400,7 @@
   /** The menu bar's items, by id; each one's words are `menu-<id>`. */
   const MENU_ITEMS = [
     "about", "settings", "services", "hide", "hide-others", "show-all", "quit",
-    "file", "new-set", "close-window", "edit", "undo", "redo", "cut", "copy", "paste", "select-all", "find", "spelling", "next-unknown-word",
+    "file", "new-set", "close-window", "edit", "undo", "redo", "cut", "copy", "paste", "select-all", "find", "spelling", "next-unknown-word", "join-pages", "keep-page-breaks",
     "view", "fullscreen", "window", "minimize", "zoom", "bring-all-to-front", "help", "website",
   ];
   // The menu bar follows the UI's language; `{app}` is filled in with the application's name.
@@ -356,37 +413,26 @@
   const covered = () => !!(dialog || menu || settingsOpen || aboutOpen || manager || filling || showDetails || exportOpen);
 
   setAppHistory({
-    undo: () => { if (current?.undo && !covered()) documentChange(api.undo); },
-    redo: () => { if (current?.redo && !covered()) documentChange(api.redo); },
+    undo: () => { if (current?.undo && !covered()) appChange(api.undo); },
+    redo: () => { if (current?.redo && !covered()) appChange(api.redo); },
   });
 
-  /** Edit > Find: in the text with the focus, else the one shown. */
-  /** Unknown words in the page's text and in the document text, as their editors count them. */
+  /** The text shown: the page's own beside Claude's, the document's, or none (the preview). */
+  const shownEditor = () => (showAi ? pageEditor : showPreview ? undefined : documentEditor);
 
-  /** Next Unknown Word (⌘;): in the text being worked on, the next word the spelling doesn't know. */
+  /** Next Unknown Word (⌘;): in the text shown, the next word the spelling doesn't know. */
   function nextUnknownWord() {
     if (covered()) return;
-    (finishing ? (showPreview ? undefined : documentEditor) : pageEditor)?.nextUnknown();
+    shownEditor()?.nextUnknown();
   }
 
+  /** Edit > Find: in the text with the focus, else the one shown. */
   function findHere() {
     const view = editorOf(document.activeElement);
     if (view) { openSearchPanel(view); return; }
     if (covered()) return;
-    (finishing ? (showPreview ? undefined : documentEditor) : (sectionEditor ?? pageEditor))?.find();
+    shownEditor()?.find();
   }
-
-  /** The boundary last selected, so each check is selected once. */
-  let boundaryShown = 0;
-  let selectRange = $state<{ from: number; to: number; n: number } | null>(null);
-  $effect(() => {
-    // A section replaced while a paragraph ran across its start: select the text around it.
-    const b = current?.document?.boundary;
-    if (!finishing || !b || b.n === boundaryShown || doc?.set !== current?.id) return;
-    boundaryShown = b.n;
-    if (showPreview) void togglePreview();
-    selectRange = { from: b.from, to: b.to, n: b.n };
-  });
 
   // MARK: Errors
 
@@ -435,7 +481,9 @@
     await api.flushDrafts();
     doc = null;
     showPreview = false;
+    compare = false;
     followed = null;
+    typedAt.clear();
     if (id === null) { current = null; selected = null; extra = []; return; }
     const view = await api.openSet(id);
     current = view;
@@ -487,15 +535,15 @@
         break;
       case "set":
         void run(loadSets);
-        if (e.set === current?.id) void run(reloadSet);
+        if (e.set === current?.id) { void run(reloadSet); reloadDocument(); }
         break;
       case "page":
         if (e.set === current?.id && e.page === selected) void loadDetail();
-        if (doc?.set === e.set) void run(refreshFigures);
+        if (e.set === current?.id) reloadDocument();
         break;
       case "document":
         if (e.set === current?.id) {
-          if (doc?.set === e.set) void run(() => loadDocument(true));
+          reloadDocument();
           void loadDetail();
         }
         break;
@@ -508,6 +556,7 @@
             await reloadSet();
             if (e.select) { selected = e.page; extra = []; }
           });
+          reloadDocument();
         }
         if (e.page === selected) void loadDetail();
         break;
@@ -547,6 +596,7 @@
       if (e.payload === "undo" || e.payload === "redo") menuUndo(e.payload === "redo");
       if (e.payload === "find") findHere();
       if (e.payload === "next-unknown-word") nextUnknownWord();
+      if (e.payload === "join-pages" || e.payload === "keep-page-breaks") setBreaksOfSelected(e.payload === "join-pages");
     });
     const drops = getCurrentWebview().onDragDropEvent((e) => fileDrag(e.payload));
     return () => {
@@ -588,11 +638,16 @@
     const set = current.id, last = current.pages.length;
     const many = extra.length > 0;
     const indices = () => current!.pages.flatMap((p, i) => (p.id === selected || extra.includes(p.id) ? [i] : []));
+    const breaks = breaksTouched(current.pages.filter((p) => p.id === selected || extra.includes(p.id)).map((p) => p.id));
     menu = {
       x, y,
       items: [
         { label: t("page-rescan"), action: () => rescan(page), disabled: many || scanner?.status.kind !== "ready",
           hint: many ? t("page-menu-one-page") : scanner?.status.kind !== "ready" ? t("page-rescan-no-scanner") : t("page-rescan-help") },
+        { label: t("page-join"), keys: "⌘J", action: () => setBreaksOfSelected(true), disabled: !breaks, separator: true,
+          hint: breaks ? t(many ? "page-join-help-many" : "page-join-help") : t("page-join-none") },
+        { label: t("page-keep-breaks"), keys: "⇧⌘J", action: () => setBreaksOfSelected(false), disabled: !breaks,
+          hint: breaks ? t(many ? "page-keep-breaks-help-many" : "page-keep-breaks-help") : t("page-join-none") },
         { label: t("page-move-first"), action: () => run(() => api.movePages(set, indices(), 0)), separator: true },
         { label: t("page-move-last"), action: () => run(() => api.movePages(set, indices(), last)) },
         { label: t("page-remove"), action: () => (dialog = { kind: "removePage", page }), disabled: many, danger: true, separator: true },
@@ -644,15 +699,13 @@
   /** Read Again: the recognized text replaces the page's own, after asking if it was typed. */
   function readAgain(page: PageRow) {
     if (!current) return;
-    if (page.inDocument) dialog = { kind: "intoDocument", what: "readAgain", page };
-    else if (page.typed) dialog = { kind: "readAgain", page };
+    if (page.typed) dialog = { kind: "readAgain", page };
     else void run(() => api.readPage(current!.id, page.id));
   }
 
   function rescan(page: PageRow) {
     if (!current) return;
-    if (page.inDocument) dialog = { kind: "intoDocument", what: "rescan", page };
-    else if (page.typed) dialog = { kind: "rescan", page };
+    if (page.typed) dialog = { kind: "rescan", page };
     else void run(() => api.scan(current!.id, page.id));
   }
 
@@ -692,12 +745,6 @@
         case "readAgain":
           if (current) await api.readPage(current.id, d.page.id);
           break;
-        case "intoDocument":
-          if (!current) break;
-          if (d.what === "readAgain") await api.readPage(current.id, d.page.id);
-          else if (d.what === "rescan") await api.scan(current.id, d.page.id);
-          else await api.improveWithAi(current.id, d.page.id);
-          break;
         case "useAi":
           await api.useAiText(d.page.set, d.page.id);
           if (d.fill && d.page.aiText !== null) filling = { page: d.page, text: d.page.aiText };
@@ -705,20 +752,12 @@
         case "improveAll":
           if (current) await api.improveAllWithAi(current.id, d.again);
           break;
-        case "combine":
-          if (current) await api.setStage(current.id, "finishing");
-          break;
-        case "combineAgain":
-          if (current) await api.combineAgain(current.id);
-          break;
       }
     });
   }
 
   function improve(page: PageDetail) {
-    const row = current?.pages.find((p) => p.id === page.id);
-    if (row?.inDocument) dialog = { kind: "intoDocument", what: "ai", page: row };
-    else void run(() => api.improveWithAi(page.set, page.id));
+    void run(() => api.improveWithAi(page.set, page.id));
   }
 
   function useAi(page: PageDetail, fill = false) {
@@ -738,18 +777,28 @@
     };
   }
 
-  function fillGaps(page: PageDetail) {
-    filling = page.section !== null ? { page, text: page.section, section: true } : { page, text: page.text };
+  /** The words marked [?] in each page's text, as the document has them. */
+  const gapCounts = $derived(doc ? pageSections(docText, doc.view.pages.length).map(gaps.count) : []);
+  const gapTotal = $derived(gapCounts.reduce((a, b) => a + b, 0));
+
+  /** Fill Gaps: the page shown if it has gaps, else the first page that has. */
+  async function fillGaps() {
+    if (!doc || !current) return;
+    const set = current.id;
+    const at = gapCounts[doc.view.pages.indexOf(selected ?? "")] ? doc.view.pages.indexOf(selected!) : gapCounts.findIndex((n) => n > 0);
+    const id = doc.view.pages[at];
+    if (!id) return;
+    await api.flushDrafts();
+    const page = await api.page(set, id);
+    if (id !== selected) { followed = null; selected = id; extra = []; }
+    filling = { page, text: pageSections(docText, doc.view.pages.length)[at] };
   }
 
   async function filled(text: string) {
     const f = filling;
     filling = null;
     if (!f) return;
-    await run(async () => {
-      if (f.section) await api.setDocumentSection(f.page.set, f.page.id, text);
-      else await api.fillPageGaps(f.page.set, f.page.id, text);
-    });
+    await run(() => api.fillPageGaps(f.page.set, f.page.id, text));
   }
 
   function key(e: KeyboardEvent) {
@@ -764,6 +813,7 @@
     if (dialog || menu || settingsOpen || aboutOpen || manager || filling) return;
     if (e.metaKey && e.shiftKey && e.key.toLowerCase() === "s") { e.preventDefault(); scan(); }
     if (e.metaKey && e.shiftKey && e.key.toLowerCase() === "i" && current) { e.preventDefault(); void chooseImages(); }
+    if (e.metaKey && !e.altKey && e.key.toLowerCase() === "j" && current) { e.preventDefault(); setBreaksOfSelected(!e.shiftKey); }
     const inList = (e.target as HTMLElement | null)?.closest?.(".pages");
     if (inList && (e.key === "Backspace" || e.key === "Delete") && selectedRow && !extra.length) {
       e.preventDefault();
@@ -809,26 +859,24 @@
     onclick={() => view()?.toggleDrawing()}>{@render label("addArea", t("image-area-add"), true)}</button>
 {/snippet}
 
-<!-- Read Again and Improve with AI (or Compare with AI and its menu), or the AI's progress. On a
-     page in the document (its section shown), they work on the section, after asking. -->
+<!-- Read Again and Improve with AI (or Compare with AI and its menu), or the AI's progress. -->
 {#snippet readingButtons(detail: PageDetail, row: PageRow)}
-  {@const inSection = detail.section !== null}
   {#if detail.improving !== null || detail.aiWaiting}
     <span class="ai-progress"><span class="ai-spark">✦</span>
       {detail.aiWaiting ? t("ai-waiting") : detail.improving ? t("ai-improving", { chars: detail.improving }) : t("ai-improving-start")}</span>
     <button onclick={() => run(() => api.cancelAi(detail.set, detail.id))}>{t("cancel")}</button>
   {:else}
     <div class="group" role="group" aria-label={t("text-reading")}>
-      <button title={t(inSection ? "section-read-again-help" : "page-read-again-help")} aria-label={t("page-read-again")}
+      <button title={t("page-read-again-help")} aria-label={t("page-read-again")}
         disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
         onclick={() => readAgain(row)}>{@render label("again", t("page-read-again"))}</button>
-      {#if !inSection && detail.aiText !== null}
+      {#if detail.aiText !== null}
         <button class="ai" class:on={showAi} aria-pressed={showAi} title={t("ai-compare-help")} aria-label={t("ai-compare")}
           onclick={() => (compare = !showAi)}><Icon name="sparkle" /> {@render label("compare", t("ai-compare"))}</button>
         <button class="ai more" title={t("ai-more")} aria-label={t("ai-more")} aria-haspopup="menu"
           onclick={(e) => aiMenu(detail, e.currentTarget)}><Icon name="chevronDown" /></button>
       {:else}
-        <button class="ai" title={t(inSection ? "section-improve-help" : "ai-improve-help")} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
+        <button class="ai" title={t("ai-improve-help")} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
           onclick={() => improve(detail)}><Icon name="sparkle" /> <span class="label">{t("ai-improve")}</span></button>
       {/if}
     </div>
@@ -858,7 +906,7 @@
           onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} onimport={chooseImages} />
       </div>
       <!-- The page count, then what works on all the pages: Improve All with AI (or its progress
-           and Stop) and Combine (to Finishing) or Combine Again, as icons for the narrow panel. -->
+           and Stop), as an icon for the narrow panel. -->
       <div class="pages-header">
         <span class="muted count" title={t("drag-help")}>{t("set-pages", { count: current.pages.length })}</span>
         {#if current.aiLeft > 0}
@@ -869,15 +917,6 @@
           <button class="ai icon" disabled={!aiCounts.need && !aiCounts.done} aria-label={t("ai-improve-all")}
             title={aiCounts.need || aiCounts.done ? `${t("ai-improve-all")}\n${t("ai-improve-all-help")}` : t("ai-improve-all-none")}
             onclick={() => (dialog = { kind: "improveAll", again: false })}><Icon name="sparkle" /></button>
-        {/if}
-        {#if current.combined}
-          <button class="icon" disabled={!current.pages.length} aria-label={t("document-combine-again")}
-            title={`${t("document-combine-again")}\n${t("document-combine-again-help")}`}
-            onclick={() => (dialog = { kind: "combineAgain" })}><Icon name="combine" /></button>
-        {:else}
-          <button class="icon" class:primary={current.allChecked} disabled={!current.pages.length} aria-label={t("document-combine")}
-            title={current.pages.length ? `${t("document-combine")}\n${t(current.allChecked ? "stage-continue-help" : "document-combine-help")}` : t("document-combine-none")}
-            onclick={() => switchStage("finishing")}><Icon name="combine" /></button>
         {/if}
       </div>
       {#if current.pages.length}
@@ -894,13 +933,6 @@
     <main>
       <header class="toolbar" use:packed>
         <h2 title={current.name}>{current.name}</h2>
-        <div class="stages" role="tablist" aria-label={t("stage-label")}>
-          <button role="tab" aria-selected={current.stage === "pages"} class:on={current.stage === "pages"}
-            title={t("stage-pages-help")} onclick={() => switchStage("pages")}>{t("stage-pages")}</button>
-          <button role="tab" aria-selected={current.stage === "finishing"} class:on={current.stage === "finishing"}
-            title={t("stage-finishing-help")} disabled={!current.pages.length && !current.combined}
-            onclick={() => switchStage("finishing")}>{t("stage-finishing")}</button>
-        </div>
         <label class="language" title={t("text-language-help")}>
           <span class="muted">{t("text-language")}</span>
           <LanguagePicker {languages} value={current.language} onmanage={() => (manager = {})}
@@ -913,10 +945,10 @@
           <span class="hint-inline" class:warn={downloaded.length < 2} title={detectHint}>{detectHint}</span>
         {/if}
         <div class="spacer"></div>
-        {#if finishing}
-          <button title={t("details-help")} aria-label={t("details")} onclick={() => (showDetails = true)}>{@render label("info", t("details"))}</button>
-          <button class="primary" title={t("export-help")} aria-label={t("export")} onclick={() => (exportOpen = true)}>{@render label("export", t("export"))}</button>
-        {/if}
+        <!-- What's done with the whole document, at the set's own bar: its details, and export. -->
+        <button title={t("details-help")} aria-label={t("details")} onclick={() => (showDetails = true)}>{@render label("info", t("details"))}</button>
+        <button class="primary" title={t("export-help")} aria-label={t("export")} disabled={!current.pages.length}
+          onclick={() => (exportOpen = true)}>{@render label("export", t("export"))}</button>
       </header>
 
       {#each errors as error (error.id)}
@@ -926,87 +958,7 @@
         </div>
       {/each}
 
-      {#if finishing}
-        {@const state = current.document}
-        <div class="page" class:splitting bind:this={pageView}
-          style:grid-template-columns="minmax(0, {split}fr) minmax(0, {1 - split}fr)">
-          <section class="scan-pane">
-            <div class="page-bar" use:packed>
-              {#if detail && selectedRow}
-                {@const marker = doc ? doc.view.pages.indexOf(detail.id) + 1 : 0}
-                <StatusIcon status={detail.status} />
-                <strong>{t("page-number", { number: marker || detail.number })}</strong>
-                {#if !marker}<span class="muted status">{t("document-page-not-in")}</span>{/if}
-              {/if}
-              <div class="spacer"></div>
-              {#if detail && selectedRow && detail.status.kind !== "imageMissing"}
-                {@render addAreaButton(finishingDrawable, finishingDrawing, () => finishingScan)}
-              {/if}
-            </div>
-            <div class="scan-area">
-              {#if detail && selectedRow && detail.status.kind !== "imageMissing"}
-                <ScanView bind:this={finishingScan} bind:drawing={finishingDrawing} bind:drawable={finishingDrawable} src={pageImageUrl(detail.set, detail.id, detail.version)} alt={t("page-image-alt", { number: detail.number })}
-                  edges={null} rect={detail.rect} fit={detail.fit} areaEditable={false} onrect={() => {}} onreset={() => {}}
-                  areas={detail.areas} {selectedArea} onareaselect={(id) => (selectedArea = id)} onareadraw={areaDrawn}
-                  onareachange={(id, quad) => run(() => api.updateFigure(detail!.set, detail!.id, id, quad))}
-                  onarearemove={(id) => { selectedArea = null; void run(() => api.removeFigure(detail!.set, detail!.id, id)); }}
-                  onareafit={(id) => api.fitFigure(detail!.set, detail!.id, id).catch((e) => { report(e); return true; })} />
-              {:else if detail}
-                <div class="placeholder"><p class="muted">{t("image-missing-detail")}</p></div>
-              {/if}
-            </div>
-          </section>
-          <section class="text-pane">
-            <div class="page-bar" use:packed>
-              <strong>{t("document-title")}</strong>
-              <div class="spacer"></div>
-              {#if !showPreview}
-                <div class="group" role="group" aria-label={t("text-correcting")}>{@render findButton(() => documentEditor)}</div>
-              {/if}
-              <button class="find" class:on={showPreview} aria-pressed={showPreview} title={`${t("preview")}\n${t("preview-help")}`} aria-label={t("preview")} onclick={togglePreview}><Icon name="preview" /></button>
-            </div>
-            {#if state?.newPages}
-              <div class="banner">
-                <span>{t("document-new-pages", { count: state.newPages })}</span>
-                <button title={t("document-add-help")} onclick={() => documentChange(api.addToDocument)}>{t("document-add")}</button>
-              </div>
-            {/if}
-            {#if state?.removedPages}
-              <div class="banner">
-                <span>{t("document-removed-pages", { count: state.removedPages })}</span>
-                <button title={t("document-remove-help")} onclick={() => documentChange(api.removeFromDocument)}>{t("document-remove")}</button>
-              </div>
-            {/if}
-            {#if state?.orderChanged}
-              <div class="banner">
-                <span>{t("document-order-changed")}</span>
-                <button title={t("document-reorder-help")} onclick={() => documentChange(api.reorderDocument)}>{t("document-reorder")}</button>
-              </div>
-            {/if}
-            <div class="text-area">
-              {#if doc && doc.set === current.id && showPreview}
-                <Preview bind:this={preview} set={doc.set} text={docText} figures={doc.view.figures} startLine={previewStart}
-                  onpage={(number) => { if (!places.length) cursorPage(number); }} onscroll={syncScan}
-                  onfigure={(id) => tagAtCursor(id)} />
-              {/if}
-              {#if doc && doc.set === current.id}
-                <div class="editor-holder" class:hidden={showPreview}>
-                <TextEditor bind:this={documentEditor} pageKey={`document/${doc.set}`} text={doc.view.text} empty={t("document-empty")}
-                  figures={doc.view.figures.map((f) => f.id)}
-                  markers={(number) => t("document-page-marker", { number })} markerHelp={t("document-markers-help")} oncursor={cursorPage} ontag={tagAtCursor}
-                  jump={docJump} revision={docRevision} select={selectRange} spelling={speller(doc.set, null)}
-                  onscroll={() => { if (!showPreview) syncScan(); }}
-                  onchange={(text) => { docText = text; refreshPlaces(); const set = doc!.set; void run(() => api.editDocumentText(set, text)); }} />
-                </div>
-              {/if}
-            </div>
-          </section>
-          <div class="divider" style:left="{split * 100}%" role="separator" aria-orientation="vertical"
-            aria-valuenow={Math.round(split * 100)} title={t("split-help")}
-            onpointerdown={splitDown} onpointermove={splitMove} onpointerup={splitUp} onpointercancel={splitUp}
-            ondblclick={resetSplit}></div>
-        </div>
-      {:else if detail && selectedRow}
+      {#if detail && selectedRow}
         <div class="page" class:splitting bind:this={pageView}
           style:grid-template-columns="minmax(0, {split}fr) minmax(0, {1 - split}fr)">
           <section class="scan-pane">
@@ -1044,39 +996,25 @@
               onimprove={() => improve(detail!)} />
           </section>
           <section class="text-pane">
-            {#if detail.section !== null}
-              <div class="page-bar" use:packed>
-                <strong>{t("text-title")}</strong>
-                <span class="muted status optional" title={t("section-help")}>{t("section-caption")}</span>
-                <div class="spacer"></div>
-                <div class="group" role="group" aria-label={t("text-correcting")}>
-                  {@render findButton(() => sectionEditor)}
-                  {#if gaps.count(detail.section) > 0}
-                    <button title={t("section-fill-gaps-help")} aria-label={t("gaps-fill", { count: gaps.count(detail.section) })}
-                      disabled={detail.status.kind === "imageMissing"}
-                      onclick={() => fillGaps(detail!)}>{@render label(`[…] ${gaps.count(detail.section)}`, t("gaps-fill", { count: gaps.count(detail.section) }))}</button>
-                  {/if}
-                </div>
-              </div>
-              <div class="text-area">
-                <TextEditor bind:this={sectionEditor} pageKey={`section/${detail.set}/${detail.id}`} text={detail.section} empty={t("section-empty")} readonly />
-              </div>
-            {:else}
+            <!-- The whole document's text, a "— Page N —" marker before each page with the
+                 break's toggle; beside Claude's text, the page's own while comparing. -->
             <div class="page-bar" use:packed>
-              <strong>{t("text-title")}</strong>
-              {#if detail.detectedLanguage}
+              <strong>{t(showAi ? "text-title" : "document-title")}</strong>
+              {#if showAi && detail.detectedLanguage}
                 <span class="muted status optional">{t("detected-language", { language: languageName(detail.detectedLanguage) })}</span>
               {/if}
               <div class="spacer"></div>
-              {#if !showAi || gaps.count(detail.text) > 0}
+              {#if !showPreview || gapTotal > 0}
                 <div class="group" role="group" aria-label={t("text-correcting")}>
-                  {#if !showAi}{@render findButton(() => pageEditor)}{/if}
-                  {#if gaps.count(detail.text) > 0}
-                    <button title={t("gaps-fill-help")} aria-label={t("gaps-fill", { count: gaps.count(detail.text) })}
-                      disabled={detail.status.kind === "imageMissing"}
-                      onclick={() => fillGaps(detail!)}>{@render label(`[…] ${gaps.count(detail.text)}`, t("gaps-fill", { count: gaps.count(detail.text) }))}</button>
+                  {#if !showPreview}{@render findButton(shownEditor)}{/if}
+                  {#if gapTotal > 0}
+                    <button title={t("gaps-fill-help")} aria-label={t("gaps-fill", { count: gapTotal })}
+                      onclick={() => run(fillGaps)}>{@render label(`[…] ${gapTotal}`, t("gaps-fill", { count: gapTotal }))}</button>
                   {/if}
                 </div>
+              {/if}
+              {#if !showAi}
+                <button class="find" class:on={showPreview} aria-pressed={showPreview} title={`${t("preview")}\n${t("preview-help")}`} aria-label={t("preview")} onclick={togglePreview}><Icon name="preview" /></button>
               {/if}
             </div>
             {#if showAi}
@@ -1086,7 +1024,7 @@
                   <div class="text-area">
                     <TextEditor bind:this={pageEditor} pageKey={`${detail.set}/${detail.id}`} text={detail.text} empty={t("text-empty")}
                       spelling={speller(detail.set, detail.id)}
-                      onchange={(text) => run(() => api.editPageText(detail!.set, detail!.id, text))} />
+                      onchange={(text) => { typedAt.set(detail!.id, ++typings); void run(() => api.editPageText(detail!.set, detail!.id, text)); }} />
                   </div>
                 </div>
                 <div class="column ai-column">
@@ -1100,15 +1038,23 @@
                   <div class="ai-text">{detail.aiText}</div>
                 </div>
               </div>
-            {:else}
-              <div class="text-area">
-                <TextEditor bind:this={pageEditor} pageKey={`${detail.set}/${detail.id}`} text={detail.text} empty={t("text-empty")}
-                  spelling={speller(detail.set, detail.id)}
-                  figures={detail.areas.map((a) => a.id)} ontag={tagAtCursor}
-                  onchange={(text) => run(() => api.editPageText(detail!.set, detail!.id, text))} />
-              </div>
             {/if}
-            {/if}
+            <div class="text-area" class:hidden={showAi}>
+              {#if doc && doc.set === current.id && showPreview}
+                <Preview bind:this={preview} set={doc.set} figures={doc.view.figures} startPage={previewStart}
+                  onpage={cursorPage} onfigure={(id) => tagAtCursor(id)} />
+              {/if}
+              {#if doc && doc.set === current.id}
+                <div class="editor-holder" class:hidden={showPreview}>
+                <TextEditor bind:this={documentEditor} pageKey={`document/${doc.set}`} text={doc.view.text} empty={t("document-empty")} live
+                  figures={doc.view.figures.map((f) => f.id)} breaks={doc.view.breaks} {breakToggle}
+                  markers={(number) => t("document-page-marker", { number })} markerHelp={t("document-markers-help")} oncursor={cursorPage} ontag={tagAtCursor}
+                  revision={docRevision} spelling={speller(doc.set, null)}
+                  onscroll={() => { if (!showPreview) syncScan(); }}
+                  onchange={typed} />
+                </div>
+              {/if}
+            </div>
           </section>
           <div class="divider" style:left="{split * 100}%" role="separator" aria-orientation="vertical"
             aria-valuenow={Math.round(split * 100)} title={t("split-help")}
@@ -1206,18 +1152,6 @@
 {:else if dialog?.kind === "useAi"}
   <Dialog title={t("ai-use-title", { number: dialog.page.number })} detail={t("ai-use-detail")} confirm={t("ai-replace")}
     onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
-{:else if dialog?.kind === "combine"}
-  <Dialog title={t("combine-title")} detail={t("combine-detail")} confirm={t("combine-confirm")}
-    onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
-{:else if dialog?.kind === "combineAgain"}
-  <Dialog title={t("combine-again-title")} detail={t("combine-again-detail")} confirm={t("document-combine-again")}
-    confirmKind="danger" onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
-{:else if dialog?.kind === "intoDocument"}
-  {@const number = dialog.page.number}
-  <Dialog title={t(`into-document-${dialog.what === "ai" ? "ai" : dialog.what === "rescan" ? "rescan" : "read"}-title`, { number })}
-    detail={t(`into-document-${dialog.what === "ai" ? "ai" : dialog.what === "rescan" ? "rescan" : "read"}-detail`, { number })}
-    confirm={dialog.what === "ai" ? t("ai-send") : dialog.what === "rescan" ? t("rescan") : t("page-read-again")}
-    onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
 {:else if dialog?.kind === "readAgain"}
   <Dialog title={t("page-read-again-title", { number: dialog.page.number })} detail={t("page-read-again-detail")} confirm={t("ai-replace")}
     onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
@@ -1311,14 +1245,8 @@
   .field span { font-weight: 600; }
   .check { display: flex; gap: 6px; align-items: center; }
   .hint { margin: 0; font-size: 12px; line-height: 1.35; }
-  .stages { display: flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; flex: none; }
-  .stages button { border: none; border-radius: 0; background: transparent; padding: 3px 12px; }
-  .stages button + button { border-left: 1px solid var(--line); }
-  .stages button.on { background: var(--accent); color: white; }
-  .banner { display: flex; align-items: center; gap: 8px; margin: 6px 10px 0; padding: 4px 6px 4px 10px; border-radius: 6px;
-    background: var(--panel); border: 1px solid var(--line); font-size: 12px; }
-  .banner span { flex: 1; }
   .editor-holder { position: absolute; inset: 0; }
+  .text-area.hidden { display: none; }
   .editor-holder.hidden { display: none; }
   button.on { background: var(--accent-soft); border-color: var(--accent); }
 </style>

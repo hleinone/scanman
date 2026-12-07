@@ -1,7 +1,8 @@
 // Edit > Undo and Redo (⌘Z, ⇧⌘Z), by where the focus is: a text field's own undo, then the
-// text editor's typing, then the application's own changes (image areas, the whole document
-// text), which the backend keeps by set.
+// text editor's typing, then the application's own changes (image areas, page breaks), which
+// the backend keeps by set; an application change made after the typing goes first.
 import { redo, redoDepth, undo, undoDepth } from "@codemirror/commands";
+import { Transaction } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
 /** The application's changes: undo or redo the last one, if there's one. */
@@ -29,12 +30,35 @@ export function editorOf(el: Element | null): EditorView | null {
   return dom instanceof HTMLElement ? EditorView.findFromDOM(dom) : null;
 }
 
+/** When the application last made a change in the UI's hands (a page break set, an image
+ * area drawn), and when each editor was last typed in: Undo takes back the later. */
+let appChangedAt = 0;
+const typedAt = new WeakMap<EditorView, number>();
+
+/** The application made a change the user asked for: Undo takes it back before older typing. */
+export function noteAppChange() { appChangedAt = performance.now(); }
+
+/** Keeps when the editor was typed in (what its own Undo would take back). */
+export const typingClock = EditorView.updateListener.of((u) => {
+  if (u.transactions.some((tr) => tr.docChanged && tr.annotation(Transaction.addToHistory) !== false)) typedAt.set(u.view, performance.now());
+});
+
+/** Undo in `view` goes to the application's change first: it came after the typing. */
+function appFirst(view: EditorView): boolean {
+  return appChangedAt > (typedAt.get(view) ?? 0);
+}
+
 /** When ⌘Z last did something: the menu's own ⌘Z right after it is the same key press. */
 let lastKey = 0;
 
 /** ⌘Z (or ⇧⌘Z, `forward`) in the text editor `view`: its typing, then the application's. */
 export function keyUndo(view: EditorView, forward: boolean): boolean {
   lastKey = performance.now();
+  if (!forward && appFirst(view)) {
+    appChangedAt = 0;
+    app?.undo();
+    return true;
+  }
   if (!(forward ? redo(view) : undo(view))) {
     if (forward) app?.redo(); else app?.undo();
   }
@@ -56,6 +80,7 @@ export function menuUndo(forward: boolean) {
     return;
   }
   const view = editorOf(el);
+  if (view && !forward && appFirst(view)) { appChangedAt = 0; app?.undo(); return; }
   if (view && (forward ? redo(view) : undo(view))) return;
   if (forward) app?.redo(); else app?.undo();
 }
@@ -67,7 +92,7 @@ export function undoTarget(): { undo: "own" | "app"; redo: "own" | "app" } {
   if (isField(el)) return { undo: "own", redo: "own" };
   const view = editorOf(el);
   return {
-    undo: view && undoDepth(view.state) > 0 ? "own" : "app",
+    undo: view && undoDepth(view.state) > 0 && !appFirst(view) ? "own" : "app",
     redo: view && redoDepth(view.state) > 0 ? "own" : "app",
   };
 }

@@ -31,8 +31,6 @@ export const ICONS = {
   replaceAll: { grid: 24, stroke: "M14 14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1 M14 4a1 1 0 0 1 1-1 M15 10a1 1 0 0 1-1-1 M19 14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1 M21 4a1 1 0 0 0-1-1 M21 9a1 1 0 0 1-1 1 M3 7l3 3 3-3 M6 10V5a2 2 0 0 1 2-2h2 M4 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z" },
   /** ⟳ Read Again: Lucide's rotate-cw. */
   again: { grid: 24, stroke: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8 M21 3v5h-5" },
-  /** ⟲ Combine Again: Lucide's rotate-ccw. */
-  combine: { grid: 24, stroke: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5" },
   /** ↺ Rotate left: Lucide's rotate-ccw-square. */
   rotateLeft: { grid: 24, dy: 1, stroke: "M20 9V7a2 2 0 0 0-2-2h-6 M15 2l-3 3 3 3 M20 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2" },
   /** ↻ Rotate right: Lucide's rotate-cw-square. */

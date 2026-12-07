@@ -39,28 +39,17 @@ export interface PageRow {
   detectedLanguage: string | null;
   ai: boolean;
   improving: boolean;
-  /** In the combined document: Read Again, Improve with AI and Rescan replace its section. */
-  inDocument: boolean;
+  /** The paragraph before it continues onto it (guessed or set). */
+  continues: boolean;
 }
 
-/** Pages (scan, check, read) or Finishing (the combined document). */
-export type SetStage = "pages" | "finishing";
+/** Page breaks set, undone and redone in one step: Join Paragraphs Across Pages (or a marker
+ * set to continue) and Keep Page Breaks (or a marker set to break). */
+export type BreakAction = "join" | "keep";
 
-/** A change to the whole document text, undone and redone in one step. */
-export type DocumentAction =
-  | "combineAgain" | "addToDocument" | "removeFromDocument" | "reorderDocument" | "fillGaps"
-  | "readAgain" | "rescan" | "improveWithAi";
-
-/** The text around a page marker to check after its section was replaced (UTF-16 offsets). */
-export interface BoundaryCheck { page: number; from: number; to: number; n: number }
-
-/** The combined document against the pages, for Finishing's banners. */
-export interface DocumentState {
-  newPages: number;
-  removedPages: number;
-  orderChanged: boolean;
-  boundary: BoundaryCheck | null;
-}
+/** The break before a page (the second one on): the paragraph continues onto it or not;
+ * `set` by the user, else guessed from the texts. */
+export interface PageBreak { continues: boolean; set: boolean }
 
 export interface SetView {
   id: SetId;
@@ -69,21 +58,18 @@ export interface SetView {
   pages: PageRow[];
   /** Pages Claude is reading or that wait in Improve All's queue. */
   aiLeft: number;
-  stage: SetStage;
-  /** The pages are combined into the document text, where their texts are edited. */
-  combined: boolean;
-  /** Every page is read and fine: ready for Finishing. */
-  allChecked: boolean;
-  document: DocumentState | null;
   /** What Edit > Undo would take back, and Redo do again. */
-  undo: AreaAction | DocumentAction | null;
-  redo: AreaAction | DocumentAction | null;
+  undo: AreaAction | BreakAction | null;
+  redo: AreaAction | BreakAction | null;
 }
 
-/** The combined document text; marker line N is page `pages[N - 1]`'s. */
+/** The document: the pages' texts in order, each after its page marker line (marker line N
+ * is page `pages[N - 1]`'s; the text before the first marker is page 1's). */
 export interface DocumentView {
   text: string;
   pages: string[];
+  /** `breaks[i]` is the break before page `i + 2`. */
+  breaks: PageBreak[];
   /** The set's image areas: a tag of another has no area. */
   figures: FigureRef[];
 }
@@ -121,8 +107,6 @@ export interface PageDetail {
   issues: IssueView[];
   edges: EdgeMarks;
   text: string;
-  /** Once combined, for a page in the document: its section of the document text, read-only. */
-  section: string | null;
   /** Its text was typed by hand (not taken from Claude): replacing it asks first. */
   typed: boolean;
   /** Claude's transcription, kept apart until Use AI Text. */
@@ -309,14 +293,13 @@ export const api = {
     invoke<GapLocation>("locate_gap", { set, page, text, line, column }),
   cancelAi: (set: SetId, page: string) => invoke<void>("cancel_ai", { set, page }),
   useAiText: (set: SetId, page: string) => invoke<void>("use_ai_text", { set, page }),
-  setStage: (set: SetId, stage: SetStage) => invoke<void>("set_stage", { set, stage }),
   document: (set: SetId) => invoke<DocumentView>("document", { set }),
-  editDocumentText: (set: SetId, text: string) => invoke<void>("edit_document_text", { set, text }),
-  combineAgain: (set: SetId) => invoke<void>("combine_again", { set }),
-  addToDocument: (set: SetId) => invoke<void>("add_to_document", { set }),
-  removeFromDocument: (set: SetId) => invoke<void>("remove_from_document", { set }),
-  reorderDocument: (set: SetId) => invoke<void>("reorder_document", { set }),
-  setDocumentSection: (set: SetId, page: string, text: string) => invoke<void>("set_document_section", { set, page, text }),
+  /** Text typed in the document: `pages` are the pages its markers are of, in order. */
+  editDocumentText: (set: SetId, text: string, pages: string[]) => invoke<void>("edit_document_text", { set, text, pages }),
+  /** The break before page `page`, from its marker: continues or breaks. */
+  setPageBreak: (set: SetId, page: string, continues: boolean) => invoke<void>("set_page_break", { set, page, continues }),
+  /** Join Paragraphs Across Pages (`continues`) or Keep Page Breaks for the selected pages. */
+  setPageBreaks: (set: SetId, pages: string[], continues: boolean) => invoke<void>("set_page_breaks", { set, pages, continues }),
   fillPageGaps: (set: SetId, page: string, text: string) => invoke<void>("fill_page_gaps", { set, page, text }),
   addFigure: (set: SetId, page: string, quad: Quad, tag: string | null, caption: string) =>
     invoke<string>("add_figure", { set, page, quad, tag, caption }),
@@ -349,7 +332,8 @@ export const api = {
     invoke<string[]>("spelling_suggestions", { set, page, word }),
   learnWord: (set: SetId, page: string | null, word: string) => invoke<void>("learn_word", { set, page, word }),
   ignoreWord: (set: SetId, word: string) => invoke<void>("ignore_word", { set, word }),
-  preview: (set: SetId, text: string) => invoke<string>("preview", { set, text }),
+  /** The document as exported (joined across the breaks that continue), rendered. */
+  preview: (set: SetId) => invoke<string>("preview", { set }),
   scanPlaces: (set: SetId, text: string) => invoke<ScanPlace[]>("scan_places", { set, text }),
   undo: (set: SetId) => invoke<void>("undo", { set }),
   redo: (set: SetId) => invoke<void>("redo", { set }),

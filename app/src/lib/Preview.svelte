@@ -1,18 +1,17 @@
 <script lang="ts">
-  // The document text as it will be exported: its Markdown rendered by the application
-  // (crates/scanman-export/src/preview.rs), with the image areas' pictures and the page
-  // markers. Each block knows the lines it comes from, so the preview opens where the text
-  // was and the text opens again where the preview was.
+  // The document as it will be exported: the pages' texts joined across the breaks that
+  // continue, its Markdown rendered by the application (crates/scanman-export/src/preview.rs),
+  // with the image areas' pictures and the page markers. It opens at the page the text was at,
+  // and the text opens again at the page the preview was at.
   import { onMount, tick } from "svelte";
   import { api, figureUrl, type FigureRef, type SetId } from "./api";
   import { t } from "./i18n";
 
-  let { set, text, figures, startLine = 0, onpage, onfigure, onscroll }: {
+  let { set, figures, startPage = 1, onpage, onfigure, onscroll }: {
     set: SetId;
-    text: string;
     figures: FigureRef[];
-    /** The text's line (0-based) to show at the top when it opens. */
-    startLine?: number;
+    /** The page to show at the top when it opens. */
+    startPage?: number;
     /** The page (marker number) at the top of what's shown, when it changes. */
     onpage?: (page: number) => void;
     /** An image was clicked (its area id). */
@@ -25,46 +24,20 @@
   let html = $state("");
   let failed = $state(false);
 
-  /** The blocks with the lines they come from (0-based, first and last). */
-  function blocks(): { el: HTMLElement; from: number; to: number }[] {
-    return [...scroller.querySelectorAll<HTMLElement>(":scope > .content > [data-sourcepos]")].map((el) => {
-      const [a, b] = el.dataset.sourcepos!.split("-");
-      return { el, from: parseInt(a, 10) - 1, to: parseInt(b, 10) - 1 };
-    });
-  }
-
-  /** The text's line at the top of what's shown. */
-  export function topLine(): number {
-    const top = scroller.getBoundingClientRect().top;
-    const shown = blocks().find((b) => b.el.getBoundingClientRect().bottom > top + 4);
-    return shown?.from ?? 0;
-  }
-
-  /** The top of the block with the text's line `line` (or the first after it), in pixels down
-   * the scrolled content; null when there's none. */
-  export function lineTop(line: number): number | null {
-    // The first block ending at or after the line (they're in order), found by halving.
-    let [low, high] = [0, rendered.length];
-    while (low < high) {
-      const mid = (low + high) >> 1;
-      if (rendered[mid].to < line) low = mid + 1; else high = mid;
+  /** The page at the top of what's shown: of the last marker above its top. */
+  export function topPage(): number {
+    const top = scroller.getBoundingClientRect().top + 4;
+    let page = 1;
+    for (const m of scroller.querySelectorAll<HTMLElement>(".page-marker")) {
+      if (m.getBoundingClientRect().top > top) break;
+      page = parseInt(m.dataset.page!, 10);
     }
-    const block = rendered[low];
-    if (!block) return null;
-    return block.el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+    return page;
   }
 
   /** How far it's scrolled, how tall the content is and how much of it shows, in pixels. */
   export function scrollState(): { top: number; height: number; visible: number } {
     return { top: scroller.scrollTop, height: scroller.scrollHeight, visible: scroller.clientHeight };
-  }
-
-  /** Brings the block of the text's line `line` (or the first after it) to the top. */
-  export function scrollToLine(line: number) {
-    const all = blocks();
-    const block = all.find((b) => b.to >= line) ?? all.at(-1);
-    if (block) scroller.scrollTop += block.el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8;
-    else scroller.scrollTop = 0;
   }
 
   /** Brings page `page`'s marker to the top (the start for page 1). */
@@ -73,9 +46,6 @@
     if (marker) scroller.scrollTop += marker.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8;
     else if (page <= 1) scroller.scrollTop = 0;
   }
-
-  /** The blocks as last rendered. */
-  let rendered: { el: HTMLElement; from: number; to: number }[] = [];
 
   let lastPage = 0;
   function scrolled() {
@@ -98,7 +68,7 @@
 
   async function render() {
     try {
-      html = await api.preview(set, text);
+      html = await api.preview(set);
       failed = false;
     } catch {
       failed = true;
@@ -110,8 +80,7 @@
     }
     showFigures(figures);
     for (const missing of scroller.querySelectorAll<HTMLElement>(".missing-figure")) missing.title = t("preview-missing-figure");
-    rendered = blocks();
-    scrollToLine(startLine);
+    scrollToPage(startPage);
     scrolled();
   }
 

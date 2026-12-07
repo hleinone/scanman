@@ -27,7 +27,7 @@
     fit: PageFit;
     onrect: (rect: PageRect) => void;
     onreset: () => void;
-    /** Page Area can be opened (not in Finishing, where only the page is shown). */
+    /** Page Area can be opened. */
     areaEditable?: boolean;
     /** The page's image areas, to show and edit on it (null: none shown). */
     areas?: Area[] | null;

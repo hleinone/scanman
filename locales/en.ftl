@@ -78,6 +78,15 @@ page-rotate = Rotate
 page-rescan-help = Scan this page again in its place
 page-rescan-no-scanner = No scanner is ready. Check that it's on and connected.
 page-menu-one-page = Works on one page at a time
+page-join = Join Paragraphs Across Pages
+page-keep-breaks = Keep Page Breaks
+page-join-help = The paragraph continues from the page before onto this page: the exports join it into one.
+page-join-help-many = The paragraphs continue across the breaks between the selected pages: the exports join them.
+page-keep-breaks-help = A new paragraph starts on this page: the exports keep it apart from the page before.
+page-keep-breaks-help-many = A new paragraph starts on each of the selected pages after the first.
+page-join-none = Select a page after the first, or pages next to each other
+page-continues = The text continues onto page { $number }
+page-continues-help = The paragraph continues onto page { $number }: the exports join it across the page. Join Paragraphs Across Pages (⌘J) and Keep Page Breaks (⇧⌘J) set it.
 page-rescan = Rescan
 page-remove = Remove Page
 page-move-first = Move to First
@@ -306,53 +315,20 @@ ai-fill-gaps-help = Use the AI text as the page's text and fill in the words Cla
 
 split-help = Drag to change the widths of the scan and the text. Double-click for equal widths.
 
-# Stages and the document text (Finishing)
-stage-label = Stage
-stage-pages = Pages
-stage-finishing = Finishing
-stage-pages-help = Scan, check and read the pages.
-stage-finishing-help = The pages combined into one document text, to put its structure in place, fix spelling and export.
-stage-continue-help = Every page is read and checked: combine them into one document text
-combine-title = Move to Finishing?
-combine-detail = The pages are combined into one document text. From now on the text is edited in Finishing, and the pages' texts in Pages are read-only. Read Again, Rescan and Improve with AI still replace a page's own section of the document text, after asking.
-combine-confirm = Combine and Continue
-combine-again-title = Combine the pages again?
-combine-again-detail = The document text is made anew from the pages. Everything you have edited in the document text (headings, paragraphs, images, corrections) is replaced. Undo (⌘Z) brings it back.
+# The document text: the pages' texts, with a marker and its break toggle before each page
 document-title = Document Text
 document-empty = The document text is empty.
 document-page-marker = — Page { $number } —
-document-markers-help = These “— Page —” lines mark where each scanned page starts. Exports made from the text leave them out.
-document-page-not-in = not in the document text yet
-document-combine = Combine
-document-combine-help = Combine the pages' texts into one document text and go to Finishing. Some pages aren't checked yet.
-document-combine-none = Scan or import pages first
+document-markers-help = These “— Page —” lines mark where each scanned page starts; the exports leave them out. The button on each says whether the paragraph continues onto the page.
+break-continues = ↪ continues
+break-breaks = ¶ break
+break-continues-help = The paragraph goes on from the page before onto this one: the Markdown, the PDF from the document text and the web page join it into one paragraph, a word hyphenated over the page into one word. Click to start a new paragraph here instead.
+break-breaks-help = A new paragraph starts on this page: the exports keep it apart from the page before. Click to have the paragraph continue across the page instead.
+break-guessed-help = Guessed from how the page before ends and this one starts, until you set it.
+break-set-help = Set by you; Undo (⌘Z) takes it back.
 ai-improve-all-none = No pages to send: they're being read by Claude or their images are missing
-document-combine-again = Combine Again
-document-combine-again-help = Make the document text again from the pages' texts. Asks first; Undo brings the old text back.
-document-undo-combine-again = Undo Combine Again
-document-undo-add = Undo Add to Document
-document-undo-remove = Undo Remove from Document
-document-undo-reorder = Undo Reorder Document
-document-undo-fill-gaps = Undo Fill Gaps
-document-new-pages = { $count ->
-    [one] 1 new page isn't in the document yet
-   *[other] { $count } new pages aren't in the document yet
 }
-document-add = Add to Document
-document-add-help = Add the new pages' texts to the document text, each after the page before it, with its page marker. Undo (⌘Z) takes them out again.
-document-removed-pages = { $count ->
-    [one] The text of 1 removed page is still in the document
-   *[other] The text of { $count } removed pages is still in the document
 }
-document-remove = Remove from Document
-document-remove-help = Remove the removed pages' sections, with their page markers, from the document text. Undo (⌘Z) brings them back.
-document-order-changed = The page order has changed since combining
-document-reorder = Reorder Document
-document-reorder-help = Put the pages' sections of the document text in the pages' new order, with their page markers numbered anew. Undo (⌘Z) puts them back.
-section-caption = read-only: edited in the document text
-section-help = The text is now edited in the document text. This is this page's section of it.
-section-empty = This page has no text of its own in the document text: its page marker was deleted, so its text is in the page before it.
-section-fill-gaps-help = Fill in the words marked [?] in this page's section of the document text, with the matching part of the scan shown
 
 # The editor: Find & Replace, Markdown
 find-and-replace = Find & Replace
@@ -370,7 +346,7 @@ find-regexp = Regular expression
 find-by-word = Whole words
 find-replace = Replace
 find-replace-all = Replace All
-find-replace-read-only = The pages' texts are read-only once combined: replace in Finishing, in the document text.
+find-replace-read-only = This text is read-only.
 find-current = current match
 find-on-line = on line
 find-replaced-count = Replaced { $n } matches
@@ -386,17 +362,6 @@ preview-missing-figure = This image has no area yet: mark it on the scan in the 
 page-read-again-help = Read the page's text from the scan again. Text taken from Claude or typed on this page is replaced by what's read.
 page-read-again-title = You've changed page { $number }'s text. Replace it with the text read again?
 page-read-again-detail = What you typed on this page is replaced by what's read from the scan.
-document-undo-read-again = Undo Read Again
-document-undo-rescan = Undo Rescan
-document-undo-improve = Undo Improve with AI
-section-read-again-help = Read the page from the scan again, and put the new text in place of its section of the document text
-section-improve-help = Send the page to Claude, and put Claude's text in place of its section of the document text
-into-document-read-title = Read page { $number } again?
-into-document-read-detail = Page { $number } is read again, and its section of the document text (between its page markers) is replaced with the new text. Your other edits stay. Undo (⌘Z) brings the old text back.
-into-document-ai-title = Improve page { $number } with AI?
-into-document-ai-detail = Page { $number } is sent to Claude, and its section of the document text (between its page markers) is replaced with Claude's text. Your other edits stay. Undo (⌘Z) brings the old text back.
-into-document-rescan-title = Rescan page { $number }?
-into-document-rescan-detail = The new scan of page { $number } is read, and its section of the document text (between its page markers) is replaced with the new text. Your other edits stay. Undo (⌘Z) brings the old text back.
 error-no-area = The image area couldn’t be changed like that (too small, off the page or folded over itself), so it stays as it was.
 error-spelling = Spelling couldn’t be checked: { $detail }
 image-area-caption = Image
@@ -410,6 +375,10 @@ image-area-fit-none = No photo or card was found there. The area stays as it was
 image-area-remove = Remove
 image-area-remove-help = Remove the image area and its image tags from the texts (Delete)
 image-area-undo-add = Undo Add Image Area
+breaks-undo-join = Undo Join Paragraphs Across Pages
+breaks-redo-join = Redo Join Paragraphs Across Pages
+breaks-undo-keep = Undo Keep Page Breaks
+breaks-redo-keep = Redo Keep Page Breaks
 image-area-undo-change = Undo Change Image Area
 image-area-undo-fit = Undo Fit Corners
 image-area-undo-remove = Undo Remove Image Area
@@ -459,20 +428,12 @@ spelling-ignore = Ignore
 ## Edit > Undo and Redo: the typing in a text, or the application's last change
 edit-undo = Undo
 edit-redo = Redo
-document-redo-combine-again = Redo Combine Again
-document-redo-add = Redo Add to Document
-document-redo-remove = Redo Remove from Document
-document-redo-reorder = Redo Reorder Document
-document-redo-fill-gaps = Redo Fill Gaps
-document-redo-read-again = Redo Read Again
-document-redo-rescan = Redo Rescan
-document-redo-improve = Redo Improve with AI
 image-area-redo-add = Redo Add Image Area
 image-area-redo-change = Redo Change Image Area
 image-area-redo-fit = Redo Fit Corners
 image-area-redo-remove = Redo Remove Image Area
 
-## Export (Finishing)
+## Export
 export = Export…
 export-help = Export the document: as PDFs, Markdown or a web page, into one folder
 export-title = Export “{ $title }”
@@ -579,3 +540,5 @@ error-import-unsupported = These files can't be added as pages: { $detail }. PNG
 
 menu-spelling = Spelling
 menu-next-unknown-word = Next Unknown Word
+menu-join-pages = Join Paragraphs Across Pages
+menu-keep-page-breaks = Keep Page Breaks
