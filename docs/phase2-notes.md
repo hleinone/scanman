@@ -1236,3 +1236,17 @@ Hannu: "Can you ensure that all the icon buttons are the same style & size."
   - The page-break toggle inside the text's page markers is part of the line, not a toolbar button.
   - The empty list's Add Page keeps its icon inside its text button.
 - Checked in light and dark, at full width and at a narrow width where the bars pack: every icon button measures 26 × 26 with a 16 px icon.
+
+## Reading icons
+
+Hannu: "scan-text for the reading, but could we have a scan-text icon with sparkles?"
+
+- **Read Again** uses Lucide's scan-text. It shows when the page bar packs down to icons.
+- **Improve with AI** uses scan-text with the ✦ in place of its top-right corner bracket, drawn in purple (`scanTextAi`). The top text line is one step shorter, so it stays clear of the star.
+  - I tried four versions at 16 and 32 px in light and dark: the ✦ filled at the top right, filled at the bottom right, smaller at the top right, and Lucide's outlined sparkle. The filled top-right one was the clearest at 16 px. The outlined one blurs into a blob at that size.
+- The new icon is used wherever ✦ meant Improve with AI:
+  - the page bar's button, in both wide and packed bars
+  - the issue list's suggestion button
+  - the "improving" progress in the page bar
+  - the mark on a page being improved in the page list
+- The plain ✦ stays where it marks other AI assist: Details' Suggest and its suggestion, and the AI assist heading in Settings.

@@ -27,7 +27,7 @@
         <span class="dot {issue.dismissed ? 'done' : issue.severity}">{issue.dismissed ? "✓" : "!"}</span>
         <span class="message">{issueMessage(issue)}</span>
         {#if issue.kind === "hardToRead" && !issue.dismissed && page.improving === null}
-          <button class="ai" title={tip(t("ai-improve"), undefined, t("ai-improve-help"))} onclick={onimprove}><Icon name="sparkle" /> {t("ai-suggest")}</button>
+          <button class="ai" title={tip(t("ai-improve"), undefined, t("ai-improve-help"))} onclick={onimprove}><Icon name="scanTextAi" /> {t("ai-suggest")}</button>
         {/if}
         {#if issue.dismissed}
           <button class="plain" onclick={() => ondismiss(issue.index, false)}>{t("issue-restore")}</button>

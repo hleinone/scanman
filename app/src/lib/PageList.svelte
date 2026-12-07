@@ -8,6 +8,7 @@
   import { t } from "./i18n";
   import { statusText } from "./issues";
   import StatusIcon from "./StatusIcon.svelte";
+  import Icon from "./Icon.svelte";
 
   let {
     set,
@@ -137,7 +138,7 @@
       <div class="caption" title={statusText(page.status)}>
         <StatusIcon status={page.status} />
         <span>{t("page-number", { number: page.number })}</span>
-        {#if page.improving}<span class="ai-mark busy" title={t("ai-improving-mark")}>✦</span>{/if}
+        {#if page.improving}<span class="ai-mark busy" title={t("ai-improving-mark")}><Icon name="scanTextAi" /></span>{/if}
       </div>
     </div>
   {/each}
@@ -159,7 +160,7 @@
   .caption { display: flex; gap: 6px; align-items: center; justify-content: center; margin-top: 6px; font-variant-numeric: tabular-nums; }
   .selected :global(.icon.notRead) { background: rgba(255, 255, 255, 0.5); }
   .selected :global(.icon.reading) { color: white; }
-  .ai-mark { font-size: 15px; line-height: 16px; color: var(--ai-text); }
+  .ai-mark { display: inline-flex; font-size: 13px; color: var(--ai-text); }
   .selected .ai-mark { color: white; }
   .ai-mark.busy { animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.3; } }

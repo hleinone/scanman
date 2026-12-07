@@ -903,16 +903,16 @@
 <!-- Read Again and Improve with AI, or Claude's progress and Cancel in their place. -->
 {#snippet readingButtons(detail: PageDetail, row: PageRow)}
   {#if detail.improving !== null}
-    <span class="ai-progress"><span class="ai-spark">✦</span>
+    <span class="ai-progress"><span class="ai-spark"><Icon name="scanTextAi" /></span>
       {detail.improving ? t("ai-improving", { chars: detail.improving }) : t("ai-improving-start")}</span>
     <button title={tip(t("cancel"), undefined, t("ai-cancel-help"))} onclick={() => run(() => api.cancelAi(detail.set, detail.id))}>{t("cancel")}</button>
   {:else}
     <div class="group" role="group" aria-label={t("text-reading")}>
       <button class="packs" title={tip(t("page-read-again"), undefined, t("page-read-again-help"))} aria-label={t("page-read-again")}
         disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
-        onclick={() => readAgain(row)}>{@render label("again", t("page-read-again"))}</button>
+        onclick={() => readAgain(row)}>{@render label("scanText", t("page-read-again"))}</button>
       <button class="ai packs" title={tip(t("ai-improve"), undefined, t("ai-improve-help"))} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
-        onclick={() => improve(detail)}><Icon name="sparkle" /> <span class="label">{t("ai-improve")}</span></button>
+        onclick={() => improve(detail)}><Icon name="scanTextAi" /> <span class="label">{t("ai-improve")}</span></button>
     </div>
   {/if}
 {/snippet}
