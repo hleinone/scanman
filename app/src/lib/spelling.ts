@@ -45,13 +45,10 @@ class Checker {
 
   readonly view: EditorView;
   readonly source: SpellSource;
-  readonly oncount: (count: number) => void;
-  lastCount = -1;
 
-  constructor(view: EditorView, source: SpellSource, oncount: (count: number) => void) {
+  constructor(view: EditorView, source: SpellSource) {
     this.view = view;
     this.source = source;
-    this.oncount = oncount;
     this.schedule(0);
   }
 
@@ -106,7 +103,6 @@ class Checker {
         // No spelling for this language: nothing is marked until asked again.
         this.off = true;
         this.decorations = Decoration.none;
-        this.count(0);
         this.view.dispatch({});
         return;
       }
@@ -120,12 +116,6 @@ class Checker {
       if (part === shown) this.build();
     }
     this.build();
-  }
-
-  count(n: number) {
-    if (n === this.lastCount) return;
-    this.lastCount = n;
-    this.oncount(n);
   }
 
   /** The unknown words in the text's order, not the one being typed. */
@@ -147,7 +137,6 @@ class Checker {
       marks.push({ from: w.from, to: w.to });
       if (w.rest) marks.push(w.rest);
     }
-    this.count(unknown.length);
     marks.sort((a, b) => a.from - b.from);
     for (const m of marks) builder.add(m.from, m.to, misspelled);
     this.decorations = builder.finish();
@@ -167,13 +156,13 @@ class Checker {
 }
 
 /** Spelling for an editor, a way to find the misspelled word at a place in it, and the next
- * one after the selection. `oncount`: how many words are unknown, when that changes. */
-export function spellChecking(source: SpellSource, oncount: (count: number) => void = () => {}): {
+ * one after the selection. */
+export function spellChecking(source: SpellSource): {
   extension: Extension;
   wordAt: (view: EditorView, pos: number) => WordAt | null;
   next: (view: EditorView) => WordAt | null;
 } {
-  const plugin = ViewPlugin.define((view) => new Checker(view, source, oncount), { decorations: (c) => c.decorations });
+  const plugin = ViewPlugin.define((view) => new Checker(view, source), { decorations: (c) => c.decorations });
   return {
     extension: [
       plugin,

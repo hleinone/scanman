@@ -573,8 +573,3 @@ error-import-unsupported = Näitä tiedostoja ei voi lisätä sivuiksi: { $detai
 
 menu-spelling = Oikoluku
 menu-next-unknown-word = Seuraava tuntematon sana
-spelling-unknown = { $count ->
-    [one] 1 tuntematon sana
-   *[other] { $count } tuntematonta sanaa
-}
-spelling-next-help = Valitse seuraava sana, jota oikoluku ei tunne (⌘;). Napsauta sitä hiiren oikealla saadaksesi ehdotuksia tai opettaaksesi tai ohittaaksesi sen.

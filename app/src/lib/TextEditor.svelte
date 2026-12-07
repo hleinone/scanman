@@ -18,7 +18,7 @@
 
   let {
     pageKey, text, empty, onchange, readonly = false, markers, markerHelp = "", oncursor, jump, revision = 0, figures, select, onscroll, ontag,
-    spelling, onunknown,
+    spelling,
   }: {
     pageKey: string;
     text: string;
@@ -46,13 +46,11 @@
     ontag?: (id: string | null) => void;
     /** Underlines misspelled words; a right-click on one offers corrections. */
     spelling?: Speller;
-    /** How many words are unknown to the spelling, when that changes. */
-    onunknown?: (count: number) => void;
   } = $props();
 
   // MARK: Spelling
 
-  const checking = spellChecking({ check: (words) => spelling?.check(words) ?? Promise.resolve(null) }, (n) => onunknown?.(n));
+  const checking = spellChecking({ check: (words) => spelling?.check(words) ?? Promise.resolve(null) });
 
   /** Next Unknown Word: selects the next unknown word after the selection (from the start
    * again past the last one) and shows it. False when there's none. */

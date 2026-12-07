@@ -573,8 +573,3 @@ error-import-unsupported = These files can't be added as pages: { $detail }. PNG
 
 menu-spelling = Spelling
 menu-next-unknown-word = Next Unknown Word
-spelling-unknown = { $count ->
-    [one] 1 unknown word
-   *[other] { $count } unknown words
-}
-spelling-next-help = Select the next word the spelling doesn't know (⌘;). Right-click it for suggestions, or to learn or ignore it.

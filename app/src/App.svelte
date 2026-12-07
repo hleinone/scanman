@@ -359,8 +359,6 @@
 
   /** Edit > Find: in the text with the focus, else the one shown. */
   /** Unknown words in the page's text and in the document text, as their editors count them. */
-  let pageUnknown = $state(0);
-  let docUnknown = $state(0);
 
   /** Next Unknown Word (⌘;): in the text being worked on, the next word the spelling doesn't know. */
   function nextUnknownWord() {
@@ -804,14 +802,6 @@
 
 {#snippet label(icon: string, text: string)}<span class="ic">{#if isIconName(icon)}<Icon name={icon} />{:else}{icon}{/if}</span><span class="label">{text}</span>{/snippet}
 
-{#snippet unknownButton(count: number, editor: () => TextEditor | undefined)}
-  {#if count > 0}
-    <button class="unknown" title={t("spelling-next-help")} aria-label={t("spelling-unknown", { count })} onclick={() => editor()?.nextUnknown()}>
-      <span class="ic" aria-hidden="true"><span class="squiggle">abc</span> {count}</span><span class="label">{t("spelling-unknown", { count })}</span>
-    </button>
-  {/if}
-{/snippet}
-
 {#snippet findButton(editor: () => TextEditor | undefined)}
   <button class="find" title={t("find-help")} aria-label={t("find-and-replace")} onclick={() => editor()?.find()}>
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
@@ -929,12 +919,10 @@
             <div class="page-bar" use:packed>
               <strong>{t("document-title")}</strong>
               <div class="spacer"></div>
-              <!-- Hidden, not gone, in the preview: the bar keeps its width, so it packs the same
-                   way (an icon stays an icon) whether the preview is on or off. -->
-              <div class="group" class:hidden-keep={showPreview} role="group" aria-label={t("text-correcting")} inert={showPreview} aria-hidden={showPreview}>
-                {@render findButton(() => documentEditor)}{@render unknownButton(docUnknown, () => documentEditor)}
-              </div>
-              <button class:on={showPreview} aria-pressed={showPreview} title={t("preview-help")} aria-label={t("preview")} onclick={togglePreview}>{@render label("preview", t("preview"))}</button>
+              {#if !showPreview}
+                <div class="group" role="group" aria-label={t("text-correcting")}>{@render findButton(() => documentEditor)}</div>
+              {/if}
+              <button class="find" class:on={showPreview} aria-pressed={showPreview} title={`${t("preview")}\n${t("preview-help")}`} aria-label={t("preview")} onclick={togglePreview}><Icon name="preview" /></button>
             </div>
             {#if state?.newPages}
               <div class="banner">
@@ -965,7 +953,7 @@
                 <TextEditor bind:this={documentEditor} pageKey={`document/${doc.set}`} text={doc.view.text} empty={t("document-empty")}
                   figures={doc.view.figures.map((f) => f.id)}
                   markers={(number) => t("document-page-marker", { number })} markerHelp={t("document-markers-help")} oncursor={cursorPage} ontag={tagAtCursor}
-                  jump={docJump} revision={docRevision} select={selectRange} spelling={speller(doc.set, null)} onunknown={(n) => (docUnknown = n)}
+                  jump={docJump} revision={docRevision} select={selectRange} spelling={speller(doc.set, null)}
                   onscroll={() => { if (!showPreview) syncScan(); }}
                   onchange={(text) => { docText = text; refreshPlaces(); const set = doc!.set; void run(() => api.editDocumentText(set, text)); }} />
                 </div>
@@ -1050,7 +1038,7 @@
               <div class="spacer"></div>
               {#if !showAi || gaps.count(detail.text) > 0}
                 <div class="group" role="group" aria-label={t("text-correcting")}>
-                  {#if !showAi}{@render findButton(() => pageEditor)}{@render unknownButton(pageUnknown, () => pageEditor)}{/if}
+                  {#if !showAi}{@render findButton(() => pageEditor)}{/if}
                   {#if gaps.count(detail.text) > 0}
                     <button title={t("gaps-fill-help")} aria-label={t("gaps-fill", { count: gaps.count(detail.text) })}
                       disabled={detail.status.kind === "imageMissing"}
@@ -1085,7 +1073,7 @@
                   <div class="column-head">{t("ai-page-text")}</div>
                   <div class="text-area">
                     <TextEditor bind:this={pageEditor} pageKey={`${detail.set}/${detail.id}`} text={detail.text} empty={t("text-empty")}
-                      spelling={speller(detail.set, detail.id)} onunknown={(n) => (pageUnknown = n)}
+                      spelling={speller(detail.set, detail.id)}
                       onchange={(text) => run(() => api.editPageText(detail!.set, detail!.id, text))} />
                   </div>
                 </div>
@@ -1103,7 +1091,7 @@
             {:else}
               <div class="text-area">
                 <TextEditor bind:this={pageEditor} pageKey={`${detail.set}/${detail.id}`} text={detail.text} empty={t("text-empty")}
-                  spelling={speller(detail.set, detail.id)} onunknown={(n) => (pageUnknown = n)}
+                  spelling={speller(detail.set, detail.id)}
                   figures={detail.areas.map((a) => a.id)} ontag={tagAtCursor}
                   onchange={(text) => run(() => api.editPageText(detail!.set, detail!.id, text))} />
               </div>
@@ -1262,8 +1250,6 @@
   /* A bar whose contents don't fit (packed.ts): buttons keep their icons (their names in the
      tooltips), and what's only said goes. */
   .ic { display: none; }
-  .hidden-keep { visibility: hidden; }
-  .squiggle { text-decoration: underline wavy var(--error); text-underline-offset: 3px; text-decoration-skip-ink: none; }
   .page-bar .optional { flex-shrink: 0; }
   .page-bar:global(.tight) .optional { display: none; }
   .page-bar:global(.compact) .ic { display: inline; }
