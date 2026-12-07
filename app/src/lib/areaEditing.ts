@@ -189,9 +189,61 @@ function rotated(q: Quad, by: number, s: Size): Quad {
   }));
 }
 
+/** `q` (turned) brought onto the page `s` as the page area is (`PageRect::clamped`): the turn
+ * stays, and a rectangle's sides that leave the page are pulled in, each by itself, so it
+ * keeps its angle and as much of itself as fits; any other shape is shrunk around its middle.
+ * Worked out from where the drag started, so an area pulled in at the page's edge springs back
+ * when turned back. */
+export function keptOnPage(q: Quad, s: Size): Quad {
+  if (onPage(q)) return q;
+  const p = points(q).map((x) => toPx(x, s));
+  const c = toPx(centre(q), s);
+  const fits = (x: Pt) => x.x >= 0 && x.x <= s.w && x.y >= 0 && x.y <= s.h;
+  const e0 = { x: p[1].x - p[0].x, y: p[1].y - p[0].y }, e1 = { x: p[2].x - p[1].x, y: p[2].y - p[1].y };
+  const w = Math.hypot(e0.x, e0.y), h = Math.hypot(e1.x, e1.y);
+  const rectangle = w > 1e-9 && h > 1e-9 && Math.abs(e0.x * e1.x + e0.y * e1.y) < 1e-6 * w * h
+    && Math.hypot(p[0].x + e1.x - p[3].x, p[0].y + e1.y - p[3].y) < 1e-6 * (w + h);
+  if (rectangle && fits(c)) {
+    const u = { x: e0.x / w, y: e0.y / w }, v = { x: e1.x / h, y: e1.y / h };
+    // Distances from the middle to the left, right, top and bottom sides.
+    const d = [w / 2, w / 2, h / 2, h / 2];
+    const corners = [[0, 2], [1, 2], [1, 3], [0, 3]];
+    const corner = ([a, b]: number[]) => {
+      const [i, j] = [a === 0 ? -d[0] : d[1], b === 2 ? -d[2] : d[3]];
+      return { x: c.x + u.x * i + v.x * j, y: c.y + u.y * i + v.y * j };
+    };
+    for (let round = 0; round < 8; round++) {
+      let moved = false;
+      for (const [aSide, bSide] of corners) {
+        const k = corner([aSide, bSide]);
+        for (const [out, alongU, alongV] of [[Math.max(-k.x, k.x - s.w), u.x, v.x], [Math.max(-k.y, k.y - s.h), u.y, v.y]]) {
+          if (out <= 1e-9) continue;
+          // The side the corner moves most along goes in; what it can't take, the other.
+          const [first, then] = Math.abs(alongU) >= Math.abs(alongV) ? [[aSide, alongU], [bSide, alongV]] : [[bSide, alongV], [aSide, alongU]];
+          let left = out;
+          for (const [side, along] of [first, then]) {
+            if (Math.abs(along) < 1e-9 || left <= 1e-9) continue;
+            const by = Math.min(left / Math.abs(along), Math.max(0, d[side] - 0.5));
+            d[side] -= by;
+            left -= by * Math.abs(along);
+          }
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+    return quadOf(corners.map((k) => toShare(corner(k), s)));
+  }
+  // Any other shape: as big as fits, around its middle.
+  const room = (from: number, by: number, end: number) => (by > 1e-9 ? (end - from) / by : by < -1e-9 ? -from / by : Infinity);
+  const k = Math.max(0, Math.min(1, ...p.map((x) => Math.min(room(c.x, x.x - c.x, s.w), room(c.y, x.y - c.y, s.h)))));
+  return quadOf(p.map((x) => toShare({ x: c.x + (x.x - c.x) * k, y: c.y + (x.y - c.y) * k }, s)));
+}
+
 /** ⌥-dragging a corner from `from` to `to`: `q` turned around its centre by the angle the
  * pointer went round it. `snap` (Shift): the area's angle in 0.5° steps, and upright when
- * within 1°. Null if it would leave the page. */
+ * within 1°. The turn always follows the pointer: corners that would leave the page are
+ * brought onto it as the page area's are (`keptOnPage`). Null only if too little is left. */
 export function turned(q: Quad, from: Pt, to: Pt, s: Size, snap: boolean): { quad: Quad; guide: Guide | null } | null {
   const c = toPx(centre(q), s), a = toPx(from, s), b = toPx(to, s);
   let by = (Math.atan2(b.y - c.y, b.x - c.x) - Math.atan2(a.y - c.y, a.x - c.x)) / DEG;
@@ -208,8 +260,8 @@ export function turned(q: Quad, from: Pt, to: Pt, s: Size, snap: boolean): { qua
       guide = turnedTop ? [{ x: 0, y: m.y }, { x: 1, y: m.y }] : [{ x: m.x, y: 0 }, { x: m.x, y: 1 }];
     }
   }
-  const quad = rotated(q, by, s);
-  return onPage(quad) && isUsable(onto(quad)) ? { quad: onto(quad), guide } : null;
+  const quad = onto(keptOnPage(rotated(q, by, s), s));
+  return isUsable(quad) ? { quad, guide } : null;
 }
 
 /** A place a Shift-dragged corner sticks to: a line, or the circle its neighbours see each

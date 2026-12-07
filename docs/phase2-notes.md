@@ -1120,3 +1120,18 @@ Hannu, on the Join icon's tooltip when it's off: "This could have a button title
 ## Details as an icon
 
 Hannu: "Here we could have info button." Details in the document's toolbar is now an icon only at every width: Lucide's info, a circle with an i. Its tooltip is "Details", then what it's for, and its aria-label is "Details". It's styled like the Preview and Find icons.
+
+## Image areas turn like the page area
+
+Hannu: "The image area rotate works differently from page area rotation. Page can be rotated even though some of the corners would hit the edge whereas image won't. I think the rotation should happen regardless."
+
+- Turning an image area (⌥-dragging a corner) always follows the pointer now. Before, it stopped as soon as a corner would leave the page.
+- Corners that would leave the page are handled as the page area handles them (`PageRect::clamped`, `inside` in ScanView), in `keptOnPage` (areaEditing.ts):
+  - The angle stays.
+  - On a rectangle, each side that would leave the page is pulled in by itself, so the area keeps as much of itself as fits.
+  - When one side can't give enough before it gets too small, the side next to it gives the rest.
+  - Any other shape (corners fitted to a photo in perspective) is shrunk around its middle, keeping its shape.
+  - It's worked out from where the drag started, so turning back brings the area back to its full size.
+- An area is therefore never outside the page. The saving rule (`figures::is_usable`), the crops and the exports see only areas on the page, as before, and need no change.
+- Shift still snaps to half degrees and to upright within 1°.
+- Tested with made-up areas: a rectangle at the page's corner turned 30° stays a 30° rectangle on the page, and a non-rectangular area is shrunk to fit.

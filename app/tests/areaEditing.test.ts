@@ -55,8 +55,24 @@ test("turning around the middle, snapped upright and in half degrees", () => {
   const upright = turned(box, at(0), at(0.8), s, true)!;
   assert.ok(Math.abs(quadAngle(upright.quad, s)) < 1e-6);
   assert.ok(upright.guide);
-  // Turned off the page: no.
-  assert.equal(turned(rectQuad({ x: 0, y: 0 }, { x: 0.5, y: 0.1 }), at(0), at(30), s, false), null);
+  // Turned past the page's edge: still turned, its sides that would leave the page pulled in
+  // (as the page area's are), still a rectangle on the page.
+  const edge = rectQuad({ x: 0, y: 0 }, { x: 0.5, y: 0.1 });
+  // Its middle is at 250, 100 px.
+  const round = (deg: number) => ({ x: (250 + 300 * Math.cos(deg * Math.PI / 180)) / s.w, y: (100 + 300 * Math.sin(deg * Math.PI / 180)) / s.h });
+  const pulled = turned(edge, round(0), round(30), s, false)!;
+  assert.ok(pulled, "turned regardless");
+  assert.ok(Math.abs(quadAngle(pulled.quad, s) - 30) < 1e-6);
+  assert.ok(isUsable(pulled.quad));
+  const px = points(pulled.quad).map((p) => ({ x: p.x * s.w, y: p.y * s.h }));
+  const side = (i: number) => ({ x: px[(i + 1) % 4].x - px[i].x, y: px[(i + 1) % 4].y - px[i].y });
+  assert.ok(Math.abs(side(0).x * side(1).x + side(0).y * side(1).y) < 1e-6 * Math.hypot(side(0).x, side(0).y) * Math.hypot(side(1).x, side(1).y), "a right angle");
+  // With Shift, snapped as before.
+  assert.ok(Math.abs(quadAngle(turned(edge, round(0), round(30.2), s, true)!.quad, s) - 30) < 1e-6);
+  // Any other shape: shrunk around its middle, its shape kept.
+  const odd = quadOf([{ x: 0, y: 0 }, { x: 0.4, y: 0.02 }, { x: 0.45, y: 0.12 }, { x: 0.02, y: 0.1 }]);
+  const shrunk = turned(odd, round(0), round(40), s, false)!;
+  assert.ok(isUsable(shrunk.quad));
 });
 
 test("a corner dragged with Shift sticks to a right angle, level and plumb", () => {
