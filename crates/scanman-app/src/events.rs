@@ -20,7 +20,8 @@ pub enum Event {
         set: SetId,
         page: Uuid,
     },
-    /// The set's combined document text changed (not by typing in it).
+    /// The set's document changed other than by typing in it: a page break set, or pages
+    /// added, moved or read again.
     Document {
         set: SetId,
     },
@@ -84,8 +85,6 @@ pub enum ErrorCode {
     AiCancelled,
     /// The keyring couldn't be used.
     AiKeyring,
-    /// The set's pages haven't been combined into a document yet.
-    NotCombined,
     /// No such image area, or one that isn't usable (not convex, off the page, too small).
     NoArea,
     /// Spelling isn't there for the text's language, or the spelling helper failed.

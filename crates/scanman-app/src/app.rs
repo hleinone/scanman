@@ -151,12 +151,6 @@ struct State {
     rows: HashMap<Uuid, (u32, PageRect, Arc<Vec<Rect>>)>,
     /// Asking Claude for details: its cancel flag.
     suggesting: Option<Arc<AtomicBool>>,
-    /// Typing in sets' document texts, not saved yet.
-    document_drafts: HashMap<SetId, Draft>,
-    /// Combined pages whose new text goes into their section of the document when it comes.
-    document_refreshes: HashMap<Job, document::Pending>,
-    /// The last page boundary to check after a section was replaced, by set.
-    boundary: HashMap<SetId, BoundaryCheck>,
     /// The changes that can be undone and redone, by set.
     history: HashMap<SetId, history::History>,
     spelling: Arc<dyn Spelling>,
@@ -375,9 +369,6 @@ impl App {
                 failed: HashMap::new(),
                 done: 0,
                 drafts: HashMap::new(),
-                document_drafts: HashMap::new(),
-                document_refreshes: HashMap::new(),
-                boundary: HashMap::new(),
                 history: HashMap::new(),
                 spelling: config.spelling,
                 words_dir: config.words,
@@ -599,23 +590,8 @@ impl App {
             if state.running.iter().any(|j| state.current(j.clone()).set == id) {
                 state.renamed.insert(id.to_owned(), new_id.clone());
             }
-            let pending: Vec<Job> = state.document_refreshes.keys().filter(|j| j.set == id).cloned().collect();
-            for job in pending {
-                let entry = state.document_refreshes.remove(&job).unwrap();
-                state.document_refreshes.insert(Job { set: new_id.clone(), page: job.page }, entry);
-            }
-            if let Some(boundary) = state.boundary.remove(id) {
-                state.boundary.insert(new_id.clone(), boundary);
-            }
-            if let Some(draft) = state.document_drafts.remove(id) {
-                state.document_drafts.insert(new_id.clone(), draft);
-            }
             if let Some(history) = state.history.remove(id) {
                 state.history.insert(new_id.clone(), history);
-            }
-            if let Some(stage) = state.settings.stages.remove(id) {
-                state.settings.stages.insert(new_id.clone(), stage);
-                self.save_settings(&state.settings);
             }
         }
         drop(state);
@@ -633,13 +609,7 @@ impl App {
         state.queue.retain(|j| !gone(j));
         state.waiting.retain(|(_, j)| !gone(j));
         state.drafts.retain(|j, _| !gone(j));
-        state.document_drafts.remove(id);
-        state.document_refreshes.retain(|j, _| !gone(j));
-        state.boundary.remove(id);
         state.history.remove(id);
-        if state.settings.stages.remove(id).is_some() {
-            self.save_settings(&state.settings);
-        }
         state.ai_queue.retain(|j| !gone(j));
         state.improving.retain(|j, i| {
             if gone(j) {
@@ -698,6 +668,7 @@ impl App {
 
     fn set_view_locked(&self, state: &State, id: &str) -> AppResult<SetView> {
         let set = state.set(id)?;
+        let breaks = set.page_breaks(&state.page_texts(id)?);
         let id = id.to_owned();
         Ok(SetView {
             id: id.clone(),
@@ -721,26 +692,9 @@ impl App {
                         let job = Job { set: id.clone(), page: p.id };
                         state.improving.contains_key(&job) || state.ai_queue.contains(&job)
                     },
-                    in_document: set.document().is_some_and(|d| d.page_ids.contains(&p.id)),
+                    continues: i > 0 && breaks[i - 1].continues,
                 })
                 .collect(),
-            stage: scanman_core::stage::SetStage::initial(state.settings.stages.get(&id).copied(), set.is_combined()),
-            combined: set.is_combined(),
-            all_checked: {
-                let reading: BTreeSet<Uuid> = set
-                    .pages()
-                    .iter()
-                    .map(|p| p.id)
-                    .filter(|&page| state.is_reading(&Job { set: id.clone(), page }))
-                    .collect();
-                set.all_pages_checked(&reading)
-            },
-            document: set.is_combined().then(|| DocumentState {
-                new_pages: set.pages_not_in_document().len(),
-                removed_pages: set.removed_pages_in_document().len(),
-                order_changed: set.page_order_changed(),
-                boundary: state.boundary.get(&id).copied(),
-            }),
             undo: state.history.get(&id).and_then(|h| h.names().0),
             redo: state.history.get(&id).and_then(|h| h.names().1),
         })
@@ -795,7 +749,6 @@ impl App {
                 .collect(),
             edges,
             text: state.drafts.get(&job).map(|d| d.text.clone()).unwrap_or_else(|| p.text()),
-            section: state.document_section(set, page),
             typed: state.drafts.get(&job).map_or(p.typed, |d| d.text != p.text() || p.typed),
             ai_text: p.ai_text.clone(),
             improving: state.improving.get(&job).map(|i| i.chars),
@@ -836,7 +789,7 @@ impl App {
         let mut state = self.lock();
         let job = Job { set: set.to_owned(), page };
         state.page(set, page)?;
-        state.expect_refresh(&job, document::Refresh::Reading, DocumentAction::ReadAgain);
+        state.drafts.remove(&job);
         state.set_mut(set)?.use_recognized_text(page)?;
         if state.enqueue(Job { set: set.to_owned(), page }) {
             self.shared.work.notify_one();
@@ -895,7 +848,6 @@ impl App {
                 Err(e) => self.emit(Event::Error(AppError::from(e))),
             }
         }
-        self.save_document_drafts(&mut state, now);
         drop(state);
         for job in changed {
             self.emit(Event::Page { set: job.set.clone(), page: job.page });
@@ -994,7 +946,6 @@ impl App {
     pub fn remove_page(&self, set: &str, page: Uuid) -> AppResult<()> {
         let mut state = self.lock();
         state.forget(&Job { set: set.to_owned(), page });
-        state.drop_refresh(&Job { set: set.to_owned(), page });
         state.set_mut(set)?.remove_page(page)?;
         state.ai_queue.retain(|j| j.set != set || j.page != page);
         if let Some(improving) = state.improving.remove(&Job { set: set.to_owned(), page }) {
@@ -1120,7 +1071,6 @@ impl App {
             state.renamed.clear();
         }
         let number = state.set(&job.set).ok().and_then(|s| s.list_number(job.page));
-        let mut document_changed = false;
         match state.page(&job.set, job.page).map(|(_, p)| (p.image_version, Placed::of(p))) {
             // Removed meanwhile: the result is of no use.
             Err(_) => {}
@@ -1150,10 +1100,6 @@ impl App {
                         self.emit(Event::Error(AppError::from(e)));
                     }
                     state.done += 1;
-                    match state.refresh_document(&job, document::Refresh::Reading) {
-                        Ok(changed) => document_changed = changed,
-                        Err(e) => self.emit(Event::Error(e)),
-                    }
                 }
                 Err(ReadError::Ocr(OcrError::ModelMissing(language))) => {
                     // Read once the language pack is downloaded (it's never fetched unasked).
@@ -1165,18 +1111,12 @@ impl App {
                 {
                     state.waiting.push((language, job.clone()));
                 }
-                Err(e) => {
-                    state.drop_refresh(&job);
-                    self.emit(Event::Error(e.into_app_error().on_page(number)));
-                }
+                Err(e) => self.emit(Event::Error(e.into_app_error().on_page(number))),
             },
         }
         self.emit_reading(&state);
         drop(state);
         self.emit(Event::Page { set: job.set.clone(), page: job.page });
-        if document_changed {
-            self.emit(Event::Document { set: job.set.clone() });
-        }
         self.emit(Event::Set { set: job.set });
     }
 
@@ -1212,13 +1152,6 @@ impl App {
         }
         if state.scanner_busy() {
             return Err(AppError::new(ErrorCode::ScannerBusy, "a scan is in progress"));
-        }
-        if let Some(page) = replace {
-            state.expect_refresh(
-                &Job { set: set.to_owned(), page },
-                document::Refresh::Reading,
-                DocumentAction::Rescan,
-            );
         }
         let Some(device) = state.chosen_device() else {
             return Err(AppError::new(ErrorCode::NoScanner, "no scanner found"));
@@ -1319,11 +1252,6 @@ impl App {
         let mut state = self.lock();
         state.scan_cancel = None;
         state.scanner = state.idle_scanner();
-        if let Some(page) = replace
-            && result.is_err()
-        {
-            state.drop_refresh(&Job { set: set.clone(), page });
-        }
         let added = match result {
             Ok(scanned) => {
                 let stored = match state.set_mut(set) {

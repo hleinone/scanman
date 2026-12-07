@@ -1,41 +1,43 @@
-//! Finishing: the stage a set is in, combining its pages into one document text, typing in
-//! it, and the whole-document changes (Combine Again, Add to / Remove from Document, Reorder
-//! Document, a page's section filled), each undone and redone in one step.
+//! The set's one document: its pages' texts in order, each after a page marker line, edited
+//! in one editor; what's typed goes back to the pages it was typed in. Between two pages the
+//! paragraph continues or breaks (`scanman_core::page_breaks`), set on a marker or for
+//! selected pages, undone and redone in one step.
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
 
-use scanman_core::DocumentSet;
-use scanman_core::autosave::Autosave;
-use scanman_core::document_text::{self, CombinedDocument};
+use scanman_core::document_text;
 use scanman_core::geometry::{PageRect, Quad};
-use scanman_core::line_joining::{self, HyphenPreference};
-use scanman_core::stage::SetStage;
+use scanman_core::model::BreakSetting;
 use uuid::Uuid;
 
 use super::history::Step;
-use super::{App, Draft, Job, State};
+use super::{App, Job, State};
 use crate::events::{AppError, AppResult, ErrorCode, Event};
-use crate::views::{BoundaryCheck, DocumentAction, DocumentView, FigureRef, ScanPlace};
+use crate::views::{BreakAction, DocumentView, FigureRef, ScanPlace};
 
-/// A whole-document change: the document before and after it.
-pub(super) struct Change {
-    pub action: DocumentAction,
-    before: CombinedDocument,
-    after: CombinedDocument,
+/// Page breaks set or cleared in one step: each page's setting before and after.
+pub(super) struct BreakChange {
+    pub action: BreakAction,
+    pages: Vec<(Uuid, Option<BreakSetting>, Option<BreakSetting>)>,
 }
 
-impl Change {
-    /// Undoes the change, or (`forward`) does it again. False if the document isn't as the
+impl BreakChange {
+    /// Undoes the change, or (`forward`) does it again. False if a page's break isn't as the
     /// change (or Undo) left it.
     pub(super) fn apply(&self, state: &mut State, set: &str, forward: bool) -> AppResult<bool> {
-        let (from, to) = if forward { (&self.before, &self.after) } else { (&self.after, &self.before) };
         let s = state.set_mut(set)?;
-        if s.document() != Some(from) {
+        let fits = self.pages.iter().all(|(id, before, after)| {
+            s.page(*id).is_some_and(|p| p.break_before == if forward { *before } else { *after })
+        });
+        if !fits {
             return Ok(false);
         }
-        s.set_document(Some(to.clone()))?;
+        for (id, before, after) in &self.pages {
+            let to = if forward { *after } else { *before };
+            s.update_page(*id, |p| p.break_before = to)?;
+        }
+        s.save()?;
         Ok(true)
     }
 }
@@ -51,125 +53,39 @@ fn figure_key(rect: PageRect, quad: &Quad) -> String {
 /// Image areas' pictures kept for the preview.
 const FIGURE_IMAGES: usize = 80;
 
-fn not_combined(set: &str) -> AppError {
-    AppError::new(ErrorCode::NotCombined, set)
-}
-
-/// Where a combined page's new text comes from, to replace its section of the document text
-/// when it arrives.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Refresh {
-    /// Read Again, or a rescan being read.
-    Reading,
-    /// Improve with AI.
-    Ai,
-}
-
-/// A page whose new text goes into the document: from where, as which undoable change, and
-/// the page's text before (to tell whether a paragraph ran across its start).
-pub(super) struct Pending {
-    kind: Refresh,
-    action: DocumentAction,
-    before: String,
-}
-
 impl State {
-    /// After combining, page `job`'s next text from `kind` replaces its section of the
-    /// document text (if it has one).
-    pub(super) fn expect_refresh(&mut self, job: &Job, kind: Refresh, action: DocumentAction) {
-        let Ok((s, p)) = self.page(&job.set, job.page) else { return };
-        let in_document = s.document().is_some_and(|d| d.page_ids.contains(&job.page));
-        if in_document {
-            let before = p.text();
-            self.document_refreshes.insert(job.clone(), Pending { kind, action, before });
-        }
+    /// Page `page`'s text as the editors have it: typing not saved yet, else the saved text.
+    pub(super) fn page_text(&self, set: &str, page: Uuid) -> AppResult<String> {
+        let (_, p) = self.page(set, page)?;
+        let job = Job { set: set.to_owned(), page };
+        Ok(self.drafts.get(&job).map_or_else(|| p.text(), |d| d.text.clone()))
     }
 
-    /// Page `job`'s new text from `kind` arrived (it's the page's text now): into its section
-    /// of the document, as asked. True if the document changed.
-    pub(super) fn refresh_document(&mut self, job: &Job, kind: Refresh) -> Result<bool, AppError> {
-        if self.document_refreshes.get(job).is_none_or(|p| p.kind != kind) {
-            return Ok(false);
-        }
-        let pending = self.document_refreshes.remove(job).expect("found above");
-        let joining = self.joining(&job.set)?;
-        let s = self.set_mut(&job.set)?;
-        let Some(doc) = s.document().cloned() else { return Ok(false) };
-        let Some(number) = doc.page_ids.iter().position(|p| *p == job.page).map(|i| i + 1) else { return Ok(false) };
-        let crossing = number > 1
-            && s.document_sections()
-                .get(&doc.page_ids[number - 2])
-                .is_some_and(|previous| document_text::paragraph_continues_from_previous(&pending.before, previous));
-        let text = s
-            .page(job.page)
-            .map(|p| line_joining::join_with(&p.text(), &mut *joining.preference()))
-            .unwrap_or_default();
-        let Some(after) = s.replacing_section(job.page, &text).filter(|a| *a != doc) else { return Ok(false) };
-        let boundary = crossing.then(|| document_text::boundary_range(number, &after.text)).flatten();
-        s.set_document(Some(after.clone()))?;
-        self.document_drafts.remove(&job.set);
-        self.record(&job.set, Step::Document(Change { action: pending.action, before: doc, after }));
-        if let Some(range) = boundary {
-            let n = self.boundary.get(&job.set).map_or(1, |b| b.n + 1);
-            self.boundary
-                .insert(job.set.clone(), BoundaryCheck { page: number, from: range.start, to: range.end(), n });
-        }
-        Ok(true)
+    /// The pages' texts in order, as the editors have them.
+    pub(super) fn page_texts(&self, set: &str) -> AppResult<Vec<String>> {
+        let s = self.set(set)?;
+        s.pages().iter().map(|p| self.page_text(set, p.id)).collect()
     }
 
-    /// A page's new text won't come (failed, cancelled): its section stays.
-    pub(super) fn drop_refresh(&mut self, job: &Job) {
-        self.document_refreshes.remove(job);
-    }
-
-    /// The document text as the editor has it: typing not saved yet, else the saved text.
-    fn document_text<'a>(&'a self, set: &str, saved: &'a CombinedDocument) -> &'a str {
-        self.document_drafts.get(set).map_or(saved.text.as_str(), |d| d.text.as_str())
-    }
-
-    /// Page `page`'s section of the document text, once combined and if it's in the
-    /// document (empty if its marker was deleted: its text is then in the page before it).
-    pub(super) fn document_section(&self, set: &str, page: Uuid) -> Option<String> {
-        let doc = self.set(set).ok()?.document()?;
-        if !doc.page_ids.contains(&page) {
-            return None;
-        }
-        let mut sections = document_text::page_sections(self.document_text(set, doc), &doc.page_ids);
-        Some(sections.remove(&page).unwrap_or_default())
+    /// The document as the exports that make new text and the preview have it: the pages'
+    /// texts joined into paragraphs across the breaks that continue.
+    pub(super) fn joined_text(&mut self, set: &str) -> AppResult<String> {
+        let texts = self.page_texts(set)?;
+        let joining = self.joining(set)?;
+        Ok(self.set(set)?.joined_text(&texts, &mut *joining.preference()))
     }
 }
 
 impl App {
-    /// Switches the set to `stage`, kept for the next time it's opened. Entering Finishing
-    /// for the first time combines the pages (the UI asks first).
-    pub fn set_stage(&self, set: &str, stage: SetStage) -> AppResult<()> {
-        self.flush_drafts();
-        let mut state = self.lock();
-        let joining = state.joining(set)?;
-        let s = state.set_mut(set)?;
-        let combine = SetStage::needs_combining(stage, s.is_combined());
-        if combine {
-            let doc = s.combined_pages(&mut *joining.preference());
-            s.set_document(Some(doc))?;
-        }
-        state.settings.stages.insert(set.to_owned(), stage);
-        self.save_settings(&state.settings);
-        drop(state);
-        self.emit(Event::Set { set: set.to_owned() });
-        if combine {
-            self.emit(Event::Document { set: set.to_owned() });
-        }
-        Ok(())
-    }
-
-    /// The combined document, with typing not saved yet.
+    /// The document: the pages' texts with typing not saved yet, and the breaks between them.
     pub fn document(&self, set: &str) -> AppResult<DocumentView> {
         let state = self.lock();
         let s = state.set(set)?;
-        let doc = s.document().ok_or_else(|| not_combined(set))?;
+        let texts = state.page_texts(set)?;
         Ok(DocumentView {
-            text: state.document_text(set, doc).to_owned(),
-            pages: doc.page_ids.clone(),
+            text: document_text::line_by_line(&texts),
+            pages: s.pages().iter().map(|p| p.id).collect(),
+            breaks: s.page_breaks(&texts),
             figures: s
                 .pages()
                 .iter()
@@ -185,20 +101,39 @@ impl App {
         })
     }
 
+    /// Text typed in the document: each page's part of it (between its markers) becomes
+    /// typing on that page, saved shortly after typing stops. `pages` are the pages the
+    /// editor's markers are of, in order: the text is of them even if pages moved since.
+    pub fn edit_document_text(&self, set: &str, text: &str, pages: &[Uuid]) -> AppResult<()> {
+        let sections = document_text::split_pages(text, pages);
+        for (page, section) in sections {
+            let current = {
+                let state = self.lock();
+                match state.page_text(set, page) {
+                    Ok(t) => t,
+                    // Removed meanwhile.
+                    Err(_) => continue,
+                }
+            };
+            if section != current {
+                self.edit_page_text(set, page, section)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Where each block of the document text `text` starts on its page's scan, for the scan
     /// to follow the text as it scrolls (`scanman_core::scan_places`).
     pub fn scan_places(&self, set: &str, text: &str) -> AppResult<Vec<ScanPlace>> {
         let state = self.lock();
         let s = state.set(set)?;
-        let doc = s.document().ok_or_else(|| not_combined(set))?;
-        let pages: Vec<Option<&scanman_core::Page>> =
-            doc.page_ids.iter().map(|id| s.pages().iter().find(|p| p.id == *id)).collect();
+        let pages: Vec<&scanman_core::Page> = s.pages().iter().collect();
         let blocks = scanman_core::scan_places::blocks(text);
         let mut scans: HashMap<usize, scanman_core::scan_places::ScanText> = HashMap::new();
         Ok(blocks
             .into_iter()
             .map(|b| {
-                let page = pages.get(b.page.wrapping_sub(1)).copied().flatten();
+                let page = pages.get(b.page.wrapping_sub(1)).copied();
                 let y = if b.marker {
                     0.0
                 } else if let Some(rect) = page
@@ -218,14 +153,16 @@ impl App {
             .collect())
     }
 
-    /// `text` (the document's, or a page's) rendered for the preview, with the set's image
-    /// areas.
-    pub fn preview(&self, set: &str, text: &str) -> AppResult<String> {
-        let figures: std::collections::HashSet<String> = {
-            let state = self.lock();
-            state.set(set)?.pages().iter().flat_map(|p| p.figures.iter().map(|f| f.id.clone())).collect()
+    /// The document as it will be exported (its lines joined into paragraphs across the
+    /// breaks that continue), rendered for the preview with the set's image areas.
+    pub fn preview(&self, set: &str) -> AppResult<String> {
+        let (text, figures) = {
+            let mut state = self.lock();
+            let figures: std::collections::HashSet<String> =
+                state.set(set)?.pages().iter().flat_map(|p| p.figures.iter().map(|f| f.id.clone())).collect();
+            (state.joined_text(set)?, figures)
         };
-        Ok(scanman_export::preview::preview_html(text, |id| figures.contains(id)))
+        Ok(scanman_export::preview::preview_html(&text, |id| figures.contains(id)))
     }
 
     /// Image area `id` of page `page`, straightened, at most `size` pixels on its longest
@@ -257,95 +194,54 @@ impl App {
         Ok(jpeg)
     }
 
-    /// Text typed in the document editor, saved shortly after typing stops (`tick`) or when
-    /// the set is left (`flush_drafts`). Typing ends the whole-document changes' Undo and Redo.
-    pub fn edit_document_text(&self, set: &str, text: String) -> AppResult<()> {
-        let now = self.shared.epoch.elapsed();
-        let mut state = self.lock();
-        if !state.set(set)?.is_combined() {
-            return Err(not_combined(set));
-        }
-        let draft = state
-            .document_drafts
-            .entry(set.to_owned())
-            .or_insert_with(|| Draft { text: String::new(), autosave: Autosave::default() });
-        draft.text = text;
-        draft.autosave.changed(now);
-        let had_undo = state.history.get_mut(set).is_some_and(|h| h.typed());
-        drop(state);
-        if had_undo {
-            self.emit(Event::Set { set: set.to_owned() });
-        }
-        Ok(())
+    /// Sets the break before page `page` (from a marker): the paragraph continues across it,
+    /// or the pages break there.
+    pub fn set_page_break(&self, set: &str, page: Uuid, continues: bool) -> AppResult<()> {
+        let action = if continues { BreakAction::Join } else { BreakAction::Keep };
+        self.change_breaks(set, action, &[page], Some(continues))
     }
 
-    /// Saves typed document text whose time has come (all of it with `now` `None`).
-    pub(super) fn save_document_drafts(&self, state: &mut State, now: Option<Duration>) {
-        let due: Vec<String> = state
-            .document_drafts
-            .iter()
-            .filter(|(_, d)| now.is_none_or(|now| d.autosave.is_due(now)))
-            .map(|(set, _)| set.clone())
-            .collect();
-        for set in due {
-            let Some(draft) = state.document_drafts.remove(&set) else { continue };
-            let Ok(s) = state.set_mut(&set) else { continue };
-            let Some(doc) = s.document() else { continue };
-            if doc.text == draft.text {
-                continue;
+    /// Join Paragraphs Across Pages (`continues`) or Keep Page Breaks for the selected
+    /// `pages`: the breaks between them, or with one page, the break before it.
+    pub fn set_page_breaks(&self, set: &str, pages: &[Uuid], continues: bool) -> AppResult<()> {
+        let targets: Vec<Uuid> = {
+            let state = self.lock();
+            let s = state.set(set)?;
+            let order: Vec<Uuid> = s.pages().iter().map(|p| p.id).collect();
+            if pages.len() == 1 {
+                pages.to_vec()
+            } else {
+                // A page whose page before is selected too.
+                (1..order.len())
+                    .filter(|&i| pages.contains(&order[i]) && pages.contains(&order[i - 1]))
+                    .map(|i| order[i])
+                    .collect()
             }
-            let changed = CombinedDocument { text: draft.text, page_ids: doc.page_ids.clone() };
-            if let Err(e) = s.set_document(Some(changed)) {
-                self.emit(Event::Error(AppError::from(e)));
-            }
-        }
+        };
+        let action = if continues { BreakAction::Join } else { BreakAction::Keep };
+        self.change_breaks(set, action, &targets, Some(continues))
     }
 
-    /// Combines the pages again, replacing the document text and every edit in it (the UI
-    /// asks first); Undo brings the old text back.
-    pub fn combine_again(&self, set: &str) -> AppResult<()> {
-        self.change_document(set, DocumentAction::CombineAgain, |s, p| Some(s.combined_pages(p)))
-    }
-
-    /// Adds the pages added after combining, each after the page before it.
-    pub fn add_to_document(&self, set: &str) -> AppResult<()> {
-        self.change_document(set, DocumentAction::AddToDocument, DocumentSet::adding_new_pages)
-    }
-
-    /// Takes the removed pages' sections out of the document text.
-    pub fn remove_from_document(&self, set: &str) -> AppResult<()> {
-        self.change_document(set, DocumentAction::RemoveFromDocument, |s, _| s.removing_removed_pages())
-    }
-
-    /// Puts the document's sections in the pages' order.
-    pub fn reorder_document(&self, set: &str) -> AppResult<()> {
-        self.change_document(set, DocumentAction::ReorderDocument, |s, _| s.reordering_to_page_order())
-    }
-
-    /// Replaces page `page`'s section of the document text (its gaps filled).
-    pub fn set_document_section(&self, set: &str, page: Uuid, text: &str) -> AppResult<()> {
-        self.change_document(set, DocumentAction::FillGaps, |s, _| s.replacing_section(page, text))
-    }
-
-    /// Saves what's typed, then changes the document with `change` (nothing when it gives
-    /// `None`), keeping the document before it for Undo.
-    fn change_document(
-        &self,
-        set: &str,
-        action: DocumentAction,
-        change: impl FnOnce(&DocumentSet, &mut dyn HyphenPreference) -> Option<CombinedDocument>,
-    ) -> AppResult<()> {
-        self.flush_drafts();
+    /// Sets the breaks before `pages` (the first page has none), as one step to undo.
+    fn change_breaks(&self, set: &str, action: BreakAction, pages: &[Uuid], continues: Option<bool>) -> AppResult<()> {
         let mut state = self.lock();
-        let joining = state.joining(set)?;
         let s = state.set_mut(set)?;
-        let before = s.document().cloned().ok_or_else(|| not_combined(set))?;
-        let Some(after) = change(s, &mut *joining.preference()).filter(|after| *after != before) else { return Ok(()) };
-        s.set_document(Some(after.clone()))?;
-        state.record(set, Step::Document(Change { action, before, after }));
+        let mut changed = Vec::new();
+        for &page in pages {
+            let before = s.page(page).ok_or_else(|| AppError::new(ErrorCode::NoPage, page))?.break_before;
+            s.set_break_before(page, continues)?;
+            let after = s.page(page).and_then(|p| p.break_before);
+            if after != before {
+                changed.push((page, before, after));
+            }
+        }
+        if changed.is_empty() {
+            return Ok(());
+        }
+        state.record(set, Step::Breaks(BreakChange { action, pages: changed }));
         drop(state);
-        self.emit(Event::Set { set: set.to_owned() });
         self.emit(Event::Document { set: set.to_owned() });
+        self.emit(Event::Set { set: set.to_owned() });
         Ok(())
     }
 }

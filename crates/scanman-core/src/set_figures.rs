@@ -1,5 +1,4 @@
-//! Image areas on a set's pages, and their image tags in the pages' texts and the document
-//! text (the Swift version's `DocumentSet+Figures`): areas found when reading, drawn, moved,
+//! Image areas on a set's pages, and their image tags in the pages' texts (the Swift version's `DocumentSet+Figures`): areas found when reading, drawn, moved,
 //! fitted and removed. `rows` everywhere is the page's rows of writing (`scan_rows::detect`),
 //! for placing a new tag where its area is on the page.
 
@@ -7,7 +6,6 @@ use std::collections::HashSet;
 
 use uuid::Uuid;
 
-use crate::document_text::{self};
 use crate::error::{Error, Result};
 use crate::figures;
 use crate::geometry::{Quad, Rect};
@@ -18,8 +16,8 @@ use crate::scan_rows;
 use crate::set::DocumentSet;
 
 impl DocumentSet {
-    /// Every id an area of the set has or had (removed ones too), and every tag in the
-    /// document text and in `text`: a new area's id is none of them.
+    /// Every id an area of the set has or had (removed ones too), and every tag in `text`: a
+    /// new area's id is none of them.
     fn used_figure_ids(&self, text: &str) -> HashSet<String> {
         let mut used: HashSet<String> = self
             .pages()
@@ -28,9 +26,6 @@ impl DocumentSet {
             .map(|f| f.id.clone())
             .collect();
         used.extend(markdown::tag_ids(text));
-        if let Some(doc) = self.document() {
-            used.extend(markdown::tag_ids(&doc.text));
-        }
         used
     }
 
@@ -59,10 +54,9 @@ impl DocumentSet {
         Ok(true)
     }
 
-    /// A new area drawn on page `id`'s scan. Before combining its tag goes into the page's
-    /// text; after combining into the page's section of the document text too, where the area
-    /// is on the page. `tag`: a tag already in the document text without an area, which gets
-    /// this one (nothing more goes into the document text then). Returns the area's id.
+    /// A new area drawn on page `id`'s scan: its tag goes into the page's text, where the area
+    /// is on the page. `tag`: a tag already in the text without an area, which gets this one.
+    /// Returns the area's id.
     pub fn add_figure(
         &mut self,
         id: Uuid,
@@ -81,22 +75,8 @@ impl DocumentSet {
             None => Figure::new_id(&self.used_figure_ids(&page_text)),
         };
         self.update_page(id, |p| p.figures.push(Figure::new(figure.clone(), quad, FigureSource::User)))?;
-        let combined = self.document().is_some() && self.marker_number(id).is_some();
         let id_now = self.insert_tag(index, &figure, tag.is_none(), caption, rows);
         self.drop_recognized_text_inside_areas(index);
-        if combined && tag.is_none() {
-            let number = self.marker_number(id).expect("checked above");
-            let page = &self.pages()[index];
-            let mut doc = self.document().expect("checked above").clone();
-            let mut lines: Vec<String> = doc.text.split('\n').map(str::to_owned).collect();
-            let section = document_text::section_lines(number, &lines);
-            let at = section.start + insertion_index(page, quad.bounding_box().min_y(), &lines[section.clone()], rows);
-            if !markdown::has_tag(&id_now, &doc.text) {
-                lines.insert(at.min(lines.len()), markdown::tag(&id_now, caption));
-                doc.text = lines.join("\n");
-                self.set_document(Some(doc))?;
-            }
-        }
         self.save()?;
         Ok(id_now)
     }
@@ -262,37 +242,5 @@ mod tests {
         assert!(!set.add_detected_figures(id, &found, &[]).unwrap());
         set.remove_figure(id, &figure.id).unwrap();
         assert!(!set.add_detected_figures(id, &found, &[]).unwrap(), "removed by the user");
-    }
-
-    #[test]
-    fn after_combining_a_drawn_area_goes_into_the_pages_section() {
-        let f = Fixture::new();
-        let mut set = f.open("Kuvat");
-        let ids: Vec<_> = (0..2)
-            .map(|i| {
-                let id = set.add_page(&f.scan(&format!("s{i}.png")), Transfer::Copy).unwrap();
-                set.update_page(id, |p| {
-                    p.ocr_lines = Some(vec![
-                        TextLine::new(format!("# Otsikko {i}"), Rect::new(0.1, 0.1, 0.5, 0.02), 0.9),
-                        TextLine::new(format!("Rivi sivulla {i}"), Rect::new(0.1, 0.8, 0.5, 0.02), 0.9),
-                    ])
-                })
-                .unwrap();
-                id
-            })
-            .collect();
-        let doc = set.combined_pages(&mut crate::line_joining::NoPreference);
-        set.set_document(Some(doc)).unwrap();
-        let figure = set.add_figure(ids[1], Quad::from_rect(Rect::new(0.2, 0.3, 0.5, 0.3)), None, "Kuva", &[]).unwrap();
-        let text = set.document().unwrap().text.clone();
-        let tag = markdown::tag(&figure, "Kuva");
-        let at = text.find(&tag).expect("in the document");
-        assert!(at > text.find("Otsikko 1").unwrap() && at < text.find("Rivi sivulla 1").unwrap(), "{text:?}");
-        // A tag typed in the document text gets a drawn area without a second tag.
-        let typed = format!("{text}\n\n![Kartta](figure:kirj01)");
-        set.set_document(Some(crate::document_text::CombinedDocument { text: typed.clone(), page_ids: ids.clone() }))
-            .unwrap();
-        set.add_figure(ids[1], Quad::from_rect(Rect::new(0.2, 0.62, 0.3, 0.1)), Some("kirj01"), "Kuva", &[]).unwrap();
-        assert_eq!(set.document().unwrap().text, typed);
     }
 }

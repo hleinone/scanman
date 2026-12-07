@@ -4,7 +4,6 @@
 use std::path::PathBuf;
 
 use scanman_core::DocumentSet;
-use scanman_core::document_text::CombinedDocument;
 use scanman_core::geometry::{PageRect, Quad};
 use scanman_core::model::Figure;
 use uuid::Uuid;
@@ -21,7 +20,6 @@ struct PageAreas {
     dismissed: Vec<Figure>,
     edited_text: Option<String>,
     ai_text: Option<String>,
-    document: Option<CombinedDocument>,
 }
 
 /// An area change: the page before and after it. Undo (and Redo) puts each text back only if
@@ -35,13 +33,12 @@ pub(super) struct Change {
 
 impl State {
     fn areas(&self, set: &str, page: Uuid) -> AppResult<PageAreas> {
-        let (s, p) = self.page(set, page)?;
+        let (_, p) = self.page(set, page)?;
         Ok(PageAreas {
             figures: p.figures.clone(),
             dismissed: p.dismissed_figures.clone(),
             edited_text: p.edited_text.clone(),
             ai_text: p.ai_text.clone(),
-            document: s.document().cloned(),
         })
     }
 }
@@ -67,7 +64,7 @@ impl App {
         let before = state.areas(set, page)?;
         let result = change(state.set_mut(set)?)?;
         let after = state.areas(set, page)?;
-        let document_changed = before.document != after.document;
+        let document_changed = before.edited_text != after.edited_text;
         if before != after {
             state.record(set, Step::Area(Box::new(Change { action, page, before, after })));
         }
@@ -84,9 +81,8 @@ impl App {
         self.emit(Event::Set { set: set.to_owned() });
     }
 
-    /// A new area drawn on page `page`'s scan; its tag goes into the text that's edited
-    /// (after combining, the page's section of the document text). `tag`: an image tag in the
-    /// document text without an area, which gets this one. Returns the area's id.
+    /// A new area drawn on page `page`'s scan; its tag goes into the page's text. `tag`: an
+    /// image tag in the text without an area, which gets this one. Returns the area's id.
     pub fn add_figure(
         &self,
         set: &str,
@@ -144,10 +140,7 @@ impl Change {
                 p.ai_text = to.ai_text.clone();
             }
         })?;
-        let document_changed = now.document == from.document && from.document != to.document;
-        if document_changed {
-            s.set_document(to.document.clone())?;
-        }
+        let document_changed = now.edited_text == from.edited_text && from.edited_text != to.edited_text;
         s.save()?;
         Ok(Some((self.page, document_changed)))
     }

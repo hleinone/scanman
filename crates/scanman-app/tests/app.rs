@@ -683,8 +683,6 @@ const SPELLED: &[&str] =
 
 #[test]
 fn spelling_marks_unknown_words_learns_ignores_and_joins_lines() {
-    use scanman_core::stage::SetStage;
-
     let h = Harness::new();
     let set = h.set("Kirjeet");
     let page = h.scan(&set);
@@ -713,97 +711,67 @@ fn spelling_marks_unknown_words_learns_ignores_and_joins_lines() {
     let none = h.app.check_spelling(&other, None, words(&["kirjeesta"])).unwrap();
     assert_eq!((none.language, none.unknown.len()), (None, 0));
 
-    // Combining asks the dictionary about words broken over two lines.
+    // Joining (the preview, the exports) asks the dictionary about words broken over two lines.
     h.app.edit_page_text(&set, page, "Menimme linja-\nautolla kau-\npunkiin.".into()).unwrap();
-    h.app.set_stage(&set, SetStage::Finishing).unwrap();
-    assert_eq!(h.app.document(&set).unwrap().text, "Menimme linja-autolla kaupunkiin.");
+    assert!(h.app.preview(&set).unwrap().contains("Menimme linja-autolla kaupunkiin."));
+    assert_eq!(h.app.document(&set).unwrap().text, "Menimme linja-\nautolla kau-\npunkiin.", "kept as read");
 }
 
 #[test]
-fn finishing_combines_the_pages_and_keeps_the_document_in_step() {
-    use scanman_app::views::DocumentAction;
-    use scanman_core::stage::SetStage;
+fn the_document_is_the_pages_texts_and_each_break_continues_or_not() {
+    use scanman_app::views::BreakAction;
+    use scanman_core::page_breaks::PageBreak;
 
     let h = Harness::new();
     let set = h.set("Kirjeet");
     let first = h.scan(&set);
     let second = h.scan(&set);
     h.wait("the pages to be read", || h.statuses(&set) == [PageStatus::Ok, PageStatus::Ok]);
-    h.app.edit_page_text(&set, first, "Hyvä Liisa,\n\nkiitos kirjees-\ntä.".into()).unwrap();
-    h.app.edit_page_text(&set, second, "# Terveiset\n\nAino".into()).unwrap();
-    let view = h.app.set_view(&set).unwrap();
-    assert_eq!((view.stage, view.combined, view.document.is_none()), (SetStage::Pages, false, true));
-    assert_eq!(h.app.document(&set).unwrap_err().code, ErrorCode::NotCombined);
-
-    // Entering Finishing combines (typing still unsaved is saved first).
-    h.app.set_stage(&set, SetStage::Finishing).unwrap();
+    h.app.edit_page_text(&set, first, "Hyvä Liisa,\n\nkiitos kirjees-".into()).unwrap();
+    h.app.edit_page_text(&set, second, "tä. Terveisin\nAino".into()).unwrap();
     let doc = h.app.document(&set).unwrap();
     assert_eq!(doc.pages, vec![first, second]);
-    assert_eq!(doc.text, "Hyvä Liisa,\n\nkiitos kirjeestä.\n\n\u{E000}2\n\n# Terveiset\n\nAino");
-    let page = h.app.page(&set, second).unwrap();
-    assert_eq!(page.section.as_deref(), Some("# Terveiset\n\nAino"), "read-only section");
+    assert_eq!(doc.text, "Hyvä Liisa,\n\nkiitos kirjees-\n\u{E000}2\ntä. Terveisin\nAino", "as read");
+    assert_eq!(doc.breaks, [PageBreak { continues: true, set: false }], "guessed");
+    assert!(h.app.set_view(&set).unwrap().pages[1].continues);
 
-    // Typing in the document, saved; the stage is kept.
-    h.app.edit_document_text(&set, doc.text.replace("Aino", "Aino Esimerkki")).unwrap();
+    // Typing in the document goes to the page it's typed in.
+    h.app.edit_document_text(&set, &doc.text.replace("Aino", "Aino Esimerkki"), &doc.pages).unwrap();
     h.app.flush_drafts();
-    assert!(h.app.document(&set).unwrap().text.ends_with("Aino Esimerkki"));
-    assert_eq!(h.app.set_view(&set).unwrap().stage, SetStage::Finishing);
+    assert_eq!(h.app.page(&set, second).unwrap().text, "tä. Terveisin\nAino Esimerkki");
+    assert_eq!(h.app.page(&set, first).unwrap().text, "Hyvä Liisa,\n\nkiitos kirjees-");
+    assert!(h.app.preview(&set).unwrap().contains("kiitos kirjeestä. Terveisin Aino Esimerkki"));
 
-    // A page scanned later: Add to Document, and Undo.
-    let third = h.scan(&set);
-    h.wait("the page to be read", || h.statuses(&set).len() == 3 && h.statuses(&set)[2] == PageStatus::Ok);
-    let view = h.app.set_view(&set).unwrap();
-    assert_eq!((view.document.unwrap().new_pages, view.undo), (1, None));
-    assert_eq!(h.app.page(&set, third).unwrap().section, None, "not in the document: edited as before");
-    h.app.add_to_document(&set).unwrap();
-    let doc = h.app.document(&set).unwrap();
-    assert_eq!(doc.pages, vec![first, second, third]);
-    assert!(doc.text.ends_with("\u{E000}3\n\nEnsimmäinen rivi Toinen rivi\n"), "{:?}", doc.text);
-    let view = h.app.set_view(&set).unwrap();
-    assert_eq!(
-        (view.document.unwrap().new_pages, view.undo),
-        (0, Some(Undoable::Document(DocumentAction::AddToDocument)))
-    );
+    // A break kept on the marker, undone and redone.
+    h.app.set_page_break(&set, second, false).unwrap();
+    assert_eq!(h.app.document(&set).unwrap().breaks, [PageBreak { continues: false, set: true }]);
+    assert!(h.app.preview(&set).unwrap().contains("kiitos kirjees-"));
+    assert_eq!(h.app.set_view(&set).unwrap().undo, Some(Undoable::Breaks(BreakAction::Keep)));
     h.app.undo(&set).unwrap();
-    assert_eq!(h.app.document(&set).unwrap().pages, vec![first, second]);
-    assert_eq!(h.app.set_view(&set).unwrap().redo, Some(Undoable::Document(DocumentAction::AddToDocument)));
+    assert_eq!(h.app.document(&set).unwrap().breaks, [PageBreak { continues: true, set: false }]);
     h.app.redo(&set).unwrap();
-    assert_eq!(h.app.document(&set).unwrap().pages, vec![first, second, third]);
-    h.app.undo(&set).unwrap();
+    assert!(!h.app.document(&set).unwrap().breaks[0].continues);
 
-    // Combine Again loses the typing; Undo brings it back, and typing ends Undo.
-    h.app.combine_again(&set).unwrap();
-    let doc = h.app.document(&set).unwrap();
-    assert!(!doc.text.contains("Esimerkki") && doc.pages.len() == 3);
-    h.app.undo(&set).unwrap();
-    assert!(h.app.document(&set).unwrap().text.contains("Esimerkki"));
-    h.app.combine_again(&set).unwrap();
-    h.app.edit_document_text(&set, "Uusi teksti".into()).unwrap();
-    let view = h.app.set_view(&set).unwrap();
-    assert_eq!((view.undo, view.redo), (None, None));
-    h.app.undo(&set).unwrap();
-    h.app.flush_drafts();
-    assert_eq!(h.app.document(&set).unwrap().text, "Uusi teksti", "typing is never undone");
-
-    // A page's section filled in; leaving for Pages keeps the document.
-    h.app.flush_drafts();
-    h.app.combine_again(&set).unwrap();
-    h.app.set_document_section(&set, second, "# Terveiset\n\nAino [korjattu]").unwrap();
-    assert_eq!(h.app.page(&set, second).unwrap().section.as_deref(), Some("# Terveiset\n\nAino [korjattu]"));
-    h.app.set_stage(&set, SetStage::Pages).unwrap();
-    let view = h.app.set_view(&set).unwrap();
-    assert_eq!((view.stage, view.combined), (SetStage::Pages, true));
+    // Join Paragraphs Across Pages for the selected pages.
+    h.app.set_page_breaks(&set, &[first, second], true).unwrap();
+    assert_eq!(h.app.document(&set).unwrap().breaks, [PageBreak { continues: true, set: true }]);
+    assert_eq!(h.app.set_view(&set).unwrap().undo, Some(Undoable::Breaks(BreakAction::Join)));
 }
 
 #[test]
 fn the_preview_renders_the_text_with_the_sets_image_areas() {
     let h = Harness::new();
     let set = h.set("Esikatselu");
-    let html = h.app.preview(&set, "# Otsikko\n\nTeksti.\n\u{E000}2\n\n![Kartta](figure:eiole)").unwrap();
+    let first = h.scan(&set);
+    let second = h.scan(&set);
+    h.wait("the pages to be read", || h.statuses(&set) == [PageStatus::Ok, PageStatus::Ok]);
+    h.app.edit_page_text(&set, first, "# Otsikko\n\nTeksti.".into()).unwrap();
+    h.app.edit_page_text(&set, second, "![Kartta](figure:eiole)".into()).unwrap();
+    let html = h.app.preview(&set).unwrap();
     assert!(html.contains("<h1 data-sourcepos=\"1:1-1:9\">Otsikko</h1>"), "{html}");
     assert!(html.contains("class=\"page-marker\" data-page=\"2\""), "{html}");
     assert!(html.contains("<span class=\"missing-figure\" data-figure=\"eiole\">Kartta</span>"), "{html}");
-    assert_eq!(h.app.preview("ei-ole", "").unwrap_err().code, ErrorCode::NoSet);
+    assert_eq!(h.app.preview("ei-ole").unwrap_err().code, ErrorCode::NoSet);
 }
 
 #[test]
@@ -827,10 +795,7 @@ fn read_again_goes_back_to_the_recognized_text_and_filling_gaps_isnt_typing() {
 }
 
 #[test]
-fn read_again_after_combining_replaces_only_that_pages_section() {
-    use scanman_app::views::DocumentAction;
-    use scanman_core::stage::SetStage;
-
+fn read_again_replaces_only_that_pages_text_in_the_document() {
     let h = Harness::new();
     let set = h.set("Osuudet");
     let first = h.scan(&set);
@@ -838,31 +803,22 @@ fn read_again_after_combining_replaces_only_that_pages_section() {
     h.wait("the pages to be read", || h.statuses(&set) == [PageStatus::Ok, PageStatus::Ok]);
     h.app.edit_page_text(&set, first, "# Alku\n\nEnsimmäinen sivu.".into()).unwrap();
     h.app.edit_page_text(&set, second, "# Loppu\n\nToinen sivu.".into()).unwrap();
-    h.app.set_stage(&set, SetStage::Finishing).unwrap();
-    let typed = h.app.document(&set).unwrap().text.replace("Ensimmäinen sivu.", "Ensimmäinen sivu, korjattu.");
-    h.app.edit_document_text(&set, typed).unwrap();
+    let doc = h.app.document(&set).unwrap();
+    h.app
+        .edit_document_text(&set, &doc.text.replace("Ensimmäinen sivu.", "Ensimmäinen sivu, korjattu."), &doc.pages)
+        .unwrap();
     h.app.flush_drafts();
 
     h.app.read_page(&set, second).unwrap();
-    h.wait("the section to be replaced", || {
-        h.app.document(&set).unwrap().text.ends_with("Ensimmäinen rivi Toinen rivi")
+    h.wait("the page to be read again", || {
+        h.app.document(&set).unwrap().text.ends_with("Ensimmäinen rivi\nToinen rivi")
     });
     let text = h.app.document(&set).unwrap().text;
-    assert!(text.contains("korjattu") && !text.contains("# Loppu"), "only page 2's section: {text:?}");
-    assert_eq!(h.app.set_view(&set).unwrap().undo, Some(Undoable::Document(DocumentAction::ReadAgain)));
-    h.app.undo(&set).unwrap();
-    assert!(h.app.document(&set).unwrap().text.ends_with("# Loppu\n\nToinen sivu."));
-
-    // A page read again for another reason (turned) leaves the document alone.
-    h.app.rotate_page(&set, first, true).unwrap();
-    h.wait("reading", || h.statuses(&set) == [PageStatus::Ok, PageStatus::Ok]);
-    assert!(h.app.document(&set).unwrap().text.contains("korjattu"));
+    assert!(text.contains("korjattu") && !text.contains("# Loppu"), "only page 2's text: {text:?}");
 }
 
 #[test]
 fn the_scan_follows_the_document_text_by_its_words() {
-    use scanman_core::stage::SetStage;
-
     let h = Harness::new();
     let set = h.set("Seuranta");
     let first = h.scan(&set);
@@ -870,12 +826,11 @@ fn the_scan_follows_the_document_text_by_its_words() {
     h.wait("the pages to be read", || h.statuses(&set) == [PageStatus::Ok, PageStatus::Ok]);
     h.app.edit_page_text(&set, first, "# Alku\n\nEnsimmäinen rivi".into()).unwrap();
     h.app.edit_page_text(&set, second, "# Loppu\n\nToinen rivi".into()).unwrap();
-    h.app.set_stage(&set, SetStage::Finishing).unwrap();
     let text = h.app.document(&set).unwrap().text;
     let places = h.app.scan_places(&set, &text).unwrap();
     let by_line: Vec<_> = places.iter().map(|p| (p.line, p.page, p.marker)).collect();
     // "# Alku", "Ensimmäinen rivi", page 2's marker, "# Loppu" and "Toinen rivi".
-    assert_eq!(by_line, [(0, 1, false), (2, 1, false), (4, 2, true), (6, 2, false), (8, 2, false)], "{text:?}");
+    assert_eq!(by_line, [(0, 1, false), (2, 1, false), (3, 2, true), (4, 2, false), (6, 2, false)], "{text:?}");
     // The heading isn't on the scan: by how far through the page it is (its start).
     assert!(places[0].y < 0.41, "{}", places[0].y);
     // The paragraphs are found by their words on their own pages' scans.
@@ -926,14 +881,12 @@ fn image_areas_are_drawn_changed_removed_and_undone() {
 #[test]
 fn a_moved_area_gives_the_document_a_new_picture_address() {
     use scanman_core::geometry::Quad;
-    use scanman_core::stage::SetStage;
 
     let h = Harness::new();
     let set = h.set("Alueet");
     let page = h.scan(&set);
     h.wait("the page to be read", || h.statuses(&set) == [PageStatus::Ok]);
     let id = h.app.add_figure(&set, page, Quad::from_rect(Rect::new(0.2, 0.42, 0.4, 0.02)), None, "Kuva").unwrap();
-    h.app.set_stage(&set, SetStage::Finishing).unwrap();
     let key = |h: &Harness| h.app.document(&set).unwrap().figures.iter().find(|f| f.id == id).unwrap().key.clone();
     let before = key(&h);
     h.events();
@@ -968,7 +921,6 @@ fn exports_go_into_one_folder_named_after_the_title() {
     use scanman_app::ExportWarning;
     use scanman_core::geometry::Quad;
     use scanman_core::metadata::DocumentMetadata;
-    use scanman_core::stage::SetStage;
     use scanman_export::{Format, Words};
 
     let h = Harness::new();
@@ -977,8 +929,6 @@ fn exports_go_into_one_folder_named_after_the_title() {
     h.wait("the page to be read", || h.statuses(&set) == [PageStatus::Ok]);
     h.app.edit_page_text(&set, page, "# Kirje\n\nHyvä Liisa,\nkiitos.".into()).unwrap();
     let id = h.app.add_figure(&set, page, Quad::from_rect(Rect::new(0.2, 0.42, 0.4, 0.2)), None, "Kortti").unwrap();
-    assert_eq!(h.app.export_info(&set).unwrap_err().code, ErrorCode::NotCombined, "only once combined");
-    h.app.set_stage(&set, SetStage::Finishing).unwrap();
     let details =
         DocumentMetadata { title: "Kirje: Liisalle".into(), author: "Aino".into(), ..DocumentMetadata::default() };
     h.app.set_details(&set, details).unwrap();
@@ -1007,6 +957,7 @@ fn exports_go_into_one_folder_named_after_the_title() {
     let md = std::fs::read_to_string(folder.join("Kirje- Liisalle.md")).unwrap();
     assert!(md.starts_with("---\ntitle: \"Kirje: Liisalle\"\nauthor: \"Aino\"\n"), "{md}");
     assert!(md.contains("![Kortti](images/p1-fig1.jpg)") && !md.contains(&id), "{md}");
+    assert!(md.contains("Hyvä Liisa, kiitos."), "the lines joined: {md}");
     let html = std::fs::read_to_string(folder.join("index.html")).unwrap();
     assert!(
         html.contains("<img src=\"images/p1-fig1.jpg\" alt=\"Kortti\" /><figcaption>Kortti</figcaption>"),
@@ -1041,6 +992,35 @@ fn exports_go_into_one_folder_named_after_the_title() {
     let written = h.app.export(&set, &[Format::Website], other.path(), &words).unwrap();
     assert_eq!(written, other.path().join("Kirje- Liisalle 2"));
     assert!(other.path().join("Kirje- Liisalle/images/oma.jpg").exists());
+}
+
+#[test]
+fn exports_that_make_new_text_join_across_continuing_breaks() {
+    use scanman_export::{Format, Words};
+
+    let h = Harness::new();
+    let set = h.set("Jatkuu");
+    let first = h.scan(&set);
+    let second = h.scan(&set);
+    let third = h.scan(&set);
+    h.wait("the pages to be read", || {
+        h.statuses(&set).len() == 3 && h.statuses(&set).iter().all(|s| *s == PageStatus::Ok)
+    });
+    h.app.edit_page_text(&set, first, "Hyvä Liisa,\n\nkiitos kirjees-".into()).unwrap();
+    h.app.edit_page_text(&set, second, "tä. Terveisin\nAino".into()).unwrap();
+    h.app.edit_page_text(&set, third, "Jälkikirjoitus.".into()).unwrap();
+    // The second break is kept: a new paragraph.
+    h.app.set_page_break(&set, third, false).unwrap();
+    let out = tempfile::tempdir().unwrap();
+    let words = Words { untitled: "Nimetön".into(), ..Words::default() };
+    let folder = h.app.export(&set, &[Format::Markdown], out.path(), &words).unwrap();
+    let file = std::fs::read_dir(&folder).unwrap().flatten().find(|e| e.path().extension().is_some_and(|x| x == "md"));
+    let md = std::fs::read_to_string(file.unwrap().path()).unwrap();
+    assert!(md.contains("Hyvä Liisa,\n\nkiitos kirjeestä. Terveisin Aino\n\nJälkikirjoitus."), "{md}");
+    assert!(!md.contains('\u{E000}'), "no markers: {md}");
+    // The pages keep their own texts, as read, for the scans' PDF.
+    assert_eq!(h.app.page(&set, first).unwrap().text, "Hyvä Liisa,\n\nkiitos kirjees-");
+    assert_eq!(h.app.page(&set, second).unwrap().text, "tä. Terveisin\nAino");
 }
 
 #[test]

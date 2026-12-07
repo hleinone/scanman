@@ -1,12 +1,12 @@
-//! Exports (Finishing): the combined document's text as the chosen formats, all in one folder
-//! named after the title. What's needed is gathered from the set first; the files are written
+//! Exports: the document as the chosen formats, all in one folder named after the title. The
+//! Markdown, the text's PDF and the website get the pages' texts joined into paragraphs; the
+//! scans' PDF each page's text as read. What's needed is gathered from the set first; the files are written
 //! without holding the lock.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use image::DynamicImage;
-use scanman_core::document_text::page_sections;
 use scanman_core::geometry::{PageRect, Quad, Rect};
 use scanman_core::metadata::DocumentMetadata;
 use scanman_core::model::Severity;
@@ -70,13 +70,14 @@ pub(crate) struct ExportPage {
     pub figures: Vec<(String, Quad)>,
     /// The lines read off its straightened page.
     pub lines: Vec<(String, Rect)>,
-    /// Its section of the document text; empty when its marker was deleted (its text is in
-    /// the page before it).
+    /// Its own text, as read (lines and hyphens as on paper), for the scans' PDF.
     pub text: String,
 }
 
 /// Everything an export is made from.
 pub(crate) struct ExportSource {
+    /// The pages' texts joined into paragraphs across the breaks that continue, with page
+    /// markers, for the exports that make new text.
     pub text: String,
     pub metadata: DocumentMetadata,
     pub pages: Vec<ExportPage>,
@@ -87,10 +88,7 @@ impl App {
         let mut state = self.lock();
         state.set_mut(set)?.check_images();
         let s = state.set(set)?;
-        if !s.is_combined() {
-            return Err(AppError::new(ErrorCode::NotCombined, set));
-        }
-        let ids = s.document_page_ids();
+        let ids: Vec<_> = s.pages().iter().map(|p| p.id).collect();
         let mut warnings = Vec::new();
         for (index, &id) in ids.iter().enumerate() {
             let Some(page) = s.page(id) else { continue };
@@ -142,25 +140,25 @@ impl App {
         let (source, plan) = {
             let mut state = self.lock();
             state.set_mut(set)?.check_images();
+            let text = state.joined_text(set)?;
+            let texts = state.page_texts(set)?;
             let s = state.set(set)?;
-            let doc = s.document().ok_or_else(|| AppError::new(ErrorCode::NotCombined, set))?;
-            let mut sections = page_sections(&doc.text, &doc.page_ids);
-            let pages = doc
-                .page_ids
+            let pages = s
+                .pages()
                 .iter()
-                .filter_map(|&id| s.page(id))
-                .map(|p| ExportPage {
+                .zip(texts)
+                .map(|(p, page_text)| ExportPage {
                     image: (!s.is_image_missing(p.id)).then(|| s.image_path(p)),
                     rect: p.page_rect(),
                     figures: p.figures.iter().map(|f| (f.id.clone(), f.quad)).collect(),
                     lines: p.ocr_lines.iter().flatten().map(|l| (l.text.clone(), l.bbox)).collect(),
-                    text: sections.remove(&p.id).unwrap_or_default(),
+                    text: page_text,
                 })
                 .collect();
             let metadata = s.export_metadata();
             let mut plan = Plan::new(formats, destination, &metadata.title, words);
             plan.settle();
-            let source = ExportSource { text: doc.text.clone(), metadata, pages };
+            let source = ExportSource { text, metadata, pages };
             if plan.formats.is_empty() {
                 return Err(AppError::new(ErrorCode::ExportFailed, "no formats"));
             }

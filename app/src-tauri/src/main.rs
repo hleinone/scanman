@@ -19,7 +19,6 @@ use scanman_core::bin::SystemTrash;
 use scanman_core::document_date::Precision;
 use scanman_core::geometry::{PageRect, Quad};
 use scanman_core::metadata::DocumentMetadata;
-use scanman_core::stage::SetStage;
 use scanman_ocr::{ModelStore, Tesseract};
 use scanman_text::{HelperSpelling, SPELL_PROGRAM};
 use tauri::http::{Request, Response, StatusCode};
@@ -376,12 +375,7 @@ async fn use_ai_text(app: State<'_, App>, set: String, page: Uuid) -> AppResult<
     app.use_ai_text(&set, page)
 }
 
-// MARK: Finishing
-
-#[tauri::command]
-async fn set_stage(app: State<'_, App>, set: String, stage: SetStage) -> AppResult<()> {
-    app.set_stage(&set, stage)
-}
+// MARK: Document
 
 #[tauri::command]
 async fn document(app: State<'_, App>, set: String) -> AppResult<DocumentView> {
@@ -389,33 +383,18 @@ async fn document(app: State<'_, App>, set: String) -> AppResult<DocumentView> {
 }
 
 #[tauri::command]
-async fn edit_document_text(app: State<'_, App>, set: String, text: String) -> AppResult<()> {
-    app.edit_document_text(&set, text)
+async fn edit_document_text(app: State<'_, App>, set: String, text: String, pages: Vec<Uuid>) -> AppResult<()> {
+    app.edit_document_text(&set, &text, &pages)
 }
 
 #[tauri::command]
-async fn combine_again(app: State<'_, App>, set: String) -> AppResult<()> {
-    app.combine_again(&set)
+async fn set_page_break(app: State<'_, App>, set: String, page: Uuid, continues: bool) -> AppResult<()> {
+    app.set_page_break(&set, page, continues)
 }
 
 #[tauri::command]
-async fn add_to_document(app: State<'_, App>, set: String) -> AppResult<()> {
-    app.add_to_document(&set)
-}
-
-#[tauri::command]
-async fn remove_from_document(app: State<'_, App>, set: String) -> AppResult<()> {
-    app.remove_from_document(&set)
-}
-
-#[tauri::command]
-async fn reorder_document(app: State<'_, App>, set: String) -> AppResult<()> {
-    app.reorder_document(&set)
-}
-
-#[tauri::command]
-async fn set_document_section(app: State<'_, App>, set: String, page: Uuid, text: String) -> AppResult<()> {
-    app.set_document_section(&set, page, &text)
+async fn set_page_breaks(app: State<'_, App>, set: String, pages: Vec<Uuid>, continues: bool) -> AppResult<()> {
+    app.set_page_breaks(&set, &pages, continues)
 }
 
 #[tauri::command]
@@ -522,8 +501,8 @@ async fn fill_page_gaps(app: State<'_, App>, set: String, page: Uuid, text: Stri
 }
 
 #[tauri::command]
-async fn preview(app: State<'_, App>, set: String, text: String) -> AppResult<String> {
-    app.preview(&set, &text)
+async fn preview(app: State<'_, App>, set: String) -> AppResult<String> {
+    app.preview(&set)
 }
 
 #[tauri::command]
@@ -764,14 +743,10 @@ fn main() {
             cancel_ai,
             locate_gap,
             use_ai_text,
-            set_stage,
             document,
             edit_document_text,
-            combine_again,
-            add_to_document,
-            remove_from_document,
-            reorder_document,
-            set_document_section,
+            set_page_break,
+            set_page_breaks,
             undo,
             redo,
             name_undo,

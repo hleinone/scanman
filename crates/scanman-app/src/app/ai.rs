@@ -97,8 +97,6 @@ impl App {
         }
         // Waiting in Improve All's queue: started now instead.
         state.ai_queue.retain(|j| j != &job);
-        // After combining, Claude's text goes straight into the page's section (the UI asks).
-        state.expect_refresh(&job, super::document::Refresh::Ai, crate::views::DocumentAction::ImproveWithAi);
         self.begin_improving(&mut state, job, key, false)?;
         drop(state);
         self.emit(Event::Page { set: set.to_owned(), page });
@@ -238,10 +236,6 @@ impl App {
         let number = state.set(&job.set).ok().and_then(|s| s.list_number(job.page));
         let same =
             state.page(&job.set, job.page).is_ok_and(|(_, p)| p.image_version == version && p.page_rect() == rect);
-        let mut document_changed = false;
-        if outcome.is_err() || !same {
-            state.drop_refresh(&job);
-        }
         match outcome {
             Err(AiError::Cancelled) => {}
             Err(e) => self.emit(Event::Error(AppError::from(e).on_page(number))),
@@ -265,22 +259,10 @@ impl App {
                 if let Err(e) = set.set_ai_text(job.page, &transcription.text, &found) {
                     self.emit(Event::Error(AppError::from(e)));
                 }
-                // Into the document: Claude's text becomes the page's text and its section's.
-                if state.document_refreshes.contains_key(&job) {
-                    state.drafts.remove(&job);
-                    let used = state.set_mut(&job.set).and_then(|s| Ok(s.use_ai_text(job.page)?));
-                    match used.and_then(|()| state.refresh_document(&job, super::document::Refresh::Ai)) {
-                        Ok(changed) => document_changed = changed,
-                        Err(e) => self.emit(Event::Error(e)),
-                    }
-                }
             }
         }
         drop(state);
         self.emit(Event::Page { set: job.set.clone(), page: job.page });
-        if document_changed {
-            self.emit(Event::Document { set: job.set.clone() });
-        }
         self.emit(Event::Set { set: job.set });
     }
 
@@ -290,7 +272,6 @@ impl App {
         let mut state = self.lock();
         let queued = state.ai_queue.len();
         state.ai_queue.retain(|j| j != &job);
-        state.drop_refresh(&job);
         match state.improving.remove(&job) {
             Some(improving) => improving.cancel(),
             None if state.ai_queue.len() == queued => return,

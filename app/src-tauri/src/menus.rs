@@ -52,6 +52,8 @@ const ENGLISH: &[(&str, &str)] = &[
     ("find", "Find…"),
     ("spelling", "Spelling"),
     ("next-unknown-word", "Next Unknown Word"),
+    ("join-pages", "Join Paragraphs Across Pages"),
+    ("keep-page-breaks", "Keep Page Breaks"),
     ("view", "View"),
     ("fullscreen", "Enter Full Screen"),
     ("window", "Window"),
@@ -63,7 +65,18 @@ const ENGLISH: &[(&str, &str)] = &[
 ];
 
 /// The ids of the items that go to the UI (as `scanman-menu` events) when chosen.
-pub const UI_ITEMS: &[&str] = &["about", "settings", "new-set", "undo", "redo", "find", "next-unknown-word", "website"];
+pub const UI_ITEMS: &[&str] = &[
+    "about",
+    "settings",
+    "new-set",
+    "undo",
+    "redo",
+    "find",
+    "next-unknown-word",
+    "join-pages",
+    "keep-page-breaks",
+    "website",
+];
 
 /// The menu bar in `words` (by id; any missing in English).
 pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<Menu<Wry>> {
@@ -104,7 +117,8 @@ pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<
         ],
     )?;
     // Undo and Redo go to the UI, which undoes the typing in the text first, then the
-    // application's own changes; Find opens the text's Find bar.
+    // application's own changes; Find opens the text's Find bar. Join Paragraphs Across Pages
+    // and Keep Page Breaks go to the UI too, which knows the selected pages.
     let undo = item("undo", Some("CmdOrCtrl+Z"))?;
     let redo = item("redo", Some("CmdOrCtrl+Shift+Z"))?;
     let edit = Submenu::with_items(
@@ -122,6 +136,10 @@ pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<
             &sep()?,
             &item("find", Some("CmdOrCtrl+F"))?,
             &Submenu::with_items(app, w("spelling"), true, &[&item("next-unknown-word", Some("CmdOrCtrl+;"))?])?,
+            &sep()?,
+            // For the selected pages, or the break before the one page selected.
+            &item("join-pages", Some("CmdOrCtrl+J"))?,
+            &item("keep-page-breaks", Some("CmdOrCtrl+Shift+J"))?,
         ],
     )?;
     let view =

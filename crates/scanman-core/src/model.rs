@@ -234,6 +234,20 @@ pub struct Page {
     /// after "Reset to detected", which fits it again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fitted: Option<FittedRect>,
+    /// Whether the paragraph at the end of the page before goes on on this page, as the user
+    /// set it; `None`: guessed from the two pages' texts (`page_breaks`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub break_before: Option<BreakSetting>,
+}
+
+/// A page break set by the user: the paragraph continues across it, or the pages break there.
+/// It holds only while the same page is before it; after moving pages it's guessed again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BreakSetting {
+    pub continues: bool,
+    /// The page before the break when it was set.
+    pub after: Uuid,
 }
 
 /// How a page's rectangle was found.
@@ -273,6 +287,7 @@ impl Page {
             dismissed_figures: Vec::new(),
             crop: None,
             fitted: None,
+            break_before: None,
         }
     }
 

@@ -10,7 +10,6 @@ use jiff::Timestamp;
 use uuid::Uuid;
 
 use crate::bin::Bin;
-use crate::document_text::CombinedDocument;
 use crate::error::{Error, IoContext, Result};
 use crate::geometry::{PageRect, Quad, Rect};
 use crate::language::TextLanguage;
@@ -98,12 +97,6 @@ impl DocumentSet {
     pub fn page(&self, id: Uuid) -> Option<&Page> {
         self.manifest.pages.iter().find(|p| p.id == id)
     }
-    pub fn document(&self) -> Option<&CombinedDocument> {
-        self.manifest.document.as_ref()
-    }
-    pub fn is_combined(&self) -> bool {
-        self.manifest.document.is_some()
-    }
     pub fn metadata(&self) -> &DocumentMetadata {
         &self.manifest.metadata
     }
@@ -139,31 +132,6 @@ impl DocumentSet {
     /// Page `id`'s place in the page list, 1-based.
     pub fn list_number(&self, id: Uuid) -> Option<usize> {
         self.index(id).map(|i| i + 1)
-    }
-
-    /// The pages in the document's order: as combined (until reordered), else the page list.
-    pub fn document_page_ids(&self) -> Vec<Uuid> {
-        match &self.manifest.document {
-            Some(doc) => doc.page_ids.clone(),
-            None => self.manifest.pages.iter().map(|p| p.id).collect(),
-        }
-    }
-
-    /// The number of page `id`'s marker in the document text (1-based), or `None` for a page
-    /// not in it. Before combining, its place in the list.
-    pub fn marker_number(&self, id: Uuid) -> Option<usize> {
-        self.document_page_ids().iter().position(|&p| p == id).map(|i| i + 1)
-    }
-
-    /// The number the page is called by: its marker's once combined, else its place in the list.
-    pub fn shown_number(&self, id: Uuid) -> Option<usize> {
-        self.marker_number(id).or_else(|| self.list_number(id))
-    }
-
-    /// Every page is read, fine (or its warnings dismissed) and there: ready to combine.
-    pub fn all_pages_checked(&self, reading: &BTreeSet<Uuid>) -> bool {
-        !self.manifest.pages.is_empty()
-            && self.manifest.pages.iter().all(|p| p.is_checked(reading.contains(&p.id), self.is_image_missing(p.id)))
     }
 
     // MARK: Saving
@@ -230,15 +198,6 @@ impl DocumentSet {
         if word.is_empty() || !self.manifest.ignored_words.insert(word.to_owned()) {
             return Ok(());
         }
-        self.save()
-    }
-
-    /// Sets (or clears) the combined document.
-    pub fn set_document(&mut self, document: Option<CombinedDocument>) -> Result<()> {
-        if document == self.manifest.document {
-            return Ok(());
-        }
-        self.manifest.document = document;
         self.save()
     }
 
@@ -391,7 +350,7 @@ impl DocumentSet {
     }
 
     /// Removes image area `figure` from page `index`: a detected one is remembered as
-    /// dismissed, and its tag leaves the AI text and the document.
+    /// dismissed, and its tag leaves the AI text.
     pub fn dismiss_figure(&mut self, index: usize, figure: &str) {
         let page = &mut self.manifest.pages[index];
         if let Some(found) = page.figures.iter().find(|f| f.id == figure && f.source == FigureSource::Detected).cloned()
@@ -405,17 +364,11 @@ impl DocumentSet {
         {
             page.ai_text = Some(markdown::removing_tags(figure, ai));
         }
-        if let Some(doc) = &mut self.manifest.document
-            && markdown::has_tag(figure, &doc.text)
-        {
-            doc.text = markdown::removing_tags(figure, &doc.text);
-        }
     }
 
     /// Stores Claude's transcription of page `id` as its AI text (the page's own text is left
     /// as it is until Use AI Text). The `figure:N` tags become figure ids and the boxes the
-    /// page's AI figures. Earlier AI figures go unless the page's edited text or the combined
-    /// document still uses them; a detected area goes if one of Claude's is the same picture.
+    /// page's AI figures. Earlier AI figures go unless the page's edited text still uses them; a detected area goes if one of Claude's is the same picture.
     pub fn set_ai_text(&mut self, id: Uuid, text: &str, found: &[FoundFigure]) -> Result<()> {
         let index = self.index(id).ok_or(Error::NoPage(id))?;
         let mut used: HashSet<String> = self
@@ -426,10 +379,7 @@ impl DocumentSet {
             .map(|f| f.id.clone())
             .collect();
         let page = &self.manifest.pages[index];
-        let mut in_use = markdown::tag_ids(page.edited_text.as_deref().unwrap_or(""));
-        if let Some(doc) = &self.manifest.document {
-            in_use.extend(markdown::tag_ids(&doc.text));
-        }
+        let in_use = markdown::tag_ids(page.edited_text.as_deref().unwrap_or(""));
         let mut figures: Vec<Figure> = page
             .figures
             .iter()
@@ -766,8 +716,6 @@ pub(crate) mod tests {
         assert_eq!(again.text_language(), &fi());
         assert_eq!(again.metadata().author, "Tekijä");
         assert_eq!(again.export_metadata().title, "T");
-        assert!(again.all_pages_checked(&BTreeSet::new()));
-        assert!(!again.all_pages_checked(&BTreeSet::from([id])), "still being read");
         set.set_text_language(TextLanguage::detect()).unwrap();
         assert!(f.open("T").text_language().is_detect(), "detect is kept, not replaced by the default");
     }

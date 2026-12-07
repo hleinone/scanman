@@ -3,11 +3,13 @@
 //! really written with a hyphen), and paragraph breaks (blank lines, short last lines, list
 //! items) are kept. Markdown headings, image lines, tables, quotes and code stay blocks of
 //! their own. Page marker lines are looked through, so words and paragraphs that continue on
-//! the next page are joined too; the marker then moves to the end of that paragraph.
+//! the next page are joined too; the marker then moves to the end of that paragraph. A
+//! continuing marker (`continuing_marker_line`) joins its two pages' paragraph whatever the
+//! rules would say, and a blank line around a marker keeps a paragraph break there.
 
 use std::collections::HashMap;
 
-use crate::document_text::{marker_line, page_of_marker_line};
+use crate::document_text::{is_continuing_marker_line, marker_line, page_of_marker_line};
 use crate::markdown;
 use crate::text::{char_len, is_word_char, median, trim_spaces};
 
@@ -43,8 +45,8 @@ pub fn join_with(text: &str, preference: &mut dyn HyphenPreference) -> String {
     plan(text, preference).result()
 }
 
-const HYPHEN_MARKS: [char; 3] = ['-', '¬', '\u{00AD}'];
-const SENTENCE_ENDS: [char; 10] = ['.', '!', '?', ':', '…', '"', '”', '»', '’', '\''];
+pub(crate) const HYPHEN_MARKS: [char; 3] = ['-', '¬', '\u{00AD}'];
+pub(crate) const SENTENCE_ENDS: [char; 10] = ['.', '!', '?', ':', '…', '"', '”', '»', '’', '\''];
 
 /// How two neighbouring lines are put together.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,6 +72,10 @@ struct Plan {
     /// `joints[i]` is between `lines[i]` and `lines[i + 1]`.
     joints: Vec<Joint>,
 }
+
+/// The lines (indices) a continuing page marker came right before: their paragraph goes on
+/// from the line before.
+type Continuing = std::collections::HashSet<usize>;
 
 impl Plan {
     /// The joined text. Paragraphs are separated by blank lines; page markers stand on their
@@ -138,6 +144,8 @@ fn plan(text: &str, preference: &mut dyn HyphenPreference) -> Plan {
     let mut break_before: Vec<bool> = Vec::new();
     let mut markers_before: HashMap<usize, Vec<usize>> = HashMap::new();
     let mut pending_markers: Vec<usize> = Vec::new();
+    let mut continuing = Continuing::new();
+    let mut pending_continuing = false;
     let mut pending_break = false;
     // Lines of code (fenced or indented) are kept exactly, blank ones included.
     let mut code: Vec<bool> = Vec::new();
@@ -146,6 +154,7 @@ fn plan(text: &str, preference: &mut dyn HyphenPreference) -> Plan {
     for raw in text.split('\n') {
         if let Some(marker) = page_of_marker_line(raw) {
             pending_markers.push(marker);
+            pending_continuing = is_continuing_marker_line(raw);
             continue;
         }
         let mut line = trim_spaces(raw).to_owned();
@@ -185,6 +194,9 @@ fn plan(text: &str, preference: &mut dyn HyphenPreference) -> Plan {
         } else {
             if !pending_markers.is_empty() {
                 markers_before.insert(lines.len(), std::mem::take(&mut pending_markers));
+            }
+            if std::mem::take(&mut pending_continuing) && !pending_break {
+                continuing.insert(lines.len());
             }
             lines.push(line);
             break_before.push(pending_break);
@@ -228,6 +240,9 @@ fn plan(text: &str, preference: &mut dyn HyphenPreference) -> Plan {
             || markdown::is_table_line(next)
         {
             Joint::ParagraphBreak
+        } else if continuing.contains(&(i + 1)) && !markdown::is_list_item(next) {
+            // The paragraph was said to go on to this page.
+            hyphen_joint(line, next, preference).unwrap_or(Joint::Space)
         } else if markdown::is_list_item(next) {
             if markdown::is_list_item(line) { Joint::LineBreak } else { Joint::ParagraphBreak }
         } else if ends_paragraph(line, next, median) {

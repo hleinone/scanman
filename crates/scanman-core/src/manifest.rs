@@ -1,5 +1,5 @@
-//! `scanman.json`, the manifest in each set's folder: its name, language, pages in order, the
-//! combined document and the details. Versioned with `formatVersion`; older versions are
+//! `scanman.json`, the manifest in each set's folder: its name, language, pages in order and
+//! the details. Versioned with `formatVersion`; older versions are
 //! brought up to date by the migrations here when read.
 
 use std::path::Path;
@@ -8,7 +8,6 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::document_text::CombinedDocument;
 use crate::error::{Error, Result};
 use crate::language::TextLanguage;
 use crate::metadata::DocumentMetadata;
@@ -37,9 +36,6 @@ pub struct SetManifest {
     /// In order: this is the page order of the document.
     #[serde(default)]
     pub pages: Vec<Page>,
-    /// The document text, once the set is combined.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub document: Option<CombinedDocument>,
     #[serde(default, skip_serializing_if = "DocumentMetadata::is_empty")]
     pub metadata: DocumentMetadata,
     /// Words spelling leaves alone in this set ("Ignore").
@@ -55,7 +51,6 @@ impl SetManifest {
             created_at: Timestamp::now(),
             text_language,
             pages: Vec::new(),
-            document: None,
             metadata: DocumentMetadata::default(),
             ignored_words: Default::default(),
         }
@@ -118,8 +113,6 @@ mod tests {
         page.fitted = Some(FittedRect { rect: PageRect::FULL, method: FitMethod::Text });
         m.pages.push(page.clone());
         m.pages.push(Page::new("b.png"));
-        m.document =
-            Some(CombinedDocument { text: "Hyvä ystävä, kiitos kirjeestä.".into(), page_ids: vec![page.id] });
         m.metadata.author = "Aino".into();
         m
     }

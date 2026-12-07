@@ -15,8 +15,7 @@ use crate::events::{AppResult, Event};
 use crate::views::{DetailsSuggestion, DetailsSuggestionView, DetailsView};
 
 impl App {
-    /// Asks Claude for the set's details from its text (the combined document, else the
-    /// pages' texts in order). Empty details are filled and saved; what would replace written
+    /// Asks Claude for the set's details from its text (the pages' texts joined, as exported). Empty details are filled and saved; what would replace written
     /// ones (or an author or date stated mid-text) comes back to show. Blocks until Claude
     /// answers or `cancel_suggest_details` is called. Only ever called from a button press.
     pub fn suggest_details(&self, set: &str) -> AppResult<DetailsSuggestion> {
@@ -26,11 +25,8 @@ impl App {
         let cancel = Arc::new(AtomicBool::new(false));
         let (text, language) = {
             let mut state = self.lock();
+            let text = state.joined_text(set)?;
             let s = state.set(set)?;
-            let text = match s.document() {
-                Some(doc) => doc.text.clone(),
-                None => s.pages().iter().map(|p| p.text()).collect::<Vec<_>>().join("\n\n"),
-            };
             let chosen = &s.metadata().language;
             let language = if chosen.trim().is_empty() { s.text_language().to_string() } else { chosen.clone() };
             if let Some(earlier) = state.suggesting.replace(cancel.clone()) {

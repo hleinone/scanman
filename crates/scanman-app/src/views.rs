@@ -6,7 +6,6 @@ use uuid::Uuid;
 
 use scanman_core::geometry::{PageRect, Point, Rect};
 use scanman_core::model::{Edge, IssueKind, Severity};
-use scanman_core::stage::SetStage;
 
 /// A set is known by its folder's name inside the library.
 pub type SetId = String;
@@ -56,8 +55,8 @@ pub struct PageRow {
     pub ai: bool,
     /// Claude is reading the page, or it waits in Improve All's queue.
     pub improving: bool,
-    /// In the combined document: Read Again, Improve with AI and Rescan replace its section.
-    pub in_document: bool,
+    /// The paragraph before it continues onto it (guessed or set).
+    pub continues: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -69,14 +68,6 @@ pub struct SetView {
     pub pages: Vec<PageRow>,
     /// Pages Claude is reading or that wait in Improve All's queue.
     pub ai_left: usize,
-    /// Pages (scan, check, read) or Finishing (the combined document).
-    pub stage: SetStage,
-    /// The pages have been combined into the document text: their texts are edited there.
-    pub combined: bool,
-    /// Every page is read and fine (or its warnings dismissed): ready for Finishing.
-    pub all_checked: bool,
-    /// Once combined: how the document text and the pages differ.
-    pub document: Option<DocumentState>,
     /// What Edit > Undo would take back.
     pub undo: Option<Undoable>,
     /// What Edit > Redo would do again.
@@ -88,7 +79,7 @@ pub struct SetView {
 #[serde(untagged)]
 pub enum Undoable {
     Area(AreaAction),
-    Document(DocumentAction),
+    Breaks(BreakAction),
 }
 
 /// An image area of a page.
@@ -111,53 +102,26 @@ pub enum AreaAction {
     Remove,
 }
 
-/// The combined document's state against the pages, for the banners in Finishing.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DocumentState {
-    /// Pages added after combining, not in the document text yet.
-    pub new_pages: usize,
-    /// Pages removed after combining whose text is still in the document.
-    pub removed_pages: usize,
-    /// The pages were moved after combining.
-    pub order_changed: bool,
-    /// A page's section was replaced while a paragraph ran across its start: the text around
-    /// its marker, to check (a new `n` asks again).
-    pub boundary: Option<BoundaryCheck>,
-}
-
-/// The text around page `page`'s marker (UTF-16 offsets `from`..`to`) to check.
+/// Page breaks set, undone and redone in one step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct BoundaryCheck {
-    pub page: usize,
-    pub from: usize,
-    pub to: usize,
-    pub n: u32,
+pub enum BreakAction {
+    /// Join Paragraphs Across Pages, or a marker set to continue.
+    Join,
+    /// Keep Page Breaks, or a marker set to break.
+    Keep,
 }
 
-/// A change to the whole document text, undone and redone in one step.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum DocumentAction {
-    CombineAgain,
-    AddToDocument,
-    RemoveFromDocument,
-    ReorderDocument,
-    FillGaps,
-    /// A page read again, rescanned or read by Claude: its section replaced.
-    ReadAgain,
-    Rescan,
-    ImproveWithAi,
-}
-
-/// The combined document text (with typing not saved yet) and its pages.
+/// The document: the pages' texts in order (with typing not saved yet), each after its page
+/// marker line, and the breaks between them.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentView {
     pub text: String,
     /// Marker line N is page `pages[N - 1]`'s; the text before the first marker is page 1's.
     pub pages: Vec<Uuid>,
+    /// `breaks[i]` is the break before page `i + 2`.
+    pub breaks: Vec<scanman_core::page_breaks::PageBreak>,
     /// The set's image areas: a tag of another has no area.
     pub figures: Vec<FigureRef>,
 }
@@ -242,9 +206,6 @@ pub struct PageDetail {
     pub edges: EdgeMarks,
     /// What the editor shows: unsaved typing, else the edited text, else the recognized one.
     pub text: String,
-    /// Once combined, for a page in the document: its section of the document text, shown
-    /// read-only (the text is edited in the document).
-    pub section: Option<String>,
     /// Its text was typed by hand (not taken from Claude): Read Again, Use AI Text and
     /// Rescan ask before replacing it.
     pub typed: bool,
