@@ -1159,3 +1159,13 @@ Hannu: "UI says "scan page" when the button's name is "add page". The empty page
 Hannu chose US English. The shown strings now say Color (twice), Grayscale, license and licenses, and neighbors. recognize and Minimize were already US. Message keys and code names are unchanged (for example `licence-and` and `$licence`).
 
 - The empty list's button didn't fit the panel in Finnish ("The button with Finnish localization doesn't fit."). Its label is now "Add Page" / "Lisää sivu", the same as the toolbar icon's name. As a safety net, the button is never wider than the panel, and its label ends in "…" if it ever has to.
+
+## A tidy selection
+
+Hannu: "Text editor highlight is bit weird."
+
+- **Rows not lining up.** CodeMirror draws a multi-line selection's full rows from the content's edge plus the first line's padding. The sides' room was padding on `.cm-content`, so those rows reached into it while the first and last rows followed the text. The room is now the lines' own padding (`.cm-line { padding: 0 18px }`, `.cm-content { padding: 14px 0 }`). Every row now has the same left edge, and the full rows end at the same right edge.
+- **Active line on top of the selection.** While something is selected, the editor has the `cm-selecting` class and the active line's tint is off, so only the selection shows. The active line stays when nothing is selected, because it shows where the cursor is.
+- **Page markers.** The selection layer is drawn over the lines (see-through, with no pointer events) instead of under them. The page marker lines have a background of their own, so a selection across a page break is now continuous over the marker.
+- No Markdown line decoration has a background or padding of its own. Headings and emphasis are marks, so they don't shift the selection.
+- Checked with made-up Finnish text: a heading, a wrapped blockquote, list items and a page marker, in light and dark.

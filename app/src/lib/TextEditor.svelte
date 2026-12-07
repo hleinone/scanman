@@ -178,6 +178,7 @@
   function editorState(doc: string): EditorState {
     const extensions: Extension[] = [
       highlightActiveLine(),
+      EditorView.editorAttributes.compute(["selection"], (s) => ({ class: s.selection.ranges.some((r) => !r.empty) ? "cm-selecting" : "" })),
       // The cursor and the selection drawn by CodeMirror: WebKit's own caret is a hairline,
       // hard to see on the dark background.
       drawSelection(),
@@ -231,11 +232,19 @@
           lineHeight: "1.6",
           cursor: "text",
         },
-        ".cm-content": { padding: "14px 18px", userSelect: "text", cursor: "text" },
+        // The sides' room is the lines' own, not the content's: the drawn selection measures from
+        // the lines' padding, so its rows then line up with the text.
+        ".cm-content": { padding: "14px 0", userSelect: "text", cursor: "text" },
+        ".cm-line": { padding: "0 18px" },
         // A 2-pixel cursor in the accent's colour, plain to see in light and dark.
         ".cm-cursor, .cm-dropCursor": { borderLeft: "2px solid var(--accent-text)", marginLeft: "-1px" },
         ".cm-selectionBackground": { background: "var(--text-selection-blurred)" },
         "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground": { background: "var(--text-selection)" },
+        // Over the lines, not under them, so lines with a background of their own (the page
+        // markers) show it too; it's see-through, so the text reads through it.
+        ".cm-selectionLayer": { zIndex: "1 !important", pointerEvents: "none" },
+        // While something is selected, the selection alone is shown: no active line under it.
+        "&.cm-selecting .cm-activeLine": { backgroundColor: "transparent" },
         ".cm-activeLine": { backgroundColor: readonly ? "transparent" : "var(--active-line)" },
         ".cm-placeholder": { color: "var(--dim)" },
         ".cm-page-marker": { color: "var(--dim)", fontFamily: "-apple-system, system-ui, sans-serif", fontSize: "12px",
