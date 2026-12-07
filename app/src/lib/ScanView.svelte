@@ -18,6 +18,7 @@
   let {
     src, alt, edges, rect, fit, onrect, onreset, areaEditable = true,
     areas = null, selectedArea = null, onareaselect, onareachange, onareadraw, onarearemove, onareafit,
+    drawing = $bindable(false), drawable = $bindable(false),
   }: {
     src: string;
     alt: string;
@@ -39,12 +40,14 @@
     onarearemove?: (id: string) => void;
     /** Fit to Photo Corners: false when no photo was found there. */
     onareafit?: (id: string) => Promise<boolean>;
+    /** Drawing a new area: the next drag on the page marks it (Add Image Area, in the page's bar). */
+    drawing?: boolean;
+    /** An area can be drawn now: the page is shown with its areas, not Page Area. */
+    drawable?: boolean;
   } = $props();
 
   // MARK: Image areas
 
-  /** Drawing a new area: the next drag on the page marks it. */
-  let drawing = $state(false);
   /** The area being drawn, or an area as it's being dragged (until the change comes back). */
   let drawn = $state<Quad | null>(null);
   let moving = $state<{ id: string; quad: Quad } | null>(null);
@@ -71,6 +74,12 @@
     if (!areas) return;
     drawing = true;
     onareaselect?.(null);
+  }
+
+  /** Add Image Area: starts drawing, or stops without an area when drawing. */
+  export function toggleDrawing() {
+    if (drawing) stopDrawing(null);
+    else if (drawable) startDrawing();
   }
 
   /** Stops drawing without an area (the text cursor left a tag that has none). */
@@ -340,6 +349,7 @@
   const shownCorners = $derived(shown ? corners(shown) : []);
   /** What is shown: the whole scan while the area is edited, else only the page. */
   const pageOnly = $derived(!editing && shown !== null);
+  $effect(() => { drawable = pageOnly && !!areas; });
   const content = $derived(pageOnly && shown ? { w: shown.w, h: shown.h } : { w: natural.w, h: natural.h });
   /** The page drawn upright: the scan turned back and moved so the area's top-left corner is
    * at the origin (a scan point P lands at R(−angle)(P − corner)). */
@@ -856,13 +866,6 @@
     <button class="plain" class:on={fitMode === "width"} title={t("fit-width")} aria-label={t("fit-width")} onclick={fitWidth}>
       <span class="ic"><Icon name="fitWidth" /></span><span class="label">{t("fit-width")}</span></button>
     <span title={t("scan-view-help", { key: zoomKey })}>{Math.round(view.scale * 100)} %</span>
-    {#if areas && pageOnly}
-      <span class="divider"></span>
-      <button class="plain" class:on={drawing} title={t("image-area-add-help")} aria-label={t("image-area-add")}
-        onclick={() => (drawing ? stopDrawing(null) : startDrawing())}>
-        <span class="ic"><Icon name="addArea" /></span><span class="label">{t("image-area-add")}</span>
-      </button>
-    {/if}
     {#if editing || areaEditable}<span class="divider"></span>{/if}
     {#if editing}
       <button class="primary done" title={t("page-area-done-help")} onclick={finishEditing}>{t("page-area-done")}</button>

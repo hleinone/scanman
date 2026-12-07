@@ -153,6 +153,9 @@
   /** The export dialog is open (Finishing). */
   let exportOpen = $state(false);
   let pageScan = $state<ScanView>();
+  /** Add Image Area is on, and can be (the page is shown with its areas), in each scan view. */
+  let pageDrawing = $state(false), pageDrawable = $state(false);
+  let finishingDrawing = $state(false), finishingDrawable = $state(false);
 
   // MARK: Image areas
 
@@ -800,7 +803,39 @@
 
 </script>
 
-{#snippet label(icon: string, text: string)}<span class="ic">{#if isIconName(icon)}<Icon name={icon} />{:else}{icon}{/if}</span><span class="label">{text}</span>{/snippet}
+<!-- `minor`: shown as its icon a step before the rest, when the bar is short of room. -->
+{#snippet label(icon: string, text: string, minor = false)}<span class="ic" class:minor>{#if isIconName(icon)}<Icon name={icon} />{:else}{icon}{/if}</span><span class="label" class:minor>{text}</span>{/snippet}
+
+{#snippet addAreaButton(drawable: boolean, drawing: boolean, view: () => ScanView | undefined)}
+  <button class:on={drawing} aria-pressed={drawing} disabled={!drawable && !drawing} title={t("image-area-add-help")} aria-label={t("image-area-add")}
+    onclick={() => view()?.toggleDrawing()}>{@render label("addArea", t("image-area-add"), true)}</button>
+{/snippet}
+
+<!-- Read Again and Improve with AI (or Compare with AI and its menu), or the AI's progress. On a
+     page in the document (its section shown), they work on the section, after asking. -->
+{#snippet readingButtons(detail: PageDetail, row: PageRow)}
+  {@const inSection = detail.section !== null}
+  {#if detail.improving !== null || detail.aiWaiting}
+    <span class="ai-progress"><span class="ai-spark">✦</span>
+      {detail.aiWaiting ? t("ai-waiting") : detail.improving ? t("ai-improving", { chars: detail.improving }) : t("ai-improving-start")}</span>
+    <button onclick={() => run(() => api.cancelAi(detail.set, detail.id))}>{t("cancel")}</button>
+  {:else}
+    <div class="group" role="group" aria-label={t("text-reading")}>
+      <button title={t(inSection ? "section-read-again-help" : "page-read-again-help")} aria-label={t("page-read-again")}
+        disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
+        onclick={() => readAgain(row)}>{@render label("again", t("page-read-again"))}</button>
+      {#if !inSection && detail.aiText !== null}
+        <button class="ai" class:on={showAi} aria-pressed={showAi} title={t("ai-compare-help")} aria-label={t("ai-compare")}
+          onclick={() => (compare = !showAi)}><Icon name="sparkle" /> {@render label("compare", t("ai-compare"))}</button>
+        <button class="ai more" title={t("ai-more")} aria-label={t("ai-more")} aria-haspopup="menu"
+          onclick={(e) => aiMenu(detail, e.currentTarget)}><Icon name="chevronDown" /></button>
+      {:else}
+        <button class="ai" title={t(inSection ? "section-improve-help" : "ai-improve-help")} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
+          onclick={() => improve(detail)}><Icon name="sparkle" /> <span class="label">{t("ai-improve")}</span></button>
+      {/if}
+    </div>
+  {/if}
+{/snippet}
 
 {#snippet findButton(editor: () => TextEditor | undefined)}
   <button class="find" title={t("find-help")} aria-label={t("find-and-replace")} onclick={() => editor()?.find()}>
@@ -820,7 +855,7 @@
 
   {#if current}
     <section class="pages" class:file-drop={fileDrop !== null}>
-      <div class="scan-area">
+      <div class="scanner">
         <ScanButton {scanner} onscan={scan} oncancel={() => run(api.cancelScan)}
           onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} onimport={chooseImages} />
       </div>
@@ -901,10 +936,13 @@
                 {#if !marker}<span class="muted status">{t("document-page-not-in")}</span>{/if}
               {/if}
               <div class="spacer"></div>
+              {#if detail && selectedRow && detail.status.kind !== "imageMissing"}
+                {@render addAreaButton(finishingDrawable, finishingDrawing, () => finishingScan)}
+              {/if}
             </div>
             <div class="scan-area">
               {#if detail && selectedRow && detail.status.kind !== "imageMissing"}
-                <ScanView bind:this={finishingScan} src={pageImageUrl(detail.set, detail.id, detail.version)} alt={t("page-image-alt", { number: detail.number })}
+                <ScanView bind:this={finishingScan} bind:drawing={finishingDrawing} bind:drawable={finishingDrawable} src={pageImageUrl(detail.set, detail.id, detail.version)} alt={t("page-image-alt", { number: detail.number })}
                   edges={null} rect={detail.rect} fit={detail.fit} areaEditable={false} onrect={() => {}} onreset={() => {}}
                   areas={detail.areas} {selectedArea} onareaselect={(id) => (selectedArea = id)} onareadraw={areaDrawn}
                   onareachange={(id, quad) => run(() => api.updateFigure(detail!.set, detail!.id, id, quad))}
@@ -974,18 +1012,22 @@
               <strong>{t("page-number", { number: detail.number })}</strong>
               {#if detail.status.kind !== "ok"}<span class="muted status">{statusText(detail.status)}</span>{/if}
               <div class="spacer"></div>
+              {@render addAreaButton(pageDrawable, pageDrawing, () => pageScan)}
+              <span class="sep"></span>
+              {@render readingButtons(detail, selectedRow)}
+              <span class="sep"></span>
               <button class="plain icon" title={t("page-rotate-left")} aria-label={t("page-rotate-left")}
                 disabled={detail.status.kind === "imageMissing"} onclick={() => run(() => api.rotatePage(detail!.set, detail!.id, false))}><Icon name="rotateLeft" /></button>
               <button class="plain icon" title={t("page-rotate-right")} aria-label={t("page-rotate-right")}
                 disabled={detail.status.kind === "imageMissing"} onclick={() => run(() => api.rotatePage(detail!.set, detail!.id, true))}><Icon name="rotateRight" /></button>
               <button disabled={scanner?.status.kind !== "ready"} title={t("page-rescan")} aria-label={t("page-rescan")}
-                onclick={() => rescan(selectedRow!)}>{@render label("rescan", t("page-rescan"))}</button>
+                onclick={() => rescan(selectedRow!)}>{@render label("rescan", t("page-rescan"), true)}</button>
             </div>
             <div class="scan-area">
               {#if detail.status.kind === "imageMissing"}
                 <div class="placeholder"><p class="muted">{t("image-missing-detail")}</p></div>
               {:else}
-                <ScanView bind:this={pageScan} src={pageImageUrl(detail.set, detail.id, detail.version)} alt={t("page-image-alt", { number: detail.number })}
+                <ScanView bind:this={pageScan} bind:drawing={pageDrawing} bind:drawable={pageDrawable} src={pageImageUrl(detail.set, detail.id, detail.version)} alt={t("page-image-alt", { number: detail.number })}
                   edges={detail.edges} rect={detail.rect} fit={detail.fit}
                   areas={detail.areas} {selectedArea} onareaselect={(id) => (selectedArea = id)} onareadraw={areaDrawn}
                   onareachange={(id, quad) => run(() => api.updateFigure(detail!.set, detail!.id, id, quad))}
@@ -1012,19 +1054,6 @@
                       onclick={() => fillGaps(detail!)}>{@render label(`[…] ${gaps.count(detail.section)}`, t("gaps-fill", { count: gaps.count(detail.section) }))}</button>
                   {/if}
                 </div>
-                {#if detail.improving !== null}
-                  <span class="ai-progress"><span class="ai-spark">✦</span>
-                    {detail.improving ? t("ai-improving", { chars: detail.improving }) : t("ai-improving-start")}</span>
-                  <button onclick={() => run(() => api.cancelAi(detail!.set, detail!.id))}>{t("cancel")}</button>
-                {:else}
-                  <div class="group" role="group" aria-label={t("text-reading")}>
-                    <button title={t("section-read-again-help")} aria-label={t("page-read-again")}
-                      disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
-                      onclick={() => readAgain(selectedRow!)}>{@render label("again", t("page-read-again"))}</button>
-                    <button class="ai" title={t("section-improve-help")} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
-                      onclick={() => improve(detail!)}><Icon name="sparkle" /> <span class="label">{t("ai-improve")}</span></button>
-                  </div>
-                {/if}
               </div>
               <div class="text-area">
                 <TextEditor bind:this={sectionEditor} pageKey={`section/${detail.set}/${detail.id}`} text={detail.section} empty={t("section-empty")} readonly />
@@ -1043,26 +1072,6 @@
                     <button title={t("gaps-fill-help")} aria-label={t("gaps-fill", { count: gaps.count(detail.text) })}
                       disabled={detail.status.kind === "imageMissing"}
                       onclick={() => fillGaps(detail!)}>{@render label(`[…] ${gaps.count(detail.text)}`, t("gaps-fill", { count: gaps.count(detail.text) }))}</button>
-                  {/if}
-                </div>
-              {/if}
-              {#if detail.improving !== null || detail.aiWaiting}
-                <span class="ai-progress"><span class="ai-spark">✦</span>
-                  {detail.aiWaiting ? t("ai-waiting") : detail.improving ? t("ai-improving", { chars: detail.improving }) : t("ai-improving-start")}</span>
-                <button onclick={() => run(() => api.cancelAi(detail!.set, detail!.id))}>{t("cancel")}</button>
-              {:else}
-                <div class="group" role="group" aria-label={t("text-reading")}>
-                  <button title={t("page-read-again-help")} aria-label={t("page-read-again")}
-                    disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
-                    onclick={() => readAgain(selectedRow!)}>{@render label("again", t("page-read-again"))}</button>
-                  {#if detail.aiText !== null}
-                    <button class="ai" class:on={showAi} aria-pressed={showAi} title={t("ai-compare-help")} aria-label={t("ai-compare")}
-                      onclick={() => (compare = !showAi)}><Icon name="sparkle" /> {@render label("compare", t("ai-compare"))}</button>
-                    <button class="ai more" title={t("ai-more")} aria-label={t("ai-more")} aria-haspopup="menu"
-                      onclick={(e) => aiMenu(detail!, e.currentTarget)}><Icon name="chevronDown" /></button>
-                  {:else}
-                    <button class="ai" title={t("ai-improve-help")} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
-                      onclick={() => improve(detail!)}><Icon name="sparkle" /> <span class="label">{t("ai-improve")}</span></button>
                   {/if}
                 </div>
               {/if}
@@ -1226,7 +1235,7 @@
   .window { display: grid; grid-template-columns: 230px 180px 1fr; height: 100%; }
   .window:has(> main:nth-child(2)) { grid-template-columns: 230px 1fr; }
   .pages { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--panel); }
-  .scan-area { flex: none; padding: 10px 10px 8px; border-bottom: 1px solid var(--line); }
+  .pages > .scanner { flex: none; padding: 10px 10px 8px; border-bottom: 1px solid var(--line); }
   .pages-header { padding: 10px 10px 4px 14px; font-size: 12px; display: flex; align-items: center; justify-content: space-between; min-height: 22px; }
   .pages.file-drop { box-shadow: inset 0 0 0 2px var(--accent); }
   .pages :global(.list) { flex: 1; min-height: 0; }
@@ -1253,7 +1262,9 @@
   .ic { display: none; }
   .page-bar .optional { flex-shrink: 0; }
   .page-bar:global(.tight) .optional { display: none; }
-  .page-bar:global(.compact) .ic { display: inline; }
+  .page-bar:global(.compact) .ic, .page-bar:global(.brief) .ic.minor { display: inline; }
+  .page-bar:global(.brief) .label.minor { display: none; }
+  .page-bar .sep { width: 1px; height: 18px; background: var(--line); flex: none; }
   .page-bar:global(.compact) .label { display: none; }
   .toolbar:global(.tight) .language > .muted, .toolbar:global(.tight) .hint-inline:not(.warn) { display: none; }
   .toolbar:global(.compact) .label, .toolbar:global(.compact) :global(.status .line) { display: none; }
