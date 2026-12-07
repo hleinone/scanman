@@ -1,7 +1,8 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
-  // Scan Page, the scanner's state, and a split button's menu: Import Images… and the scan
-  // settings (scanner, resolution, colour). The menu opens with no scanner too.
+  // At the top of the pages panel, since it adds pages: the scanner's state over a full-width
+  // Scan Page, a split button whose menu has Import Images… and the scan settings (scanner,
+  // resolution, colour). The menu opens with no scanner too.
   import type { ScannerView } from "./api";
   import { t } from "./i18n";
 
@@ -37,7 +38,7 @@
 </script>
 
 <div class="scan">
-  <div class="status" title={status.kind === "noScanner" ? t("scanner-none-help") : ""}>
+  <div class="status" title={status.kind === "noScanner" ? t("scanner-none-help") : statusLine}>
     {#if status.kind === "looking" || status.kind === "connecting"}<span class="spinner muted"></span>{/if}
     {#if status.kind === "ready"}<span class="ready"></span>{/if}
     {#if status.kind === "noScanner"}<span class="none"></span>{/if}
@@ -95,16 +96,16 @@
 </div>
 
 <style>
-  .scan { position: relative; display: flex; align-items: center; gap: 6px; }
-  .status { display: flex; align-items: center; gap: 6px; color: var(--muted); max-width: 260px; }
-  .line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .status .bar { width: 80px; }
+  .scan { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; color: var(--muted); font-size: 12px; min-width: 0; }
+  .line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .status .bar { flex-basis: 100%; }
   .ready, .none { width: 8px; height: 8px; border-radius: 50%; flex: none; }
   .ready { background: var(--ok); }
   .none { background: var(--neutral); }
   /* The scan button and its menu's chevron, joined. */
-  .split { display: inline-flex; }
-  .split > button:first-child { border-radius: 6px 0 0 6px; }
+  .split { display: flex; }
+  .split > button:first-child { flex: 1; min-width: 0; white-space: normal; line-height: 1.25; border-radius: 6px 0 0 6px; }
   .split > .more { border-radius: 0 6px 6px 0; margin-left: -1px; padding: 4px 6px; display: inline-flex; align-items: center; }
   .split > .more.primary { margin-left: 0; border-left: 1px solid rgba(255, 255, 255, 0.35); }
   .split > .more :global(svg) { display: block; }
@@ -114,7 +115,7 @@
   .keys { color: var(--muted); }
   hr { border: none; border-top: 1px solid var(--line); margin: 0; width: 100%; }
   .cover { position: fixed; inset: 0; z-index: 40; }
-  .popover { position: absolute; right: 0; top: calc(100% + 6px); z-index: 41; width: 280px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2); display: grid; gap: 10px; outline: none; }
+  .popover { position: absolute; left: 0; top: calc(100% + 6px); z-index: 41; width: 280px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; box-shadow: 0 10px 30px var(--shadow); display: grid; gap: 10px; outline: none; }
   .popover > label { display: grid; gap: 4px; }
   fieldset { border: none; margin: 0; padding: 0; display: grid; gap: 4px; }
   legend { padding: 0 0 4px; font-weight: 600; }

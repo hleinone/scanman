@@ -820,6 +820,10 @@
 
   {#if current}
     <section class="pages" class:file-drop={fileDrop !== null}>
+      <div class="scan-area">
+        <ScanButton {scanner} hasPages={current.pages.length > 0} onscan={scan} oncancel={() => run(api.cancelScan)}
+          onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} onimport={chooseImages} />
+      </div>
       <div class="pages-header">
         <span class="muted" title={t("drag-help")}>{t("set-pages", { count: current.pages.length })}</span>
       </div>
@@ -874,10 +878,6 @@
         {:else}
           <button class="ai" title={t("ai-improve-all-help")} aria-label={t("ai-improve-all")} disabled={!aiCounts.need && !aiCounts.done}
             onclick={() => (dialog = { kind: "improveAll", again: false })}><Icon name="sparkle" /> <span class="label">{t("ai-improve-all")}</span></button>
-        {/if}
-        {#if !finishing}
-          <ScanButton {scanner} hasPages={current.pages.length > 0} onscan={scan} oncancel={() => run(api.cancelScan)}
-            onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} onimport={chooseImages} />
         {/if}
       </header>
 
@@ -1226,6 +1226,7 @@
   .window { display: grid; grid-template-columns: 230px 180px 1fr; height: 100%; }
   .window:has(> main:nth-child(2)) { grid-template-columns: 230px 1fr; }
   .pages { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--panel); }
+  .scan-area { padding: 10px 10px 8px; border-bottom: 1px solid var(--line); }
   .pages-header { padding: 10px 10px 4px 14px; font-size: 12px; display: flex; align-items: center; justify-content: space-between; min-height: 22px; }
   .pages.file-drop { box-shadow: inset 0 0 0 2px var(--accent); }
   .pages :global(.list) { flex: 1; min-height: 0; }
