@@ -21,8 +21,9 @@ pub struct Library {
     bin: Arc<dyn Bin>,
 }
 
-/// The library's folder name until 1.0: kept apart from the Swift version's `Scanman`.
-pub const LIBRARY_FOLDER: &str = "Scanman 2";
+/// The library's folder name: the Swift version's too. Its sets there have manifests without
+/// a format version, which aren't read: they're left untouched and not listed.
+pub const LIBRARY_FOLDER: &str = "Scanman";
 
 impl Library {
     /// Opens the library in `root`, making the folder if needed.
@@ -230,6 +231,24 @@ mod tests {
         assert_eq!(library.unreadable().len(), 1);
         assert_eq!(library.unreadable()[0].0, "Rikki");
         assert_eq!(fs::read_to_string(library.root().join("Rikki/scanman.json")).unwrap(), "{ ei jsonia", "untouched");
+    }
+
+    #[test]
+    fn the_swift_versions_sets_are_left_alone() {
+        let (_dir, mut library) = library();
+        let old = library.root().join("Kirjeet");
+        fs::create_dir_all(old.join("pages")).unwrap();
+        let manifest =
+            r#"{"version":1,"name":"Kirjeet","createdAt":"2026-11-01T10:00:00Z","ocrLanguage":"fi-FI","pages":[]}"#;
+        fs::write(old.join("scanman.json"), manifest).unwrap();
+        library.reload().unwrap();
+        assert!(library.sets().is_empty(), "not listed");
+        let new = library.create_set("Kirjeet", TextLanguage::default(), "U").unwrap().folder().to_owned();
+        assert_eq!(new.file_name().unwrap(), "Kirjeet 2", "its folder isn't reused");
+        assert!(library.rename_set(&new, "Kirjeet").is_err(), "nor renamed into");
+        library.reload().unwrap();
+        assert_eq!(fs::read_to_string(old.join("scanman.json")).unwrap(), manifest, "untouched");
+        assert_eq!(fs::read_dir(&old).unwrap().count(), 2);
     }
 
     #[test]

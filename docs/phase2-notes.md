@@ -122,8 +122,9 @@ Decisions made while building Phase 2, and what was left for later. The plan
 
 - **Name and place**: product "Scanman", bundle id `me.hleinone.Scanman` (the Swift
   version's, since 0.4.0 replaces it; until 2026-12-08 it was "Scanman 2" with an id of its
-  own), library `~/Documents/Scanman 2`, so it never touches the Swift version's
-  `~/Documents/Scanman` library (plan risk 8). `SCANMAN_LIBRARY` points it elsewhere, and
+  own), library `~/Documents/Scanman` (`~/Documents/Scanman 2` until 2026-12-08). The Swift
+  version's sets there have manifests without a format version: they're refused, left
+  untouched and not listed (plan risk 8). `SCANMAN_LIBRARY` points it elsewhere, and
   `SCANMAN_FAKE_SCANNER=1` uses the fake scanner.
 - `src-tauri` is a thin adapter: one async command per `App` method, so none runs on
   the main thread that ImageCaptureCore needs. It forwards every `Event` to the webview as

@@ -28,8 +28,8 @@ Apple. Update with `brew upgrade --cask scanman`.
 ## Features
 
 - **Documents**: each document is a folder of its own in the library,
-  `~/Documents/Scanman 2`, with its scanned pages and their texts. (The Swift versions'
-  library, `~/Documents/Scanman`, isn't read.)
+  `~/Documents/Scanman`, with its scanned pages and their texts. Documents made by the Swift
+  versions (before 0.4.0) in the same folder aren't listed; their files are left as they are.
 - **Add pages**: scan a page from the flatbed (150, 300 or 600 dpi, grayscale or color), or
   import image files (also by dragging them onto the page list). New pages go to the end.
 - **Page check**: each page is checked when it's read. Scanman warns when text runs into an
@@ -72,7 +72,7 @@ AI assist, the page image or document text sent to Anthropic's API with your own
 ## How it's kept on disk
 
 ```
-~/Documents/Scanman 2/
+~/Documents/Scanman/
   Letters 1950/
     scanman.json    the pages in order, their check results, texts and image areas, the
                     document text and its details

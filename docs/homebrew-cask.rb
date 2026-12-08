@@ -23,7 +23,7 @@ cask "scanman" do
 
   uninstall quit: "me.hleinone.Scanman"
 
-  # The documents in ~/Documents/Scanman 2 are the user's and stay. The Claude API key, if one
+  # The documents in ~/Documents/Scanman are the user's and stay. The Claude API key, if one
   # was saved, stays in the login keychain (service "Scanman", account "anthropic-api-key").
   zap trash: [
     "~/Library/Application Support/me.hleinone.Scanman",
