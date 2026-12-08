@@ -5,26 +5,21 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const root = new URL("../../", import.meta.url);
-const metadata = JSON.parse(execFileSync("cargo",
-  ["metadata", "--format-version", "1", "--filter-platform", "aarch64-apple-darwin"],
-  { cwd: root, maxBuffer: 64 * 1024 * 1024 }).toString());
-
-const byId = new Map(metadata.packages.map((p) => [p.id, p]));
-const nodes = new Map(metadata.resolve.nodes.map((n) => [n.id, n]));
-const start = metadata.packages.find((p) => p.name === "scanman-tauri").id;
-// What the application links: normal dependencies only, from the window's crate down.
-const seen = new Set([start]);
-const queue = [start];
-while (queue.length) {
-  for (const dep of nodes.get(queue.shift()).deps) {
-    if (!dep.dep_kinds.some((k) => k.kind === null) || seen.has(dep.pkg)) continue;
-    seen.add(dep.pkg);
-    queue.push(dep.pkg);
-  }
+// What the application links, as built for macOS: the window's crate and its normal
+// dependencies, with the features they get there. (`cargo metadata` would merge in the
+// features that the other crates' tests turn on, and list crates the application doesn't hold.)
+const tree = execFileSync("cargo",
+  ["tree", "-p", "scanman-tauri", "-e", "normal", "--target", "aarch64-apple-darwin",
+    "--prefix", "none", "--no-dedupe", "-f", "{p}|{l}"],
+  { cwd: root, maxBuffer: 64 * 1024 * 1024 }).toString();
+const seen = new Map();
+for (const line of tree.split("\n")) {
+  const match = /^(\S+) v(\S+)[^|]*\|(.*)$/.exec(line);
+  if (!match || match[1].startsWith("scanman-")) continue;
+  const [, name, version, license] = match;
+  seen.set(`${name}@${version}`, { name, version, license: license.trim() || "see its licence file" });
 }
-const crates = [...seen].map((id) => byId.get(id))
-  .filter((p) => !p.name.startsWith("scanman-"))
-  .map((p) => ({ name: p.name, version: p.version, license: p.license ?? (p.license_file ? "see its licence file" : "unknown") }))
+const crates = [...seen.values()]
   .sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
 
 // The web page: the production packages, and Svelte, whose runtime is built into it.
