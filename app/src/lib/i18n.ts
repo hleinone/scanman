@@ -5,6 +5,7 @@ import { FluentBundle, FluentResource, type FluentVariable } from "@fluent/bundl
 import en from "../../../locales/en.ftl?raw";
 import fi from "../../../locales/fi.ftl?raw";
 import { ui } from "./uiLanguage.svelte";
+import { shortcut } from "./shortcuts";
 
 const sources: Record<string, string> = { en, fi };
 
@@ -90,5 +91,5 @@ export function megabytes(bytes: number): string {
 
 /** An error from the Rust side in the UI's language (its detail may pick the wording). */
 export function errorMessage(e: { code: string; detail: string }): string {
-  return t(`error-${e.code.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())}`, { detail: e.detail });
+  return t(`error-${e.code.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())}`, { detail: e.detail, settings: shortcut("Mod+,") });
 }

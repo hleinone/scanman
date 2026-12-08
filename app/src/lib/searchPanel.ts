@@ -11,6 +11,7 @@ import { EditorView, type Panel, type ViewUpdate } from "@codemirror/view";
 import { iconElement, type IconName } from "./icons";
 import { packed } from "./packed";
 import { searched } from "./brokenWords";
+import { modHeld, shortcut } from "./shortcuts";
 
 /** The query typed for each one sent (`searched`), to show it back as typed. */
 const typedOf = new WeakMap<SearchQuery, SearchQuery>();
@@ -50,12 +51,12 @@ export function searchPanel(view: EditorView): Panel {
     return b;
   };
 
-  // The options: toggles inside the Find field, ⌥⌘C, ⌥⌘W and ⌥⌘R as in VS Code.
+  // The options: toggles inside the Find field, ⌥⌘C, ⌥⌘W and ⌥⌘R as in VS Code (Ctrl+Alt elsewhere).
   const options = { caseSensitive: false, wholeWord: false, regexp: false };
   type Option = keyof typeof options;
   const toggle = (option: Option, label: Node | string, name: string, key: string) => {
     const b = button(label, () => { options[option] = !options[option]; commit(); field.focus(); },
-      { class: "sc-toggle", title: `${name} (⌥⌘${key})`, "aria-label": name, "aria-pressed": "false" });
+      { class: "sc-toggle", title: `${name} (${shortcut(`Mod+Alt+${key}`)})`, "aria-label": name, "aria-pressed": "false" });
     return { option, b, code: `Key${key}` };
   };
   const toggles = [
@@ -150,7 +151,7 @@ export function searchPanel(view: EditorView): Panel {
   );
   dom.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { e.preventDefault(); close(); return; }
-    const t = e.metaKey && e.altKey && !e.shiftKey && !e.ctrlKey ? toggles.find((x) => x.code === e.code) : undefined;
+    const t = modHeld(e) && e.altKey && !e.shiftKey && !(e.metaKey && e.ctrlKey) ? toggles.find((x) => x.code === e.code) : undefined;
     if (t) { e.preventDefault(); options[t.option] = !options[t.option]; commit(); }
   });
 

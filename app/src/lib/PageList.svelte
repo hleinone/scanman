@@ -6,6 +6,7 @@
   import type { PageRow, SetId } from "./api";
   import { thumbnailUrl } from "./api";
   import { t } from "./i18n";
+  import { shortcut } from "./shortcuts";
   import { statusText } from "./issues";
   import StatusIcon from "./StatusIcon.svelte";
   import Icon from "./Icon.svelte";
@@ -120,7 +121,7 @@
   {#each pages as page, i (page.id)}
     {#if dropAt === i}<div class="drop"></div>{/if}
     {#if i > 0}
-      <div class="joint" class:on={page.continues} title={page.continues ? t("page-continues-help", { number: page.number }) : undefined}
+      <div class="joint" class:on={page.continues} title={page.continues ? t("page-continues-help", { number: page.number, join: shortcut("Mod+J"), keep: shortcut("Mod+Shift+J") }) : undefined}
         aria-label={page.continues ? t("page-continues", { number: page.number }) : undefined} role={page.continues ? "img" : undefined}></div>
     {/if}
     <!-- svelte-ignore a11y_click_events_have_key_events (the list handles the keys) -->

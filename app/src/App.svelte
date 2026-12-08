@@ -12,6 +12,7 @@
     type PageRow, type Quad, type AreaAction, type ReadingView, type ScanPlace, type ScannerView, type SetId, type SetRow, type SetView, type TextAction,
   } from "./lib/api";
   import { errorMessage, languageName, locale, megabytes, t, tip } from "./lib/i18n";
+  import { modHeld, shortcut } from "./lib/shortcuts";
   import { statusText } from "./lib/issues";
   import { holdPointer, releasePointer } from "./lib/dragging";
   import Dialog from "./lib/Dialog.svelte";
@@ -248,7 +249,7 @@
   const breakToggle: BreakToggle = {
     words: (continues, set) => ({
       label: t(continues ? "break-continues" : "break-breaks"),
-      help: t(continues ? "break-continues-help" : "break-breaks-help") + "\n" + t(set ? "break-set-help" : "break-guessed-help"),
+      help: t(continues ? "break-continues-help" : "break-breaks-help") + "\n" + (set ? t("break-set-help", { keys: shortcut("Mod+Z") }) : t("break-guessed-help")),
     }),
     toggle: (page, continues) => {
       const d = doc;
@@ -702,9 +703,9 @@
       items: [
         { label: t("page-rescan"), action: () => rescan(page), disabled: many || scanner?.status.kind !== "ready",
           hint: many ? t("page-menu-one-page") : scanner?.status.kind !== "ready" ? t("page-rescan-no-scanner") : t("page-rescan-help") },
-        { label: t("page-join"), keys: "⌘J", action: () => setBreaksOfSelected(true), disabled: !breaks, separator: true,
+        { label: t("page-join"), keys: shortcut("Mod+J"), action: () => setBreaksOfSelected(true), disabled: !breaks, separator: true,
           hint: breaks ? t(many ? "page-join-help-many" : "page-join-help") : t("page-join-none") },
-        { label: t("page-keep-breaks"), keys: "⇧⌘J", action: () => setBreaksOfSelected(false), disabled: !breaks,
+        { label: t("page-keep-breaks"), keys: shortcut("Mod+Shift+J"), action: () => setBreaksOfSelected(false), disabled: !breaks,
           hint: breaks ? t(many ? "page-keep-breaks-help-many" : "page-keep-breaks-help") : t("page-join-none") },
         { label: t("page-move-first"), action: () => run(() => api.movePages(set, indices(), 0)), separator: true },
         { label: t("page-move-last"), action: () => run(() => api.movePages(set, indices(), last)) },
@@ -845,16 +846,16 @@
   function key(e: KeyboardEvent) {
     focusChanged++;
     const target = e.target instanceof Element ? e.target : null;
-    if (e.metaKey && e.key.toLowerCase() === "z" && !e.defaultPrevented && !isField(target) && !editorOf(target) && !covered()) {
+    if (modHeld(e) && e.key.toLowerCase() === "z" && !e.defaultPrevented && !isField(target) && !editorOf(target) && !covered()) {
       // Outside the texts: the application's last change.
       e.preventDefault();
       keyAppUndo(e.shiftKey);
       return;
     }
     if (dialog || menu || settingsOpen || aboutOpen || manager || filling) return;
-    if (e.metaKey && e.shiftKey && e.key.toLowerCase() === "s") { e.preventDefault(); scan(); }
-    if (e.metaKey && e.shiftKey && e.key.toLowerCase() === "i" && current) { e.preventDefault(); void chooseImages(); }
-    if (e.metaKey && !e.altKey && e.key.toLowerCase() === "j" && current) { e.preventDefault(); setBreaksOfSelected(!e.shiftKey); }
+    if (modHeld(e) && e.shiftKey && e.key.toLowerCase() === "s") { e.preventDefault(); scan(); }
+    if (modHeld(e) && e.shiftKey && e.key.toLowerCase() === "i" && current) { e.preventDefault(); void chooseImages(); }
+    if (modHeld(e) && !e.altKey && e.key.toLowerCase() === "j" && current) { e.preventDefault(); setBreaksOfSelected(!e.shiftKey); }
     const inList = (e.target as HTMLElement | null)?.closest?.(".pages");
     if (inList && (e.key === "Backspace" || e.key === "Delete") && selectedRow) {
       e.preventDefault();
@@ -905,7 +906,7 @@
   {#if detail.improving !== null}
     <span class="ai-progress"><span class="ai-spark"><Icon name="scanTextAi" /></span>
       {detail.improving ? t("ai-improving", { chars: detail.improving }) : t("ai-improving-start")}</span>
-    <button title={tip(t("cancel"), undefined, t("ai-cancel-help"))} onclick={() => run(() => api.cancelAi(detail.set, detail.id))}>{t("cancel")}</button>
+    <button title={tip(t("ai-cancel"), undefined, t("ai-cancel-help"))} onclick={() => run(() => api.cancelAi(detail.set, detail.id))}>{t("ai-cancel")}</button>
   {:else}
     <div class="group" role="group" aria-label={t("text-reading")}>
       <button class="packs" title={tip(t("page-read-again"), undefined, t("page-read-again-help"))} aria-label={t("page-read-again")}
@@ -918,7 +919,7 @@
 {/snippet}
 
 {#snippet findButton(editor: () => TextEditor | undefined)}
-  <button class="icon-button" title={tip(t("find-and-replace"), "⌘F", t("find-help"))} aria-label={t("find-and-replace")} onclick={() => editor()?.find()}>
+  <button class="icon-button" title={tip(t("find-and-replace"), shortcut("Mod+F"), t("find-help", { next: shortcut("Mod+G"), previous: shortcut("Mod+Shift+G") }))} aria-label={t("find-and-replace")} onclick={() => editor()?.find()}>
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
       <circle cx="6.5" cy="6.5" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6" />
       <path d="M10 10l4.4 4.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
@@ -942,8 +943,8 @@
           onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} onimport={chooseImages} />
         <button class="icon-button" aria-pressed={joined} disabled={!selectedBreaks.length}
           aria-label={t("page-join")} onclick={() => setBreaksOfSelected(!joined)}
-          title={tip(t("page-join"), "⌘J", !selectedBreaks.length ? t("page-join-none")
-            : joined ? `${t("page-joined")}\n${t("page-keep-breaks")} (⇧⌘J)`
+          title={tip(t("page-join"), shortcut("Mod+J"), !selectedBreaks.length ? t("page-join-none")
+            : joined ? `${t("page-joined")}\n${t("page-keep-breaks")} (${shortcut("Mod+Shift+J")})`
             : t(extra.length ? "page-join-help-many" : "page-join-help"))}><Icon name="link" /></button>
       </div>
       <div class="muted count" title={t("drag-help")}>{t("set-pages", { count: current.pages.length })}</div>
@@ -1148,10 +1149,10 @@
     detail={t(one ? "page-remove-detail" : "page-remove-many-detail")} confirm={t("remove")}
     confirmKind="danger" onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
 {:else if dialog?.kind === "improve"}
-  <Dialog title={t("ai-improve-title", { number: dialog.page.number })} detail={t("ai-improve-detail")} confirm={t("ai-send")}
+  <Dialog title={t("ai-improve-title", { number: dialog.page.number })} detail={t("ai-improve-detail")} confirm={t("replace")}
     onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
 {:else if dialog?.kind === "readAgain"}
-  <Dialog title={t("page-read-again-title", { number: dialog.page.number })} detail={t("page-read-again-detail")} confirm={t("ai-replace")}
+  <Dialog title={t("page-read-again-title", { number: dialog.page.number })} detail={t("page-read-again-detail")} confirm={t("replace")}
     onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
 {:else if dialog?.kind === "rescan"}
   <Dialog title={t("page-rescan-title", { number: dialog.page.number })} detail={t("page-rescan-detail")} confirm={t("rescan")}

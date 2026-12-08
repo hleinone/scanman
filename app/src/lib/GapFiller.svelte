@@ -7,6 +7,7 @@
   import { api, thumbnailUrl, type GapLocation, type PageDetail } from "./api";
   import * as gaps from "./gaps";
   import { t } from "./i18n";
+  import { shortcut } from "./shortcuts";
   import { wheelAction, zoomKey } from "./wheel";
 
   let { page, text, ondone, oncancel }: {
@@ -209,7 +210,7 @@
       <button disabled={!nextGap} onclick={next}>{t("gaps-next")} <Icon name="chevronRight" /></button>
       <span class="grow"></span>
       <button onclick={oncancel}>{t("cancel")}</button>
-      <button class="primary" title={t("gaps-done-help")} onclick={() => ondone(joined)}>{t("gaps-done")}</button>
+      <button class="primary" title={t("gaps-done-help", { keys: shortcut("Mod+S") })} onclick={() => ondone(joined)}>{t("gaps-done")}</button>
     </div>
   </div>
 </div>

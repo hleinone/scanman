@@ -6,6 +6,7 @@
   // the scanner works, the icon gives way to its progress, a ring, and Cancel.
   import type { ScannerView } from "./api";
   import { t, tip } from "./i18n";
+  import { shortcut } from "./shortcuts";
 
   let {
     scanner,
@@ -73,7 +74,7 @@
   <button class="icon-button" title={tip(t("scan-cancel"), undefined, t("scan-cancel-help"))} aria-label={t("scan-cancel")} onclick={oncancel}><Icon name="x" /></button>
 {:else}
   <button bind:this={button} class={label ? "primary add" : "icon-button"} aria-label={label ?? t("add-page")}
-    title={tip(label ?? t("add-page"), undefined, t("add-page-help"))}
+    title={tip(label ?? t("add-page"), undefined, t("add-page-help", { scan: shortcut("Mod+Shift+S"), import: shortcut("Mod+Shift+I") }))}
     aria-haspopup="dialog" aria-expanded={open} onclick={() => (open = !open)}><Icon name="filePlus" />{#if label}<span>{label}</span>{/if}</button>
 {/if}
 {#if open && !busy}
@@ -88,10 +89,10 @@
           {#if status.kind === "ready"}<span class="dot ready"></span>{/if}
           {#if status.kind === "noScanner"}<span class="dot none"></span>{/if}
           <span class="line">{statusLine}</span></span></span>
-      <span class="keys">⇧⌘S</span>
+      <span class="keys">{shortcut("Mod+Shift+S")}</span>
     </button>
-    <button class="item" title={t("import-images-help")} onclick={() => choose(onimport)}>
-      <span>{t("import-images")}</span><span class="keys">⇧⌘I</span>
+    <button class="item" title={t("import-images-help", { keys: shortcut("Mod+Shift+I") })} onclick={() => choose(onimport)}>
+      <span>{t("import-images")}</span><span class="keys">{shortcut("Mod+Shift+I")}</span>
     </button>
     {#if scanner}
       <hr />
