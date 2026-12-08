@@ -24,8 +24,9 @@ pub struct OcrLanguage {
     pub lingua: Language,
 }
 
-/// Latin-script languages only for now: the bundled detection model reads Latin script, and
-/// these are the ones `lingua` is built with.
+/// Every Latin-script language that both `tessdata_best` and `lingua` have (the bundled
+/// detection model reads Latin script only); `lingua` is built with these. Filipino is
+/// Tesseract's `fil` with lingua's Tagalog.
 pub const LANGUAGES: &[OcrLanguage] = &[
     lang("en", "eng", "8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba", 15400601, Language::English),
     lang("fi", "fin", "96745dd0900fe997541516863d859616df6120430db546424feae72923828423", 14369979, Language::Finnish),
@@ -46,6 +47,69 @@ pub const LANGUAGES: &[OcrLanguage] = &[
         Language::Portuguese,
     ),
     lang("pl", "pol", "e80cc4cefbdface06e9223f43f089556b9dcf104020fbc0a200f6863c57d4405", 11978867, Language::Polish),
+    lang(
+        "af",
+        "afr",
+        "6f80b369205a51298a2113c662585d52dfc81bb9331c21845538cec959ebe09a",
+        12800552,
+        Language::Afrikaans,
+    ),
+    lang("sq", "sqi", "42fa3ff84e1684b8989423d53c9f7d4fb8adaa65a54a3d87f9d259228d01226c", 4631498, Language::Albanian),
+    lang(
+        "az",
+        "aze",
+        "6f183760f210177cf8c8eb6bf4821a8e488a4137ad06549ae483266c7cfd455f",
+        6281404,
+        Language::Azerbaijani,
+    ),
+    lang("eu", "eus", "cd2d5452b6cc704924e5a0a31667dc5cb9f16d4e5cf7cb0629af3781086af7dd", 7933869, Language::Basque),
+    lang("bs", "bos", "009b938969013ce99793a8c90fa06ff2e5ce3fde8036d2790dc2e782829c06eb", 5264248, Language::Bosnian),
+    lang("ca", "cat", "dbddfce4cc65e5b127566d85243fe4422ef321f028b74ccf8db5c253f227a61a", 3802329, Language::Catalan),
+    lang("hr", "hrv", "a46566f0a1442502028bc0c35f043bc1780cc80e8567ec1b1df13d685c47215e", 11195424, Language::Croatian),
+    lang("cs", "ces", "d821773116d3c4e0360ea750066436c60ae45af02c39da3a840a543d761b3f41", 10918912, Language::Czech),
+    lang("eo", "epo", "43b6b859a59e26b5787962e100fdd16999b2af918f10ca62bcc3f7d2f9744365", 7402169, Language::Esperanto),
+    lang(
+        "hu",
+        "hun",
+        "08786ad5fe25d502d1cfcdf606ba215f320409a1630109582fa1a38d93b3e32d",
+        12350405,
+        Language::Hungarian,
+    ),
+    lang("is", "isl", "b4bf195ce73fa9098ccdf7b8b25ffb7cfb1395346bb3fa1355c40d4bc9e6792a", 9486436, Language::Icelandic),
+    lang(
+        "id",
+        "ind",
+        "1f6596041ffb4cd5094e5f98764db43cfde04edb8f02b988f90ebc1353ac73b8",
+        8253606,
+        Language::Indonesian,
+    ),
+    lang("ga", "gle", "f8e198fb8243be9b167fe49c90794bf5ed3c239e67a79de5e22306e43b0aaa55", 3942458, Language::Irish),
+    lang("la", "lat", "60054dd32ac03ebd9b4f87d0665bd491a7ffe0d3ee99ceb91aefaf348b65e94f", 9705145, Language::Latin),
+    lang("lv", "lav", "fc5b602bc21987e09468f9ec5baaef1d1a29e26eb334545531294a0af9407c69", 5623473, Language::Latvian),
+    lang(
+        "lt",
+        "lit",
+        "7d47a118f60509408e1dae2dd967d7c553a770e57390fedf8e7af07a192fefe3",
+        10252680,
+        Language::Lithuanian,
+    ),
+    lang("ms", "msa", "2fa693701d2fb3685cf3e0a64bc1bfb97d66a50f93c07b2ebc0ff360ea62621f", 8230552, Language::Malay),
+    lang("mi", "mri", "67d322dcc41ca59929236c85393c6ecc644c29feda149fbe2b95adcb4a1b0494", 3610177, Language::Maori),
+    lang("ro", "ron", "93588d7e59a28fad7920db07767345438ee5eeefa3c5f20541dfb9ad083a6d2e", 9595755, Language::Romanian),
+    lang("sk", "slk", "3553e335f64408412c8741fec19e443b5fda81d88abe59aa1401cba4e8825bed", 11542252, Language::Slovak),
+    lang("sl", "slv", "199c39cc570812db5011ad7e8552c04b0784413043a8e4561d85c8ac364fba5c", 5879151, Language::Slovene),
+    lang("sw", "swa", "102ebfc90724b4aebfab5bad0447ab124b7e2e82877b24895b31b0009e6fd0e0", 4914855, Language::Swahili),
+    lang("fil", "fil", "04a7d20dcd2e1869375cbf47b59d8ed4ceea98c7f01706269eced3945b763647", 8978743, Language::Tagalog),
+    lang("tr", "tur", "e0c3338dc17503dc7d335a507c9ae01b2b46cfd07561171e1e1ac55d85e8e438", 7456265, Language::Turkish),
+    lang(
+        "vi",
+        "vie",
+        "b6b49293d95d0b6dbd8780174627e82c75be957b6f4ed9862155540d6b00bb45",
+        12435550,
+        Language::Vietnamese,
+    ),
+    lang("cy", "cym", "4f45069e33ef9719dab3417dfbcb9cebb87078bf95a614dcc038cf9d7ae1b580", 8750784, Language::Welsh),
+    lang("yo", "yor", "3380579148d53533f0ad740b825248959067f83c3b1903c49d11652054339295", 3736121, Language::Yoruba),
 ];
 
 /// The version of lingua's language model crates the detection data comes from.
@@ -160,6 +224,168 @@ const DETECTION: &[DetectionData] = &[
         sha256: "77c965c5b11d6e1e619a98e393d16f73a0754cb05b5b067b537fd25e9b74bec0",
         size: 3552321,
     },
+    DetectionData {
+        lingua: Language::Afrikaans,
+        name: "afrikaans",
+        sha256: "2810a47263f58358fa22acc425b330a334382f33fcee8f205be672a7ec6d8d4a",
+        size: 1727693,
+    },
+    DetectionData {
+        lingua: Language::Albanian,
+        name: "albanian",
+        sha256: "81be672350a5a37c9aae935dd8520295289cc02d098929484b963b60fb42e174",
+        size: 2446767,
+    },
+    DetectionData {
+        lingua: Language::Azerbaijani,
+        name: "azerbaijani",
+        sha256: "3fdcc775ff75bcc6de0ea5330f65e62644622e29c980a72b437780ba57bba838",
+        size: 3073535,
+    },
+    DetectionData {
+        lingua: Language::Basque,
+        name: "basque",
+        sha256: "5cbea869a4556800f2798c61559fd2e87fd65d7698ce27ad6fba5b1d9ec1fbe9",
+        size: 1335307,
+    },
+    DetectionData {
+        lingua: Language::Bosnian,
+        name: "bosnian",
+        sha256: "04f540ed0441bcdbb0b36c43f306bc2b0892921ceb95e865fe0b8b0c39bb82c4",
+        size: 1914390,
+    },
+    DetectionData {
+        lingua: Language::Catalan,
+        name: "catalan",
+        sha256: "7366ac180de87eb19f32063b8eed1db270ab333f7a450d96250e53b14b0a750f",
+        size: 2187366,
+    },
+    DetectionData {
+        lingua: Language::Croatian,
+        name: "croatian",
+        sha256: "d86b1346b98397e7cf87e8f3fe544fce6514918e6bde253a014eea7ca03c31d8",
+        size: 3389508,
+    },
+    DetectionData {
+        lingua: Language::Czech,
+        name: "czech",
+        sha256: "348f06e4f90e1c2bc597ea3caf52abb9d3dd09ba227fa7cf4f2dc723a9810e98",
+        size: 5256761,
+    },
+    DetectionData {
+        lingua: Language::Esperanto,
+        name: "esperanto",
+        sha256: "13d2a7ae84bfa3ed2a05815ca4a81d34cee7da1a77e830ab933c4debc21d6532",
+        size: 2843837,
+    },
+    DetectionData {
+        lingua: Language::Hungarian,
+        name: "hungarian",
+        sha256: "0d7072b2cdf43438214e82b53c51ad85a16d657e5c07a5a77bef78a4cd39423c",
+        size: 6232488,
+    },
+    DetectionData {
+        lingua: Language::Icelandic,
+        name: "icelandic",
+        sha256: "341fa17414af93a6ccf33c6efda9e65d1476a18785b075a16d53f66c9e19379d",
+        size: 3592083,
+    },
+    DetectionData {
+        lingua: Language::Indonesian,
+        name: "indonesian",
+        sha256: "fe1f2e05145c3fb4172c01c4563f729938c85f77742948444523dfcda2c3e80d",
+        size: 2079520,
+    },
+    DetectionData {
+        lingua: Language::Irish,
+        name: "irish",
+        sha256: "5099708a7fc7081e4171dbc0905691e5e02639d8899558a105720f28522261db",
+        size: 1513101,
+    },
+    DetectionData {
+        lingua: Language::Latin,
+        name: "latin",
+        sha256: "757c1330e893bc532559397d976656a7bb0a42f391f7c946727ffb43a3761e46",
+        size: 1442197,
+    },
+    DetectionData {
+        lingua: Language::Latvian,
+        name: "latvian",
+        sha256: "f1b2f30766e9e1ce10d960ce3eb2da6514fd0ee18c8d617a566b03126140e656",
+        size: 3838919,
+    },
+    DetectionData {
+        lingua: Language::Lithuanian,
+        name: "lithuanian",
+        sha256: "4e4a2a1994e48841c1d2d63099fbd68476615bf0d833fa14a3654f7043e38fc7",
+        size: 3972760,
+    },
+    DetectionData {
+        lingua: Language::Malay,
+        name: "malay",
+        sha256: "10936b2ac22076f9dbb968c71aacbf16c71ed36a92da10f077850d7ec5ded341",
+        size: 1221221,
+    },
+    DetectionData {
+        lingua: Language::Maori,
+        name: "maori",
+        sha256: "d5bbc1e34392b0081209eec7d6b201a062612717c0670dad451066d9026261da",
+        size: 611631,
+    },
+    DetectionData {
+        lingua: Language::Romanian,
+        name: "romanian",
+        sha256: "1051aa082754acfc52110456e29fbbf6d2c648da9a4753a861c34f19325cfab8",
+        size: 3092594,
+    },
+    DetectionData {
+        lingua: Language::Slovak,
+        name: "slovak",
+        sha256: "529a596f3d90b2051b3ead90e864f6ad9e14b43716c3f252268e9e6e43ab28de",
+        size: 4487233,
+    },
+    DetectionData {
+        lingua: Language::Slovene,
+        name: "slovene",
+        sha256: "db52978574611533d873b727281d1c1d0ab2b031331654c1729723b682bc76a1",
+        size: 3102006,
+    },
+    DetectionData {
+        lingua: Language::Swahili,
+        name: "swahili",
+        sha256: "218763c238936496b53d88535e1a4db1eda30c278af682f02d6b836edb08162a",
+        size: 425822,
+    },
+    DetectionData {
+        lingua: Language::Tagalog,
+        name: "tagalog",
+        sha256: "fe7e48a2d97dc20ebe3618c794d45c363299e4930cc2ff2fd21b174130d75e8d",
+        size: 1185935,
+    },
+    DetectionData {
+        lingua: Language::Turkish,
+        name: "turkish",
+        sha256: "2a2ab6b46c596ebd7f58e0db7a3d732c42a2fa48b77094a0737e920a5c47dca0",
+        size: 3324609,
+    },
+    DetectionData {
+        lingua: Language::Vietnamese,
+        name: "vietnamese",
+        sha256: "45ef9a92dce65c6e9fea7f2343e51de8b5b9cd764fa8ae3592c4ba3edd992d4a",
+        size: 1326125,
+    },
+    DetectionData {
+        lingua: Language::Welsh,
+        name: "welsh",
+        sha256: "1057abcd15da2c81baafe25cefa148b5b56d382d645af749084987e1a6d576e2",
+        size: 1366597,
+    },
+    DetectionData {
+        lingua: Language::Yoruba,
+        name: "yoruba",
+        sha256: "6da42216997d892ce8822eae591084555469e1d32e44fe6e181996fb200492d3",
+        size: 541933,
+    },
 ];
 
 const fn lang(tag: &'static str, code: &'static str, sha256: &'static str, size: u64, lingua: Language) -> OcrLanguage {
@@ -191,11 +417,12 @@ impl OcrLanguage {
 }
 
 /// The language for a set's text language, by its primary subtag (`fi-FI` reads as `fi`;
-/// Norwegian Bokmål and Nynorsk share Tesseract's `nor`). `None` for `und` and for
-/// languages not offered.
+/// Norwegian Bokmål and Nynorsk share Tesseract's `nor`; Tagalog reads as Filipino). `None`
+/// for `und` and for languages not offered.
 pub fn for_text_language(language: &TextLanguage) -> Option<&'static OcrLanguage> {
     let primary = match language.primary() {
         "nb" | "nn" => "no",
+        "tl" => "fil",
         other => other,
     };
     LANGUAGES.iter().find(|l| l.tag == primary)
@@ -224,6 +451,9 @@ mod tests {
         assert_eq!(for_text_language(&tag("en-GB")).unwrap().code, "eng");
         assert_eq!(for_text_language(&tag("nb")).unwrap().code, "nor");
         assert_eq!(for_text_language(&tag("nn-NO")).unwrap().code, "nor");
+        assert_eq!(for_text_language(&tag("cs")).unwrap().code, "ces");
+        assert_eq!(for_text_language(&tag("tl")).unwrap().code, "fil");
+        assert_eq!(for_text_language(&tag("fil-PH")).unwrap().code, "fil");
         assert!(for_text_language(&tag("und")).is_none());
         assert!(for_text_language(&tag("ja")).is_none());
         assert_eq!(for_code("fin").unwrap().text_language(), tag("fi"));
@@ -243,7 +473,7 @@ mod tests {
         for l in LANGUAGES {
             let d = l.detection();
             assert_eq!(d.sha256.len(), 64, "{}", d.name);
-            assert!(d.size > 1_000_000, "{}", d.name);
+            assert!(d.size > 100_000, "{}", d.name);
         }
         let fi = for_code("fin").unwrap().detection();
         assert_eq!(

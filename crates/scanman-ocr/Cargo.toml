@@ -15,6 +15,10 @@ tesseract-rs = "0.6.1"
 lingua = { path = "../../vendor/lingua", default-features = false, features = [
     "english", "finnish", "swedish", "german", "french", "spanish", "italian", "dutch",
     "danish", "bokmal", "estonian", "portuguese", "polish",
+    "afrikaans", "albanian", "azerbaijani", "basque", "bosnian", "catalan", "croatian", "czech",
+    "esperanto", "hungarian", "icelandic", "indonesian", "irish", "latin", "latvian", "lithuanian",
+    "malay", "maori", "romanian", "slovak", "slovene", "swahili", "tagalog", "turkish",
+    "vietnamese", "welsh", "yoruba",
 ] }
 ureq = "3"
 sha2 = "0.10"

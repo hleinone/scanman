@@ -110,12 +110,25 @@ mod tests {
     }
 
     #[test]
+    fn languages_added_later_are_told_apart() {
+        let Some(d) = detector(&["fin", "eng", "ces", "sqi", "fil", "mri"]) else { return };
+        let cs = "Schůze se konala v úterý večer na obecním úřadě. Přítomno bylo devět členů.";
+        assert_eq!(codes(d.choose(cs)), Some("ces".into()));
+        let sq = "Mbledhja u mbajt të martën në mbrëmje në sallën e fshatit. Ishin të pranishëm nëntë anëtarë.";
+        assert_eq!(codes(d.choose(sq)), Some("sqi".into()));
+        let tl = "Ang pulong ay ginanap sa bulwagan ng nayon noong Martes ng gabi. Siyam na kasapi ang dumalo.";
+        assert_eq!(codes(d.choose(tl)), Some("fil".into()));
+        let mi = "I tū te hui ki te whare o te kāinga i te pō o te Tūrei. E iwa ngā mema i reira.";
+        assert_eq!(codes(d.choose(mi)), Some("mri".into()));
+    }
+
+    #[test]
     fn only_downloaded_languages_are_chosen() {
         let Some(d) = detector(&["fin"]) else { return };
         let en = "The meeting was held at the village hall on Tuesday evening. Nine members were present.";
         assert_ne!(codes(d.choose(en)), Some("eng".into()));
         assert!(Detector::new(Vec::new()).is_none(), "nothing downloaded: nothing to choose from");
-        assert_eq!(LANGUAGES.len(), 13);
+        assert_eq!(LANGUAGES.len(), 40);
     }
 
     #[test]

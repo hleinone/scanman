@@ -5,8 +5,10 @@
 //! - Finnish is Voikko's dictionary (voikko-fi 2.5), from Scanman's own release
 //!   `spell-data-1`.
 //! - The other languages are Hunspell dictionaries from wooorm/dictionaries at one commit.
-//!   Each comes with its licence file (Estonian's has none there; its licence is named).
-//!   Danish isn't offered: spellbook can't read its `.dic` (a word with a `/` in it).
+//!   Each comes with its licence file (Estonian's and Basque's have none there; their
+//!   licences are named). Not offered because spellbook can't read them: Danish (a word with
+//!   a `/` in its `.dic`), Latin (an `.aff` rule with fewer rows than it says) and Turkish (a
+//!   flag `0` in its `.aff`).
 //! - The helper is built for macOS (arm64 and x86_64 in one) by
 //!   `app/scripts/spelling-release.sh` and comes from Scanman's release `spell-helper-1`.
 //!   There's no helper for other systems yet: there, packs have no spelling part.
@@ -197,6 +199,140 @@ pub const DICTIONARIES: &[Dictionary] = &[
             wooorm("pl", "license", "8bb92c291eb431ffe32f7c42a719a0b54acf2851690fe12ca292e248a12a37e6", 2138),
         ],
     ),
+    hunspell(
+        "eu",
+        "GPL-2.0",
+        &[
+            wooorm("eu", "index.aff", "ba68948c642828c80e5b5fc7ea19876bd38ce6f874f4453c662395adca8fef2a", 2729393),
+            wooorm("eu", "index.dic", "2f046ed070c11f9dc6f502577462bdc11a0966be50e0d9750823922a22d9e948", 2303418),
+        ],
+    ),
+    hunspell(
+        "ca",
+        "(GPL-2.0 OR LGPL-2.1)",
+        &[
+            wooorm("ca", "index.aff", "bfc7d8412c9450ec63e00d13f2153191a11d04868b14d51cf6c50eace71efdb2", 49922),
+            wooorm("ca", "index.dic", "e272aeff4b2d1a92b428a22b52c685292d04936e34dfe7786e27539175cbef2e", 2876608),
+            wooorm("ca", "license", "0287b97b6dc8932f58d8d91dc8364aa0be78d6800517875a76624af7cc92782b", 219),
+        ],
+    ),
+    hunspell(
+        "hr",
+        "(LGPL-2.1 OR SISSL)",
+        &[
+            wooorm("hr", "index.aff", "230a7f0ca65159ecf8f3eea4afd79f7436415e83129b1d6b2424892074d8194d", 96099),
+            wooorm("hr", "index.dic", "fb436f3a758cd4faf9ef4cd5c2e6e2a1e3abe535ee183095a2f59fd18dad0731", 732589),
+            wooorm("hr", "license", "4edabc6989973eea67423ff9dedd133b33d032a09d821c70acaa43f49184e96c", 153),
+        ],
+    ),
+    hunspell(
+        "cs",
+        "GPL-2.0",
+        &[
+            wooorm("cs", "index.aff", "175e02acb4786042a9c87e3cb6d3746e3a5b3079752118c2d4f0bb2c756ce72b", 112714),
+            wooorm("cs", "index.dic", "bbc0a495671c29337279182799e171c173a21ae8968c89dd0fb7c713b40c7832", 3648134),
+            wooorm("cs", "license", "1bd9054040365c2c749565d791dc8fb1659a2566996c57b1f85031f6489c4b84", 48038),
+        ],
+    ),
+    hunspell(
+        "eo",
+        "GPL-2.0",
+        &[
+            wooorm("eo", "index.aff", "a668bb25baccb39a758692a94325c47195a70fe723fe9875d1b3a3b4545412a5", 16322),
+            wooorm("eo", "index.dic", "75b09812254cd6b49c2849ed3b92f1c252117906f5a2ce281d25e1798c437ac1", 382137),
+            wooorm("eo", "license", "e6d6a009505e345fe949e1310334fcb0747f28dae2856759de102ab66b722cb4", 18011),
+        ],
+    ),
+    hunspell(
+        "hu",
+        "(GPL-2.0 OR LGPL-2.1 OR MPL-1.1)",
+        &[
+            wooorm("hu", "index.aff", "da5cecde3c1afb67990030f1ffe8fb9859983c9305fc207abeb5475f8f002237", 807888),
+            wooorm("hu", "index.dic", "3ac7aa0a100cabadddb4ace6c72ea3dcd6a5535aef63c8bf94f14073a71decd5", 3153800),
+            wooorm("hu", "license", "28df62764d790d0b4dd322a517f5a468f952ba03b9ea6ff5c18a45d0f2faf2d9", 6919),
+        ],
+    ),
+    hunspell(
+        "is",
+        "CC-BY-SA-3.0",
+        &[
+            wooorm("is", "index.aff", "0168050c64a369c55b5aeb61f9dfe484d2aa7512d78bb3fa36779ea24b467c50", 309734),
+            wooorm("is", "index.dic", "8447594fd7eb1d6d43725c4ca49b00d3f00c4c4f3ac2f2b6dfe3f56eb211d280", 2454138),
+            wooorm("is", "license", "a953a7bd6a7e45caf78dfff9ccce6a9f1e3ea2c2808ad88af28cce3890fad875", 34801),
+        ],
+    ),
+    hunspell(
+        "ga",
+        "GPL-2.0",
+        &[
+            wooorm("ga", "index.aff", "1c48edbeb0e4225e612bb92d21f819fec58c9121b236db5ac0bba458982623b7", 20537),
+            wooorm("ga", "index.dic", "3ca59ca30da8875020f83697d9f817d44b4efa02d78fe9fb52a2c5a86527349d", 1582329),
+            wooorm("ga", "license", "37b50f1f97cae81339300b3d69f412f4ebb952b9f5ff09c66a3bccbd0ad57e36", 19096),
+        ],
+    ),
+    hunspell(
+        "lv",
+        "LGPL-2.1",
+        &[
+            wooorm("lv", "index.aff", "a11f646c6905d6c96f3218ada4a6cf84129c9e6169720ac1a17f1707940a2890", 130475),
+            wooorm("lv", "index.dic", "bf7d054e28bc5e44df19410f3ed9d5fd8d6a4d8c051676650388c4e8d65c3148", 1844831),
+            wooorm("lv", "license", "9bfd51d5240995d95fe159be73bd34369dd9b97efc501118fd675e46c6089bdb", 4887),
+        ],
+    ),
+    hunspell(
+        "lt",
+        "BSD-3-Clause",
+        &[
+            wooorm("lt", "index.aff", "79c6f8304490d1c8b27ec93e509b2f635d9bb21d45a2d41c15162b18c8ff897c", 99714),
+            wooorm("lt", "index.dic", "a751750b040623cf408cf1a3b6f6336141b55ac9519e54068dbeaa52eb395ccd", 1181184),
+            wooorm("lt", "license", "c5c73b4e3743ed2b959c70e886c4acee20d8654002ccdabac0a51af977ee2a17", 1520),
+        ],
+    ),
+    hunspell(
+        "ro",
+        "(GPL-2.0 OR LGPL-2.1 OR MPL-1.1)",
+        &[
+            wooorm("ro", "index.aff", "3ee127a667bdec829faee546ae32033e8f10f7c63117f9b572ef03ad9df2b76b", 55040),
+            wooorm("ro", "index.dic", "c26a9356f598a0ae89e7be650f6bdd9ba70acce66b41d7ab14c0c68639b6ed33", 2202394),
+            wooorm("ro", "license", "854c3b7e6575da37d066d5a09945af336a8ecc62c5e3c1049e97504dc67cbd81", 1633),
+        ],
+    ),
+    hunspell(
+        "sk",
+        "(GPL-2.0 OR LGPL-2.1 OR MPL-1.1)",
+        &[
+            wooorm("sk", "index.aff", "a79dc992b849aa2355db38eea9c4722239993639d77bc81c9c1aa79f213e723c", 99298),
+            wooorm("sk", "index.dic", "b6cdb6fb512c44881cc91329aea0b179840f5f9a3e6cb024c2ab8547f96f5d94", 3502147),
+            wooorm("sk", "license", "04903300e57a64a9967f85cdc65038470165b56bd34843e161f89d1fb9bcc0cd", 822),
+        ],
+    ),
+    hunspell(
+        "sl",
+        "(GPL-3.0 OR LGPL-2.1)",
+        &[
+            wooorm("sl", "index.aff", "511043a4f9c64a966599e3d53fa1f4e9a172a87de4a7a0c2cf327098a3a605d1", 15054),
+            wooorm("sl", "index.dic", "5bac615dbd301ddbefbdaafdae242a89e46605916d77958df22778e770a95b9e", 3084448),
+            wooorm("sl", "license", "80e3fb8a78bf7c3cf1c76679ff1f11d4cb100440c9362553636b02edca005eb8", 2076),
+        ],
+    ),
+    hunspell(
+        "vi",
+        "GPL-2.0",
+        &[
+            wooorm("vi", "index.aff", "0d836ebf1d4f1e9964d931fbb76464b24037b71995c73784166a07c43e2a7ae5", 1081),
+            wooorm("vi", "index.dic", "9c56725b43e66de33d28aac8e58124e38247c8b2be34a8469b3113169110256c", 39858),
+            wooorm("vi", "license", "4765f3b113b57fec3fff1d790128b4dca78069bebb156bf0e241a29cf4fe3984", 456),
+        ],
+    ),
+    hunspell(
+        "cy",
+        "LGPL-3.0",
+        &[
+            wooorm("cy", "index.aff", "757c350b84889c4d0711c93760509fe532863079262695c069550f9a9c1c5222", 7489),
+            wooorm("cy", "index.dic", "ef8f01db311cf17c617377d22b11f6752b01c65f5457820cc04d877bba6b92ff", 888651),
+            wooorm("cy", "license", "a36169950f39f4286fc7f941f48518ffba734b3e95de78356833c7ccd58ea2b2", 1439),
+        ],
+    ),
 ];
 
 /// The helper for this system, if there's one: a `.tar.gz` holding `scanman-spell`, its
@@ -237,7 +373,9 @@ mod tests {
                 assert!(d.present.iter().all(|p| d.files.iter().any(|f| f.name == *p)), "{}", d.tag);
             }
         }
-        assert!(dictionary("da").is_none(), "spellbook can't read it");
+        for tag in ["da", "la", "tr"] {
+            assert!(dictionary(tag).is_none(), "spellbook can't read {tag}'s");
+        }
         assert_eq!(
             dictionary("no").unwrap().files[1].url(),
             format!("{WOOORM_URL}/{WOOORM_COMMIT}/dictionaries/nb/index.dic")
