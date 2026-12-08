@@ -83,7 +83,7 @@ impl Plan {
     pub fn new(formats: &[Format], destination: &Path, title: &str, words: &Words) -> Plan {
         let name = file_name(title);
         let name = if name.is_empty() { file_name(&words.untitled) } else { name };
-        let name = if name.is_empty() { "Scanman 2".to_owned() } else { name };
+        let name = if name.is_empty() { "Scanman".to_owned() } else { name };
         Plan {
             formats: Format::ALL.into_iter().filter(|f| formats.contains(f)).collect(),
             folder: destination.join(&name),
@@ -250,7 +250,7 @@ mod tests {
         assert_eq!(Plan::new(&[Format::Markdown], Path::new("/x"), " / ", &words()).name, "-");
         assert_eq!(Plan::new(&[Format::Markdown], Path::new("/x"), "  ", &words()).name, "Nimetön");
         assert_eq!(Plan::new(&[Format::Markdown], Path::new("/x"), "?", &Words::default()).name, "-");
-        assert_eq!(Plan::new(&[Format::Markdown], Path::new("/x"), "", &Words::default()).name, "Scanman 2");
+        assert_eq!(Plan::new(&[Format::Markdown], Path::new("/x"), "", &Words::default()).name, "Scanman");
     }
 
     #[test]

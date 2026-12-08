@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds Scanman as a universal (arm64 + x86_64) macOS application:
 #   app/scripts/universal.sh
-# The result is target/universal-apple-darwin/release/bundle/macos/Scanman 2.app. Tesseract is
+# The result is target/universal-apple-darwin/release/bundle/macos/Scanman.app. Tesseract is
 # linked statically (tesseract-rs), so it needs nothing from Homebrew at run time. The two
 # detection models (osd, script/Latin) are fetched, checked and put in the bundle; language
 # models are downloaded by the application when a set needs them.
@@ -21,4 +21,4 @@ cd "$app"
 node scripts/notices.mjs
 npm run check
 node_modules/.bin/tauri build --target universal-apple-darwin
-echo "$root/target/universal-apple-darwin/release/bundle/macos/Scanman 2.app"
+echo "$root/target/universal-apple-darwin/release/bundle/macos/Scanman.app"

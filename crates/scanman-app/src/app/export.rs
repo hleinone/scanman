@@ -194,7 +194,7 @@ fn write(source: &ExportSource, plan: &Plan, words: &Words) -> Result<(), String
     std::fs::create_dir_all(&plan.folder).map_err(|e| failed(&plan.folder, &e))?;
     // Marks the folder as an export's, so exporting again may replace its files.
     let marker = plan.folder.join(scanman_export::plan::EXPORT_MARKER);
-    std::fs::write(&marker, "Made by Scanman 2. Exporting again replaces the files here.\n")
+    std::fs::write(&marker, "Made by Scanman. Exporting again replaces the files here.\n")
         .map_err(|e| failed(&marker, &e))?;
     let figure_ids: Vec<Vec<&str>> =
         source.pages.iter().map(|p| p.figures.iter().map(|(id, _)| id.as_str()).collect()).collect();

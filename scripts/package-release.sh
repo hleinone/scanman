@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds target/release-package/Scanman-2-<version>.zip, the archive of "Scanman 2.app"
+# Builds target/release-package/Scanman-<version>.zip, the archive of "Scanman.app"
 # (universal: arm64 + x86_64) for GitHub Releases and the Homebrew cask. The release workflow
 # runs this; it does the same on a Mac:
 #   scripts/package-release.sh
@@ -25,10 +25,10 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
 version=$(scripts/check-version.sh ${RELEASE_TAG:+"$RELEASE_TAG"})
-app_name="Scanman 2.app"
+app_name="Scanman.app"
 app="target/universal-apple-darwin/release/bundle/macos/$app_name"
 out="target/release-package"
-archive="$out/Scanman-2-$version.zip"
+archive="$out/Scanman-$version.zip"
 identity="${CODESIGN_IDENTITY:-}"
 notary_profile="${NOTARY_PROFILE:-}"
 notary_key="${NOTARY_KEY:-}"
@@ -73,7 +73,7 @@ fi
 
 mkdir -p "$out"
 if [[ "$notarize" == true ]]; then
-    notary_archive="$out/Scanman-2-$version-notary.zip"
+    notary_archive="$out/Scanman-$version-notary.zip"
     rm -f "$notary_archive"
     ditto -c -k --keepParent "$app" "$notary_archive"
     echo "Submitting $notary_archive for notarization..."

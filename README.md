@@ -1,36 +1,38 @@
 <p align="center">
-  <img src="design/AppIcon-1024.png" width="128" alt="Scanman 2 icon">
+  <img src="design/AppIcon-1024.png" width="128" alt="Scanman icon">
 </p>
 
-# Scanman 2
+# Scanman
 
 A desktop application for digitizing printed and handwritten documents with a flatbed
 scanner: scan the pages, check that each one was scanned whole, keep each document's pages in
 order in a folder of its own, read their text, finish it into one document and export it as
 PDFs, Markdown or a web page.
 
-Scanman 2 is written in Rust with a [Tauri](https://tauri.app) window. It runs on macOS today
+Scanman is written in Rust with a [Tauri](https://tauri.app) window (from version 0.4.0; the
+versions before it were a Swift application for macOS only). It runs on macOS today
 (Apple silicon and Intel); scanning uses macOS's Image Capture, so any scanner that works with
-Image Capture works with Scanman 2 (it's built with a Canon TS3300 Series).
+Image Capture works with Scanman (it's built with a Canon TS3300 Series).
 
 ## Install
 
-Install Scanman 2 with [Homebrew](https://brew.sh):
+Install Scanman with [Homebrew](https://brew.sh):
 
 ```sh
-brew install --cask hleinone/tap/scanman-2
+brew install --cask hleinone/tap/scanman
 ```
 
 It needs macOS 11 Big Sur or later. Releases are signed with a Developer ID and notarized by
-Apple. Update with `brew upgrade --cask scanman-2`.
+Apple. Update with `brew upgrade --cask scanman`.
 
 ## Features
 
 - **Documents**: each document is a folder of its own in the library,
-  `~/Documents/Scanman 2`, with its scanned pages and their texts.
+  `~/Documents/Scanman 2`, with its scanned pages and their texts. (The Swift versions'
+  library, `~/Documents/Scanman`, isn't read.)
 - **Add pages**: scan a page from the flatbed (150, 300 or 600 dpi, grayscale or color), or
   import image files (also by dragging them onto the page list). New pages go to the end.
-- **Page check**: each page is checked when it's read. Scanman 2 warns when text runs into an
+- **Page check**: each page is checked when it's read. Scanman warns when text runs into an
   edge of the scan (part of the page is probably cut off), when ink touches an edge, when the
   text is tilted, and when the page looks blank or has no text. A warning that turns out fine
   can be dismissed.
@@ -77,8 +79,8 @@ AI assist, the page image or document text sent to Anthropic's API with your own
     pages/          one image per page
 ```
 
-Language packs are kept in `~/Library/Application Support/me.hleinone.Scanman2/tessdata`,
-settings in `~/Library/Application Support/me.hleinone.Scanman2`.
+Language packs are kept in `~/Library/Application Support/me.hleinone.Scanman/tessdata`,
+settings in `~/Library/Application Support/me.hleinone.Scanman`.
 
 ## Languages
 
@@ -95,13 +97,13 @@ A language pack downloads, each pinned to its SHA-256:
 
 - the language's `tessdata_best` 4.1.0 model, from GitHub,
 - its Lingua 1.3.0 detection data, from crates.io,
-- its spelling dictionary, if Scanman 2 has one for it: Finnish is Voikko's dictionary, from
+- its spelling dictionary, if Scanman has one for it: Finnish is Voikko's dictionary, from
   this repository's release `spell-data-1`; the others are Hunspell dictionaries from
   [wooorm/dictionaries](https://github.com/wooorm/dictionaries) (each with its license, shown in
   Manage Languages),
 - with the first dictionary, the spelling helper `scanman-spell`, from this repository's
   release `spell-helper-1`. It's a program of its own, under the GPL-2.0-or-later because
-  libvoikko is; Scanman 2 starts it and talks to it over pipes.
+  libvoikko is; Scanman starts it and talks to it over pipes.
 
 The application itself holds Tesseract's orientation model and its Latin-script model, for
 detecting the language.
@@ -124,7 +126,7 @@ app/scripts/universal.sh
 
 It fetches the bundled detection models into `target/tessdata/bundled`, writes the third-party
 notices (`app/scripts/notices.mjs`), runs the window's checks and tests, and builds
-`target/universal-apple-darwin/release/bundle/macos/Scanman 2.app`.
+`target/universal-apple-darwin/release/bundle/macos/Scanman.app`.
 
 To work on it, run the window with hot reloading (after `universal.sh` has run once, or
 `app/scripts/notices.mjs` and `cargo run -p scanman-ocr --bin scanman-tessdata -- bundled
@@ -161,12 +163,13 @@ The icon's master is `design/icon-source-v7-1.jpg`. `scripts/make-icon.sh` makes
    version.
 3. The Release workflow (`.github/workflows/release.yml`) runs `scripts/package-release.sh`:
    the tests, the universal build signed with the Developer ID and the hardened runtime,
-   notarization and stapling, and `Scanman-2-<version>.zip`, made with `ditto` and checked
+   notarization and stapling, and `Scanman-<version>.zip`, made with `ditto` and checked
    again after unzipping. It publishes the zip as the tag's release, with the cask's `version`
    and `sha256` in its notes.
-4. Put those values in `Casks/scanman-2.rb` in
-   [hleinone/homebrew-tap](https://github.com/hleinone/homebrew-tap), then check with
-   `brew audit --cask hleinone/tap/scanman-2` and `brew install --cask hleinone/tap/scanman-2`.
+4. Put those values in `Casks/scanman.rb` in
+   [hleinone/homebrew-tap](https://github.com/hleinone/homebrew-tap) (`docs/homebrew-cask.rb`
+   is the cask for this application, to copy there), then check with
+   `brew audit --cask hleinone/tap/scanman` and `brew install --cask hleinone/tap/scanman`.
 
 `scripts/package-release.sh` does the same on a Mac. Without `CODESIGN_IDENTITY` the
 application is signed ad hoc; with `NOTARY_PROFILE` (a notarytool keychain profile), or
@@ -212,8 +215,8 @@ These are released apart from the application, by hand, and only when they chang
 
 ## Third-party software
 
-Scanman 2 contains Tesseract, Leptonica, Typst, Tauri and many other open-source parts.
-**About Scanman 2** lists them, and **Show All License Texts** there opens
+Scanman contains Tesseract, Leptonica, Typst, Tauri and many other open-source parts.
+**About Scanman** lists them, and **Show All License Texts** there opens
 `THIRD-PARTY-NOTICES.txt` from the application's resources: every part's license texts and
 copyright notices, written by `app/scripts/notices.mjs` when the application is built.
 

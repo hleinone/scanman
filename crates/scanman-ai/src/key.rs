@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use crate::AiError;
 
 /// This application's entry.
-pub const SERVICE: &str = "Scanman 2";
+pub const SERVICE: &str = "Scanman";
 pub const ACCOUNT: &str = "anthropic-api-key";
 
 pub trait KeyStore: Send + Sync {

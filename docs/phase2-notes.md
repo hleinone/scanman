@@ -120,9 +120,10 @@ Decisions made while building Phase 2, and what was left for later. The plan
 
 ## Step 5: the window (`app/`)
 
-- **Name and place**: product "Scanman 2", bundle id `me.hleinone.Scanman2`, library
-  `~/Documents/Scanman 2`, so it never touches the Swift version's `~/Documents/Scanman`
-  library or settings (plan risk 8). `SCANMAN_LIBRARY` points it elsewhere, and
+- **Name and place**: product "Scanman", bundle id `me.hleinone.Scanman` (the Swift
+  version's, since 0.4.0 replaces it; until 2026-12-08 it was "Scanman 2" with an id of its
+  own), library `~/Documents/Scanman 2`, so it never touches the Swift version's
+  `~/Documents/Scanman` library (plan risk 8). `SCANMAN_LIBRARY` points it elsewhere, and
   `SCANMAN_FAKE_SCANNER=1` uses the fake scanner.
 - `src-tauri` is a thin adapter: one async command per `App` method, so none runs on
   the main thread that ImageCaptureCore needs. It forwards every `Event` to the webview as
@@ -158,7 +159,7 @@ Decisions made while building Phase 2, and what was left for later. The plan
 ## Step 6: universal build
 
 - `app/scripts/universal.sh` fetches the two detection models if needed, runs the checks,
-  and builds `target/universal-apple-darwin/release/bundle/macos/Scanman 2.app` with
+  and builds `target/universal-apple-darwin/release/bundle/macos/Scanman.app` with
   `tauri build --target universal-apple-darwin`. From a warm cache it takes about 2 minutes.
   It has no Voikko, since spelling comes later as its own helper program.
 - Only system libraries are linked (`otool -L`), and the bundle holds both architectures.
@@ -440,7 +441,8 @@ for the whole ⌥-drag, even off the handle.
 - **Test Key** looks the model up (`GET /v1/models/claude-opus-5-5`): no generation, no cost,
   and it shows the key may use the model. (The Swift version sent a tiny generation.)
 - **The key** is kept with the `keyring` crate (Keychain, Credential Manager, Secret Service),
-  service "Scanman 2", account `anthropic-api-key`; never in files, settings, manifests or
+  service "Scanman", account `anthropic-api-key` (the Swift version's was service
+  `me.hleinone.Scanman`, so they don't share it); never in files, settings, manifests or
   logs. It's read once and kept in memory. Whether one is saved is found without reading the
   secret (Keychain attributes only), so opening Settings asks no permission.
 - **No taking over the Swift version's key.** An earlier build offered "Use the Key from

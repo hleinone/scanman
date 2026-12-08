@@ -1,7 +1,7 @@
 name: Release
 
-# A tag v<version> builds Scanman 2 (universal: arm64 + x86_64), signs it with the Developer
-# ID, notarizes and staples it, and publishes Scanman-2-<version>.zip as the tag's release,
+# A tag v<version> builds Scanman (universal: arm64 + x86_64), signs it with the Developer
+# ID, notarizes and staples it, and publishes Scanman-<version>.zip as the tag's release,
 # with the Homebrew cask's version and sha256 in its notes. The tag must match the version in
 # tauri.conf.json, Cargo.toml and app/package.json (scripts/check-version.sh).
 #
@@ -159,12 +159,12 @@ jobs:
           set -euo pipefail
 
           version="$(scripts/check-version.sh "$GITHUB_REF_NAME")"
-          archive="target/release-package/Scanman-2-${version}.zip"
+          archive="target/release-package/Scanman-${version}.zip"
           sha256="$(shasum -a 256 "$archive" | awk '{print $1}')"
           notes_file="$(mktemp)"
 
           {
-              echo "Scanman 2 ${version}"
+              echo "Scanman ${version}"
               echo
               echo "Homebrew Cask values:"
               echo
@@ -177,11 +177,11 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
               gh release upload "$GITHUB_REF_NAME" "$archive" --clobber
               gh release edit "$GITHUB_REF_NAME" \
-                  --title "Scanman 2 ${version}" \
+                  --title "Scanman ${version}" \
                   --notes-file "$notes_file"
           else
               gh release create "$GITHUB_REF_NAME" "$archive" \
-                  --title "Scanman 2 ${version}" \
+                  --title "Scanman ${version}" \
                   --notes-file "$notes_file" \
                   --verify-tag \
                   --latest

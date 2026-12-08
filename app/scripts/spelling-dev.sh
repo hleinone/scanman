@@ -4,10 +4,10 @@
 #   app/scripts/spelling-dev.sh
 # The helper is built against Homebrew's libvoikko (brew install libvoikko), so it runs on
 # this Mac only; the dictionary is Homebrew's voikko-fi. Both go into the spelling folder of
-# Scanman 2's downloads (~/Library/Application Support/me.hleinone.Scanman2/tessdata/spelling).
+# Scanman's downloads (~/Library/Application Support/me.hleinone.Scanman/tessdata/spelling).
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
-spelling="$HOME/Library/Application Support/me.hleinone.Scanman2/tessdata/spelling"
+spelling="$HOME/Library/Application Support/me.hleinone.Scanman/tessdata/spelling"
 
 cd "$root"
 cargo build -q --release -p scanman-spell

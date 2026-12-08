@@ -224,9 +224,9 @@ const numbers = new Map();
 for (const part of parts) for (const id of part.ids) if (!numbers.has(id)) numbers.set(id, numbers.size + 1);
 const rule = "=".repeat(78);
 const out = [
-  "Scanman 2: third-party notices",
+  "Scanman: third-party notices",
   "",
-  "Scanman 2 is © 2026 Hannu Leinonen, under the MIT License. It contains the software, models",
+  "Scanman is © 2026 Hannu Leinonen, under the MIT License. It contains the software, models",
   "and fonts listed below. Each part's license texts and notices follow the list; a text that",
   "several parts share is printed once, with all of their names.",
   "",

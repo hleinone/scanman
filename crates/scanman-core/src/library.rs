@@ -1,4 +1,4 @@
-//! The library: a root folder (by default `Scanman 2` in the user's Documents folder) in which
+//! The library: a root folder (by default `LIBRARY_FOLDER` in the user's Documents folder) in which
 //! every subfolder is one document set.
 
 use std::cmp::Ordering;
