@@ -30,7 +30,7 @@
     "targets": ["app"],
     "category": "Productivity",
     "copyright": "© 2026 Hannu Leinonen",
-    "macOS": { "minimumSystemVersion": "11.0" },
+    "macOS": { "minimumSystemVersion": "11.0", "hardenedRuntime": true },
     "resources": {
       "../../target/tessdata/bundled/": "tessdata/",
       "../../target/notices/THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
