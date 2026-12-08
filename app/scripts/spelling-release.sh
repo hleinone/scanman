@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds the two files the spelling part of the language packs downloads from Scanman's own
 # GitHub releases, ready to upload:
-#   app/scripts/spelling-release.sh WORK_DIR OUT_DIR
+#   CODESIGN_IDENTITY="Developer ID Application: …" app/scripts/spelling-release.sh WORK_DIR OUT_DIR
+#   app/scripts/spelling-release.sh --unsigned WORK_DIR OUT_DIR   (only for trying it out)
 #
 #   scanman-spell-1-macos-universal.tar.gz (release spell-helper-1)
 #     scanman-spell (arm64 + x86_64, a static libvoikko inside), scanman-spell-LICENSE
@@ -11,11 +12,44 @@
 #     SOURCE.txt. The dictionary files are Homebrew's libvoikko's (brew install libvoikko),
 #     which builds them from voikko-fi 2.5.
 #
+# The helper is signed with CODESIGN_IDENTITY (a Developer ID Application identity), with the
+# hardened runtime and a secure timestamp; without one the script stops, unless --unsigned is
+# given (an archive made so is not for release). It is notarized too when NOTARY_PROFILE (a
+# notarytool keychain profile) or all of NOTARY_KEY (an App Store Connect API key's .p8 file),
+# NOTARY_KEY_ID and NOTARY_ISSUER are set. (A lone program can't be stapled: Gatekeeper looks
+# its notarization up online.)
+#
 # WORK_DIR gets the libvoikko source and its builds. The archives are made the same way each
-# time (sorted, no dates or owners), so only the helper's own bytes can change between runs.
-# Prints each file's SHA-256 and size, for crates/scanman-ocr/src/spelling.rs. The helper's
-# source notice names this checkout's commit: push it before uploading.
+# time (sorted, no dates or owners), so only the helper's own bytes can change between runs;
+# its signature's timestamp changes with every signing. Prints each file's SHA-256 and size,
+# for crates/scanman-ocr/src/spelling.rs. The helper's source notice names this checkout's
+# commit: push it before uploading.
+#
+# Upload the archives as pre-releases (README, Releasing), so that the application's own
+# release stays the latest one, which the Homebrew cask's livecheck follows.
 set -eu
+unsigned=false
+if [ "${1:-}" = "--unsigned" ]; then
+    unsigned=true
+    shift
+fi
+[ $# = 2 ] || { echo "usage: $0 [--unsigned] WORK_DIR OUT_DIR" >&2; exit 2; }
+identity="${CODESIGN_IDENTITY:-}"
+notary_profile="${NOTARY_PROFILE:-}"
+notary_key="${NOTARY_KEY:-}"
+notary_key_id="${NOTARY_KEY_ID:-}"
+notary_issuer="${NOTARY_ISSUER:-}"
+if [ -z "$identity" ] && [ $unsigned = false ]; then
+    echo "Set CODESIGN_IDENTITY to a Developer ID Application identity, or give --unsigned for an archive that isn't for release." >&2
+    exit 1
+fi
+if [ -n "$notary_profile$notary_key$notary_key_id$notary_issuer" ]; then
+    [ -n "$identity" ] || { echo "Notarization needs CODESIGN_IDENTITY." >&2; exit 1; }
+    if [ -z "$notary_profile" ] && { [ -z "$notary_key" ] || [ -z "$notary_key_id" ] || [ -z "$notary_issuer" ]; }; then
+        echo "Notarization needs NOTARY_PROFILE, or all of NOTARY_KEY, NOTARY_KEY_ID and NOTARY_ISSUER." >&2
+        exit 1
+    fi
+fi
 work=$(mkdir -p "$1" && cd "$1" && pwd)
 out=$(mkdir -p "$2" && cd "$2" && pwd)
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -55,6 +89,24 @@ lipo -create target/aarch64-apple-darwin/release/scanman-spell target/x86_64-app
 if otool -L "$work/helper/scanman-spell" | grep -q voikko; then
     echo "the helper still links a libvoikko dylib" >&2
     exit 1
+fi
+if [ -n "$identity" ]; then
+    codesign --force --options runtime --timestamp --identifier me.hleinone.scanman-spell \
+        --sign "$identity" "$work/helper/scanman-spell"
+    codesign --verify --strict --verbose=2 "$work/helper/scanman-spell"
+    if [ -n "$notary_profile$notary_key" ]; then
+        rm -f "$work/scanman-spell-notary.zip"
+        ditto -c -k "$work/helper/scanman-spell" "$work/scanman-spell-notary.zip"
+        if [ -n "$notary_profile" ]; then
+            xcrun notarytool submit "$work/scanman-spell-notary.zip" --keychain-profile "$notary_profile" --wait
+        else
+            xcrun notarytool submit "$work/scanman-spell-notary.zip" \
+                --key "$notary_key" --key-id "$notary_key_id" --issuer "$notary_issuer" --wait
+        fi
+        rm -f "$work/scanman-spell-notary.zip"
+    fi
+else
+    echo "warning: the helper is unsigned (--unsigned): don't upload this archive." >&2
 fi
 commit=$(git rev-parse HEAD)
 git diff --quiet HEAD -- crates/scanman-spell || echo "note: crates/scanman-spell has changes not in $commit" >&2
