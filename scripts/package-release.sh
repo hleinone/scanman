@@ -6,8 +6,9 @@
 #
 # - Checks that the version is the same everywhere (scripts/check-version.sh; with
 #   RELEASE_TAG, that the tag is v<version>).
-# - Runs the Rust tests (all of the workspace) and the window's checks and tests; set
-#   SKIP_TESTS=1 to leave them out.
+# - Runs the Rust tests (all of the workspace; the spelling helper's need Homebrew's libvoikko,
+#   brew install libvoikko) and the window's checks and tests; set SKIP_TESTS=1 to leave them
+#   out.
 # - Builds with app/scripts/universal.sh: the bundled detection models, the third-party
 #   notices, the universal application.
 # - Signs it with CODESIGN_IDENTITY ("Developer ID Application: …"), with the hardened

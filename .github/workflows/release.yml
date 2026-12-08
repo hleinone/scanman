@@ -91,6 +91,11 @@ jobs:
           cmake --version | head -1
           gh --version | head -1
 
+      # The workspace's tests build the spelling helper, which links Homebrew's libvoikko
+      # (only its release build links a static one, app/scripts/spelling-release.sh).
+      - name: Install libvoikko
+        run: brew install libvoikko
+
       - name: Install the window's packages
         working-directory: app
         run: npm ci
