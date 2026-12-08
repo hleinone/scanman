@@ -1,7 +1,7 @@
 //! The PDF from the document text: the Markdown (comrak) turned into Typst markup and
 //! typeset by Typst on A4 pages with page numbers, its images cut from the scans, and the
-//! details in the PDF's metadata, never in its text. No page markers. The fonts come with
-//! Typst (Libertinus Serif, DejaVu Sans Mono), so it looks the same on every system.
+//! details in the PDF's metadata, never in its text. No page markers. The fonts are built in
+//! (`fonts`: Libertinus Serif, DejaVu Sans Mono), so it looks the same on every system.
 
 use std::collections::BTreeMap;
 
@@ -40,7 +40,7 @@ pub fn text_pdf(
     let (source, files) = typst_source(text, resolved, pictures, metadata, words);
     let engine = TypstEngine::builder()
         .main_file(source)
-        .fonts(typst_assets::fonts())
+        .fonts(crate::fonts::ALL)
         .with_static_file_resolver(files.iter().map(|(name, bytes)| (name.as_str(), bytes.clone())))
         .build();
     let document = engine.compile().output.map_err(|e| format!("{e:?}"))?;

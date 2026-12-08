@@ -14,10 +14,10 @@ serde.workspace = true
 # The scans' PDF.
 krilla = { version = "0.8", default-features = false, features = ["raster-images", "simple-text"] }
 ttf-parser = "0.25"
-# The PDF from the document text, with the fonts that come with Typst.
+# The PDF from the document text. Its fonts are in fonts/ (only the ones it uses: Typst's
+# own set is 9.6 MB).
 typst = "0.15"
 typst-as-lib = "0.18"
-typst-assets = { version = "0.15", features = ["fonts"] }
 typst-pdf = "0.15"
 
 [dev-dependencies]

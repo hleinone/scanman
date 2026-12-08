@@ -188,8 +188,7 @@ fn wrapped(face: &TextFace, paragraphs: &[&str], size: f32, room: f32) -> Vec<St
     lines
 }
 
-/// The font the invisible text is in (Libertinus Serif, from Typst's own fonts) and its
-/// advance widths.
+/// The font the invisible text is in (Libertinus Serif) and its advance widths.
 struct TextFace {
     data: &'static [u8],
     face: ttf_parser::Face<'static>,
@@ -199,20 +198,9 @@ impl TextFace {
     fn get() -> &'static TextFace {
         static FACE: OnceLock<TextFace> = OnceLock::new();
         FACE.get_or_init(|| {
-            let mut fallback = None;
-            for data in typst_assets::fonts() {
-                let Ok(face) = ttf_parser::Face::parse(data, 0) else { continue };
-                let family = face
-                    .names()
-                    .into_iter()
-                    .find(|n| n.name_id == ttf_parser::name_id::FAMILY && n.is_unicode())
-                    .and_then(|n| n.to_string());
-                if family.as_deref() == Some("Libertinus Serif") && face.is_regular() {
-                    return TextFace { data, face };
-                }
-                fallback.get_or_insert(TextFace { data, face });
-            }
-            fallback.expect("Typst's fonts are built in")
+            let data = crate::fonts::SERIF;
+            let face = ttf_parser::Face::parse(data, 0).expect("the bundled font is a font");
+            TextFace { data, face }
         })
     }
 

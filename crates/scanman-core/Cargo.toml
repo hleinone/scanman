@@ -15,7 +15,6 @@ jiff.workspace = true
 oxilangtag.workspace = true
 thiserror.workspace = true
 trash.workspace = true
-dirs.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

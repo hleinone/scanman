@@ -28,6 +28,12 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 
+# Smaller and faster: the universal application holds two copies of everything.
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+
 # Pixel work is far too slow unoptimized (fitting the page's rectangle takes seconds), in
 # tests and in `tauri dev` alike.
 [profile.dev.package.scanman-image]

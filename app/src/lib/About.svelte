@@ -32,7 +32,6 @@
     { name: "krilla", role: "about-role-pdf", license: "MIT OR Apache-2.0" },
     { name: "comrak", role: "about-role-markdown", license: "BSD-2-Clause" },
     { name: "Libertinus", role: "about-role-font", license: "OFL-1.1" },
-    { name: "New Computer Modern", role: "about-role-font", license: "GUST Font License" },
     { name: "DejaVu", role: "about-role-font", license: "Bitstream Vera" },
     { name: "Tauri", role: "about-role-window", license: "MIT OR Apache-2.0" },
     { name: "CodeMirror", role: "about-role-editor", license: "MIT" },

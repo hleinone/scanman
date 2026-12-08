@@ -24,12 +24,6 @@ pub struct Library {
 /// The library's folder name until 1.0: kept apart from the Swift version's `Scanman`.
 pub const LIBRARY_FOLDER: &str = "Scanman 2";
 
-/// `Scanman 2` in the user's Documents folder (macOS and Windows: Documents, Linux:
-/// `$XDG_DOCUMENTS_DIR`), or in the home folder when there's no Documents folder.
-pub fn default_root() -> Option<PathBuf> {
-    dirs::document_dir().or_else(dirs::home_dir).map(|d| d.join(LIBRARY_FOLDER))
-}
-
 impl Library {
     /// Opens the library in `root`, making the folder if needed.
     pub fn open(root: &Path, bin: Arc<dyn Bin>) -> Result<Self> {

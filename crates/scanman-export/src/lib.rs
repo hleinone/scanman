@@ -4,6 +4,7 @@
 //! pages and crops and writes the files.
 
 pub mod figures;
+mod fonts;
 pub mod markdown;
 pub mod plan;
 pub mod preview;

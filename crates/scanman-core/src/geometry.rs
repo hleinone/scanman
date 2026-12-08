@@ -236,10 +236,6 @@ impl Quad {
         polygon_area(&polygon)
     }
 
-    pub fn translated(&self, dx: f64, dy: f64) -> Quad {
-        Quad::from_points(self.points().map(|p| Point::new(p.x + dx, p.y + dy)))
-    }
-
     /// Brought onto the page (0…1, on a page `w` × `h` pixels), as an image area being turned
     /// is in the editor (`keptOnPage`) and the page area on its scan (`PageRect::clamped`): a
     /// rectangle is first cut to the part on the page, along its own sides, then the sides that

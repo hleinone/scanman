@@ -4937,7 +4937,6 @@ dependencies = [
 name = "scanman-core"
 version = "0.1.0"
 dependencies = [
- "dirs 7.0.0",
  "jiff 1.1.0",
  "oxilangtag",
  "serde",
@@ -4960,7 +4959,6 @@ dependencies = [
  "ttf-parser",
  "typst",
  "typst-as-lib",
- "typst-assets",
  "typst-pdf",
 ]
 
