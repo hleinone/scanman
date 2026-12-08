@@ -26,7 +26,7 @@
 # commit: push it before uploading.
 #
 # Upload the archives as pre-releases (README, Releasing), so that the application's own
-# release stays the latest one, which the Homebrew cask's livecheck follows.
+# release stays the repository's latest one.
 set -eu
 unsigned=false
 if [ "${1:-}" = "--unsigned" ]; then

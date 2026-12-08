@@ -1,5 +1,8 @@
 # Scanman in Rust: cross-platform rewrite plan
 
+> **History.** Written while Scanman's Rust version was planned and built (December 2026),
+> and not kept up to date since. The README describes the application as it is now.
+
 Status: draft for Hannu's review, 2026-12-03. No code yet.
 Scope: rewrite Scanman (Swift/SwiftUI, macOS 14+, version 0.3.1, about 14,800 lines of
 source and 5,800 lines of tests) as one application for macOS, Linux and Windows, with a

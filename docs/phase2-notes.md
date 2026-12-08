@@ -1,5 +1,8 @@
 # Phase 2 notes: Pages stage on macOS
 
+> **History.** Written while Scanman's Rust version was planned and built (December 2026),
+> and not kept up to date since. The README describes the application as it is now.
+
 Decisions made while building Phase 2, and what was left for later. The plan
 (`rust-rewrite-plan.md`) stays the reference; this file only records the choices it left open.
 

@@ -25,6 +25,11 @@ brew install --cask hleinone/tap/scanman
 It needs macOS 11 Big Sur or later. Releases are signed with a Developer ID and notarized by
 Apple. Update with `brew upgrade --cask scanman`.
 
+Coming from the Swift versions (0.3.1 and earlier): the upgrade replaces the application. Its
+documents aren't carried over (they stay in `~/Documents/Scanman`, unlisted), the Claude API
+key has to be entered again in Settings, and the languages are downloaded again in Manage
+Languages.
+
 ## Features
 
 - **Documents**: each document is a folder of its own in the library,
@@ -159,7 +164,7 @@ The icon's master is `design/icon-source-v7-1.jpg`. `scripts/make-icon.sh` makes
 1. Set the version in `app/src-tauri/tauri.conf.json`, `Cargo.toml` (`[workspace.package]`)
    and `app/package.json` (then `npm install` in `app` for `package-lock.json`), and commit.
    `scripts/check-version.sh` checks that they agree.
-2. Tag and push: `git tag v1.0.0 && git push origin v1.0.0`. The tag must be `v` and the
+2. Tag and push: `git tag v0.4.0 && git push origin v0.4.0`. The tag must be `v` and the
    version.
 3. The Release workflow (`.github/workflows/release.yml`) runs `scripts/package-release.sh`:
    the tests, the universal build signed with the Developer ID and the hardened runtime,
@@ -188,8 +193,9 @@ The workflow needs these GitHub Actions secrets:
 
 These are released apart from the application, by hand, and only when they change:
 
-1. Build both archives, the helper signed with the Developer ID (and notarized, with the same
-   notary variables as above):
+1. Commit and push the helper's source first: the helper's source notice names the commit
+   that is checked out when it's built. Then build both archives, the helper signed with the
+   Developer ID (and notarized, with the same notary variables as above):
 
    ```sh
    CODESIGN_IDENTITY="Developer ID Application: Hannu Leinonen (R8LTCU48YM)" \
@@ -198,9 +204,9 @@ These are released apart from the application, by hand, and only when they chang
 
    It prints each archive's SHA-256 and size.
 2. Put them in `HELPER` and the Finnish `DICTIONARIES` entry in
-   `crates/scanman-ocr/src/spelling.rs`, commit and push (the helper's source notice names
-   that commit). A new helper or dictionary gets a new release tag (`spell-helper-2`…), so
-   the files of an older application's tag never change.
+   `crates/scanman-ocr/src/spelling.rs` and commit. A new helper or dictionary gets a new
+   release tag (`spell-helper-2`…), so the files an older version of the application
+   downloads never change.
 3. Create the releases as **pre-releases**:
 
    ```sh
@@ -210,8 +216,9 @@ These are released apart from the application, by hand, and only when they chang
        target/spell-release/voikko-fi-2.5.tar.gz
    ```
 
-   They must be pre-releases: the Homebrew cask's `livecheck` follows the repository's latest
-   release, which has to stay the application's own.
+   They must be pre-releases, so that the repository's latest release stays the
+   application's own: that's what the release page and anyone following the latest release
+   see. (The cask's `livecheck` also looks only at `v` tags.)
 
 ## Third-party software
 

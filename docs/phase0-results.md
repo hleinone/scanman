@@ -1,5 +1,8 @@
 # Phase 0 results
 
+> **History.** Written while Scanman's Rust version was planned and built (December 2026),
+> and not kept up to date since. The README describes the application as it is now.
+
 Status: 2026-12-03, on the `rust` branch. All six spikes done on macOS; scanning on Linux
 and Windows waits for those machines. Each spike's code is under `spikes/`.
 
