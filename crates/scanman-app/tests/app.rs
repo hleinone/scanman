@@ -1101,3 +1101,186 @@ fn image_files_are_imported_as_pages_where_dropped() {
     let more = h.app.import_images(&set, &[files.path().join("kirje.png")], None).unwrap();
     assert_eq!(h.pages(&set).last(), more.first());
 }
+
+/// Every format from one made-up document, end to end: each comes out readable, with its
+/// headings, emphasis, code, list, table, image and letters intact, and the PDFs' text can be
+/// searched.
+#[test]
+fn every_export_comes_out_right() {
+    use scanman_core::geometry::Quad;
+    use scanman_core::metadata::DocumentMetadata;
+    use scanman_export::{Format, Words};
+
+    let h = Harness::new();
+    let set = h.set("Kaikki muodot");
+    let first = h.scan(&set);
+    let second = h.scan(&set);
+    h.wait("the pages to be read", || h.statuses(&set) == [PageStatus::Ok, PageStatus::Ok]);
+    h.app
+        .edit_page_text(
+            &set,
+            first,
+            "# Vuosikertomus\n\nSeuran **hallitus** kokoontui _kuusi_ kertaa, ja komento `tulosta` toimi.\n\n\
+             - ensimmäinen kohta\n- toinen kohta\n\n| Kuukausi | Määrä |\n|:-|-:|\n| Tammikuu | 12 |\n\n\
+             Jäsenmaksu ker-"
+                .into(),
+        )
+        .unwrap();
+    h.app
+        .edit_page_text(
+            &set,
+            second,
+            "rättiin syksyllä.\n\n```\nkoodi { x }\n```\n\n## Lopuksi\n\nÄänestys päättyi.".into(),
+        )
+        .unwrap();
+    h.app.add_figure(&set, first, Quad::from_rect(Rect::new(0.2, 0.6, 0.4, 0.2)), None, "Seuran lippu").unwrap();
+    let details = DocumentMetadata {
+        title: "Vuosikertomus 1987".into(),
+        author: "Kalastusseura".into(),
+        ..DocumentMetadata::default()
+    };
+    h.app.set_details(&set, details).unwrap();
+
+    let out = tempfile::tempdir().unwrap();
+    let words = Words {
+        untitled: "Nimetön".into(),
+        original: "{name} (alkuperäinen)".into(),
+        default_caption: "Kuva".into(),
+        ..Words::default()
+    };
+    let all = [Format::ScansPdf, Format::TextPdf, Format::Markdown, Format::Website];
+    let folder = h.app.export(&set, &all, out.path(), &words).unwrap();
+    let name = "Vuosikertomus 1987";
+
+    // Markdown: the details as front matter, the text joined across the break, the image saved.
+    let md = std::fs::read_to_string(folder.join(format!("{name}.md"))).unwrap();
+    assert!(md.starts_with("---\ntitle: \"Vuosikertomus 1987\"\nauthor: \"Kalastusseura\"\n"), "{md}");
+    for part in [
+        "# Vuosikertomus",
+        "**hallitus**",
+        "_kuusi_",
+        "`tulosta`",
+        "- ensimmäinen kohta",
+        "| Tammikuu | 12 |",
+        "Jäsenmaksu kerrättiin syksyllä.",
+        "```\nkoodi { x }\n```",
+        "## Lopuksi",
+        "Äänestys päättyi.",
+        "![Seuran lippu](images/p1-fig1.jpg)",
+    ] {
+        assert!(md.contains(part), "{part:?} in the Markdown: {md}");
+    }
+    let crop = image::open(folder.join("images/p1-fig1.jpg")).unwrap();
+    assert!(crop.width() > 10 && crop.height() > 10);
+
+    // The web page: real HTML elements, the letters as they are, the image beside it.
+    let html = std::fs::read_to_string(folder.join("index.html")).unwrap();
+    for part in [
+        "<title>Vuosikertomus 1987</title>",
+        "<h1>Vuosikertomus</h1>",
+        "<strong>hallitus</strong>",
+        "<em>kuusi</em>",
+        "<code>tulosta</code>",
+        "<li>ensimmäinen kohta</li>",
+        "<th align=\"left\">Kuukausi</th>",
+        "<td align=\"right\">12</td>",
+        "Jäsenmaksu kerrättiin syksyllä.",
+        "<pre><code>koodi { x }\n</code></pre>",
+        "<h2>Lopuksi</h2>",
+        "<img src=\"images/p1-fig1.jpg\" alt=\"Seuran lippu\" />",
+    ] {
+        assert!(html.contains(part), "{part:?} in the web page: {html}");
+    }
+
+    // The text PDF: searchable text with its letters, set in the bundled fonts, the image in it.
+    let path = folder.join(format!("{name}.pdf"));
+    let pdf = Pdf::open(&path);
+    for part in [
+        "Vuosikertomus",
+        "hallitus",
+        "kuusi",
+        "tulosta",
+        "ensimmäinen kohta",
+        "Tammikuu",
+        "kerrättiin",
+        "koodi",
+        "Lopuksi",
+        "Äänestys päättyi.",
+    ] {
+        assert!(pdf.text.contains(part), "{part:?} in the text PDF: {}", pdf.text);
+    }
+    assert!(!pdf.text.contains("**") && !pdf.text.contains('`'), "no Markdown marks: {}", pdf.text);
+    for font in ["LibertinusSerif-Regular", "LibertinusSerif-Bold", "LibertinusSerif-Italic", "DejaVuSansMono"] {
+        assert!(pdf.fonts.iter().any(|f| f.contains(font)), "{font} in {:?}", pdf.fonts);
+    }
+    assert_eq!(pdf.images, 1, "the image");
+    assert_eq!(pdf.title.as_deref(), Some("Vuosikertomus 1987"));
+
+    // The scans' PDF: a page for each scan, each its picture, the text as read behind it.
+    let pdf = Pdf::open(&folder.join(format!("{name} (alkuperäinen).pdf")));
+    assert_eq!(pdf.pages, 2);
+    assert_eq!(pdf.images, 2, "a scan on each page");
+    for part in ["Vuosikertomus", "hallitus", "Jäsenmaksu", "rättiin", "Äänestys päättyi."] {
+        assert!(pdf.text.contains(part), "{part:?} in the scans' PDF: {}", pdf.text);
+    }
+    assert_eq!(pdf.title.as_deref(), Some("Vuosikertomus 1987 (alkuperäinen)"));
+}
+
+/// What a test needs to know of a PDF.
+struct Pdf {
+    pages: usize,
+    /// Its text, as a PDF reader would copy it.
+    text: String,
+    /// The embedded fonts' names.
+    fonts: Vec<String>,
+    /// The images drawn on its pages.
+    images: usize,
+    title: Option<String>,
+}
+
+impl Pdf {
+    fn open(path: &std::path::Path) -> Pdf {
+        use lopdf::{Document, Object};
+
+        let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let doc = Document::load_mem(&bytes).expect("a PDF that a PDF reader can open");
+        let text = pdf_extract::extract_text_from_mem(&bytes).expect("its text can be read");
+        let mut fonts = Vec::new();
+        let mut images = 0;
+        for object in doc.objects.values() {
+            let dict = match object {
+                Object::Dictionary(d) => d,
+                Object::Stream(s) => &s.dict,
+                _ => continue,
+            };
+            let is = |key: &[u8], value: &[u8]| dict.get(key).and_then(Object::as_name).is_ok_and(|n| n == value);
+            if is(b"Type", b"FontDescriptor")
+                && let Ok(name) = dict.get(b"FontName").and_then(Object::as_name)
+            {
+                fonts.push(String::from_utf8_lossy(name).into_owned());
+            }
+            if is(b"Subtype", b"Image") {
+                images += 1;
+            }
+        }
+        let title = doc
+            .trailer
+            .get(b"Info")
+            .and_then(|i| doc.dereference(i))
+            .and_then(|(_, info)| info.as_dict())
+            .and_then(|info| info.get(b"Title"))
+            .ok()
+            .and_then(|t| match t {
+                Object::String(bytes, _) => {
+                    Some(lopdf::decode_text_string(t).unwrap_or_else(|_| String::from_utf8_lossy(bytes).into_owned()))
+                }
+                _ => None,
+            });
+        Pdf { pages: doc.get_pages().len(), text: normalized(&text), fonts, images, title }
+    }
+}
+
+/// Text from a PDF with its runs of white space made single spaces, so a phrase can be looked for whatever the line breaks.
+fn normalized(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}

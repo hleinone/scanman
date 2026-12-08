@@ -28,6 +28,9 @@ scanman-text = { path = "../scanman-text" }
 scanman-ai = { path = "../scanman-ai", features = ["mock"] }
 serde_json.workspace = true
 tempfile.workspace = true
+# Reading the exported PDFs back, as a PDF reader would.
+lopdf = "0.38"
+pdf-extract = "0.10"
 
 [lints]
 workspace = true
