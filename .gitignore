@@ -1,10 +1,9 @@
-.build/
-build/
-.swiftpm/
-*.xcodeproj/xcuserdata/
-DerivedData/
 .DS_Store
 design/icon-candidates/
+# Local builds of the old Swift application
+/build/
+/.build/
+/.swiftpm/
 
 # Rust
 /target/

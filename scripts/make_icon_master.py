@@ -1,4 +1,4 @@
-# Builds Resources/AppIcon-1024.png from the Gemini v7-1 image:
+# Builds design/AppIcon-1024.png from the Gemini v7-1 image:
 # softens the face (edge-preserving blur inside a face mask), then cuts the
 # macOS rounded-square tile with a soft shadow. Usage: make_icon_master.py in.jpg out.png
 import sys

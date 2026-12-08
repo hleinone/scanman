@@ -1,3 +1,0 @@
-/* Scanman: Finnish text for Info.plist (shown by macOS when asking for access). */
-
-"NSDocumentsFolderUsageDescription" = "Scanman säilyttää asiakirjakokoelmasi Dokumentit-kansiossa.";

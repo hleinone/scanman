@@ -1,3 +1,0 @@
-/* Scanman: Swedish text for Info.plist (shown by macOS when asking for access). */
-
-"NSDocumentsFolderUsageDescription" = "Scanman förvarar dina dokumentsamlingar i en mapp i Dokument.";

@@ -1,3 +1,0 @@
-/* Scanman: English text for Info.plist (shown by macOS when asking for access). */
-
-"NSDocumentsFolderUsageDescription" = "Scanman keeps your document sets in a folder in Documents.";

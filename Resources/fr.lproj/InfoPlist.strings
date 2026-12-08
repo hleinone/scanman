@@ -1,3 +1,0 @@
-/* Scanman: French text for Info.plist (shown by macOS when asking for access). */
-
-"NSDocumentsFolderUsageDescription" = "Scanman conserve vos collections de documents dans un dossier de Documents.";
