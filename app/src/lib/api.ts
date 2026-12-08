@@ -185,7 +185,7 @@ export interface LanguageChoice {
 
 export type ErrorCode =
   | "library" | "noSet" | "noPage" | "setExists" | "save" | "scannerBusy" | "noScanner"
-  | "scannerDisconnected" | "scanFailed" | "readFailed" | "unsupportedLanguage"
+  | "scannerDisconnected" | "scannerNoAnswer" | "scanFailed" | "readFailed" | "unsupportedLanguage"
   | "unsupportedScript" | "noDetectionModels" | "noDetectionLanguages" | "downloadFailed" | "imageFailed"
   | "aiNoKey" | "aiInvalidKey" | "aiForbidden" | "aiRateLimited" | "aiOverloaded" | "aiApi" | "aiConnection"
   | "aiPageChanged" | "aiRefused" | "aiTooLong" | "aiBadResponse" | "aiCancelled" | "aiKeyring" | "noArea"

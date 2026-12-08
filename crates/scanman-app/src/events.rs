@@ -55,6 +55,8 @@ pub enum ErrorCode {
     ScannerBusy,
     NoScanner,
     ScannerDisconnected,
+    /// The scanner didn't answer in time: opening a session or a scan timed out.
+    ScannerNoAnswer,
     ScanFailed,
     /// Reading a page failed (image unreadable, OCR error).
     ReadFailed,

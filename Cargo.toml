@@ -5,7 +5,7 @@ members = ["crates/*", "spikes/*", "app/src-tauri"]
 exclude = ["vendor/lingua"]
 
 [workspace.package]
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 license = "MIT"
 authors = ["Hannu Leinonen"]

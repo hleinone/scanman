@@ -1,7 +1,7 @@
-# The cask for hleinone/homebrew-tap (Casks/scanman.rb), for Scanman 0.4.0 on: copy it there,
+# The cask for hleinone/homebrew-tap (Casks/scanman.rb), for Scanman 0.4.1 on: copy it there,
 # with the version and sha256 from the release's notes.
 cask "scanman" do
-  version "0.4.0"
+  version "0.4.1"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
 
   url "https://github.com/hleinone/scanman/releases/download/v#{version}/Scanman-#{version}.zip"

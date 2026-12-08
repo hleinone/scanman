@@ -1265,6 +1265,7 @@ impl App {
                 let code = match e {
                     ScanError::NoScanner => ErrorCode::NoScanner,
                     ScanError::Disconnected => ErrorCode::ScannerDisconnected,
+                    ScanError::Timeout(_) => ErrorCode::ScannerNoAnswer,
                     _ => ErrorCode::ScanFailed,
                 };
                 self.emit(Event::Error(AppError::new(code, e)));
