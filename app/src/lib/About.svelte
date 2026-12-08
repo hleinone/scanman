@@ -2,7 +2,8 @@
   import Icon from "./Icon.svelte";
   // About: the application's name, version and licence, its website, what it's built with and
   // their licences, and every third-party crate and package in it (src/generated/notices.json,
-  // written by scripts/notices.mjs).
+  // written by scripts/notices.mjs), with a button that opens all their licence texts (the
+  // bundle's THIRD-PARTY-NOTICES.txt).
   import { onMount } from "svelte";
   import { getName, getVersion } from "@tauri-apps/api/app";
   import { api } from "./api";
@@ -89,6 +90,7 @@
         </tbody>
       </table>
     </details>
+    <p><button class="link" onclick={() => api.openNotices()}>{t("about-license-texts")} <Icon name="arrowUpRight" /></button></p>
 
     <div class="buttons">
       <button class="default" onclick={onclose}>{t("close")}</button>
@@ -111,7 +113,7 @@
   table { border-collapse: collapse; width: 100%; font-size: 12px; }
   td { padding: 2px 8px 2px 0; vertical-align: top; }
   td.license { text-align: right; white-space: nowrap; padding-right: 0; }
-  details { font-size: 12px; }
+  details, details + p { font-size: 12px; }
   summary { cursor: pointer; color: var(--accent-text); }
   .all { margin-top: 6px; }
   td.license button.link { font-size: 12px; padding: 0; }

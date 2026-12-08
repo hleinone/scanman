@@ -17,7 +17,7 @@ fi
 rustup target add aarch64-apple-darwin x86_64-apple-darwin >/dev/null
 cd "$app"
 [ -d node_modules ] || npm ci
-# About's list of third-party licences, from what is built.
+# About's list of third-party licences and the licence texts file, from what is built.
 node scripts/notices.mjs
 npm run check
 node_modules/.bin/tauri build --target universal-apple-darwin

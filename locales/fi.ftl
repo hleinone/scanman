@@ -496,6 +496,7 @@ about-role-translations = käännökset
 about-spelling = Oikoluku
 about-spelling-help = Oikoluvun tekee erillinen ohjelma, oikolukuapuri, joka ladataan ensimmäisen oikoluvun sisältävän kielipaketin mukana. Se ja suomen sanakirja (Voikko) ovat GNU General Public License -lisenssin version 2 tai uudemman alaisia; muiden sanakirjojen lisenssit näkyvät kohdassa Hallitse kieliä. { $app } itse ei sisällä mitään GPL-lisenssin alaista.
 about-all = Kaikki kolmannen osapuolen osat ({ $count })
+about-license-texts = Näytä kaikki lisenssitekstit
 
 ## Importing image files as pages
 

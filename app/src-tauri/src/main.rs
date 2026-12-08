@@ -315,6 +315,26 @@ async fn open_link(link: String) -> AppResult<()> {
     opened.map(drop).map_err(|e| scanman_app::AppError::new(scanman_app::ErrorCode::Library, e))
 }
 
+/// Opens the third-party notices (the bundle's THIRD-PARTY-NOTICES.txt, or when run from the
+/// source tree, where `scripts/notices.mjs` writes it) in the default text editor.
+#[tauri::command]
+async fn open_notices(app: tauri::AppHandle) -> AppResult<()> {
+    const NAME: &str = "THIRD-PARTY-NOTICES.txt";
+    let bundled = app.path().resource_dir().ok().map(|r| r.join(NAME));
+    let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/notices").join(NAME);
+    let Some(file) = bundled.into_iter().chain([source]).find(|f| f.is_file()) else {
+        return Err(scanman_app::AppError::new(scanman_app::ErrorCode::Library, format!("{NAME} is missing")));
+    };
+    let opened = if cfg!(target_os = "macos") {
+        std::process::Command::new("open").arg("-t").arg(&file).status()
+    } else if cfg!(windows) {
+        std::process::Command::new("notepad").arg(&file).status()
+    } else {
+        std::process::Command::new("xdg-open").arg(&file).status()
+    };
+    opened.map(drop).map_err(|e| scanman_app::AppError::new(scanman_app::ErrorCode::Library, e))
+}
+
 /// Waits for the API on a blocking thread.
 #[tauri::command]
 async fn test_ai_key(app: State<'_, App>, draft: Option<String>) -> AppResult<()> {
@@ -759,6 +779,7 @@ fn main() {
             fit_figure,
             fill_page_gaps,
             open_link,
+            open_notices,
             export_info,
             export_folder,
             export,

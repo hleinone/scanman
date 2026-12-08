@@ -77,22 +77,22 @@
   },
   {
    "name": "bit-set",
-   "version": "0.11.1",
+   "version": "0.8.0",
    "license": "Apache-2.0 OR MIT"
   },
   {
    "name": "bit-set",
+   "version": "0.11.1",
+   "license": "Apache-2.0 OR MIT"
+  },
+  {
+   "name": "bit-vec",
    "version": "0.8.0",
    "license": "Apache-2.0 OR MIT"
   },
   {
    "name": "bit-vec",
    "version": "0.10.2",
-   "license": "Apache-2.0 OR MIT"
-  },
-  {
-   "name": "bit-vec",
-   "version": "0.8.0",
    "license": "Apache-2.0 OR MIT"
   },
   {

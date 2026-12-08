@@ -496,6 +496,7 @@ about-role-translations = translations
 about-spelling = Spelling
 about-spelling-help = Spelling is checked by a separate program, the spelling helper, which is downloaded with the first language pack that has spelling. It and the Finnish dictionary (Voikko) are under the GNU General Public License, version 2 or later; the other dictionaries' licenses are shown in Manage Languages. { $app } itself contains nothing under the GPL.
 about-all = All third-party components ({ $count })
+about-license-texts = Show All License Texts
 
 ## Importing image files as pages
 

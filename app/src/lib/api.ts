@@ -333,6 +333,7 @@ export const api = {
   redo: (set: SetId) => invoke<void>("redo", { set }),
   /** Edit > Undo's and Redo's names. */
   nameUndo: (undo: string, redo: string) => invoke<void>("name_undo", { undo, redo }),
+  openNotices: () => invoke<void>("open_notices"),
   openLink: (link: "console" | "billing" | "keys" | "website" | "license") => invoke<void>("open_link", { link }),
 };
 
