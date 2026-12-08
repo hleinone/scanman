@@ -340,8 +340,8 @@ pub const DICTIONARIES: &[Dictionary] = &[
 #[cfg(target_os = "macos")]
 pub const HELPER: Option<SpellFile> = Some(SpellFile {
     source: Source::Release { tag: "spell-helper-1", file: "scanman-spell-1-macos-universal.tar.gz" },
-    sha256: "b58351e0c00f272a65571b84a7223949dac067e18e90a366cbc10a49e4cf2de6",
-    size: 1_042_138,
+    sha256: "79818ae8d1eb2e8831cd9c46e494970c05f1da12a85e1b01a1a862ffc2c6d3ba",
+    size: 900_615,
     name: "scanman-spell-1-macos-universal.tar.gz",
     unpack: true,
 });
