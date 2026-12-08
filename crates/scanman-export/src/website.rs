@@ -33,7 +33,7 @@ pub fn html(
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="generator" content="Scanman">
+<meta name="generator" content="Scanman 2">
 {details}<title>{title}</title>
 <style>
 body {{ font-family: Georgia, "Times New Roman", serif; line-height: 1.55; max-width: 40em; margin: 2em auto; padding: 0 1em; color: #222; }}

@@ -13,7 +13,7 @@
 
   let { onclose }: { onclose: () => void } = $props();
 
-  let name = $state("Scanman");
+  let name = $state("Scanman 2");
   let version = $state("");
   let sheet: HTMLDivElement;
   onMount(() => {
