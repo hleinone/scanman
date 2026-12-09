@@ -22,7 +22,7 @@ pub struct Settings {
     pub export_formats: Vec<Format>,
     /// The folder last exported into; none until one was chosen (the set's own folder then).
     pub export_destination: Option<PathBuf>,
-    /// The UI's language ("en", "fi"); none to follow the system's.
+    /// The UI's language ("en", "fi", "de", "es", "fr", "sv"); none to follow the system's.
     pub ui_language: Option<String>,
     /// Light or dark, or as the system is.
     pub appearance: Appearance,

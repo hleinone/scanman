@@ -36,27 +36,31 @@ fn ints<'a>(parts: impl IntoIterator<Item = &'a str>) -> Option<Vec<i64>> {
         .collect()
 }
 
-/// The English months, for dates typed with a month's name ("Mar 14, 1987").
-const MONTHS: [&str; 12] = [
-    "january",
-    "february",
-    "march",
-    "april",
-    "may",
-    "june",
-    "july",
-    "august",
-    "september",
-    "october",
-    "november",
-    "december",
+/// The months in the UI's languages, for dates typed with a month's name ("Mar 14, 1987",
+/// "14. März 1987", "14 mars 1987"), also without their accents ("fevrier").
+const MONTHS: [&[&str]; 12] = [
+    &["january", "januar", "enero", "janvier", "januari"],
+    &["february", "februar", "febrero", "février", "fevrier", "februari"],
+    &["march", "märz", "maerz", "marzo", "mars"],
+    &["april", "abril", "avril"],
+    &["may", "mai", "mayo", "maj"],
+    &["june", "juni", "junio", "juin"],
+    &["july", "juli", "julio", "juillet"],
+    &["august", "agosto", "août", "aout", "augusti"],
+    &["september", "septiembre", "setiembre", "septembre"],
+    &["october", "oktober", "octubre", "octobre"],
+    &["november", "noviembre", "novembre"],
+    &["december", "dezember", "diciembre", "décembre", "decembre"],
 ];
 
-/// The month a word names: its English name or the name's first three letters or more.
+/// The month a word names: a name or its first three letters or more, when they name only one
+/// month ("jui" could be juin or juillet).
 fn month_named(word: &str) -> Option<i64> {
     let word = word.to_lowercase();
     (word.chars().count() >= 3).then_some(())?;
-    MONTHS.iter().position(|m| m.starts_with(&word)).map(|i| i as i64 + 1)
+    let mut months = MONTHS.iter().enumerate().filter(|(_, names)| names.iter().any(|n| n.starts_with(&word)));
+    let (month, _) = months.next()?;
+    months.next().is_none().then_some(month as i64 + 1)
 }
 
 impl DocumentDate {
@@ -76,8 +80,8 @@ impl DocumentDate {
     }
 
     /// Reads a date as it's written, typed or quoted from a document: "14.3.1987", "7.2022",
-    /// "7/2022", "2001" (and the stored forms), or with an English month's name: "Mar 14, 1987",
-    /// "14 March 1987", "March 1987". Anything else is no date.
+    /// "7/2022", "2001" (and the stored forms), or with a month's name in a UI language:
+    /// "Mar 14, 1987", "14 March 1987", "March 1987", "14 mars 1987". Anything else is no date.
     pub fn from_typed(typed: &str) -> Self {
         let s = typed.trim();
         if let Some(date) = Self::from_named(s) {
@@ -100,7 +104,9 @@ impl DocumentDate {
 
     /// A date with a month's name; None when no word is a month's.
     fn from_named(s: &str) -> Option<Self> {
-        let words: Vec<&str> = s.split([' ', ',', '.']).filter(|w| !w.is_empty()).collect();
+        // Spanish writes "14 de marzo de 1987".
+        let words: Vec<&str> =
+            s.split([' ', ',', '.']).filter(|w| !w.is_empty() && !w.eq_ignore_ascii_case("de")).collect();
         let at = words.iter().position(|w| w.chars().all(char::is_alphabetic) && month_named(w).is_some())?;
         let month = month_named(words[at])?;
         let numbers: Vec<&str> = words.iter().enumerate().filter(|(i, _)| *i != at).map(|(_, w)| *w).collect();
@@ -268,8 +274,30 @@ mod tests {
         assert_eq!(DocumentDate::from_typed("Jan 5, 0950").stored(), "0950-01-05");
         assert_eq!(DocumentDate::from_typed("Mar 14, 50").stored(), "0050-03-14");
         assert_eq!(DocumentDate::from_typed("14.3.50").stored(), "0050-03-14");
-        for text in ["Feb 30, 2000", "Mar 1987 14", "Ma 14, 1987", "Juni 1950", "March", "March 14"] {
+        for text in ["Feb 30, 2000", "Mar 1987 14", "Ma 14, 1987", "Jui 1950", "March", "March 14"] {
             assert_eq!(DocumentDate::from_typed(text), DocumentDate::None, "{text}");
+        }
+    }
+
+    #[test]
+    fn dates_with_month_names_in_the_ui_languages() {
+        // As the UI shows a day in German, Spanish, French and Swedish, and as people write it.
+        for (text, stored) in [
+            ("14. März 1987", "1987-03-14"),
+            ("14 ene 1987", "1987-01-14"),
+            ("14 de agosto de 1987", "1987-08-14"),
+            ("14 sept 1987", "1987-09-14"),
+            ("14 févr. 1987", "1987-02-14"),
+            ("14 août 1987", "1987-08-14"),
+            ("14 juil. 1987", "1987-07-14"),
+            ("14 juin 1987", "1987-06-14"),
+            ("14 déc. 1987", "1987-12-14"),
+            ("14 maj 1987", "1987-05-14"),
+            ("14 okt. 1987", "1987-10-14"),
+            ("Juni 1950", "1950-06"),
+            ("diciembre 1950", "1950-12"),
+        ] {
+            assert_eq!(DocumentDate::from_typed(text).stored(), stored, "{text}");
         }
     }
 

@@ -2,12 +2,17 @@
 // preferred languages, with English always last, so a message missing from a translation
 // shows in English. Changing it (`useLanguage`) changes the text everywhere at once.
 import { FluentBundle, FluentResource, type FluentVariable } from "@fluent/bundle";
+import de from "../../../locales/de.ftl?raw";
 import en from "../../../locales/en.ftl?raw";
+import es from "../../../locales/es.ftl?raw";
 import fi from "../../../locales/fi.ftl?raw";
+import fr from "../../../locales/fr.ftl?raw";
+import sv from "../../../locales/sv.ftl?raw";
 import { ui } from "./uiLanguage.svelte";
 import { shortcut } from "./shortcuts";
 
-const sources: Record<string, string> = { en, fi };
+// In the order of their own names: Deutsch, English, Español, Français, Suomi, Svenska.
+const sources: Record<string, string> = { de, en, es, fr, fi, sv };
 
 /** The languages the UI can be in, by tag. */
 export const UI_LANGUAGES = Object.keys(sources);
@@ -36,7 +41,7 @@ export function negotiate(preferred: readonly string[]): string[] {
   return chosen;
 }
 
-/** Shows the UI in `language` ("en", "fi"), or with none in the system's. */
+/** Shows the UI in `language` ("en", "fi", …), or with none in the system's. */
 export function useLanguage(language: string | null) {
   ui.locales = negotiate(language ? [language] : (navigator.languages ?? [navigator.language]));
   document.documentElement.lang = ui.locales[0];

@@ -19,7 +19,7 @@ export function storedMonth(year: number, month: number): string { return `${pad
 export function storedYear(year: number): string { return pad(year, 4); }
 
 /** As typed in the day field, as `displayed` shows it: "14.3.1987" in Finnish, "Mar 14, 1987"
- * in English (`api.dateFromTyped` reads both, in either language). */
+ * in English, "14 mars 1987" in French (`api.dateFromTyped` reads each, in any UI language). */
 export function typedDay(stored: string, locale: string): string {
   return parts(stored).precision === "day" ? displayed(stored, locale) : "";
 }

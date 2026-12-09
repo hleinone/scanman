@@ -73,7 +73,7 @@ Languages.
   ⇧-click and Control-click them for **Export**; each goes into a folder of its own.
 - **Details**: title, author, date, language, description, keywords and source, written into
   the exports' metadata.
-- The user interface is in English and Finnish.
+- The user interface is in English, Finnish, German, French, Spanish and Swedish.
 
 Nothing leaves your computer except the downloads of language packs, and, only when you use
 AI assist, the page image or document text sent to Anthropic's API with your own API key
@@ -158,8 +158,8 @@ cargo clippy --workspace --all-targets
 (cd app && npm run check)
 ```
 
-`npm run check` type-checks the window, checks that every message is in both
-`locales/en.ftl` and `locales/fi.ftl` (`app/scripts/check-locales.mjs`), and runs its tests.
+`npm run check` type-checks the window, checks that every translation in `locales/`
+has the same messages as `locales/en.ftl` (`app/scripts/check-locales.mjs`), and runs its tests.
 
 The icon's master is `design/icon-source-v7-1.jpg`. `scripts/make-icon.sh` makes
 `design/AppIcon-1024.png` from it and the application's icons from that.
