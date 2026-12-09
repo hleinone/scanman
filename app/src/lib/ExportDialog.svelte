@@ -138,6 +138,8 @@
         {:else if folder?.existing === "numbered"}{t("export-folder-numbered", { taken: folder.taken ?? "", name: folder.name })}
         {:else}{t("export-folder-note")}{/if}
       </p>
+    {/if}
+    {#if info}
       <div class="formats">
         {#each FORMATS as format (format)}
           <label>

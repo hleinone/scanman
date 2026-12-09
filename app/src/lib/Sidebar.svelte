@@ -108,7 +108,8 @@
   h1 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0; font-weight: 600; }
   nav { flex: 1; overflow-y: auto; padding: 0 8px; }
   .set { display: flex; width: 100%; align-items: center; gap: 6px; border: none; background: transparent; border-radius: 6px; padding: 6px 8px; text-align: left; }
-  .set:hover:not(.selected) { background: var(--hover-tint); }
+  /* Hovering doesn't hide whether a set is selected. */
+  .set:hover:not(.selected, .chosen) { background: var(--hover-tint); }
   .set.selected { background: var(--accent); color: white; }
   .set.chosen { background: var(--accent-soft); }
   .name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
