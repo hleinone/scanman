@@ -35,24 +35,29 @@
 
   let list: HTMLDivElement;
   let anchor: string | null = null;
+  /** The page shown as this list last chose it: chosen some other way, the anchor goes. */
+  let own: string | null = null;
+  $effect(() => {
+    if (selected !== own) { anchor = null; own = selected; }
+  });
 
   const chosen = $derived(new Set([...(selected ? [selected] : []), ...extra]));
 
+  // As in the documents list: ⌘- and ⇧-click change only what's selected; the page shown stays.
   function click(e: MouseEvent, page: PageRow) {
     if (e.metaKey && selected) {
       if (page.id === selected) return;
       extra = chosen.has(page.id) ? extra.filter((id) => id !== page.id) : [...extra, page.id];
+      anchor = page.id;
     } else if (e.shiftKey && selected) {
-      // From the page last clicked while it's still selected, else from the page shown (chosen
-      // some other way: the set opened, a scan, the text's cursor).
-      const from = anchor && chosen.has(anchor) ? anchor : selected;
-      anchor = from;
+      // From the page last clicked, else from the page shown (chosen some other way since: the
+      // set opened, a scan, the text's cursor).
+      const from = anchor && pages.some((p) => p.id === anchor) ? anchor : selected;
       const a = pages.findIndex((p) => p.id === from), b = pages.findIndex((p) => p.id === page.id);
       const [lo, hi] = a < b ? [a, b] : [b, a];
-      selected = page.id;
-      extra = pages.slice(lo, hi + 1).map((p) => p.id).filter((id) => id !== page.id);
+      extra = pages.slice(lo, hi + 1).map((p) => p.id).filter((id) => id !== selected);
     } else {
-      selected = page.id;
+      selected = own = page.id;
       extra = [];
       anchor = page.id;
     }
@@ -63,7 +68,7 @@
     e.preventDefault();
     const i = pages.findIndex((p) => p.id === selected);
     const next = pages[Math.max(0, Math.min(pages.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))];
-    if (next) { selected = next.id; extra = []; anchor = next.id; }
+    if (next) { selected = own = next.id; extra = []; anchor = next.id; }
   }
 
   $effect(() => {
