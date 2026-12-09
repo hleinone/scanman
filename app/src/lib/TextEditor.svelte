@@ -18,6 +18,7 @@
   import { locale, t } from "./i18n";
   import { keyUndo, typingClock } from "./undoing";
   import { plainClicks } from "./plainClick";
+  import { focusKeepsScroll } from "./focusKeepsScroll";
 
   let {
     pageKey, text, empty, onchange, readonly = false, markers, markerHelp = "", oncursor, jump, revision = 0, figures, select, onscroll, ontag,
@@ -365,6 +366,8 @@
     shownKey = pageKey;
     shownRevision = revision;
     view = new EditorView({ parent: host, state: editorState(text) });
+    // A click placing the cursor (or anything focusing the text) never scrolls it.
+    focusKeepsScroll(view.contentDOM);
     giveBreaks();
     goTo(jump);
     const scrolled = () => onscroll?.();
