@@ -42,8 +42,12 @@
     if (e.metaKey && selected) {
       if (page.id === selected) return;
       extra = chosen.has(page.id) ? extra.filter((id) => id !== page.id) : [...extra, page.id];
-    } else if (e.shiftKey && anchor) {
-      const a = pages.findIndex((p) => p.id === anchor), b = pages.findIndex((p) => p.id === page.id);
+    } else if (e.shiftKey && selected) {
+      // From the page last clicked while it's still selected, else from the page shown (chosen
+      // some other way: the set opened, a scan, the text's cursor).
+      const from = anchor && chosen.has(anchor) ? anchor : selected;
+      anchor = from;
+      const a = pages.findIndex((p) => p.id === from), b = pages.findIndex((p) => p.id === page.id);
       const [lo, hi] = a < b ? [a, b] : [b, a];
       selected = page.id;
       extra = pages.slice(lo, hi + 1).map((p) => p.id).filter((id) => id !== page.id);
