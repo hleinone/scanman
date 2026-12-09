@@ -230,30 +230,42 @@ async fn export_info(app: State<'_, App>, set: String) -> AppResult<scanman_app:
 }
 
 #[tauri::command]
-async fn export_folder(
+async fn export_folders(
     app: State<'_, App>,
-    set: String,
+    sets: Vec<String>,
     destination: PathBuf,
     untitled: String,
-) -> AppResult<scanman_app::ExportFolder> {
-    app.export_folder(&set, &destination, &untitled)
+) -> AppResult<Vec<scanman_app::ExportFolder>> {
+    app.export_folders(&sets, &destination, &untitled)
 }
 
-/// Writes the export on a blocking thread (PDFs take a while), then shows its folder.
+/// One document of an export, with its own words (its date and source).
+#[derive(serde::Deserialize)]
+struct ExportJob {
+    set: String,
+    words: scanman_export::Words,
+}
+
+/// Writes the export of one or more documents on a blocking thread (PDFs take a while), then
+/// shows its folder, or the destination holding the folders of several.
 #[tauri::command]
 async fn export(
     app: State<'_, App>,
-    set: String,
+    sets: Vec<ExportJob>,
     formats: Vec<scanman_export::Format>,
     destination: PathBuf,
-    words: scanman_export::Words,
-) -> AppResult<String> {
+) -> AppResult<Vec<String>> {
     let app = app.inner().clone();
-    let folder = tauri::async_runtime::spawn_blocking(move || app.export(&set, &formats, &destination, &words))
+    let jobs: Vec<_> = sets.into_iter().map(|j| (j.set, j.words)).collect();
+    let shown = destination.clone();
+    let folders = tauri::async_runtime::spawn_blocking(move || app.export_sets(&jobs, &formats, &destination))
         .await
         .unwrap_or_else(|e| Err(scanman_app::AppError::new(scanman_app::ErrorCode::ExportFailed, e)))?;
-    reveal(&folder);
-    Ok(folder.to_string_lossy().into_owned())
+    match folders.as_slice() {
+        [one] => reveal(one),
+        _ => open_folder(&shown),
+    }
+    Ok(folders.iter().map(|f| f.to_string_lossy().into_owned()).collect())
 }
 
 /// The folder picker, starting in `start`; None when cancelled.
@@ -306,6 +318,20 @@ fn reveal(path: &std::path::Path) {
     };
     if let Err(e) = shown {
         eprintln!("couldn't show {}: {e}", path.display());
+    }
+}
+
+/// Opens a folder in the file manager.
+fn open_folder(path: &std::path::Path) {
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    if let Err(e) = std::process::Command::new(opener).arg(path).status() {
+        eprintln!("couldn't open {}: {e}", path.display());
     }
 }
 
@@ -799,7 +825,7 @@ fn main() {
             open_link,
             open_notices,
             export_info,
-            export_folder,
+            export_folders,
             export,
             choose_folder,
             choose_images,

@@ -1054,6 +1054,51 @@ fn exports_go_into_one_folder_named_after_the_title() {
 }
 
 #[test]
+fn several_documents_export_together_each_into_a_folder_of_its_own() {
+    use scanman_core::metadata::DocumentMetadata;
+    use scanman_export::{Existing, Format, Words};
+
+    let h = Harness::new();
+    let first = h.set("Kirjeet");
+    let second = h.set("Muistiot");
+    let third = h.set("Kirjeet 2");
+    for set in [&first, &second, &third] {
+        h.scan(set);
+    }
+    h.wait("the pages to be read", || [&first, &second, &third].iter().all(|s| h.statuses(s) == [PageStatus::Ok]));
+    // Two documents of the same title.
+    let titled = DocumentMetadata { title: "Kirje".into(), ..DocumentMetadata::default() };
+    h.app.set_details(&first, titled.clone()).unwrap();
+    h.app.set_details(&third, titled).unwrap();
+
+    let out = tempfile::tempdir().unwrap();
+    let sets = [first.clone(), second.clone(), third.clone()];
+    let planned = h.app.export_folders(&sets, out.path(), "Nimetön").unwrap();
+    let names: Vec<_> = planned.iter().map(|f| (f.name.as_str(), f.existing)).collect();
+    assert_eq!(names, [("Kirje", Existing::New), ("Muistiot", Existing::New), ("Kirje 2", Existing::Numbered)]);
+
+    let words = Words { untitled: "Nimetön".into(), ..Words::default() };
+    let jobs: Vec<_> = sets.iter().map(|s| (s.clone(), words.clone())).collect();
+    let folders = h.app.export_sets(&jobs, &[Format::Markdown], out.path()).unwrap();
+    assert_eq!(folders, [out.path().join("Kirje"), out.path().join("Muistiot"), out.path().join("Kirje 2")]);
+    for folder in &folders {
+        let name = folder.file_name().unwrap().to_string_lossy().replace(" 2", "");
+        assert!(folder.join(format!("{name}.md")).is_file(), "{}", folder.display());
+    }
+
+    // Again: each updates its own folder.
+    let again = h.app.export_folders(&sets, out.path(), "Nimetön").unwrap();
+    let again: Vec<_> = again.iter().map(|f| (f.name.as_str(), f.existing)).collect();
+    assert_eq!(again, [("Kirje", Existing::Update), ("Muistiot", Existing::Update), ("Kirje 2", Existing::Numbered)]);
+    assert_eq!(h.app.export_sets(&jobs, &[Format::Markdown], out.path()).unwrap(), folders);
+    let info = h.app.export_info(&second).unwrap();
+    assert_eq!(
+        (info.formats.as_slice(), info.destination.as_str()),
+        ([Format::Markdown].as_slice(), &*out.path().to_string_lossy())
+    );
+}
+
+#[test]
 fn exports_that_make_new_text_join_across_continuing_breaks() {
     use scanman_export::{Format, Words};
 

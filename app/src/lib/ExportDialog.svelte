@@ -1,37 +1,47 @@
 <script lang="ts">
   // Export: which formats, and where their folder goes. Everything goes into one
   // folder named after the document's title; the Markdown and the web page share its images
-  // folder. The choices and the folder are remembered. When it's written, the folder is shown
-  // in the file manager.
+  // folder. Several documents exported together each get a folder of their own there. The
+  // choices and the destination are remembered. When it's written, the folder is shown in the
+  // file manager (for several, the destination).
   import { onMount } from "svelte";
-  import { api, isAppError, type ExportFolder, type ExportFormat, type ExportInfo, type ExportWarning, type SetId } from "./api";
+  import { api, isAppError, type ExportFolder, type ExportFormat, type ExportInfo, type ExportWarning, type ExportWords, type SetId } from "./api";
   import { displayed } from "./dates";
   import { errorMessage, locale, t } from "./i18n";
 
-  let { set, onclose }: { set: SetId; onclose: () => void } = $props();
+  let { sets, onclose }: { sets: SetId[]; onclose: () => void } = $props();
+
+  const many = $derived(sets.length > 1);
 
   /** The formats this version writes, in the order they're listed. */
   const FORMATS: ExportFormat[] = ["scansPdf", "textPdf", "markdown", "website"];
   const ids: Record<ExportFormat, string> = { scansPdf: "scans-pdf", textPdf: "text-pdf", markdown: "markdown", website: "website" };
 
-  let info = $state<ExportInfo | null>(null);
+  /** Each document's, in the order of `sets`. */
+  let infos = $state<ExportInfo[]>([]);
+  /** The first document's: where the export goes and the formats last chosen. */
+  const info = $derived(infos[0] ?? null);
   let chosen = $state<ExportFormat[]>([]);
   let destination = $state("");
-  /** The folder the export goes into, as it will be named. */
-  let folder = $state<ExportFolder | null>(null);
+  /** The folders the documents go into, as they will be named. */
+  let folders = $state<ExportFolder[]>([]);
+  const folder = $derived(folders[0] ?? null);
   let exporting = $state(false);
   let problem = $state("");
   let sheet = $state<HTMLDivElement>();
 
   onMount(async () => {
     try {
-      const i = await api.exportInfo(set);
-      info = i;
+      const all = await Promise.all(sets.map((s) => api.exportInfo(s)));
+      const i = all[0];
+      infos = all;
       destination = i.destination;
       const kept = i.formats.filter((f) => FORMATS.includes(f));
       chosen = kept.length ? kept : [FORMATS[0]];
     } catch (e) { show(e); }
   });
+
+  const title = $derived(many ? t("export-many-title", { count: sets.length }) : t("export-title", { title: info?.title ?? "" }));
 
   $effect(() => { if (info) sheet?.querySelector<HTMLButtonElement>("button.default")?.focus(); });
 
@@ -43,7 +53,7 @@
   $effect(() => {
     if (!info || !destination) return;
     const asked = destination;
-    api.exportFolder(set, asked, t("export-untitled")).then((f) => { if (asked === destination) folder = f; }, show);
+    api.exportFolders(sets, asked, t("export-untitled")).then((f) => { if (asked === destination) folders = f; }, show);
   });
 
   function toggle(format: ExportFormat, on: boolean) {
@@ -61,20 +71,27 @@
     if (w.kind === "imageMissing") return chosen.includes("scansPdf") ? t("export-warning-image-missing", { page: w.page }) : null;
     return t(w.kind === "reading" ? "export-warning-reading" : "export-warning-cut-off", { page: w.page });
   }
-  const warnings = $derived(info ? info.warnings.map(warning).filter((w): w is string => !!w) : []);
+  /** Each warning, after its document's title when there are several. */
+  const warnings = $derived(infos.flatMap((i) => i.warnings.map(warning).filter((w): w is string => !!w)
+    .map((w) => (many ? t("export-warning-of", { title: i.title, warning: w }) : w))));
+
+  /** What an export writes for one document, in the UI's words. */
+  function words(i: ExportInfo): ExportWords {
+    return {
+      untitled: t("export-untitled"),
+      original: t("export-original-file", { name: "{name}" }),
+      defaultCaption: t("image-area-caption"),
+      date: i.date ? t("export-date", { date: displayed(i.date, locale()) }) : "",
+      source: i.source ? t("export-source", { source: i.source }) : "",
+    };
+  }
 
   async function run() {
     if (!info || !chosen.length || exporting) return;
     exporting = true;
     problem = "";
     try {
-      await api.exportSet(set, chosen, destination, {
-        untitled: t("export-untitled"),
-        original: t("export-original-file", { name: "{name}" }),
-        defaultCaption: t("image-area-caption"),
-        date: info.date ? t("export-date", { date: displayed(info.date, locale()) }) : "",
-        source: info.source ? t("export-source", { source: info.source }) : "",
-      });
+      await api.exportSets(sets.map((set, k) => ({ set, words: words(infos[k]) })), chosen, destination);
       onclose();
     } catch (e) {
       show(e);
@@ -90,9 +107,25 @@
 </script>
 
 <div class="backdrop" role="presentation" onkeydown={key}>
-  <div class="sheet" role="dialog" aria-modal="true" aria-label={t("export-title", { title: info?.title ?? "" })} bind:this={sheet}>
-    <h2>{t("export-title", { title: info?.title ?? "" })}</h2>
-    {#if info}
+  <div class="sheet" role="dialog" aria-modal="true" aria-label={title} bind:this={sheet}>
+    <h2>{title}</h2>
+    {#if info && many}
+      <div class="where">
+        <span class="muted">{t("export-location")}</span>
+        <span class="folder" title={destination}><span class="name destination">{folder?.parent ?? destination}</span></span>
+        <button onclick={choose} disabled={exporting}>{t("export-choose")}</button>
+      </div>
+      <p class="muted note">{t("export-many-note")}</p>
+      <ul class="documents">
+        {#each infos as i, k (sets[k])}
+          {@const f = folders[k]}
+          <li title={f?.path}>
+            <span class="title">{i.title}</span>
+            {#if f}<span class="muted target">{f.name}/{#if f.existing === "update"} · {t("export-many-update")}{/if}</span>{/if}
+          </li>
+        {/each}
+      </ul>
+    {:else if info}
       <div class="where">
         <span class="muted">{t("export-location")}</span>
         <span class="folder" title={folder?.path ?? destination}>
@@ -143,6 +176,12 @@
   .parent { flex: 0 1 auto; min-width: 1.5em; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
   .name { flex: none; max-width: 75%; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
   .note { margin: 6px 0 12px; font-size: 12px; }
+  .destination { max-width: none; flex: 0 1 auto; }
+  /* The documents exported together, each with the folder it goes into. */
+  .documents { list-style: none; margin: 0 0 12px; padding: 0; max-height: 160px; overflow-y: auto; display: grid; gap: 4px; }
+  .documents li { display: flex; gap: 10px; align-items: baseline; min-width: 0; }
+  .documents .title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .documents .target { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
   .formats { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
   label { display: flex; gap: 8px; align-items: flex-start; }
   label input { margin-top: 2px; }

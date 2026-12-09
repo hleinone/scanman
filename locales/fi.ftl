@@ -14,6 +14,18 @@ set-rename-title = Nimeä asiakirja uudelleen
 set-delete = Poista asiakirja…
 set-delete-title = Siirretäänkö asiakirja { $name } roskakoriin?
 set-delete-detail = Sen kansio skannauksineen ja teksteineen siirtyy roskakoriin, josta sen voi vielä palauttaa.
+set-menu-one-document = Toimii yhdellä asiakirjalla kerrallaan
+set-export-many = { $count ->
+    [one] Vie 1 asiakirja…
+   *[other] Vie { $count } asiakirjaa…
+}
+set-export-many-help = Vie valitut asiakirjat yhdellä kertaa, kukin omaan kansioonsa
+set-export-left-out = { $count ->
+    [one] Yhdessä valituista asiakirjoista ei ole sivuja, joten se jätetään pois.
+   *[other] { $count } valitussa asiakirjassa ei ole sivuja, joten ne jätetään pois.
+}
+set-export-none = Asiakirjassa ei ole vielä vietäviä sivuja
+set-export-many-none = Yhdessäkään valituista asiakirjoista ei ole vielä vietäviä sivuja
 set-pages = { $count ->
     [one] 1 sivu
    *[other] { $count } sivua
@@ -419,6 +431,10 @@ export-location = Sijainti:
 export-choose = Valitse…
 export-choose-prompt = Valitse, minne viennin kansio tulee
 export-folder-note = Kaikki tulee yhteen kansioon, joka nimetään asiakirjan otsikon mukaan.
+export-many-title = Vie { $count } asiakirjaa
+export-many-note = Kukin asiakirja tulee omaan kansioonsa, joka nimetään sen otsikon mukaan.
+export-many-update = korvaa aiemman viennin
+export-warning-of = { $title }: { $warning }
 export-folder-update = Kansio ”{ $name }” on jo olemassa, ja se on tyhjä tai siinä on aiempi vienti: tämän viennin tiedostot korvaavat samannimiset.
 export-folder-numbered = Kansiossa ”{ $taken }” on jo muita tiedostoja, joten vienti tehdään uuteen kansioon ”{ $name }”.
 export-scans-pdf = Haettava PDF skannauksista

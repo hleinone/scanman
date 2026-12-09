@@ -96,15 +96,25 @@ impl Plan {
     /// folder of its name holds something else, so nothing that isn't an export of this name
     /// is replaced or removed.
     pub fn settle(&mut self) -> Existing {
+        self.settle_besides(&[])
+    }
+
+    /// `settle`, with `claimed` (the folders of the other documents exported together) taken
+    /// as holding something else: two documents of the same title get folders of their own.
+    pub fn settle_besides(&mut self, claimed: &[PathBuf]) -> Existing {
         let Some(destination) = self.folder.parent().map(Path::to_owned) else { return Existing::New };
-        if !self.folder.exists() {
+        let free = claimed.iter().all(|c| *c != self.folder);
+        if free && !self.folder.exists() {
             return Existing::New;
         }
-        if self.is_ours(&self.folder) {
+        if free && self.is_ours(&self.folder) {
             return Existing::Update;
         }
         for n in 2.. {
             let folder = destination.join(format!("{} {n}", self.name));
+            if claimed.contains(&folder) {
+                continue;
+            }
             if !folder.exists() || self.is_ours(&folder) {
                 self.folder = folder;
                 return Existing::Numbered;
@@ -311,6 +321,24 @@ mod tests {
         std::fs::write(root.join("Sivut/.scanman-export"), "").unwrap();
         let mut p = Plan::new(&[Format::Website], &root, "Sivut", &words());
         assert_eq!(p.settle(), Existing::Update, "the marker says it's an export");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn documents_of_the_same_title_exported_together_get_folders_of_their_own() {
+        let root = std::env::temp_dir().join(format!("scanman-plan-together-{}", std::process::id()));
+        _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("Kirje")).unwrap();
+        std::fs::write(root.join("Kirje/.scanman-export"), "").unwrap();
+        let plan = || Plan::new(&[Format::Markdown], &root, "Kirje", &words());
+        let mut first = plan();
+        assert_eq!(first.settle_besides(&[]), Existing::Update);
+        let mut second = plan();
+        assert_eq!(second.settle_besides(std::slice::from_ref(&first.folder)), Existing::Numbered);
+        assert_eq!(second.folder, root.join("Kirje 2"));
+        let mut third = plan();
+        third.settle_besides(&[first.folder.clone(), second.folder.clone()]);
+        assert_eq!(third.folder, root.join("Kirje 3"));
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

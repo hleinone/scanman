@@ -68,6 +68,9 @@ Languages.
   - a **searchable PDF of the scans**, with the text as an invisible layer,
   - a **PDF from the document text**, typeset anew on A4 with [Typst](https://typst.app),
   - **Markdown** and a **web page**, with the image areas cut from the scans.
+
+  Several documents export at once: select them in the documents list with ⌘-click or
+  ⇧-click and Control-click them for **Export**; each goes into a folder of its own.
 - **Details**: title, author, date, language, description, keywords and source, written into
   the exports' metadata.
 - The user interface is in English and Finnish.

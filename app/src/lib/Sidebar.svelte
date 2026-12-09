@@ -1,7 +1,8 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
   // The document sets, and below them how reading is going, with the language models pages
-  // wait for.
+  // wait for. Click opens a set; ⌘-click and ⇧-click select more besides the one open, for
+  // what's done to several at once from the context menu.
   import type { ReadingView, SetId, SetRow } from "./api";
   import { megabytes, t, tip } from "./i18n";
   import { shortcut } from "./shortcuts";
@@ -10,6 +11,7 @@
   let {
     sets,
     selected,
+    extra = $bindable(),
     reading,
     onselect,
     onnew,
@@ -17,7 +19,10 @@
     ondownload,
   }: {
     sets: SetRow[];
+    /** The set open. */
     selected: SetId | null;
+    /** More sets selected, besides the one open. */
+    extra: SetId[];
     reading: ReadingView | null;
     onselect: (id: SetId) => void;
     onnew: () => void;
@@ -26,6 +31,25 @@
   } = $props();
 
   const total = $derived(reading ? reading.active + reading.done : 0);
+
+  let anchor: SetId | null = null;
+
+  function click(e: MouseEvent, set: SetRow) {
+    if (e.metaKey && selected) {
+      if (set.id === selected) return;
+      extra = extra.includes(set.id) ? extra.filter((id) => id !== set.id) : [...extra, set.id];
+      anchor = set.id;
+    } else if (e.shiftKey && selected) {
+      const from = anchor && sets.some((s) => s.id === anchor) ? anchor : selected;
+      const a = sets.findIndex((s) => s.id === from), b = sets.findIndex((s) => s.id === set.id);
+      const [lo, hi] = a < b ? [a, b] : [b, a];
+      extra = sets.slice(lo, hi + 1).map((s) => s.id).filter((id) => id !== selected);
+    } else {
+      extra = [];
+      anchor = set.id;
+      onselect(set.id);
+    }
+  }
 </script>
 
 <aside>
@@ -35,7 +59,8 @@
   </header>
   <nav>
     {#each sets as set (set.id)}
-      <button class="set" class:selected={set.id === selected} onclick={() => onselect(set.id)}
+      <button class="set" class:selected={set.id === selected} class:chosen={extra.includes(set.id) && set.id !== selected}
+        aria-pressed={set.id === selected || extra.includes(set.id)} onclick={(e) => click(e, set)}
         oncontextmenu={(e) => { e.preventDefault(); onmenu(set, e.clientX, e.clientY); }}>
         <span class="name">{set.name}</span>
         <span class="count">{set.pages}</span>
@@ -85,6 +110,7 @@
   .set { display: flex; width: 100%; align-items: center; gap: 6px; border: none; background: transparent; border-radius: 6px; padding: 6px 8px; text-align: left; }
   .set:hover:not(.selected) { background: var(--hover-tint); }
   .set.selected { background: var(--accent); color: white; }
+  .set.chosen { background: var(--accent-soft); }
   .name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
   .count { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
   .selected .count { color: rgba(255, 255, 255, 0.8); }

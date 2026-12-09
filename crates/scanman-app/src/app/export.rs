@@ -1,7 +1,8 @@
-//! Exports: the document as the chosen formats, all in one folder named after the title. The
-//! Markdown, the text's PDF and the website get the pages' texts joined into paragraphs; the
-//! scans' PDF each page's text as read. What's needed is gathered from the set first; the files are written
-//! without holding the lock.
+//! Exports: the document as the chosen formats, all in one folder named after the title, or
+//! several documents together, each in a folder of its own. The Markdown, the text's PDF and
+//! the website get the pages' texts joined into paragraphs; the scans' PDF each page's text as
+//! read. What's needed is gathered from the sets first; the files are written without holding
+//! the lock.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -116,63 +117,103 @@ impl App {
     /// The folder an export into `destination` would write; `untitled` names it when the
     /// title gives no name.
     pub fn export_folder(&self, set: &str, destination: &Path, untitled: &str) -> AppResult<ExportFolder> {
-        let title = self.lock().set(set)?.export_metadata().title;
+        Ok(self.export_folders(&[set.to_owned()], destination, untitled)?.remove(0))
+    }
+
+    /// The folders an export of `sets` together into `destination` would write, in their
+    /// order: one for each, numbered where an earlier one of the same title took the name.
+    pub fn export_folders(&self, sets: &[String], destination: &Path, untitled: &str) -> AppResult<Vec<ExportFolder>> {
+        let titles = {
+            let state = self.lock();
+            sets.iter().map(|set| Ok(state.set(set)?.export_metadata().title)).collect::<AppResult<Vec<_>>>()?
+        };
         let words = Words { untitled: untitled.to_owned(), ..Words::default() };
-        let mut plan = Plan::new(&[], destination, &title, &words);
-        let existing = plan.settle();
-        let name = plan.folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let parent = plan.folder.parent().map(shown).unwrap_or_default();
-        let separator = std::path::MAIN_SEPARATOR_STR;
-        Ok(ExportFolder {
-            path: plan.folder.to_string_lossy().into_owned(),
-            parent: if parent.ends_with(separator) { parent } else { format!("{parent}{separator}") },
-            taken: (existing == Existing::Numbered).then(|| plan.name.clone()),
-            name,
-            existing,
-        })
+        let mut claimed = Vec::new();
+        let mut out = Vec::new();
+        for title in titles {
+            let mut plan = Plan::new(&[], destination, &title, &words);
+            let existing = plan.settle_besides(&claimed);
+            let name = plan.folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let parent = plan.folder.parent().map(shown).unwrap_or_default();
+            let separator = std::path::MAIN_SEPARATOR_STR;
+            out.push(ExportFolder {
+                path: plan.folder.to_string_lossy().into_owned(),
+                parent: if parent.ends_with(separator) { parent } else { format!("{parent}{separator}") },
+                taken: (existing == Existing::Numbered).then(|| plan.name.clone()),
+                name,
+                existing,
+            });
+            claimed.push(plan.folder);
+        }
+        Ok(out)
     }
 
     /// Writes the chosen formats into a folder named after the title in `destination` (or a
     /// numbered one when that holds something else), and remembers the choices. Returns the
     /// folder.
     pub fn export(&self, set: &str, formats: &[Format], destination: &Path, words: &Words) -> AppResult<PathBuf> {
+        Ok(self.export_sets(&[(set.to_owned(), words.clone())], formats, destination)?.remove(0))
+    }
+
+    /// `export` of several documents together, each with its own words (its date and
+    /// source), each into a folder of its own in `destination`, in their order. The first
+    /// failure stops it, naming the document when there are several. Returns the folders.
+    pub fn export_sets(
+        &self,
+        sets: &[(String, Words)],
+        formats: &[Format],
+        destination: &Path,
+    ) -> AppResult<Vec<PathBuf>> {
         self.flush_drafts();
-        let (source, plan) = {
+        let mut jobs = Vec::new();
+        {
             let mut state = self.lock();
-            state.set_mut(set)?.check_images();
-            let join_parts = state.join_parts(set)?;
-            let texts = state.page_texts(set)?;
-            let s = state.set(set)?;
-            let pages = s
-                .pages()
-                .iter()
-                .zip(texts)
-                .map(|(p, page_text)| ExportPage {
-                    image: (!s.is_image_missing(p.id)).then(|| s.image_path(p)),
-                    rect: p.page_rect(),
-                    figures: p.figures.iter().map(|f| (f.id.clone(), f.quad)).collect(),
-                    lines: p.ocr_lines.iter().flatten().map(|l| (l.text.clone(), l.bbox)).collect(),
-                    text: page_text,
-                })
-                .collect();
-            let metadata = s.export_metadata();
-            let mut plan = Plan::new(formats, destination, &metadata.title, words);
-            plan.settle();
-            let parts = (join_parts, metadata, pages);
-            if plan.formats.is_empty() {
-                return Err(AppError::new(ErrorCode::ExportFailed, "no formats"));
+            let mut claimed = Vec::new();
+            for (set, words) in sets {
+                state.set_mut(set)?.check_images();
+                let join_parts = state.join_parts(set)?;
+                let texts = state.page_texts(set)?;
+                let s = state.set(set)?;
+                let pages = s
+                    .pages()
+                    .iter()
+                    .zip(texts)
+                    .map(|(p, page_text)| ExportPage {
+                        image: (!s.is_image_missing(p.id)).then(|| s.image_path(p)),
+                        rect: p.page_rect(),
+                        figures: p.figures.iter().map(|f| (f.id.clone(), f.quad)).collect(),
+                        lines: p.ocr_lines.iter().flatten().map(|l| (l.text.clone(), l.bbox)).collect(),
+                        text: page_text,
+                    })
+                    .collect();
+                let metadata = s.export_metadata();
+                let mut plan = Plan::new(formats, destination, &metadata.title, words);
+                if plan.formats.is_empty() {
+                    return Err(AppError::new(ErrorCode::ExportFailed, "no formats"));
+                }
+                plan.settle_besides(&claimed);
+                claimed.push(plan.folder.clone());
+                jobs.push((join_parts, metadata, pages, plan, words));
             }
-            state.settings.export_formats = plan.formats.clone();
-            state.settings.export_destination = Some(destination.to_owned());
-            let settings = state.settings.clone();
-            drop(state);
-            self.save_settings(&settings);
-            (parts, plan)
-        };
-        let (join_parts, metadata, pages) = source;
-        let source = ExportSource { text: join_parts.join(), metadata, pages };
-        write(&source, &plan, words).map_err(|e| AppError::new(ErrorCode::ExportFailed, e))?;
-        Ok(plan.folder)
+            if let Some((.., plan, _)) = jobs.first() {
+                state.settings.export_formats = plan.formats.clone();
+                state.settings.export_destination = Some(destination.to_owned());
+                let settings = state.settings.clone();
+                drop(state);
+                self.save_settings(&settings);
+            }
+        }
+        let several = jobs.len() > 1;
+        let mut folders = Vec::new();
+        for (join_parts, metadata, pages, plan, words) in jobs {
+            let title = metadata.title.clone();
+            let source = ExportSource { text: join_parts.join(), metadata, pages };
+            write(&source, &plan, words).map_err(|e| {
+                AppError::new(ErrorCode::ExportFailed, if several { format!("{title}: {e}") } else { e })
+            })?;
+            folders.push(plan.folder);
+        }
+        Ok(folders)
     }
 }
 

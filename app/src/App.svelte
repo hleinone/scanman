@@ -192,8 +192,10 @@
 
   /** The Details sheet is open. */
   let showDetails = $state(false);
-  /** The export dialog is open. */
-  let exportOpen = $state(false);
+  /** The sets the export dialog is open for. */
+  let exportOpen = $state<SetId[] | null>(null);
+  /** More sets selected in the sidebar, besides the one open. */
+  let extraSets = $state<SetId[]>([]);
   let pageScan = $state<ScanView>();
   /** Add Image Area is on, and can be (the page is shown with its areas). */
   let pageDrawing = $state(false), pageDrawable = $state(false);
@@ -538,6 +540,7 @@
 
   async function loadSets() {
     sets = await api.sets();
+    extraSets = extraSets.filter((id) => id !== current?.id && sets.some((s) => s.id === id));
   }
 
   async function loadLanguages() {
@@ -554,6 +557,7 @@
     const view = await api.openSet(id);
     current = view;
     extra = [];
+    extraSets = extraSets.filter((x) => x !== id);
     selected = shownPages.get(id) ?? view.pages[0]?.id ?? null;
     if (!view.pages.some((p) => p.id === selected)) selected = view.pages[0]?.id ?? null;
   }
@@ -682,10 +686,30 @@
   }
 
   function setMenu(set: SetRow, x: number, y: number) {
+    const among = set.id === current?.id || extraSets.includes(set.id);
+    if (!among) extraSets = [];
+    // Several selected: what's done to them all. Those without pages have nothing to export.
+    const chosen = among && extraSets.length ? sets.filter((s) => s.id === current?.id || extraSets.includes(s.id)) : [set];
+    if (chosen.length > 1) {
+      const exportable = chosen.filter((s) => s.pages > 0);
+      const left = chosen.length - exportable.length;
+      menu = {
+        x, y,
+        items: [
+          { label: t("set-export-many", { count: exportable.length }), action: () => (exportOpen = exportable.map((s) => s.id)),
+            disabled: !exportable.length,
+            hint: !exportable.length ? t("set-export-many-none") : left ? t("set-export-left-out", { count: left }) : t("set-export-many-help") },
+          { label: t("set-rename"), action: () => {}, disabled: true, hint: t("set-menu-one-document"), separator: true },
+          { label: t("set-delete"), action: () => {}, disabled: true, hint: t("set-menu-one-document"), danger: true },
+        ],
+      };
+      return;
+    }
     menu = {
       x, y,
       items: [
-        { label: t("set-rename"), action: () => (dialog = { kind: "renameSet", set, name: set.name }) },
+        { label: t("export"), action: () => (exportOpen = [set.id]), disabled: !set.pages, hint: set.pages ? t("export-help") : t("set-export-none") },
+        { label: t("set-rename"), action: () => (dialog = { kind: "renameSet", set, name: set.name }), separator: true },
         { label: t("set-delete"), action: () => (dialog = { kind: "deleteSet", set }), danger: true, separator: true },
       ],
     };
@@ -938,7 +962,7 @@
 <svelte:window onpointerup={textPointerUp} onpointercancel={() => (textPointer = null)} onkeydown={key} onfocusin={() => focusChanged++} onfocusout={() => focusChanged++} onkeyup={() => focusChanged++} />
 
 <div class="window">
-  <Sidebar {sets} selected={current?.id ?? null} {reading}
+  <Sidebar {sets} selected={current?.id ?? null} bind:extra={extraSets} {reading}
     onselect={(id) => run(() => openSet(id))} onnew={newSet} onmenu={setMenu}
     ondownload={download} />
 
@@ -987,7 +1011,7 @@
         <!-- What's done with the whole document, at the set's own bar: its details, and export. -->
         <button class="icon-button" title={tip(t("details"), undefined, t("details-help"))} aria-label={t("details")} onclick={() => (showDetails = true)}><Icon name="info" /></button>
         <button class="primary packs" title={tip(t("export"), undefined, t("export-help"))} aria-label={t("export")} disabled={!current.pages.length}
-          onclick={() => (exportOpen = true)}>{@render label("export", t("export"))}</button>
+          onclick={() => (exportOpen = [current!.id])}>{@render label("export", t("export"))}</button>
       </header>
 
       {#each errors as error (error.id)}
@@ -1170,8 +1194,8 @@
     onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
 {/if}
 
-{#if exportOpen && current}
-  <ExportDialog set={current.id} onclose={() => (exportOpen = false)} />
+{#if exportOpen}
+  <ExportDialog sets={exportOpen} onclose={() => (exportOpen = null)} />
 {/if}
 
 {#if showDetails && current}

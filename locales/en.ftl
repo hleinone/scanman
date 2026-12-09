@@ -14,6 +14,18 @@ set-rename-title = Rename Document
 set-delete = Delete Document…
 set-delete-title = Move the document { $name } to the Trash?
 set-delete-detail = Its folder, with the scans and their texts, goes to the Trash, where you can still get it back.
+set-menu-one-document = Works on one document at a time
+set-export-many = { $count ->
+    [one] Export 1 Document…
+   *[other] Export { $count } Documents…
+}
+set-export-many-help = Export the selected documents together, each into a folder of its own
+set-export-left-out = { $count ->
+    [one] One of the selected documents has no pages, so it's left out.
+   *[other] { $count } of the selected documents have no pages, so they're left out.
+}
+set-export-none = The document has no pages to export yet
+set-export-many-none = None of the selected documents has pages to export yet
 set-pages = { $count ->
     [one] 1 page
    *[other] { $count } pages
@@ -419,6 +431,10 @@ export-location = Location:
 export-choose = Choose…
 export-choose-prompt = Choose where the export's folder goes
 export-folder-note = Everything goes into one folder named after the document's title.
+export-many-title = Export { $count } Documents
+export-many-note = Each document goes into a folder of its own, named after its title.
+export-many-update = replaces an earlier export
+export-warning-of = { $title }: { $warning }
 export-folder-update = The folder “{ $name }” is already there, empty or with an earlier export: the files of this export replace those of the same names.
 export-folder-numbered = A folder named “{ $taken }” is already there with other files in it, so the export goes into a new folder, “{ $name }”.
 export-scans-pdf = Searchable PDF of the Scans

@@ -307,11 +307,13 @@ export const api = {
   removeFigure: (set: SetId, page: string, id: string) => invoke<void>("remove_figure", { set, page, id }),
   fitFigure: (set: SetId, page: string, id: string) => invoke<boolean>("fit_figure", { set, page, id }),
   exportInfo: (set: SetId) => invoke<ExportInfo>("export_info", { set }),
-  exportFolder: (set: SetId, destination: string, untitled: string) =>
-    invoke<ExportFolder>("export_folder", { set, destination, untitled }),
-  /** Writes the export and shows its folder; the folder's path. */
-  exportSet: (set: SetId, formats: ExportFormat[], destination: string, words: ExportWords) =>
-    invoke<string>("export", { set, formats, destination, words }),
+  /** The folders an export of the sets together would write, one each, in their order. */
+  exportFolders: (sets: SetId[], destination: string, untitled: string) =>
+    invoke<ExportFolder[]>("export_folders", { sets, destination, untitled }),
+  /** Writes the export of each set into its own folder and shows it (several: the
+   * destination); the folders' paths. */
+  exportSets: (sets: { set: SetId; words: ExportWords }[], formats: ExportFormat[], destination: string) =>
+    invoke<string[]>("export", { sets, formats, destination }),
   /** The folder picker; null when cancelled. */
   chooseFolder: (start: string, prompt: string) => invoke<string | null>("choose_folder", { start, prompt }),
   chooseImages: (prompt: string, kind: string) => invoke<string[]>("choose_images", { prompt, kind }),
