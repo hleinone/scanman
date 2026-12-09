@@ -103,6 +103,8 @@ export interface PageDetail {
   number: number;
   version: number;
   rect: PageRect;
+  /** The scan's resolution (dots per inch); null when the image doesn't say. */
+  dpi: number | null;
   fit: PageFit;
   status: PageStatus;
   issues: IssueView[];
@@ -266,6 +268,10 @@ export const api = {
   setIssueDismissed: (set: SetId, page: string, issue: number, dismissed: boolean) =>
     invoke<void>("set_issue_dismissed", { set, page, issue, dismissed }),
   setPageRect: (set: SetId, page: string, rect: PageRect) => invoke<void>("set_page_rect", { set, page, rect }),
+  /** Gives the pages the area `rect` has on page `like`'s scan (Page Area of several pages). */
+  setPageRects: (set: SetId, pages: string[], rect: PageRect, like: string) =>
+    invoke<void>("set_page_rects", { set, pages, rect, like }),
+  resetPageRects: (set: SetId, pages: string[]) => invoke<void>("reset_page_rects", { set, pages }),
   resetPageRect: (set: SetId, page: string) => invoke<void>("reset_page_rect", { set, page }),
   rotatePage: (set: SetId, page: string, clockwise: boolean) => invoke<void>("rotate_page", { set, page, clockwise }),
   /** Not undoable: the images go to the Trash. */

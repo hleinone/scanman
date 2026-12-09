@@ -42,7 +42,9 @@ Languages.
   text is tilted, and when the page looks blank or has no text. A warning that turns out fine
   can be dismissed.
 - **Page area**: the part of the scan that is the page, fitted to the paper's edge or the text,
-  and adjustable by hand (moved, resized and turned).
+  and adjustable by hand (moved, resized and turned). Its size can be picked from
+  paper sizes (A3, A4, A5, B5, Letter, Legal). Several selected pages can get the
+  same area at once (Page Area in their context menu), their scans shown on top of each other.
 - **Page order**: drag pages in the list, or use their context menu. Rescan, rotate or remove
   pages; removed pages and replaced images go to the Trash.
 - **Text recognition** with [Tesseract](https://github.com/tesseract-ocr/tesseract), on your

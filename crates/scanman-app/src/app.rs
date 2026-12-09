@@ -672,6 +672,7 @@ impl App {
             number: s.list_number(page).unwrap_or(0),
             version: p.image_version,
             rect: p.page_rect(),
+            dpi: scanman_image::dpi(&s.image_path(p)).filter(|d| *d > 0.0),
             fit: match (p.crop, p.fitted) {
                 (Some(_), _) => PageFit::Hand,
                 (None, Some(f)) => match f.method {
@@ -833,6 +834,46 @@ impl App {
             self.read_again(state, set, page);
         }
         Ok(())
+    }
+
+    /// Gives pages `pages` the area `rect` has on page `like`'s scan (as Page Area of several
+    /// pages, their scans on top of each other, sets it), and reads those that changed again.
+    /// A scan of another size gets it at the same place and size in millimetres when both
+    /// images say their resolution, else at the same shares of the scan.
+    pub fn set_page_rects(&self, set: &str, pages: &[Uuid], rect: PageRect, like: Uuid) -> AppResult<()> {
+        let measured = |page: Uuid| -> AppResult<((u32, u32), Option<f64>)> {
+            let source = self.page_image(set, page)?;
+            let size = scanman_image::dimensions(&source).map_err(|e| AppError::new(ErrorCode::ImageFailed, e))?;
+            Ok((size, scanman_image::dpi(&source).filter(|d| *d > 0.0)))
+        };
+        let (from, from_dpi) = measured(like)?;
+        for &page in pages {
+            let (size, dpi) = measured(page)?;
+            let rect = match (from_dpi, dpi) {
+                (Some(a), Some(b)) if size != from => {
+                    let (sx, sy) =
+                        (b / a * f64::from(from.0) / f64::from(size.0), b / a * f64::from(from.1) / f64::from(size.1));
+                    PageRect {
+                        x: rect.x * sx,
+                        y: rect.y * sy,
+                        width: rect.width * sx,
+                        height: rect.height * sy,
+                        ..rect
+                    }
+                }
+                _ => rect,
+            };
+            let mut state = self.lock();
+            if state.set_mut(set)?.set_crop(page, rect, size)? {
+                self.read_again(state, set, page);
+            }
+        }
+        Ok(())
+    }
+
+    /// "Reset to detected" for several pages.
+    pub fn reset_page_rects(&self, set: &str, pages: &[Uuid]) -> AppResult<()> {
+        pages.iter().try_for_each(|&page| self.reset_page_rect(set, page))
     }
 
     /// "Reset to detected": forgets the page's rectangle and reads the page again, which fits

@@ -129,6 +129,22 @@ async fn set_page_rect(app: State<'_, App>, set: String, page: Uuid, rect: PageR
 }
 
 #[tauri::command]
+async fn set_page_rects(
+    app: State<'_, App>,
+    set: String,
+    pages: Vec<Uuid>,
+    rect: PageRect,
+    like: Uuid,
+) -> AppResult<()> {
+    app.set_page_rects(&set, &pages, rect, like)
+}
+
+#[tauri::command]
+async fn reset_page_rects(app: State<'_, App>, set: String, pages: Vec<Uuid>) -> AppResult<()> {
+    app.reset_page_rects(&set, &pages)
+}
+
+#[tauri::command]
 async fn reset_page_rect(app: State<'_, App>, set: String, page: Uuid) -> AppResult<()> {
     app.reset_page_rect(&set, page)
 }
@@ -729,6 +745,8 @@ fn main() {
             set_issue_dismissed,
             rotate_page,
             set_page_rect,
+            set_page_rects,
+            reset_page_rects,
             reset_page_rect,
             remove_pages,
             move_pages,

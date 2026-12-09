@@ -205,6 +205,9 @@ pub struct PageDetail {
     /// The page's rectangle on the scan (`PageRect`'s units: shares of the scan's width and
     /// height, turned clockwise by `angle` degrees). The edge marks go along its sides.
     pub rect: PageRect,
+    /// The scan's resolution (dots per inch), to measure the area in millimetres; `None` for
+    /// an image that doesn't say.
+    pub dpi: Option<f64>,
     pub fit: PageFit,
     pub status: PageStatus,
     pub issues: Vec<IssueView>,

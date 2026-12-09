@@ -349,6 +349,26 @@ fn the_page_rectangle_is_fitted_set_by_hand_and_reset() {
 }
 
 #[test]
+fn several_pages_get_the_same_page_area() {
+    let h = Harness::new();
+    let set = h.set("Pino");
+    let pages = [h.scan(&set), h.scan(&set), h.scan(&set)];
+    h.wait("reading", || h.statuses(&set).iter().all(|s| *s == PageStatus::Ok));
+    let wanted = PageRect { x: 0.45, y: 0.5, width: 0.6, height: 0.7, angle: 1.5 };
+    h.app.set_page_rects(&set, &pages, wanted, pages[0]).unwrap();
+    let read = || h.statuses(&set).iter().all(|s| !matches!(s, PageStatus::Reading));
+    h.wait("read again", read);
+    for page in pages {
+        let detail = h.app.page(&set, page).unwrap();
+        assert_eq!(detail.fit, PageFit::Hand);
+        assert!((detail.rect.width - 0.6).abs() < 1e-9 && (detail.rect.x - 0.45).abs() < 1e-9, "{:?}", detail.rect);
+    }
+    h.app.reset_page_rects(&set, &pages[1..]).unwrap();
+    h.wait("fitted again", || read() && pages[1..].iter().all(|&p| h.app.page(&set, p).unwrap().fit != PageFit::Hand));
+    assert_eq!(h.app.page(&set, pages[0]).unwrap().fit, PageFit::Hand);
+}
+
+#[test]
 fn a_rescan_replaces_the_image_and_its_text() {
     let h = Harness::new();
     let set = h.set("Uudelleen");

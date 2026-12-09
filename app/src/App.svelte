@@ -691,6 +691,12 @@
     };
   }
 
+  /** The other pages selected besides the one shown, those with a scan: Page Area of them all
+   * shows them on top of it. */
+  const othersWithImages = $derived(
+    current?.pages.filter((p) => extra.includes(p.id) && p.id !== selected && p.status.kind !== "imageMissing") ?? [],
+  );
+
   function pageMenu(page: PageRow, x: number, y: number) {
     if (!current) return;
     const set = current.id, last = current.pages.length;
@@ -703,6 +709,8 @@
       items: [
         { label: t("page-rescan"), action: () => rescan(page), disabled: many || scanner?.status.kind !== "ready",
           hint: many ? t("page-menu-one-page") : scanner?.status.kind !== "ready" ? t("page-rescan-no-scanner") : t("page-rescan-help") },
+        { label: t("page-area"), action: () => (many ? pageScan?.editTogether() : pageScan?.edit()),
+          disabled: !pageScan || detail?.status.kind === "imageMissing", hint: t(many ? "page-area-menu-help-many" : "page-area-menu-help") },
         { label: t("page-join"), keys: shortcut("Mod+J"), action: () => setBreaksOfSelected(true), disabled: !breaks, separator: true,
           hint: breaks ? t(many ? "page-join-help-many" : "page-join-help") : t("page-join-none") },
         { label: t("page-keep-breaks"), keys: shortcut("Mod+Shift+J"), action: () => setBreaksOfSelected(false), disabled: !breaks,
@@ -1014,7 +1022,10 @@
                 <div class="placeholder"><p class="muted">{t("image-missing-detail")}</p></div>
               {:else}
                 <ScanView bind:this={pageScan} bind:drawing={pageDrawing} bind:drawable={pageDrawable} src={pageImageUrl(detail.set, detail.id, detail.version)} alt={t("page-image-alt", { number: detail.number })}
-                  edges={detail.edges} rect={detail.rect} fit={detail.fit}
+                  edges={detail.edges} rect={detail.rect} dpi={detail.dpi} fit={detail.fit}
+                  stack={othersWithImages.map((p) => pageImageUrl(detail!.set, p.id, p.version))}
+                  onrectall={(rect) => run(() => api.setPageRects(detail!.set, [detail!.id, ...othersWithImages.map((p) => p.id)], rect, detail!.id))}
+                  onresetall={() => run(() => api.resetPageRects(detail!.set, [detail!.id, ...othersWithImages.map((p) => p.id)]))}
                   areas={detail.areas} {selectedArea} onareaselect={(id) => (selectedArea = id)} onareadraw={areaDrawn}
                   onareachange={(id, quad) => run(() => api.updateFigure(detail!.set, detail!.id, id, quad))}
                   onarearemove={(id) => { selectedArea = null; void run(() => api.removeFigure(detail!.set, detail!.id, id)); }}

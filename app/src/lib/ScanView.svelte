@@ -16,7 +16,7 @@
   import { holdPointer, releasePointer } from "./dragging";
 
   let {
-    src, alt, edges, rect, fit, onrect, onreset, areaEditable = true,
+    src, alt, edges, rect, dpi = null, fit, onrect, onreset, areaEditable = true, stack = [], onrectall, onresetall,
     areas = null, selectedArea = null, onareaselect, onareachange, onareadraw, onarearemove, onareafit,
     drawing = $bindable(false), drawable = $bindable(false),
   }: {
@@ -24,11 +24,20 @@
     alt: string;
     edges: EdgeMarks | null;
     rect: PageRect;
+    /** The scan's resolution, to size the area in millimetres (null: the image doesn't say). */
+    dpi?: number | null;
     fit: PageFit;
     onrect: (rect: PageRect) => void;
     onreset: () => void;
     /** Page Area can be opened. */
     areaEditable?: boolean;
+    /** The scans of the other pages selected in the list, shown see-through on this one while
+     * Page Area of them all is edited (`editTogether`). */
+    stack?: string[];
+    /** Page Area of several pages done: this area for all of them. */
+    onrectall?: (rect: PageRect) => void;
+    /** Page Area of several pages reset: each fitted again. */
+    onresetall?: () => void;
     /** The page's image areas, to show and edit on it (null: none shown). */
     areas?: Area[] | null;
     selectedArea?: string | null;
@@ -59,14 +68,17 @@
   let turningArea = $state<number | null>(null);
   /** An area is being dragged: its toolbar steps aside. */
   let areaDragging = $state(false);
-  /** Fit to Photo Corners found nothing: said for a moment. */
-  let fitMissed = $state(false);
-  let fitTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Something that didn't work (Fit to Photo Corners found nothing, pages without a
+   * resolution weren't sized): said for a moment. */
+  let notice = $state<string | null>(null);
+  let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+  function say(text: string) {
+    notice = text;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => (notice = null), 4000);
+  }
   async function fitArea(id: string) {
-    const fitted = await onareafit?.(id);
-    fitMissed = fitted === false;
-    clearTimeout(fitTimer);
-    if (fitMissed) fitTimer = setTimeout(() => (fitMissed = false), 4000);
+    if ((await onareafit?.(id)) === false) say(t("image-area-fit-none"));
   }
 
   /** Starts drawing a new area (Add Image Area). */
@@ -291,12 +303,46 @@
     return { cx: centre.x, cy: centre.y, w: d[0] + d[1], h: d[2] + d[3], angle };
   }
 
+  /** Kept inside the scan by moving it in, its size and angle kept (as `PageRect::moved_inside`
+   * does); only what's bigger than the scan is pulled in. */
+  function within(b: Box): Box {
+    const c = corners(b);
+    const xs = c.map((p) => p.x), ys = c.map((p) => p.y);
+    const shift = (lo: number, hi: number, side: number) =>
+      hi - lo >= side ? side / 2 - (lo + hi) / 2 : Math.max(-lo, 0) - Math.max(hi - side, 0);
+    const dx = shift(Math.min(...xs), Math.max(...xs), natural.w), dy = shift(Math.min(...ys), Math.max(...ys), natural.h);
+    return inside({ ...b, cx: b.cx + dx, cy: b.cy + dy });
+  }
+
   /** The area when editing started, which Esc goes back to. */
   let before: { rect: PageRect; hand: boolean } | null = null;
+
+  /** Page Area of this page and the others selected (`stack`), their scans on top of each other:
+   * nothing is saved until Done, which gives them all the area. */
+  let together = $state(false);
+
+  /** Opens Page Area (its context menu item). */
+  export function edit() {
+    together = false;
+    setEditing(true);
+  }
+
+  /** Opens Page Area of this page and the others selected, shown on top of each other. */
+  export function editTogether() {
+    if (editing) cancelEditing();
+    together = true;
+    setEditing(true);
+  }
 
   /** Stops editing and puts the area back as it was: by hand as it was set, else fitted again. */
   function cancelEditing() {
     clearTimeout(saveTimer);
+    if (together) {
+      together = false;
+      pending = null;
+      setEditing(false);
+      return;
+    }
     const was = before;
     setEditing(false);
     if (!was) return;
@@ -310,8 +356,21 @@
   /** Stops editing, saving a turn typed or keyed in and not saved yet. */
   export function finishEditing() {
     clearTimeout(saveTimer);
-    if (pending) commit(pending);
+    if (together) {
+      together = false;
+      onrectall?.(pending ? toRect(pending) : rect);
+    } else if (pending) commit(pending);
     setEditing(false);
+  }
+
+  function reset() {
+    clearTimeout(saveTimer);
+    pending = null;
+    if (together) {
+      together = false;
+      setEditing(false);
+      onresetall?.();
+    } else onreset();
   }
 
   /** Changed here and not saved yet (or saved, until the new rectangle comes back). */
@@ -323,6 +382,7 @@
   $effect(() => {
     void src;
     editing = false;
+    together = false;
   });
 
   /** Starts or stops editing the page area; the scan is fitted between the bars, or kept in
@@ -373,6 +433,7 @@
 
   function commit(b: Box) {
     pending = b;
+    if (together) return;
     const r = toRect(b);
     const same = (["x", "y", "width", "height", "angle"] as const).every((k) => Math.abs(r[k] - rect[k]) < 1e-6);
     if (!same) onrect(r);
@@ -386,7 +447,7 @@
     return { x: (p.x - view.x) / view.scale, y: (p.y - view.y) / view.scale };
   }
 
-  type Grip = "rotate" | { corner: number } | { side: number };
+  type Grip = "rotate" | "move" | { corner: number } | { side: number };
   // Every move works from where the drag started, so the rectangle stays under the pointer
   // and a turn that pulls it in at the scan's edge springs back when turned back.
   let drag:
@@ -543,7 +604,7 @@
     drag.moved = true;
     drag.last = p;
     drag.fine = e.shiftKey;
-    pending = inside(reshaped(drag.start, drag.grip, drag.from, toImage(p), e.shiftKey));
+    pending = placed(drag.start, drag.grip, drag.from, toImage(p), e.shiftKey);
   }
 
   /** Near the view's edges (or a bar), a handle being dragged scrolls the scan along. */
@@ -561,7 +622,7 @@
       panBy(dx, dy);
       if (view.x !== before.x || view.y !== before.y) {
         drag.moved = true;
-        pending = inside(reshaped(drag.start, drag.grip, drag.from, toImage(p), drag.fine));
+        pending = placed(drag.start, drag.grip, drag.from, toImage(p), drag.fine);
       }
     }
     requestAnimationFrame(edgeScroll);
@@ -586,11 +647,17 @@
     drag = null;
   }
 
+  /** `start` dragged and kept inside the scan: moved whole, it stops at the edge; resized or
+   * turned, what sticks out is pulled in. */
+  const placed = (start: Box, grip: Grip, from: Pt, to: Pt, fine: boolean): Box =>
+    grip === "move" ? within(reshaped(start, grip, from, to, fine)) : inside(reshaped(start, grip, from, to, fine));
+
   /** `start` with grip `grip` dragged from `from` to `to` (scan pixels). */
   function reshaped(start: Box, grip: Grip, from: Pt, to: Pt, fine: boolean): Box {
     const [u, v] = axes(start.angle);
     const c = { x: start.cx, y: start.cy };
     const d = minus(to, from);
+    if (grip === "move") return { ...start, cx: start.cx + d.x, cy: start.cy + d.y };
     const min = 0.05 * Math.min(natural.w, natural.h);
     if (grip === "rotate") {
       const a0 = Math.atan2(from.y - c.y, from.x - c.x), a1 = Math.atan2(to.y - c.y, to.x - c.x);
@@ -633,6 +700,38 @@
     clearTimeout(saveTimer);
     const b = pending;
     saveTimer = setTimeout(() => commit(b), 500);
+  }
+
+  // MARK: Size in millimetres
+
+  /** Common paper sizes, upright (mm). */
+  const PAPERS: [string, number, number][] = [
+    ["A3", 297, 420], ["A4", 210, 297], ["A5", 148, 210], ["B5", 176, 250], ["Letter", 215.9, 279.4], ["Legal", 215.9, 355.6],
+  ];
+  const mm = (pixels: number) => (dpi ? (pixels / dpi) * 25.4 : 0);
+  const sizeMm = $derived(shown && dpi ? { w: mm(shown.w), h: mm(shown.h) } : null);
+  const mmText = (v: number) => (Math.round(v * 10) / 10).toString();
+  /** The paper size the area is (within a millimetre), either way round; "" for none. */
+  const paper = $derived(
+    sizeMm ? (PAPERS.find(([, a, b]) => {
+      const [w, h] = sizeMm.w > sizeMm.h ? [b, a] : [a, b];
+      return Math.abs(sizeMm.w - w) < 1 && Math.abs(sizeMm.h - h) < 1;
+    })?.[0] ?? "") : "",
+  );
+
+  /** Sides `width` × `height` mm long, the centre and angle kept, moved in from the edges. */
+  function sizeTo(width: number, height: number) {
+    if (!shown || !dpi || !(width > 0) || !(height > 0)) return;
+    clearTimeout(saveTimer);
+    commit(within({ ...shown, w: (width / 25.4) * dpi, h: (height / 25.4) * dpi }));
+  }
+
+  /** A paper size picked: laid as the area lies, upright or on its side. */
+  function pickPaper(name: string) {
+    const found = PAPERS.find(([n]) => n === name);
+    if (!found || !shown) return;
+    const [, a, b] = found;
+    if (shown.w > shown.h) sizeTo(b, a); else sizeTo(a, b);
   }
 
   /** Option (Alt) is held: corners turn the area. */
@@ -779,6 +878,12 @@
     <div class="clip">
       <img {src} {alt} onload={loaded} draggable="false"
         style={natural.w ? `width: ${natural.w}px; height: ${natural.h}px; transform: ${pageTransform}` : ""} />
+      {#if editing && together}
+        <!-- Each scan weighs the same: the one under it shows through by what's left. -->
+        {#each stack as layer, i (layer)}
+          <img src={layer} alt="" draggable="false" style="opacity: {1 / (i + 2)}" />
+        {/each}
+      {/if}
     </div>
     {#if shown}
       <svg viewBox="0 0 {content.w} {content.h}" width={content.w} height={content.h} class:editing>
@@ -811,7 +916,8 @@
           {/if}
         {/if}
         {#if editing}
-          <polygon class="area" points={shownCorners.map((p) => `${p.x},${p.y}`).join(" ")} stroke-width={px(1.5)} />
+          <polygon class="area" points={shownCorners.map((p) => `${p.x},${p.y}`).join(" ")} stroke-width={px(1.5)}
+            onpointerdown={(e) => down(e, "move")} role="presentation"><title>{t("page-area-move-hint")}</title></polygon>
           {#each sideMids as p, side}
             <rect class="handle" x={p.x - px(5)} y={p.y - px(5)} width={px(10)} height={px(10)} stroke-width={px(1.5)}
               style="cursor: {sideCursor(side)}" onpointerdown={(e) => down(e, { side })} role="presentation" />
@@ -843,21 +949,26 @@
 
   {#if editing}
     <div class="area-tools" bind:this={areaBar} role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
-      <span class="fit" class:check={fit === "text"}>{fitText}</span>
+      {#if together}<strong>{t("page-area-together", { count: stack.length + 1 })}</strong>{/if}
+      <select class="paper" title={t(dpi ? "page-area-paper-size" : "page-area-no-resolution")} aria-label={t("page-area-paper-size")}
+        value={paper} disabled={!sizeMm}
+        onchange={(e) => { const select = e.currentTarget as HTMLSelectElement; pickPaper(select.value); select.value = paper; }}>
+        <option value="" disabled>{sizeMm ? t("page-area-custom", { width: mmText(sizeMm.w), height: mmText(sizeMm.h) }) : t("page-area-paper-size")}</option>
+        {#each PAPERS as [name] (name)}<option value={name}>{name}</option>{/each}
+      </select>
       <label class="angle" title={t("page-area-angle-help", { key: turnKey })}>
         {t("page-area-angle")}
         <input type="number" step="0.1" min="-45" max="45" value={angleText}
           onchange={(e) => turnTo(parseFloat((e.currentTarget as HTMLInputElement).value))} />°
       </label>
-      <span class="hint">{t("page-area-turn-hint", { key: turnKey })}</span>
-      <button class="reset" title={t("page-area-reset-help")} onclick={() => { clearTimeout(saveTimer); pending = null; onreset(); }}>
+      <button class="reset" title={t(together ? "page-area-reset-help-many" : "page-area-reset-help")} onclick={reset}>
         {t("page-area-reset")}
       </button>
     </div>
   {/if}
 
-  {#if fitMissed}
-    <div class="notice" role="status">{t("image-area-fit-none")}</div>
+  {#if notice}
+    <div class="notice" role="status">{notice}</div>
   {/if}
 
   <div class="tools" bind:this={zoomBar} use:packed={true} role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
@@ -902,7 +1013,7 @@
   .notice { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); max-width: min(320px, calc(100% - 20px));
     background: var(--float-bg); color: var(--text); border-radius: 7px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); padding: 6px 10px;
     color: var(--warning); line-height: 1.35; pointer-events: none; }
-  svg.editing .area { pointer-events: none; }
+  svg.editing .area { pointer-events: all; cursor: move; }
   .handle { fill: white; stroke: var(--accent); }
   .mark { stroke-linecap: round; }
   .mark.warning { stroke: var(--warning); }
@@ -928,10 +1039,10 @@
   .tools .divider { width: 1px; height: 16px; background: var(--line); margin: 0 4px 0 8px; }
   .tools .on { color: var(--accent-text); font-weight: 600; }
   .tools .check { color: var(--warning); }
-  .fit, .hint { color: var(--muted); }
+  .hint { color: var(--muted); }
   .hint { font-size: 0.92em; }
   .tools .done { padding: 3px 10px; }
-  .fit.check { color: var(--warning); }
   .angle { display: flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--muted); }
+  .paper { font: inherit; }
   .angle input { width: 52px; font: inherit; padding: 2px 4px; border: 1px solid var(--line); border-radius: 5px; text-align: right; }
 </style>
