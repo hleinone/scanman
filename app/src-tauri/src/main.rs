@@ -434,11 +434,6 @@ async fn set_page_break(app: State<'_, App>, set: String, page: Uuid, continues:
 }
 
 #[tauri::command]
-async fn set_page_breaks(app: State<'_, App>, set: String, pages: Vec<Uuid>, continues: bool) -> AppResult<()> {
-    app.set_page_breaks(&set, &pages, continues)
-}
-
-#[tauri::command]
 async fn details(app: State<'_, App>, set: String) -> AppResult<DetailsView> {
     app.details_view(&set)
 }
@@ -799,7 +794,6 @@ fn main() {
             locate_gap,
             document,
             set_page_break,
-            set_page_breaks,
             undo,
             redo,
             name_undo,

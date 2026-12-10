@@ -299,8 +299,6 @@ export const api = {
   /** Text typed in the document: `pages` are the pages its markers are of, in order. */
   /** The break before page `page`, from its marker: continues or breaks. */
   setPageBreak: (set: SetId, page: string, continues: boolean) => invoke<void>("set_page_break", { set, page, continues }),
-  /** Join Paragraphs Across Pages (`continues`) or Keep Page Breaks for the selected pages. */
-  setPageBreaks: (set: SetId, pages: string[], continues: boolean) => invoke<void>("set_page_breaks", { set, pages, continues }),
   fillPageGaps: (set: SetId, page: string, text: string) => invoke<void>("fill_page_gaps", { set, page, text }),
   addFigure: (set: SetId, page: string, quad: Quad, tag: string | null, caption: string) =>
     invoke<string>("add_figure", { set, page, quad, tag, caption }),

@@ -265,35 +265,6 @@
     },
   };
 
-  /** Join Paragraphs Across Pages (`continues`) or Keep Page Breaks for the selected pages:
-   * the breaks between them, or with one page, the break before it. */
-  function setBreaksOfSelected(continues: boolean) {
-    if (!current || !selected || covered()) return;
-    const set = current.id;
-    const pages = current.pages.filter((p) => p.id === selected || extra.includes(p.id)).map((p) => p.id);
-    if (!breaksTouched(pages)) return;
-    noteAppChange();
-    void run(() => api.setPageBreaks(set, pages, continues));
-  }
-
-  /** Whether the selected `pages` have a break to set: one page after the first, or two
-   * pages next to each other. */
-  function breaksTouched(pages: string[]): boolean {
-    return touchedBreaks(pages).length > 0;
-  }
-
-  /** The breaks the selected `pages` set, as indices of the document's `breaks` (`[i]` is the
-   * one before page `i + 2`): the one before a page selected alone, or those between pages
-   * selected next to each other. */
-  function touchedBreaks(pages: string[]): number[] {
-    const order = current?.pages.map((p) => p.id) ?? [];
-    if (pages.length === 1) { const at = order.indexOf(pages[0]); return at > 0 ? [at - 1] : []; }
-    return order.flatMap((id, i) => (i > 0 && pages.includes(id) && pages.includes(order[i - 1]) ? [i - 1] : []));
-  }
-
-  /** The selected pages' breaks, and whether they all continue: the Join icon is pressed. */
-  const selectedBreaks = $derived(touchedBreaks(current?.pages.filter((p) => p.id === selected || extra.includes(p.id)).map((p) => p.id) ?? []));
-  const joined = $derived(selectedBreaks.length > 0 && !!doc && selectedBreaks.every((i) => doc!.view.breaks[i]?.continues));
   // MARK: Image areas
 
   /** The image area selected: on the scan, by the text cursor on its tag, or in the preview. */
@@ -472,7 +443,7 @@
   /** The menu bar's items, by id; each one's words are `menu-<id>`. */
   const MENU_ITEMS = [
     "about", "settings", "services", "hide", "hide-others", "show-all", "quit",
-    "file", "new-set", "scan-page", "import-images", "export", "close-window", "edit", "undo", "redo", "cut", "copy", "paste", "select-all", "find", "spelling", "next-unknown-word", "join-pages", "keep-page-breaks",
+    "file", "new-set", "scan-page", "import-images", "export", "close-window", "edit", "undo", "redo", "cut", "copy", "paste", "select-all", "find", "spelling", "next-unknown-word",
     "view", "fullscreen", "window", "minimize", "zoom", "bring-all-to-front", "help", "website",
   ];
   // The menu bar follows the UI's language; `{app}` is filled in with the application's name.
@@ -670,7 +641,6 @@
       if (e.payload === "undo" || e.payload === "redo") menuUndo(e.payload === "redo");
       if (e.payload === "find") findHere();
       if (e.payload === "next-unknown-word") nextUnknownWord();
-      if (e.payload === "join-pages" || e.payload === "keep-page-breaks") setBreaksOfSelected(e.payload === "join-pages");
     });
     const drops = getCurrentWebview().onDragDropEvent((e) => fileDrag(e.payload));
     return () => {
@@ -772,16 +742,11 @@
     const many = extra.length > 0;
     const indices = () => current!.pages.flatMap((p, i) => (p.id === selected || extra.includes(p.id) ? [i] : []));
     const chosen = () => current!.pages.filter((p) => p.id === selected || extra.includes(p.id));
-    const breaks = breaksTouched(current.pages.filter((p) => p.id === selected || extra.includes(p.id)).map((p) => p.id));
     menu = {
       x, y,
       items: [
         { label: t("page-rescan"), action: () => rescan(page), disabled: many || scanner?.status.kind !== "ready",
           hint: many ? t("page-menu-one-page") : scanner?.status.kind !== "ready" ? t("page-rescan-no-scanner") : t("page-rescan-help") },
-        { label: t("page-join"), keys: shortcut("Mod+J"), action: () => setBreaksOfSelected(true), disabled: !breaks, separator: true,
-          hint: breaks ? t(many ? "page-join-help-many" : "page-join-help") : t("page-join-none") },
-        { label: t("page-keep-breaks"), keys: shortcut("Mod+Shift+J"), action: () => setBreaksOfSelected(false), disabled: !breaks,
-          hint: breaks ? t(many ? "page-keep-breaks-help-many" : "page-keep-breaks-help") : t("page-join-none") },
         { label: t("page-move-first"), action: () => run(() => api.movePages(set, indices(), 0)), separator: true },
         { label: t("page-move-last"), action: () => run(() => api.movePages(set, indices(), last)) },
         { label: many ? t("page-remove-many", { count: chosen().length }) : t("page-remove"), action: () => (dialog = { kind: "removePages", pages: chosen() }),
@@ -951,7 +916,6 @@
       return;
     }
     if (dialog || menu || settingsOpen || aboutOpen || manager || filling) return;
-    if (modHeld(e) && !e.altKey && e.key.toLowerCase() === "j" && current) { e.preventDefault(); setBreaksOfSelected(!e.shiftKey); }
     const inList = (e.target as HTMLElement | null)?.closest?.(".pages");
     if (inList && (e.key === "Backspace" || e.key === "Delete") && selectedRow) {
       e.preventDefault();
@@ -1060,11 +1024,6 @@
       <div class="pages-header">
         <AddPage {scanner} onscan={scan} oncancel={() => run(api.cancelScan)}
           onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} onimport={chooseImages} />
-        <button class="icon-button" aria-pressed={joined} disabled={!selectedBreaks.length}
-          aria-label={t("page-join")} onclick={() => setBreaksOfSelected(!joined)}
-          title={tip(t("page-join"), shortcut("Mod+J"), !selectedBreaks.length ? t("page-join-none")
-            : joined ? `${t("page-joined")}\n${t("page-keep-breaks")} (${shortcut("Mod+Shift+J")})`
-            : t(extra.length ? "page-join-help-many" : "page-join-help"))}><Icon name="link" /></button>
       </div>
       <div class="muted count" title={t("drag-help")}>{t("set-pages", { count: current.pages.length })}</div>
       {#if current.pages.length}

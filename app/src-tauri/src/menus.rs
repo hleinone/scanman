@@ -55,8 +55,6 @@ const ENGLISH: &[(&str, &str)] = &[
     ("find", "Find…"),
     ("spelling", "Spelling"),
     ("next-unknown-word", "Next Unknown Word"),
-    ("join-pages", "Join Paragraphs Across Pages"),
-    ("keep-page-breaks", "Keep Page Breaks"),
     ("view", "View"),
     ("fullscreen", "Enter Full Screen"),
     ("window", "Window"),
@@ -79,8 +77,6 @@ pub const UI_ITEMS: &[&str] = &[
     "redo",
     "find",
     "next-unknown-word",
-    "join-pages",
-    "keep-page-breaks",
     "website",
 ];
 
@@ -149,10 +145,6 @@ pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<
             &sep()?,
             &item("find", Some("CmdOrCtrl+F"))?,
             &Submenu::with_items(app, w("spelling"), true, &[&item("next-unknown-word", Some("CmdOrCtrl+;"))?])?,
-            &sep()?,
-            // For the selected pages, or the break before the one page selected.
-            &item("join-pages", Some("CmdOrCtrl+J"))?,
-            &item("keep-page-breaks", Some("CmdOrCtrl+Shift+J"))?,
         ],
     )?;
     let view =

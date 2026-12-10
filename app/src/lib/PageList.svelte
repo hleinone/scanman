@@ -1,12 +1,11 @@
 <script lang="ts">
   // The set's pages as thumbnails with their number and status. Click selects, ⌘-click and
   // ⇧-click select more, dragging moves the selected pages, arrow keys move the selection,
-  // and the context menu has the page's actions. Between two pages a link shows where the
-  // paragraph continues from one onto the next.
+  // and the context menu has the page's actions. (Whether a paragraph continues across a page
+  // is set in the document text, at the page markers.)
   import type { PageRow, SetId } from "./api";
   import { thumbnailUrl } from "./api";
   import { t } from "./i18n";
-  import { shortcut } from "./shortcuts";
   import { statusText } from "./issues";
   import StatusIcon from "./StatusIcon.svelte";
   import Icon from "./Icon.svelte";
@@ -130,8 +129,7 @@
   {#each pages as page, i (page.id)}
     {#if dropAt === i}<div class="drop"></div>{/if}
     {#if i > 0}
-      <div class="joint" class:on={page.continues} title={page.continues ? t("page-continues-help", { number: page.number, join: shortcut("Mod+J"), keep: shortcut("Mod+Shift+J") }) : undefined}
-        aria-label={page.continues ? t("page-continues", { number: page.number }) : undefined} role={page.continues ? "img" : undefined}></div>
+      <div class="joint"></div>
     {/if}
     <!-- svelte-ignore a11y_click_events_have_key_events (the list handles the keys) -->
     <div class="page" class:selected={page.id === selected} class:chosen={chosen.has(page.id) && page.id !== selected}
@@ -158,9 +156,8 @@
 <style>
   .list { height: 100%; overflow-y: auto; padding: 10px 12px 20px; box-sizing: border-box; outline: none; }
   .page { padding: 6px; border-radius: 8px; }
-  /* The gap between two pages, joined by a link where the text continues. */
-  .joint { height: 8px; display: flex; justify-content: center; }
-  .joint.on::before { content: ""; width: 4px; height: 14px; margin-top: -3px; border-radius: 2px; background: var(--accent); position: relative; z-index: 1; box-shadow: 0 0 0 2px var(--panel); }
+  /* The gap between two pages. */
+  .joint { height: 8px; }
   .page.selected { background: var(--accent); color: white; }
   .page.chosen { background: var(--accent-soft); }
   .page.moving { opacity: 0.45; }
