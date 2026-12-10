@@ -149,9 +149,13 @@ async fn reset_page_rect(app: State<'_, App>, set: String, page: Uuid) -> AppRes
     app.reset_page_rect(&set, page)
 }
 
+/// Turns the pages a quarter turn each, on a blocking thread (each image is turned on disk).
 #[tauri::command]
-async fn rotate_page(app: State<'_, App>, set: String, page: Uuid, clockwise: bool) -> AppResult<()> {
-    app.rotate_page(&set, page, clockwise)
+async fn rotate_pages(app: State<'_, App>, set: String, pages: Vec<Uuid>, clockwise: bool) -> AppResult<()> {
+    let app = app.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || app.rotate_pages(&set, &pages, clockwise))
+        .await
+        .unwrap_or_else(|e| Err(scanman_app::AppError::new(scanman_app::ErrorCode::ImageFailed, e)))
 }
 
 #[tauri::command]
@@ -769,7 +773,7 @@ fn main() {
             edit_page_text,
             flush_drafts,
             set_issue_dismissed,
-            rotate_page,
+            rotate_pages,
             set_page_rect,
             set_page_rects,
             reset_page_rects,

@@ -937,6 +937,27 @@ fn image_areas_are_drawn_changed_removed_and_undone() {
 }
 
 #[test]
+fn area_changes_made_before_a_new_page_area_or_a_turn_are_not_undone_after_it() {
+    use scanman_core::geometry::Quad;
+
+    let h = Harness::new();
+    let set = h.set("Alueet");
+    let page = h.scan(&set);
+    h.wait("the page to be read", || h.statuses(&set) == [PageStatus::Ok]);
+    let id = h.app.add_figure(&set, page, Quad::from_rect(Rect::new(0.2, 0.42, 0.4, 0.2)), None, "Kuva").unwrap();
+    h.app.remove_figure(&set, page, &id).unwrap();
+    h.app.set_page_rect(&set, page, PageRect { x: 0.45, y: 0.5, width: 0.6, height: 0.7, angle: 0.0 }).unwrap();
+    assert_eq!(h.app.set_view(&set).unwrap().undo, None, "made for the old page area");
+    h.app.undo(&set).unwrap();
+    assert!(h.app.page(&set, page).unwrap().areas.is_empty(), "the removed area isn't put back at its old place");
+
+    h.wait("read again", || h.statuses(&set) == [PageStatus::Ok]);
+    h.app.add_figure(&set, page, Quad::from_rect(Rect::new(0.2, 0.42, 0.4, 0.2)), None, "Kuva").unwrap();
+    h.app.rotate_page(&set, page, true).unwrap();
+    assert_eq!(h.app.set_view(&set).unwrap().undo, None, "made for the scan before it was turned");
+}
+
+#[test]
 fn a_moved_area_gives_the_document_a_new_picture_address() {
     use scanman_core::geometry::Quad;
 

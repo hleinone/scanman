@@ -33,6 +33,25 @@
   const total = $derived(reading ? reading.active + reading.done : 0);
 
   let anchor: SetId | null = null;
+  /** The set open as this list last chose it: opened some other way (New Document, another
+   * deleted), the anchor goes, as in the pages list. */
+  let own: SetId | null = null;
+  $effect(() => {
+    if (selected !== own) { anchor = null; own = selected; }
+  });
+
+  /** In the selection: the set open or one more selected. */
+  const chosen = (id: SetId) => id === selected || extra.includes(id);
+
+  /** The context menu (or ⋯) of a set: one not selected is opened first, as in the pages list. */
+  function menu(set: SetRow, x: number, y: number) {
+    if (!chosen(set.id)) {
+      extra = [];
+      anchor = own = set.id;
+      onselect(set.id);
+    }
+    onmenu(set, x, y);
+  }
 
   function click(e: MouseEvent, set: SetRow) {
     if (e.metaKey && selected) {
@@ -46,7 +65,7 @@
       extra = sets.slice(lo, hi + 1).map((s) => s.id).filter((id) => id !== selected);
     } else {
       extra = [];
-      anchor = set.id;
+      anchor = own = set.id;
       onselect(set.id);
     }
   }
@@ -60,12 +79,12 @@
   <nav>
     {#each sets as set (set.id)}
       <button class="set" class:selected={set.id === selected} class:chosen={extra.includes(set.id) && set.id !== selected}
-        aria-pressed={set.id === selected || extra.includes(set.id)} onclick={(e) => click(e, set)}
-        oncontextmenu={(e) => { e.preventDefault(); onmenu(set, e.clientX, e.clientY); }}>
+        aria-pressed={chosen(set.id)} onclick={(e) => click(e, set)}
+        oncontextmenu={(e) => { e.preventDefault(); menu(set, e.clientX, e.clientY); }}>
         <span class="name">{set.name}</span>
         <span class="count">{set.pages}</span>
-        <span class="more" role="presentation" title={t("set-rename") + " / " + t("set-delete")}
-          onclick={(e) => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); onmenu(set, r.left, r.bottom + 2); }}>⋯</span>
+        <span class="more" role="presentation" title={t("set-more")}
+          onclick={(e) => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); menu(set, r.left, r.bottom + 2); }}>⋯</span>
       </button>
     {:else}
       <div class="empty">

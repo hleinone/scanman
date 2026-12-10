@@ -11,6 +11,8 @@ rust-version.workspace = true
 comrak = { version = "1", default-features = false }
 scanman-core = { path = "../scanman-core" }
 serde.workspace = true
+# Folder names compared as macOS and Windows do: "é" written either way, any case.
+unicode-normalization = "0.1"
 # The scans' PDF.
 krilla = { version = "0.8", default-features = false, features = ["raster-images", "simple-text"] }
 ttf-parser = "0.25"

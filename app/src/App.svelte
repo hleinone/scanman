@@ -55,6 +55,7 @@
     | { kind: "newSet"; name: string; language: string }
     | { kind: "renameSet"; set: SetRow; name: string }
     | { kind: "deleteSet"; set: SetRow }
+    | { kind: "deleteSets"; sets: SetRow[] }
     | { kind: "removePages"; pages: PageRow[] }
     | { kind: "rescan"; page: PageRow }
     | { kind: "readAgain"; page: PageRow }
@@ -469,7 +470,7 @@
   /** The menu bar's items, by id; each one's words are `menu-<id>`. */
   const MENU_ITEMS = [
     "about", "settings", "services", "hide", "hide-others", "show-all", "quit",
-    "file", "new-set", "close-window", "edit", "undo", "redo", "cut", "copy", "paste", "select-all", "find", "spelling", "next-unknown-word", "join-pages", "keep-page-breaks",
+    "file", "new-set", "scan-page", "import-images", "export", "close-window", "edit", "undo", "redo", "cut", "copy", "paste", "select-all", "find", "spelling", "next-unknown-word", "join-pages", "keep-page-breaks",
     "view", "fullscreen", "window", "minimize", "zoom", "bring-all-to-front", "help", "website",
   ];
   // The menu bar follows the UI's language; `{app}` is filled in with the application's name.
@@ -661,6 +662,9 @@
       if (e.payload === "settings") settingsOpen = true;
       if (e.payload === "about") aboutOpen = true;
       if (e.payload === "new-set" && !covered()) void newSet();
+      if (e.payload === "scan-page" && !covered()) scan();
+      if (e.payload === "import-images" && current && !covered()) void chooseImages();
+      if (e.payload === "export" && !covered()) exportChosen();
       if (e.payload === "undo" || e.payload === "redo") menuUndo(e.payload === "redo");
       if (e.payload === "find") findHere();
       if (e.payload === "next-unknown-word") nextUnknownWord();
@@ -685,6 +689,13 @@
     dialog = { kind: "newSet", name: "", language: usable ? last : (downloaded[0]?.tag ?? "") };
   }
 
+  /** File > Export…: the documents selected that have pages, as their context menu does. */
+  function exportChosen() {
+    if (!current) return;
+    const chosen = sets.filter((s) => (s.id === current!.id || extraSets.includes(s.id)) && s.pages > 0);
+    if (chosen.length) exportOpen = chosen.map((s) => s.id);
+  }
+
   function setMenu(set: SetRow, x: number, y: number) {
     const among = set.id === current?.id || extraSets.includes(set.id);
     if (!among) extraSets = [];
@@ -700,7 +711,7 @@
             disabled: !exportable.length,
             hint: !exportable.length ? t("set-export-many-none") : left ? t("set-export-left-out", { count: left }) : t("set-export-many-help") },
           { label: t("set-rename"), action: () => {}, disabled: true, hint: t("set-menu-one-document"), separator: true },
-          { label: t("set-delete"), action: () => {}, disabled: true, hint: t("set-menu-one-document"), danger: true },
+          { label: t("set-delete-many", { count: chosen.length }), action: () => (dialog = { kind: "deleteSets", sets: chosen }), danger: true, separator: true },
         ],
       };
       return;
@@ -720,6 +731,33 @@
   const othersWithImages = $derived(
     current?.pages.filter((p) => extra.includes(p.id) && p.id !== selected && p.status.kind !== "imageMissing") ?? [],
   );
+  /** Their scans' resolutions, by page and image version, as they come: Page Area shows each
+   * scan at the size Done gives it the area at. */
+  let stackDpis = $state<Record<string, number | null>>({});
+  $effect(() => {
+    const set = current?.id;
+    if (!set) return;
+    for (const p of othersWithImages) {
+      const key = `${p.id}@${p.version}`;
+      if (key in stackDpis) continue;
+      api.page(set, p.id).then((d) => { stackDpis[key] = d.dpi; }, () => {});
+    }
+  });
+  const stack = $derived(
+    detail ? othersWithImages.map((p) => ({ src: pageImageUrl(detail!.set, p.id, p.version), dpi: stackDpis[`${p.id}@${p.version}`] ?? null })) : [],
+  );
+
+  /** The selected pages with a scan: what Rotate turns. */
+  const turnable = $derived(
+    current?.pages.filter((p) => (p.id === selected || extra.includes(p.id)) && p.status.kind !== "imageMissing") ?? [],
+  );
+
+  /** Turns the selected pages with a scan, a quarter turn each. */
+  function rotateSelected(clockwise: boolean) {
+    if (!current || !turnable.length) return;
+    const set = current.id, pages = turnable.map((p) => p.id);
+    void run(() => api.rotatePages(set, pages, clockwise));
+  }
 
   function pageMenu(page: PageRow, x: number, y: number) {
     if (!current) return;
@@ -735,6 +773,10 @@
           hint: many ? t("page-menu-one-page") : scanner?.status.kind !== "ready" ? t("page-rescan-no-scanner") : t("page-rescan-help") },
         { label: t("page-area"), action: () => (many ? pageScan?.editTogether() : pageScan?.edit()),
           disabled: !pageScan || detail?.status.kind === "imageMissing", hint: t(many ? "page-area-menu-help-many" : "page-area-menu-help") },
+        { label: t("page-rotate-left"), action: () => rotateSelected(false), disabled: !turnable.length,
+          hint: many ? t("page-rotate-many-help") : undefined },
+        { label: t("page-rotate-right"), action: () => rotateSelected(true), disabled: !turnable.length,
+          hint: many ? t("page-rotate-many-help") : undefined },
         { label: t("page-join"), keys: shortcut("Mod+J"), action: () => setBreaksOfSelected(true), disabled: !breaks, separator: true,
           hint: breaks ? t(many ? "page-join-help-many" : "page-join-help") : t("page-join-none") },
         { label: t("page-keep-breaks"), keys: shortcut("Mod+Shift+J"), action: () => setBreaksOfSelected(false), disabled: !breaks,
@@ -828,6 +870,18 @@
           if (current?.id === d.set.id) await openSet(sets[Math.min(was, sets.length - 1)]?.id ?? null);
           break;
         }
+        case "deleteSets": {
+          const ids = d.sets.map((s) => s.id);
+          const was = sets.findIndex((s) => s.id === current?.id);
+          extraSets = [];
+          try {
+            for (const id of ids) await api.deleteSet(id);
+          } finally {
+            await loadSets();
+            if (current && ids.includes(current.id)) await openSet(sets[Math.min(was, sets.length - 1)]?.id ?? null);
+          }
+          break;
+        }
         case "removePages":
           if (current) await api.removePages(current.id, d.pages.map((p) => p.id));
           break;
@@ -885,8 +939,6 @@
       return;
     }
     if (dialog || menu || settingsOpen || aboutOpen || manager || filling) return;
-    if (modHeld(e) && e.shiftKey && e.key.toLowerCase() === "s") { e.preventDefault(); scan(); }
-    if (modHeld(e) && e.shiftKey && e.key.toLowerCase() === "i" && current) { e.preventDefault(); void chooseImages(); }
     if (modHeld(e) && !e.altKey && e.key.toLowerCase() === "j" && current) { e.preventDefault(); setBreaksOfSelected(!e.shiftKey); }
     const inList = (e.target as HTMLElement | null)?.closest?.(".pages");
     if (inList && (e.key === "Backspace" || e.key === "Delete") && selectedRow) {
@@ -1035,10 +1087,10 @@
               {@render readingButtons(detail, selectedRow)}
               <span class="sep"></span>
               <div class="group" role="group" aria-label={t("page-rotate")}>
-                <button class="icon-button" title={t("page-rotate-left")} aria-label={t("page-rotate-left")}
-                  disabled={detail.status.kind === "imageMissing"} onclick={() => run(() => api.rotatePage(detail!.set, detail!.id, false))}><Icon name="rotateLeft" /></button>
-                <button class="icon-button" title={t("page-rotate-right")} aria-label={t("page-rotate-right")}
-                  disabled={detail.status.kind === "imageMissing"} onclick={() => run(() => api.rotatePage(detail!.set, detail!.id, true))}><Icon name="rotateRight" /></button>
+                <button class="icon-button" title={tip(t("page-rotate-left"), undefined, turnable.length > 1 ? t("page-rotate-many-help") : undefined)} aria-label={t("page-rotate-left")}
+                  disabled={detail.status.kind === "imageMissing"} onclick={() => rotateSelected(false)}><Icon name="rotateLeft" /></button>
+                <button class="icon-button" title={tip(t("page-rotate-right"), undefined, turnable.length > 1 ? t("page-rotate-many-help") : undefined)} aria-label={t("page-rotate-right")}
+                  disabled={detail.status.kind === "imageMissing"} onclick={() => rotateSelected(true)}><Icon name="rotateRight" /></button>
               </div>
             </div>
             <div class="scan-area">
@@ -1047,7 +1099,7 @@
               {:else}
                 <ScanView bind:this={pageScan} bind:drawing={pageDrawing} bind:drawable={pageDrawable} src={pageImageUrl(detail.set, detail.id, detail.version)} alt={t("page-image-alt", { number: detail.number })}
                   edges={detail.edges} rect={detail.rect} dpi={detail.dpi} fit={detail.fit}
-                  stack={othersWithImages.map((p) => pageImageUrl(detail!.set, p.id, p.version))}
+                  {stack}
                   onrectall={(rect) => run(() => api.setPageRects(detail!.set, [detail!.id, ...othersWithImages.map((p) => p.id)], rect, detail!.id))}
                   onresetall={() => run(() => api.resetPageRects(detail!.set, [detail!.id, ...othersWithImages.map((p) => p.id)]))}
                   areas={detail.areas} {selectedArea} onareaselect={(id) => (selectedArea = id)} onareadraw={areaDrawn}
@@ -1177,6 +1229,9 @@
   </Dialog>
 {:else if dialog?.kind === "deleteSet"}
   <Dialog title={t("set-delete-title", { name: dialog.set.name })} detail={t("set-delete-detail")} confirm={t("delete")}
+    confirmKind="danger" onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
+{:else if dialog?.kind === "deleteSets"}
+  <Dialog title={t("set-delete-many-title", { count: dialog.sets.length })} detail={t("set-delete-many-detail")} confirm={t("delete")}
     confirmKind="danger" onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
 {:else if dialog?.kind === "removePages"}
   {@const one = dialog.pages.length === 1}

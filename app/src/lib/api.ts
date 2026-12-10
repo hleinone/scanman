@@ -273,7 +273,8 @@ export const api = {
     invoke<void>("set_page_rects", { set, pages, rect, like }),
   resetPageRects: (set: SetId, pages: string[]) => invoke<void>("reset_page_rects", { set, pages }),
   resetPageRect: (set: SetId, page: string) => invoke<void>("reset_page_rect", { set, page }),
-  rotatePage: (set: SetId, page: string, clockwise: boolean) => invoke<void>("rotate_page", { set, page, clockwise }),
+  /** Each page a quarter turn. */
+  rotatePages: (set: SetId, pages: string[], clockwise: boolean) => invoke<void>("rotate_pages", { set, pages, clockwise }),
   /** Not undoable: the images go to the Trash. */
   removePages: (set: SetId, pages: string[]) => invoke<void>("remove_pages", { set, pages }),
   movePages: (set: SetId, from: number[], to: number) => invoke<void>("move_pages", { set, from, to }),

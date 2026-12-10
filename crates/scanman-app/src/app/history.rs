@@ -5,6 +5,8 @@
 //! Nothing typed is ever thrown away: an area change puts each text back only if it's still as
 //! the change left it.
 
+use uuid::Uuid;
+
 use super::{App, State, areas, document};
 use crate::events::{AppResult, Event};
 use crate::views::Undoable;
@@ -49,6 +51,16 @@ impl State {
             history.undo.remove(0);
         }
         history.redo.clear();
+    }
+
+    /// Page `page`'s image, or its area on the image, changed: its area changes can be neither
+    /// undone nor redone, as their areas were placed for what was there before.
+    pub(super) fn forget_area_steps(&mut self, set: &str, page: Uuid) {
+        if let Some(history) = self.history.get_mut(set) {
+            let other = |s: &Step| !matches!(s, Step::Area(c) if c.page() == page);
+            history.undo.retain(other);
+            history.redo.retain(other);
+        }
     }
 }
 

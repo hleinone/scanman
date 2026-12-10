@@ -827,74 +827,78 @@ impl App {
     /// Sets the page's rectangle on its scan (kept inside it) and reads the page again if it
     /// changed. Hand-edited text stays.
     pub fn set_page_rect(&self, set: &str, page: Uuid, rect: PageRect) -> AppResult<()> {
-        let source = self.page_image(set, page)?;
-        let size = scanman_image::dimensions(&source).map_err(|e| AppError::new(ErrorCode::ImageFailed, e))?;
-        let mut state = self.lock();
-        if state.set_mut(set)?.set_crop(page, rect, size)? {
-            self.read_again(state, set, page);
-        }
-        Ok(())
+        self.set_page_rects(set, &[page], rect, page)
     }
 
     /// Gives pages `pages` the area `rect` has on page `like`'s scan (as Page Area of several
     /// pages, their scans on top of each other, sets it), and reads those that changed again.
     /// A scan of another size gets it at the same place and size in millimetres when both
-    /// images say their resolution, else at the same shares of the scan.
+    /// images say their resolution, else at the same shares of the scan (`ScanView` shows
+    /// the scans on top of each other the same way). All of them or none: when a page can't
+    /// be measured, or was turned or rescanned meanwhile, none changes.
     pub fn set_page_rects(&self, set: &str, pages: &[Uuid], rect: PageRect, like: Uuid) -> AppResult<()> {
-        let measured = |page: Uuid| -> AppResult<((u32, u32), Option<f64>)> {
-            let source = self.page_image(set, page)?;
-            let size = scanman_image::dimensions(&source).map_err(|e| AppError::new(ErrorCode::ImageFailed, e))?;
-            Ok((size, scanman_image::dpi(&source).filter(|d| *d > 0.0)))
-        };
-        let (from, from_dpi) = measured(like)?;
-        for &page in pages {
-            let (size, dpi) = measured(page)?;
-            let rect = match (from_dpi, dpi) {
-                (Some(a), Some(b)) if size != from => {
-                    let (sx, sy) =
-                        (b / a * f64::from(from.0) / f64::from(size.0), b / a * f64::from(from.1) / f64::from(size.1));
-                    PageRect {
-                        x: rect.x * sx,
-                        y: rect.y * sy,
-                        width: rect.width * sx,
-                        height: rect.height * sy,
-                        ..rect
-                    }
-                }
-                _ => rect,
-            };
-            let mut state = self.lock();
-            if state.set_mut(set)?.set_crop(page, rect, size)? {
-                self.read_again(state, set, page);
+        let from = self.measure_page(set, like)?;
+        let measured = pages.iter().map(|&page| Ok((page, self.measure_page(set, page)?))).collect::<AppResult<Vec<_>>>()?;
+        let mut state = self.lock();
+        check_unchanged(&state, set, &measured)?;
+        let mut changed = Vec::new();
+        for (page, m) in &measured {
+            if state.set_mut(set)?.set_crop(*page, scaled_rect(rect, &from, m), m.size)? {
+                changed.push(*page);
             }
         }
+        self.read_pages_again(state, set, &changed);
         Ok(())
     }
 
     /// "Reset to detected" for several pages.
     pub fn reset_page_rects(&self, set: &str, pages: &[Uuid]) -> AppResult<()> {
-        pages.iter().try_for_each(|&page| self.reset_page_rect(set, page))
+        let measured = pages.iter().map(|&page| Ok((page, self.measure_page(set, page)?))).collect::<AppResult<Vec<_>>>()?;
+        let mut state = self.lock();
+        check_unchanged(&state, set, &measured)?;
+        for (page, m) in &measured {
+            state.set_mut(set)?.reset_crop(*page, m.size)?;
+        }
+        self.read_pages_again(state, set, pages);
+        Ok(())
     }
 
     /// "Reset to detected": forgets the page's rectangle and reads the page again, which fits
     /// it anew.
     pub fn reset_page_rect(&self, set: &str, page: Uuid) -> AppResult<()> {
-        let source = self.page_image(set, page)?;
-        let size = scanman_image::dimensions(&source).map_err(|e| AppError::new(ErrorCode::ImageFailed, e))?;
-        let mut state = self.lock();
-        state.set_mut(set)?.reset_crop(page, size)?;
-        self.read_again(state, set, page);
-        Ok(())
+        self.reset_page_rects(set, &[page])
     }
 
-    fn read_again(&self, mut state: MutexGuard<'_, State>, set: &str, page: Uuid) {
-        if state.enqueue(Job { set: set.to_owned(), page }) {
-            self.shared.work.notify_one();
+    /// Page `page`'s scan measured without the lock: its size, resolution and version.
+    fn measure_page(&self, set: &str, page: Uuid) -> AppResult<MeasuredScan> {
+        let (source, version) = {
+            let state = self.lock();
+            let (s, p) = state.page(set, page)?;
+            (s.image_path(p), p.image_version)
+        };
+        let size = scanman_image::dimensions(&source).map_err(|e| AppError::new(ErrorCode::ImageFailed, e))?;
+        Ok(MeasuredScan { size, dpi: scanman_image::dpi(&source).filter(|d| *d > 0.0), version })
+    }
+
+    /// Pages whose area changed: their area changes can no longer be undone, and they're
+    /// read again.
+    fn read_pages_again(&self, mut state: MutexGuard<'_, State>, set: &str, pages: &[Uuid]) {
+        let mut queued = false;
+        for &page in pages {
+            state.forget_area_steps(set, page);
+            queued |= state.enqueue(Job { set: set.to_owned(), page });
+        }
+        if queued {
+            self.shared.work.notify_all();
         }
         self.emit_reading(&state);
         drop(state);
-        self.emit(Event::Page { set: set.to_owned(), page });
-        self.emit(Event::Set { set: set.to_owned() });
+        for &page in pages {
+            self.emit(Event::Page { set: set.to_owned(), page });
+        }
+        if !pages.is_empty() {
+            self.emit(Event::Set { set: set.to_owned() });
+        }
     }
 
     /// Turns a page a quarter turn and reads it again; hand-edited text stays.
@@ -923,13 +927,13 @@ impl App {
             _ = std::fs::remove_file(&temporary);
             return result;
         }
-        state.enqueue(Job { set: set.to_owned(), page });
-        self.shared.work.notify_one();
-        self.emit_reading(&state);
-        drop(state);
-        self.emit(Event::Page { set: set.to_owned(), page });
-        self.emit(Event::Set { set: set.to_owned() });
+        self.read_pages_again(state, set, &[page]);
         Ok(())
+    }
+
+    /// Turns pages a quarter turn each (`rotate_page`), stopping at the first that can't be.
+    pub fn rotate_pages(&self, set: &str, pages: &[Uuid], clockwise: bool) -> AppResult<()> {
+        pages.iter().try_for_each(|&page| self.rotate_page(set, page, clockwise))
     }
 
     /// Removes pages; their images go to the Trash. Not undoable. A break set before a page
@@ -1100,9 +1104,11 @@ impl App {
                             p.fitted = fitted;
                         }
                     });
-                    // Fitted anew: the image areas stay where they are on the scan.
-                    if let Some(before) = before
-                        && set.page(job.page).is_some_and(|p| p.page_rect() != before)
+                    // Fitted anew: the image areas stay where they are on the scan, and their
+                    // changes made on the old area can no longer be undone.
+                    let refitted = before.is_some_and(|b| set.page(job.page).is_some_and(|p| p.page_rect() != b));
+                    if refitted
+                        && let Some(before) = before
                         && let Some(path) = set.page(job.page).map(|p| set.image_path(p))
                         && let Ok(size) = scanman_image::dimensions(&path)
                     {
@@ -1115,6 +1121,9 @@ impl App {
                     }
                     if let Err(e) = set.save() {
                         self.emit(Event::Error(AppError::from(e)));
+                    }
+                    if refitted {
+                        state.forget_area_steps(&job.set, job.page);
                     }
                     state.done += 1;
                 }
@@ -1289,6 +1298,7 @@ impl App {
                         let job = Job { set: set.clone(), page };
                         if replace.is_some() {
                             state.drafts.remove(&job);
+                            state.forget_area_steps(set, page);
                         }
                         state.enqueue(job);
                         self.shared.work.notify_one();
@@ -1321,6 +1331,36 @@ impl App {
             self.emit(Event::Scanned { set: set.clone(), page, select: first || replace.is_some() });
         }
     }
+}
+
+/// A page's scan as measured for a page area: its size in pixels, its resolution if it says
+/// it, and the page's image version then.
+struct MeasuredScan {
+    size: (u32, u32),
+    dpi: Option<f64>,
+    version: u32,
+}
+
+/// `rect` on scan `from` moved to scan `to`: at the same place and size in millimetres when
+/// the sizes differ and both say their resolution, else at the same shares of the scan.
+fn scaled_rect(rect: PageRect, from: &MeasuredScan, to: &MeasuredScan) -> PageRect {
+    let (Some(a), Some(b)) = (from.dpi, to.dpi) else { return rect };
+    if from.size == to.size {
+        return rect;
+    }
+    let sx = b / a * f64::from(from.size.0) / f64::from(to.size.0);
+    let sy = b / a * f64::from(from.size.1) / f64::from(to.size.1);
+    PageRect { x: rect.x * sx, y: rect.y * sy, width: rect.width * sx, height: rect.height * sy, ..rect }
+}
+
+/// An error unless every page measured is still there with the image it had then.
+fn check_unchanged(state: &State, set: &str, measured: &[(Uuid, MeasuredScan)]) -> AppResult<()> {
+    for (page, m) in measured {
+        if state.page(set, *page)?.1.image_version != m.version {
+            return Err(AppError::new(ErrorCode::ImageFailed, "the page was turned or rescanned meanwhile"));
+        }
+    }
+    Ok(())
 }
 
 fn set_id(set: &DocumentSet) -> SetId {

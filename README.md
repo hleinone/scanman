@@ -44,9 +44,10 @@ Languages.
 - **Page area**: the part of the scan that is the page, fitted to the paper's edge or the text,
   and adjustable by hand (moved, resized and turned). Its size can be picked from
   paper sizes (A3, A4, A5, B5, Letter, Legal). Several selected pages can get the
-  same area at once (Page Area in their context menu), their scans shown on top of each other.
+  same area at once (Page Area with them selected), their scans shown on top of each other.
 - **Page order**: drag pages in the list, or use their context menu. Rescan, rotate or remove
-  pages; removed pages and replaced images go to the Trash.
+  pages (rotate and remove several selected at once); removed pages and replaced images go to
+  the Trash. Several selected documents can be exported or moved to the Trash together.
 - **Text recognition** with [Tesseract](https://github.com/tesseract-ocr/tesseract), on your
   computer. Each document has a text language, or **Detect automatically** chooses among the
   downloaded languages.

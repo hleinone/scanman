@@ -103,7 +103,7 @@ impl Plan {
     /// as holding something else: two documents of the same title get folders of their own.
     pub fn settle_besides(&mut self, claimed: &[PathBuf]) -> Existing {
         let Some(destination) = self.folder.parent().map(Path::to_owned) else { return Existing::New };
-        let free = claimed.iter().all(|c| *c != self.folder);
+        let free = !claimed.iter().any(|c| same_folder(c, &self.folder));
         if free && !self.folder.exists() {
             return Existing::New;
         }
@@ -112,7 +112,7 @@ impl Plan {
         }
         for n in 2.. {
             let folder = destination.join(format!("{} {n}", self.name));
-            if claimed.contains(&folder) {
+            if claimed.iter().any(|c| same_folder(c, &folder)) {
                 continue;
             }
             if !folder.exists() || self.is_ours(&folder) {
@@ -123,7 +123,6 @@ impl Plan {
         unreachable!()
     }
 
-    /// An empty folder, or one with a file an export of this name writes.
     /// An empty folder, or one an export made: it holds the marker an export leaves, or
     /// nothing but an export's own files. A folder with anything else in it is left alone,
     /// as exporting into it again replaces its `images` folder.
@@ -214,6 +213,14 @@ fn trim(name: &str) -> &str {
 /// Names Windows keeps for devices, with or without an extension ("CON", "com1.txt").
 fn is_reserved(name: &str) -> bool {
     scanman_core::set::is_reserved_name(name)
+}
+
+/// Whether two folders are the same one on a disk that, as macOS's and Windows's do by
+/// default, ignores case and how an accented letter is written ("Kirje" and "kirje").
+fn same_folder(a: &Path, b: &Path) -> bool {
+    use unicode_normalization::UnicodeNormalization;
+    let key = |p: &Path| p.to_string_lossy().nfc().flat_map(char::to_lowercase).collect::<String>();
+    a == b || key(a) == key(b)
 }
 
 #[cfg(test)]
@@ -339,6 +346,13 @@ mod tests {
         let mut third = plan();
         third.settle_besides(&[first.folder.clone(), second.folder.clone()]);
         assert_eq!(third.folder, root.join("Kirje 3"));
+        // The same folder on macOS: another case, an accent written as two characters.
+        let mut other_case = Plan::new(&[Format::Markdown], &root, "kirje", &words());
+        other_case.settle_besides(std::slice::from_ref(&first.folder));
+        assert_eq!(other_case.folder, root.join("kirje 2"));
+        let composed = Plan::new(&[Format::Markdown], &root, "Kirjé", &words());
+        let mut decomposed = Plan::new(&[Format::Markdown], &root, "Kirje\u{301}", &words());
+        assert_eq!(decomposed.settle_besides(std::slice::from_ref(&composed.folder)), Existing::Numbered);
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

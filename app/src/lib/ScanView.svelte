@@ -31,9 +31,10 @@
     onreset: () => void;
     /** Page Area can be opened. */
     areaEditable?: boolean;
-    /** The scans of the other pages selected in the list, shown see-through on this one while
-     * Page Area of them all is edited (`editTogether`). */
-    stack?: string[];
+    /** The scans of the other pages selected in the list, with their resolutions (null: not
+     * said, or not known yet), shown see-through on this one while Page Area of them all is
+     * edited (`editTogether`). */
+    stack?: { src: string; dpi: number | null }[];
     /** Page Area of several pages done: this area for all of them. */
     onrectall?: (rect: PageRect) => void;
     /** Page Area of several pages reset: each fitted again. */
@@ -68,8 +69,7 @@
   let turningArea = $state<number | null>(null);
   /** An area is being dragged: its toolbar steps aside. */
   let areaDragging = $state(false);
-  /** Something that didn't work (Fit to Photo Corners found nothing, pages without a
-   * resolution weren't sized): said for a moment. */
+  /** Something that didn't work (Fit to Photo Corners found nothing): said for a moment. */
   let notice = $state<string | null>(null);
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
   function say(text: string) {
@@ -301,6 +301,23 @@
     }
     const centre = at(c, u, v, (d[1] - d[0]) / 2, (d[3] - d[2]) / 2);
     return { cx: centre.x, cy: centre.y, w: d[0] + d[1], h: d[2] + d[3], angle };
+  }
+
+  /** The other scans' sizes in pixels, as they load. */
+  let layerNatural = $state<Record<string, { w: number; h: number }>>({});
+  function layerLoaded(src: string, e: Event) {
+    const img = e.currentTarget as HTMLImageElement;
+    layerNatural[src] = { w: img.naturalWidth, h: img.naturalHeight };
+  }
+  /** Another scan drawn where Done puts this area on it (as the application's `scaled_rect`):
+   * at the same size in millimetres when the sizes differ and both say their resolution, else
+   * stretched over this one, at the same shares of the scan. Null until it has loaded. */
+  function layerSize(layer: { src: string; dpi: number | null }): { w: number; h: number } | null {
+    const own = layerNatural[layer.src];
+    if (!own || !natural.w) return null;
+    const same = own.w === natural.w && own.h === natural.h;
+    if (same || !dpi || !layer.dpi) return { w: natural.w, h: natural.h };
+    return { w: (own.w * dpi) / layer.dpi, h: (own.h * dpi) / layer.dpi };
   }
 
   /** Kept inside the scan by moving it in, its size and angle kept (as `PageRect::moved_inside`
@@ -880,8 +897,10 @@
         style={natural.w ? `width: ${natural.w}px; height: ${natural.h}px; transform: ${pageTransform}` : ""} />
       {#if editing && together}
         <!-- Each scan weighs the same: the one under it shows through by what's left. -->
-        {#each stack as layer, i (layer)}
-          <img src={layer} alt="" draggable="false" style="opacity: {1 / (i + 2)}" />
+        {#each stack as layer, i (layer.src)}
+          {@const size = layerSize(layer)}
+          <img src={layer.src} alt="" draggable="false" onload={(e) => layerLoaded(layer.src, e)}
+            style="opacity: {1 / (i + 2)}; {size ? `width: ${size.w}px; height: ${size.h}px` : 'visibility: hidden'}" />
         {/each}
       {/if}
     </div>
@@ -981,7 +1000,8 @@
     {#if editing}
       <button class="primary done" title={t("page-area-done-help")} onclick={finishEditing}>{t("page-area-done")}</button>
     {:else if areaEditable}
-      <button class="plain packs" class:check={fit === "text"} title={tip(t("page-area"), undefined, fitText)} aria-label={t("page-area")} disabled={!shown} onclick={() => setEditing(true)}>
+      <button class="plain packs" class:check={fit === "text"} title={tip(t("page-area"), undefined, stack.length ? t("page-area-menu-help-many") : fitText)} aria-label={t("page-area")} disabled={!shown}
+        onclick={() => (stack.length ? editTogether() : edit())}>
         <span class="ic"><Icon name="area" /></span><span class="label">{t("page-area")}</span>{#if fit === "text"}&nbsp;⚠︎{/if}
       </button>
     {/if}

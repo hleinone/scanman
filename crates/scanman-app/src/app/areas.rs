@@ -139,11 +139,20 @@ impl App {
 }
 
 impl Change {
+    /// The page it changed.
+    pub(super) fn page(&self) -> Uuid {
+        self.page
+    }
+
     /// Undoes the change, or (`forward`) does it again. The page and whether the document
-    /// text changed; `None` if the page is gone.
+    /// text changed; `None` if the page is gone or its areas aren't as the change (or Undo)
+    /// left them: they were placed for another image or page area since.
     pub(super) fn apply(&self, state: &mut State, set: &str, forward: bool) -> AppResult<Option<(Uuid, bool)>> {
         let (from, to) = if forward { (&self.before, &self.after) } else { (&self.after, &self.before) };
         let Ok(now) = state.areas(set, self.page) else { return Ok(None) };
+        if now.figures != from.figures || now.dismissed != from.dismissed {
+            return Ok(None);
+        }
         let s = state.set_mut(set)?;
         s.update_page(self.page, |p| {
             p.figures = to.figures.clone();
