@@ -134,7 +134,6 @@ page-area-no-resolution = Bilden anger inte sin upplösning, så sidans storlek 
 page-area-together = { $count } sidor ovanpå varandra
 page-area-move-hint = Dra för att flytta området
 page-area-reset-help-many = Anpassa varje sida till dess identifierade sida igen
-page-area-menu-help = Ställ in den del av skanningen som är sidan
 page-area-menu-help-many = Ställ in ett sidområde för alla markerade sidor, med deras skanningar visade ovanpå varandra. Klar ger det till alla.
 page-area-reset = Identifiera automatiskt
 page-area-done = Klar

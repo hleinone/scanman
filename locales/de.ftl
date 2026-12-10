@@ -134,7 +134,6 @@ page-area-no-resolution = Das Bild gibt seine Auflösung nicht an, daher kann di
 page-area-together = { $count } Seiten übereinander
 page-area-move-hint = Ziehen, um den Bereich zu bewegen
 page-area-reset-help-many = Jede Seite wieder an ihre erkannte Seite anpassen
-page-area-menu-help = Den Teil des Scans festlegen, der die Seite ist
 page-area-menu-help-many = Einen Seitenbereich für alle ausgewählten Seiten festlegen, ihre Scans übereinander gezeigt. Fertig gibt ihn allen.
 page-area-reset = Automatisch erkennen
 page-area-done = Fertig

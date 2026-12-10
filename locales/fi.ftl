@@ -134,7 +134,6 @@ page-area-no-resolution = Kuva ei kerro tarkkuuttaan, joten sivun kokoa ei voi a
 page-area-together = { $count } sivua päällekkäin
 page-area-move-hint = Siirrä aluetta vetämällä
 page-area-reset-help-many = Sovita kukin sivu uudelleen tunnistettuun sivuun
-page-area-menu-help = Aseta, mikä osa skannauksesta on sivu
 page-area-menu-help-many = Aseta kaikille valituille sivuille sama sivun alue, niiden skannaukset päällekkäin. Valmis antaa sen niille kaikille.
 page-area-reset = Tunnista automaattisesti
 page-area-done = Valmis

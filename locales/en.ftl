@@ -134,7 +134,6 @@ page-area-no-resolution = The image doesn't say its resolution, so the page's si
 page-area-together = { $count } pages on top of each other
 page-area-move-hint = Drag to move the area
 page-area-reset-help-many = Fit each page to its detected page again
-page-area-menu-help = Set the part of the scan that is the page
 page-area-menu-help-many = Set one page area for all the selected pages, their scans shown on top of each other. Done gives it to them all.
 page-area-reset = Detect Automatically
 page-area-done = Done

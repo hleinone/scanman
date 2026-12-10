@@ -135,7 +135,6 @@ page-area-no-resolution = L’image n’indique pas sa résolution, la taille de
 page-area-together = { $count } pages superposées
 page-area-move-hint = Faites glisser pour déplacer la zone
 page-area-reset-help-many = Ajuster de nouveau chaque page à sa page détectée
-page-area-menu-help = Définir la partie de la numérisation qui constitue la page
 page-area-menu-help-many = Définir une seule zone de page pour toutes les pages sélectionnées, leurs numérisations affichées en superposition. Terminé la leur donne à toutes.
 page-area-reset = Détecter automatiquement
 page-area-done = Terminé

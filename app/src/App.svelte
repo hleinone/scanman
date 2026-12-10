@@ -778,12 +778,6 @@
       items: [
         { label: t("page-rescan"), action: () => rescan(page), disabled: many || scanner?.status.kind !== "ready",
           hint: many ? t("page-menu-one-page") : scanner?.status.kind !== "ready" ? t("page-rescan-no-scanner") : t("page-rescan-help") },
-        { label: t("page-area"), action: () => (many ? pageScan?.editTogether() : pageScan?.edit()),
-          disabled: !pageScan || detail?.status.kind === "imageMissing", hint: t(many ? "page-area-menu-help-many" : "page-area-menu-help") },
-        { label: t("page-rotate-left"), action: () => rotateSelected(false), disabled: !turnable.length,
-          hint: many ? t("page-rotate-many-help") : undefined },
-        { label: t("page-rotate-right"), action: () => rotateSelected(true), disabled: !turnable.length,
-          hint: many ? t("page-rotate-many-help") : undefined },
         { label: t("page-join"), keys: shortcut("Mod+J"), action: () => setBreaksOfSelected(true), disabled: !breaks, separator: true,
           hint: breaks ? t(many ? "page-join-help-many" : "page-join-help") : t("page-join-none") },
         { label: t("page-keep-breaks"), keys: shortcut("Mod+Shift+J"), action: () => setBreaksOfSelected(false), disabled: !breaks,

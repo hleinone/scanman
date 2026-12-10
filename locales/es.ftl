@@ -134,7 +134,6 @@ page-area-no-resolution = La imagen no indica su resolución, así que el tamañ
 page-area-together = { $count } páginas superpuestas
 page-area-move-hint = Arrastra para mover el área
 page-area-reset-help-many = Ajustar de nuevo cada página a su página detectada
-page-area-menu-help = Fijar la parte del escaneo que es la página
 page-area-menu-help-many = Fijar una sola área de página para todas las páginas seleccionadas, con sus escaneos superpuestos. OK se la da a todas.
 page-area-reset = Detectar automáticamente
 page-area-done = OK
