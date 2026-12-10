@@ -957,8 +957,8 @@
 {#snippet label(icon: string, text: string, minor = false)}<span class="ic" class:minor>{#if isIconName(icon)}<Icon name={icon} />{:else}{icon}{/if}</span><span class="label" class:minor>{text}</span>{/snippet}
 
 {#snippet addAreaButton(drawable: boolean, drawing: boolean, view: () => ScanView | undefined)}
-  <button class="packs minor" class:on={drawing} aria-pressed={drawing} disabled={!drawable && !drawing} title={tip(t("image-area-add"), undefined, t("image-area-add-help"))} aria-label={t("image-area-add")}
-    onclick={() => view()?.toggleDrawing()}>{@render label("addArea", t("image-area-add"), true)}</button>
+  <button class="icon-button" class:on={drawing} aria-pressed={drawing} disabled={!drawable && !drawing} title={tip(t("image-area-add"), undefined, t("image-area-add-help"))} aria-label={t("image-area-add")}
+    onclick={() => view()?.toggleDrawing()}><Icon name="addArea" /></button>
 {/snippet}
 
 <!-- Read Again and Improve with AI, or Claude's progress and Cancel in their place. -->
@@ -969,11 +969,11 @@
     <button title={tip(t("ai-cancel"), undefined, t("ai-cancel-help"))} onclick={() => run(() => api.cancelAi(detail.set, detail.id))}>{t("ai-cancel")}</button>
   {:else}
     <div class="group" role="group" aria-label={t("text-reading")}>
-      <button class="packs" title={tip(t("page-read-again"), undefined, t(multi ? "page-read-again-many-help" : "page-read-again-help"))} aria-label={t("page-read-again")}
+      <button class="icon-button" title={tip(t("page-read-again"), undefined, t(multi ? "page-read-again-many-help" : "page-read-again-help"))} aria-label={t("page-read-again")}
         disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
-        onclick={() => readAgain(multi ? turnable : [row])}>{@render label("scanText", t("page-read-again"))}</button>
-      <button class="ai packs" title={tip(t("ai-improve"), undefined, t(multi ? "ai-improve-many-help" : "ai-improve-help"))} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
-        onclick={() => improve(multi ? turnable : [row])}><Icon name="scanTextAi" /> <span class="label">{t("ai-improve")}</span></button>
+        onclick={() => readAgain(multi ? turnable : [row])}><Icon name="scanText" /></button>
+      <button class="ai icon-button" title={tip(t("ai-improve"), undefined, t(multi ? "ai-improve-many-help" : "ai-improve-help"))} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
+        onclick={() => improve(multi ? turnable : [row])}><Icon name="scanTextAi" /></button>
     </div>
   {/if}
 {/snippet}
