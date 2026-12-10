@@ -81,7 +81,7 @@
       <button class="set" class:selected={set.id === selected} class:chosen={extra.includes(set.id) && set.id !== selected}
         aria-pressed={chosen(set.id)} onclick={(e) => click(e, set)}
         oncontextmenu={(e) => { e.preventDefault(); menu(set, e.clientX, e.clientY); }}>
-        <span class="name">{set.name}</span>
+        <span class="name" title={set.name}>{set.name}</span>
         <span class="count">{set.pages}</span>
         <span class="more" role="presentation" title={t("set-more")}
           onclick={(e) => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); menu(set, r.left, r.bottom + 2); }}>⋯</span>
