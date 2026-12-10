@@ -4,7 +4,7 @@
   // it (the worst issue not dismissed there). "Page Area" shows the whole scan instead, with
   // the area on it to resize and turn (a corner dragged with Option held turns it). An image
   // area's edge moves straight in or out; with Option held it skews the area.
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import Icon from "./Icon.svelte";
   import type { Area, EdgeMarks, PageFit, PageRect, Quad } from "./api";
   import {
@@ -174,7 +174,7 @@
   }
 
   function applyFollow(glide = false) {
-    if (!following || !natural.w || !box || editing) return;
+    if (!following || !natural.w || !box || editing || stacked) return;
     const height = content.h * view.scale;
     const { top, bottom } = covered();
     const room = box.clientHeight - top - bottom;
@@ -338,6 +338,13 @@
    * nothing is saved until Done, which gives them all the area. */
   let together = $state(false);
 
+  /** Several pages selected: their whole scans on top of each other, this page's area marked,
+   * and Page Area is of them all. */
+  const stacked = $derived(stack.length > 0);
+  $effect(() => {
+    if (stacked && drawing) untrack(() => stopDrawing(null));
+  });
+
   /** Opens Page Area (its context menu item). */
   export function edit() {
     together = false;
@@ -410,7 +417,8 @@
     // The point in the middle of the view stays there, in the page or on the scan.
     const middle = { x: box.clientWidth / 2, y: box.clientHeight / 2 };
     let at = { x: (middle.x - view.x) / view.scale, y: (middle.y - view.y) / view.scale };
-    if (shown) {
+    // Several pages: the whole scans show either way.
+    if (shown && !stacked) {
       const [u, v] = axes(shown.angle);
       const c0 = corners(shown)[0];
       if (on) at = at_(c0, u, v, at.x, at.y);
@@ -425,7 +433,7 @@
   const shown = $derived<Box | null>(natural.w ? (pending ?? toBox(rect)) : null);
   const shownCorners = $derived(shown ? corners(shown) : []);
   /** What is shown: the whole scan while the area is edited, else only the page. */
-  const pageOnly = $derived(!editing && shown !== null);
+  const pageOnly = $derived(!editing && !stacked && shown !== null);
   $effect(() => { drawable = pageOnly && !!areas; });
   const content = $derived(pageOnly && shown ? { w: shown.w, h: shown.h } : { w: natural.w, h: natural.h });
   /** The page drawn upright: the scan turned back and moved so the area's top-left corner is
@@ -441,6 +449,7 @@
   // A new or reset area changes what is shown outside Page Area: fit it again.
   $effect(() => {
     void rect;
+    void stacked;
     if (!editing) requestAnimationFrame(refit);
   });
 
@@ -895,7 +904,7 @@
     <div class="clip">
       <img {src} {alt} onload={loaded} draggable="false"
         style={natural.w ? `width: ${natural.w}px; height: ${natural.h}px; transform: ${pageTransform}` : ""} />
-      {#if editing && together}
+      {#if stacked}
         <!-- Each scan weighs the same: the one under it shows through by what's left. -->
         {#each stack as layer, i (layer.src)}
           {@const size = layerSize(layer)}
@@ -906,11 +915,11 @@
     </div>
     {#if shown}
       <svg viewBox="0 0 {content.w} {content.h}" width={content.w} height={content.h} class:editing>
-        {#if editing}
+        {#if editing || stacked}
           <path class="outside" fill-rule="evenodd"
             d="M0 0H{natural.w}V{natural.h}H0Z M{shownCorners.map((p) => `${p.x} ${p.y}`).join(' L')}Z" />
         {/if}
-        {#each marks as m (m.edge)}
+        {#each stacked ? [] : marks as m (m.edge)}
           {@const [a, b] = sideLine(m.side, px(3 + thickness / 2))}
           <line class="mark {m.severity}" x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke-width={px(thickness)} />
         {/each}

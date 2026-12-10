@@ -58,8 +58,8 @@
     | { kind: "deleteSets"; sets: SetRow[] }
     | { kind: "removePages"; pages: PageRow[] }
     | { kind: "rescan"; page: PageRow }
-    | { kind: "readAgain"; page: PageRow }
-    | { kind: "improve"; page: PageDetail };
+    | { kind: "readAgain"; pages: PageRow[]; typed: PageRow[] }
+    | { kind: "improve"; pages: PageRow[]; typed: PageRow[] };
   let dialog = $state<DialogState | null>(null);
   let settingsOpen = $state(false);
   let aboutOpen = $state(false);
@@ -155,6 +155,8 @@
     // The scroll bar belongs to the scroller itself; the text is inside it.
     const scroller = (e.target as HTMLElement).classList?.contains("cm-scroller");
     textPointer = scroller ? "scroll" : "cursor";
+    // A click in the text leaves the several pages for the one it's in.
+    if (!scroller && extra.length) extra = [];
     if (scroller) textScrolled(); else cursorMoved();
   }
   function textPointerUp() {
@@ -747,7 +749,12 @@
     detail ? othersWithImages.map((p) => ({ src: pageImageUrl(detail!.set, p.id, p.version), dpi: stackDpis[`${p.id}@${p.version}`] ?? null })) : [],
   );
 
-  /** The selected pages with a scan: what Rotate turns. */
+  /** Several pages selected: the scan view shows their scans on top of each other, and Read
+   * Again, Improve with AI, Rotate and Page Area work on them all; image areas aren't shown.
+   * A click in the text or a plain click on a page leaves it. */
+  const multi = $derived(extra.some((id) => id !== selected));
+
+  /** The selected pages with a scan: what Rotate, Read Again and Improve with AI work on. */
   const turnable = $derived(
     current?.pages.filter((p) => (p.id === selected || extra.includes(p.id)) && p.status.kind !== "imageMissing") ?? [],
   );
@@ -831,10 +838,16 @@
   }
 
   /** Read Again: the recognized text replaces the page's own, after asking if it was typed. */
-  function readAgain(page: PageRow) {
-    if (!current) return;
-    if (page.typed) dialog = { kind: "readAgain", page };
-    else void run(() => api.readPage(current!.id, page.id));
+  /** Read Again: of `pages`, asking first when text was typed on any of them. */
+  function readAgain(pages: PageRow[]) {
+    if (!current || !pages.length) return;
+    const typed = pages.filter((p) => p.typed);
+    if (typed.length) dialog = { kind: "readAgain", pages, typed };
+    else void readPages(pages);
+  }
+  function readPages(pages: PageRow[]) {
+    const set = current!.id;
+    return run(async () => { for (const p of pages) await api.readPage(set, p.id); });
   }
 
   function rescan(page: PageRow) {
@@ -889,10 +902,10 @@
           if (current) await api.scan(current.id, d.page.id);
           break;
         case "readAgain":
-          if (current) await api.readPage(current.id, d.page.id);
+          if (current) for (const p of d.pages) await api.readPage(current.id, p.id);
           break;
         case "improve":
-          await api.improveWithAi(d.page.set, d.page.id);
+          if (current) for (const p of d.pages) await api.improveWithAi(current.id, p.id);
           break;
       }
     });
@@ -900,9 +913,13 @@
 
   /** Improve with AI: Claude's text takes the page text's place when it arrives (one step to
    *  undo); text typed on the page is asked about first, as Read Again does. */
-  function improve(page: PageDetail) {
-    if (page.typed) dialog = { kind: "improve", page };
-    else void run(() => api.improveWithAi(page.set, page.id));
+  /** Improve with AI: `pages` each read by Claude, asking first when text was typed on any. */
+  function improve(pages: PageRow[]) {
+    if (!current || !pages.length) return;
+    const typed = pages.filter((p) => p.typed);
+    if (typed.length) { dialog = { kind: "improve", pages, typed }; return; }
+    const set = current.id;
+    void run(async () => { for (const p of pages) await api.improveWithAi(set, p.id); });
   }
 
   /** The words marked [?] in each page's text, as the document has them. */
@@ -993,11 +1010,11 @@
     <button title={tip(t("ai-cancel"), undefined, t("ai-cancel-help"))} onclick={() => run(() => api.cancelAi(detail.set, detail.id))}>{t("ai-cancel")}</button>
   {:else}
     <div class="group" role="group" aria-label={t("text-reading")}>
-      <button class="packs" title={tip(t("page-read-again"), undefined, t("page-read-again-help"))} aria-label={t("page-read-again")}
+      <button class="packs" title={tip(t("page-read-again"), undefined, t(multi ? "page-read-again-many-help" : "page-read-again-help"))} aria-label={t("page-read-again")}
         disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
-        onclick={() => readAgain(row)}>{@render label("scanText", t("page-read-again"))}</button>
-      <button class="ai packs" title={tip(t("ai-improve"), undefined, t("ai-improve-help"))} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
-        onclick={() => improve(detail)}><Icon name="scanTextAi" /> <span class="label">{t("ai-improve")}</span></button>
+        onclick={() => readAgain(multi ? turnable : [row])}>{@render label("scanText", t("page-read-again"))}</button>
+      <button class="ai packs" title={tip(t("ai-improve"), undefined, t(multi ? "ai-improve-many-help" : "ai-improve-help"))} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
+        onclick={() => improve(multi ? turnable : [row])}><Icon name="scanTextAi" /> <span class="label">{t("ai-improve")}</span></button>
     </div>
   {/if}
 {/snippet}
@@ -1079,11 +1096,17 @@
           <section class="scan-pane">
             <div class="page-bar" use:packed>
               <StatusIcon status={detail.status} />
-              <strong>{t("page-number", { number: detail.number })}</strong>
-              {#if detail.status.kind !== "ok"}<span class="muted status">{statusText(detail.status)}</span>{/if}
+              {#if multi}
+                <strong>{t("page-area-together", { count: extra.filter((id) => id !== selected).length + 1 })}</strong>
+              {:else}
+                <strong>{t("page-number", { number: detail.number })}</strong>
+                {#if detail.status.kind !== "ok"}<span class="muted status">{statusText(detail.status)}</span>{/if}
+              {/if}
               <div class="spacer"></div>
-              {@render addAreaButton(pageDrawable, pageDrawing, () => pageScan)}
-              <span class="sep"></span>
+              {#if !multi}
+                {@render addAreaButton(pageDrawable, pageDrawing, () => pageScan)}
+                <span class="sep"></span>
+              {/if}
               {@render readingButtons(detail, selectedRow)}
               <span class="sep"></span>
               <div class="group" role="group" aria-label={t("page-rotate")}>
@@ -1102,7 +1125,7 @@
                   {stack}
                   onrectall={(rect) => run(() => api.setPageRects(detail!.set, [detail!.id, ...othersWithImages.map((p) => p.id)], rect, detail!.id))}
                   onresetall={() => run(() => api.resetPageRects(detail!.set, [detail!.id, ...othersWithImages.map((p) => p.id)]))}
-                  areas={detail.areas} {selectedArea} onareaselect={(id) => (selectedArea = id)} onareadraw={areaDrawn}
+                  areas={multi ? null : detail.areas} {selectedArea} onareaselect={(id) => (selectedArea = id)} onareadraw={areaDrawn}
                   onareachange={(id, quad) => run(() => api.updateFigure(detail!.set, detail!.id, id, quad))}
                   onarearemove={(id) => { selectedArea = null; void run(() => api.removeFigure(detail!.set, detail!.id, id)); }}
                   onareafit={(id) => api.fitFigure(detail!.set, detail!.id, id).catch((e) => { report(e); return true; })}
@@ -1111,7 +1134,7 @@
               {/if}
             </div>
             <IssueList page={detail} ondismiss={(i, d) => run(() => api.setIssueDismissed(detail!.set, detail!.id, i, d))}
-              onimprove={() => improve(detail!)} />
+              onimprove={() => improve(selectedRow ? [selectedRow] : [])} />
           </section>
           <section class="text-pane">
             <!-- The whole document's text, a "— Page N —" marker before each page with the
@@ -1238,11 +1261,11 @@
   <Dialog title={one ? t("page-remove-title", { number: dialog.pages[0].number }) : t("page-remove-many-title", { count: dialog.pages.length })}
     detail={t(one ? "page-remove-detail" : "page-remove-many-detail")} confirm={t("remove")}
     confirmKind="danger" onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
-{:else if dialog?.kind === "improve"}
-  <Dialog title={t("ai-improve-title", { number: dialog.page.number })} detail={t("ai-improve-detail")} confirm={t("replace")}
-    onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
-{:else if dialog?.kind === "readAgain"}
-  <Dialog title={t("page-read-again-title", { number: dialog.page.number })} detail={t("page-read-again-detail")} confirm={t("replace")}
+{:else if dialog?.kind === "improve" || dialog?.kind === "readAgain"}
+  {@const one = dialog.typed.length === 1}
+  {@const kind = dialog.kind === "improve" ? "ai-improve" : "page-read-again"}
+  <Dialog title={one ? t(`${kind}-title`, { number: dialog.typed[0].number }) : t(`${kind}-many-title`, { pages: dialog.typed.map((p) => p.number).join(", ") })}
+    detail={t(one ? `${kind}-detail` : `${kind}-many-detail`)} confirm={t("replace")}
     onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
 {:else if dialog?.kind === "rescan"}
   <Dialog title={t("page-rescan-title", { number: dialog.page.number })} detail={t("page-rescan-detail")} confirm={t("rescan")}

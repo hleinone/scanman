@@ -45,6 +45,9 @@ Languages.
   and adjustable by hand (moved, resized and turned). Its size can be picked from
   paper sizes (A3, A4, A5, B5, Letter, Legal). Several selected pages can get the
   same area at once (Page Area with them selected), their scans shown on top of each other.
+- **Several pages at once**: with more than one page selected, the scan view shows their scans
+  on top of each other, and Read Again, Improve with AI, Rotate and Page Area work on them all.
+  A click in the text, or on a single page, goes back to one page.
 - **Page order**: drag pages in the list, or use their context menu. Rescan, rotate or remove
   pages (rotate and remove several selected at once); removed pages and replaced images go to
   the Trash. Several selected documents can be exported or moved to the Trash together.
