@@ -746,7 +746,7 @@
     }
   });
   const stack = $derived(
-    detail ? othersWithImages.map((p) => ({ src: pageImageUrl(detail!.set, p.id, p.version), dpi: stackDpis[`${p.id}@${p.version}`] ?? null })) : [],
+    detail ? othersWithImages.map((p) => ({ src: pageImageUrl(detail!.set, p.id, p.version), dpi: stackDpis[`${p.id}@${p.version}`] ?? null, rect: p.rect })) : [],
   );
 
   /** Several pages selected: the scan view shows their scans on top of each other, and Read
@@ -1133,8 +1133,8 @@
                   onreset={() => run(() => api.resetPageRect(detail!.set, detail!.id))} />
               {/if}
             </div>
-            <IssueList page={detail} ondismiss={(i, d) => run(() => api.setIssueDismissed(detail!.set, detail!.id, i, d))}
-              onimprove={() => improve(selectedRow ? [selectedRow] : [])} />
+            {#if !multi}<IssueList page={detail} ondismiss={(i, d) => run(() => api.setIssueDismissed(detail!.set, detail!.id, i, d))}
+              onimprove={() => improve(selectedRow ? [selectedRow] : [])} />{/if}
           </section>
           <section class="text-pane">
             <!-- The whole document's text, a "— Page N —" marker before each page with the

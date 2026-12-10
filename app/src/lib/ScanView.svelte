@@ -34,7 +34,7 @@
     /** The scans of the other pages selected in the list, with their resolutions (null: not
      * said, or not known yet), shown see-through on this one while Page Area of them all is
      * edited (`editTogether`). */
-    stack?: { src: string; dpi: number | null }[];
+    stack?: { src: string; dpi: number | null; rect: PageRect }[];
     /** Page Area of several pages done: this area for all of them. */
     onrectall?: (rect: PageRect) => void;
     /** Page Area of several pages reset: each fitted again. */
@@ -174,7 +174,7 @@
   }
 
   function applyFollow(glide = false) {
-    if (!following || !natural.w || !box || editing || stacked) return;
+    if (!following || !natural.w || !box || editing) return;
     const height = content.h * view.scale;
     const { top, bottom } = covered();
     const room = box.clientHeight - top - bottom;
@@ -312,12 +312,24 @@
   /** Another scan drawn where Done puts this area on it (as the application's `scaled_rect`):
    * at the same size in millimetres when the sizes differ and both say their resolution, else
    * stretched over this one, at the same shares of the scan. Null until it has loaded. */
-  function layerSize(layer: { src: string; dpi: number | null }): { w: number; h: number } | null {
+  function layerSize(layer: { src: string; dpi: number | null }): { w: number; h: number; transform?: string } | null {
     const own = layerNatural[layer.src];
     if (!own || !natural.w) return null;
     const same = own.w === natural.w && own.h === natural.h;
     if (same || !dpi || !layer.dpi) return { w: natural.w, h: natural.h };
     return { w: (own.w * dpi) / layer.dpi, h: (own.h * dpi) / layer.dpi };
+  }
+
+  /** Another scan outside Page Area: its own page drawn over this one's, turned upright and
+   * stretched to the same size, as the page is shown. Null until it has loaded. */
+  function layerOnPage(layer: { src: string; rect: PageRect }): { w: number; h: number; transform: string } | null {
+    const own = layerNatural[layer.src];
+    if (!own || !content.w) return null;
+    const r = layer.rect;
+    const b: Box = { cx: r.x * own.w, cy: r.y * own.h, w: r.width * own.w, h: r.height * own.h, angle: r.angle };
+    const c = corners(b)[0];
+    const transform = `scale(${content.w / b.w}, ${content.h / b.h}) rotate(${-b.angle}deg) translate(${-c.x}px, ${-c.y}px)`;
+    return { w: own.w, h: own.h, transform };
   }
 
   /** Kept inside the scan by moving it in, its size and angle kept (as `PageRect::moved_inside`
@@ -338,8 +350,8 @@
    * nothing is saved until Done, which gives them all the area. */
   let together = $state(false);
 
-  /** Several pages selected: their whole scans on top of each other, this page's area marked,
-   * and Page Area is of them all. */
+  /** Several pages selected: their pages on top of each other (each fitted to this one's), and
+   * Page Area is of them all, their whole scans shown as Done places the area. */
   const stacked = $derived(stack.length > 0);
   $effect(() => {
     if (stacked && drawing) untrack(() => stopDrawing(null));
@@ -417,8 +429,7 @@
     // The point in the middle of the view stays there, in the page or on the scan.
     const middle = { x: box.clientWidth / 2, y: box.clientHeight / 2 };
     let at = { x: (middle.x - view.x) / view.scale, y: (middle.y - view.y) / view.scale };
-    // Several pages: the whole scans show either way.
-    if (shown && !stacked) {
+    if (shown) {
       const [u, v] = axes(shown.angle);
       const c0 = corners(shown)[0];
       if (on) at = at_(c0, u, v, at.x, at.y);
@@ -433,7 +444,7 @@
   const shown = $derived<Box | null>(natural.w ? (pending ?? toBox(rect)) : null);
   const shownCorners = $derived(shown ? corners(shown) : []);
   /** What is shown: the whole scan while the area is edited, else only the page. */
-  const pageOnly = $derived(!editing && !stacked && shown !== null);
+  const pageOnly = $derived(!editing && shown !== null);
   $effect(() => { drawable = pageOnly && !!areas; });
   const content = $derived(pageOnly && shown ? { w: shown.w, h: shown.h } : { w: natural.w, h: natural.h });
   /** The page drawn upright: the scan turned back and moved so the area's top-left corner is
@@ -907,15 +918,15 @@
       {#if stacked}
         <!-- Each scan weighs the same: the one under it shows through by what's left. -->
         {#each stack as layer, i (layer.src)}
-          {@const size = layerSize(layer)}
+          {@const placed = pageOnly ? layerOnPage(layer) : layerSize(layer)}
           <img src={layer.src} alt="" draggable="false" onload={(e) => layerLoaded(layer.src, e)}
-            style="opacity: {1 / (i + 2)}; {size ? `width: ${size.w}px; height: ${size.h}px` : 'visibility: hidden'}" />
+            style="opacity: {1 / (i + 2)}; {placed ? `width: ${placed.w}px; height: ${placed.h}px; transform: ${placed.transform ?? ''}` : 'visibility: hidden'}" />
         {/each}
       {/if}
     </div>
     {#if shown}
       <svg viewBox="0 0 {content.w} {content.h}" width={content.w} height={content.h} class:editing>
-        {#if editing || stacked}
+        {#if editing}
           <path class="outside" fill-rule="evenodd"
             d="M0 0H{natural.w}V{natural.h}H0Z M{shownCorners.map((p) => `${p.x} ${p.y}`).join(' L')}Z" />
         {/if}
