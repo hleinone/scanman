@@ -10,7 +10,7 @@ set-new-title = Nytt dokument
 set-untitled = Namnlöst dokument
 set-name = Namn
 set-rename = Byt namn…
-set-more = Exportera, byt namn eller radera
+set-more = Byt namn eller radera
 sets-selected = { $count } dokument markerade
 set-rename-title = Byt namn på dokumentet
 set-delete = Radera dokument…
@@ -20,16 +20,11 @@ set-delete-many = Radera { $count } dokument…
 set-delete-many-title = Flytta { $count } dokument till papperskorgen?
 set-delete-many-detail = Deras mappar, med skanningarna och deras texter, flyttas till papperskorgen, där du fortfarande kan få tillbaka dem.
 set-menu-one-document = Fungerar på ett dokument i taget
-set-export-many = { $count ->
-    [one] Exportera 1 dokument…
-   *[other] Exportera { $count } dokument…
-}
 set-export-many-help = Exportera de markerade dokumenten tillsammans, vart och ett till en egen mapp
 set-export-left-out = { $count ->
     [one] Ett av de markerade dokumenten har inga sidor, så det utelämnas.
    *[other] { $count } av de markerade dokumenten har inga sidor, så de utelämnas.
 }
-set-export-none = Dokumentet har inga sidor att exportera ännu
 set-export-many-none = Inget av de markerade dokumenten har sidor att exportera ännu
 set-pages = { $count ->
     [one] 1 sida

@@ -11,7 +11,7 @@ set-new-title = Nouveau document
 set-untitled = Document sans titre
 set-name = Nom
 set-rename = Renommer…
-set-more = Exporter, renommer ou supprimer
+set-more = Renommer ou supprimer
 sets-selected = { $count } documents sélectionnés
 set-rename-title = Renommer le document
 set-delete = Supprimer le document…
@@ -21,16 +21,11 @@ set-delete-many = Supprimer { $count } documents…
 set-delete-many-title = Placer { $count } documents dans la corbeille ?
 set-delete-many-detail = Leurs dossiers, avec les numérisations et leurs textes, vont dans la corbeille, d’où vous pouvez encore les récupérer.
 set-menu-one-document = Agit sur un document à la fois
-set-export-many = { $count ->
-    [one] Exporter { $count } document…
-   *[other] Exporter { $count } documents…
-}
 set-export-many-help = Exporter ensemble les documents sélectionnés, chacun dans son propre dossier
 set-export-left-out = { $count ->
     [one] { $count } des documents sélectionnés n’a pas de pages, il est donc laissé de côté.
    *[other] { $count } des documents sélectionnés n’ont pas de pages, ils sont donc laissés de côté.
 }
-set-export-none = Le document n’a pas encore de pages à exporter
 set-export-many-none = Aucun des documents sélectionnés n’a encore de pages à exporter
 set-pages = { $count ->
     [one] { $count } page

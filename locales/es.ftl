@@ -10,7 +10,7 @@ set-new-title = Nuevo documento
 set-untitled = Documento sin título
 set-name = Nombre
 set-rename = Renombrar…
-set-more = Exportar, renombrar o eliminar
+set-more = Renombrar o eliminar
 sets-selected = { $count } documentos seleccionados
 set-rename-title = Renombrar documento
 set-delete = Eliminar documento…
@@ -20,16 +20,11 @@ set-delete-many = Eliminar { $count } documentos…
 set-delete-many-title = ¿Trasladar { $count } documentos a la papelera?
 set-delete-many-detail = Sus carpetas, con los escaneos y sus textos, van a la papelera, donde aún puedes recuperarlas.
 set-menu-one-document = Funciona con un documento a la vez
-set-export-many = { $count ->
-    [one] Exportar 1 documento…
-   *[other] Exportar { $count } documentos…
-}
 set-export-many-help = Exportar juntos los documentos seleccionados, cada uno en su propia carpeta
 set-export-left-out = { $count ->
     [one] Uno de los documentos seleccionados no tiene páginas, así que se omite.
    *[other] { $count } de los documentos seleccionados no tienen páginas, así que se omiten.
 }
-set-export-none = El documento aún no tiene páginas que exportar
 set-export-many-none = Ninguno de los documentos seleccionados tiene aún páginas que exportar
 set-pages = { $count ->
     [one] 1 página

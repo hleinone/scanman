@@ -10,7 +10,7 @@ set-new-title = New Document
 set-untitled = Untitled Document
 set-name = Name
 set-rename = Rename…
-set-more = Export, rename or delete
+set-more = Rename or delete
 sets-selected = { $count } documents selected
 set-rename-title = Rename Document
 set-delete = Delete Document…
@@ -20,16 +20,11 @@ set-delete-many = Delete { $count } Documents…
 set-delete-many-title = Move { $count } documents to the Trash?
 set-delete-many-detail = Their folders, with the scans and their texts, go to the Trash, where you can still get them back.
 set-menu-one-document = Works on one document at a time
-set-export-many = { $count ->
-    [one] Export 1 Document…
-   *[other] Export { $count } Documents…
-}
 set-export-many-help = Export the selected documents together, each into a folder of its own
 set-export-left-out = { $count ->
     [one] One of the selected documents has no pages, so it's left out.
    *[other] { $count } of the selected documents have no pages, so they're left out.
 }
-set-export-none = The document has no pages to export yet
 set-export-many-none = None of the selected documents has pages to export yet
 set-pages = { $count ->
     [one] 1 page

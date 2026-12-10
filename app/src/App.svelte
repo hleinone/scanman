@@ -707,18 +707,13 @@
   function setMenu(set: SetRow, x: number, y: number) {
     const among = set.id === current?.id || extraSets.includes(set.id);
     if (!among) extraSets = [];
-    // Several selected: what's done to them all. Those without pages have nothing to export.
+    // Several selected: what's done to them all (their export is in the window).
     const chosen = among && extraSets.length ? sets.filter((s) => s.id === current?.id || extraSets.includes(s.id)) : [set];
     if (chosen.length > 1) {
-      const exportable = chosen.filter((s) => s.pages > 0);
-      const left = chosen.length - exportable.length;
       menu = {
         x, y,
         items: [
-          { label: t("set-export-many", { count: exportable.length }), action: () => (exportOpen = exportable.map((s) => s.id)),
-            disabled: !exportable.length,
-            hint: !exportable.length ? t("set-export-many-none") : left ? t("set-export-left-out", { count: left }) : t("set-export-many-help") },
-          { label: t("set-rename"), action: () => {}, disabled: true, hint: t("set-menu-one-document"), separator: true },
+          { label: t("set-rename"), action: () => {}, disabled: true, hint: t("set-menu-one-document") },
           { label: t("set-delete-many", { count: chosen.length }), action: () => (dialog = { kind: "deleteSets", sets: chosen }), danger: true, separator: true },
         ],
       };
@@ -727,8 +722,7 @@
     menu = {
       x, y,
       items: [
-        { label: t("export"), action: () => (exportOpen = [set.id]), disabled: !set.pages, hint: set.pages ? t("export-help") : t("set-export-none") },
-        { label: t("set-rename"), action: () => (dialog = { kind: "renameSet", set, name: set.name }), separator: true },
+        { label: t("set-rename"), action: () => (dialog = { kind: "renameSet", set, name: set.name }) },
         { label: t("set-delete"), action: () => (dialog = { kind: "deleteSet", set }), danger: true, separator: true },
       ],
     };

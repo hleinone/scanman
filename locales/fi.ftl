@@ -10,7 +10,7 @@ set-new-title = Uusi asiakirja
 set-untitled = Nimetön asiakirja
 set-name = Nimi
 set-rename = Nimeä uudelleen…
-set-more = Vie, nimeä uudelleen tai poista
+set-more = Nimeä uudelleen tai poista
 sets-selected = { $count } asiakirjaa valittu
 set-rename-title = Nimeä asiakirja uudelleen
 set-delete = Poista asiakirja…
@@ -20,16 +20,11 @@ set-delete-many = Poista { $count } asiakirjaa…
 set-delete-many-title = Siirretäänkö { $count } asiakirjaa roskakoriin?
 set-delete-many-detail = Niiden kansiot skannauksineen ja teksteineen siirtyvät roskakoriin, josta ne voi vielä palauttaa.
 set-menu-one-document = Toimii yhdellä asiakirjalla kerrallaan
-set-export-many = { $count ->
-    [one] Vie 1 asiakirja…
-   *[other] Vie { $count } asiakirjaa…
-}
 set-export-many-help = Vie valitut asiakirjat yhdellä kertaa, kukin omaan kansioonsa
 set-export-left-out = { $count ->
     [one] Yhdessä valituista asiakirjoista ei ole sivuja, joten se jätetään pois.
    *[other] { $count } valitussa asiakirjassa ei ole sivuja, joten ne jätetään pois.
 }
-set-export-none = Asiakirjassa ei ole vielä vietäviä sivuja
 set-export-many-none = Yhdessäkään valituista asiakirjoista ei ole vielä vietäviä sivuja
 set-pages = { $count ->
     [one] 1 sivu

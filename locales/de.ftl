@@ -10,7 +10,7 @@ set-new-title = Neues Dokument
 set-untitled = Unbenanntes Dokument
 set-name = Name
 set-rename = Umbenennen …
-set-more = Exportieren, umbenennen oder löschen
+set-more = Umbenennen oder löschen
 sets-selected = { $count } Dokumente ausgewählt
 set-rename-title = Dokument umbenennen
 set-delete = Dokument löschen …
@@ -20,16 +20,11 @@ set-delete-many = { $count } Dokumente löschen …
 set-delete-many-title = { $count } Dokumente in den Papierkorb legen?
 set-delete-many-detail = Ihre Ordner mit den Scans und ihren Texten kommen in den Papierkorb, wo Sie sie noch zurückholen können.
 set-menu-one-document = Wirkt jeweils auf ein Dokument
-set-export-many = { $count ->
-    [one] 1 Dokument exportieren …
-   *[other] { $count } Dokumente exportieren …
-}
 set-export-many-help = Die ausgewählten Dokumente zusammen exportieren, jedes in einen eigenen Ordner
 set-export-left-out = { $count ->
     [one] Eines der ausgewählten Dokumente hat keine Seiten und wird daher ausgelassen.
    *[other] { $count } der ausgewählten Dokumente haben keine Seiten und werden daher ausgelassen.
 }
-set-export-none = Das Dokument hat noch keine Seiten zum Exportieren
 set-export-many-none = Keines der ausgewählten Dokumente hat schon Seiten zum Exportieren
 set-pages = { $count ->
     [one] 1 Seite
