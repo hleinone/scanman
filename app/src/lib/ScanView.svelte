@@ -18,9 +18,11 @@
   let {
     src, alt, edges, rect, dpi = null, fit, onrect, onreset, areaEditable = true, stack = [], onrectall, onresetall,
     areas = null, selectedArea = null, onareaselect, onareachange, onareadraw, onarearemove, onareafit,
-    drawing = $bindable(false), drawable = $bindable(false),
+    drawing = $bindable(false), drawable = $bindable(false), areaEditing = $bindable(false),
   }: {
     src: string;
+    /** Page Area is being edited (shown by the page bar's Page Area button). */
+    areaEditing?: boolean;
     alt: string;
     edges: EdgeMarks | null;
     rect: PageRect;
@@ -356,6 +358,15 @@
   $effect(() => {
     if (stacked && drawing) untrack(() => stopDrawing(null));
   });
+
+  $effect(() => { areaEditing = editing; });
+
+  /** The page bar's Page Area button: opens Page Area (of all the selected pages when several
+   * are), or finishes it as Done does. */
+  export function toggleArea() {
+    if (editing) finishEditing();
+    else if (areaEditable && shown) { if (stack.length) editTogether(); else edit(); }
+  }
 
   /** Opens Page Area (its context menu item). */
   export function edit() {
@@ -802,6 +813,7 @@
     }
     if (!editing || !shown) return;
     if (e.key === "Escape") { cancelEditing(); return; }
+    if (e.key === "Enter") { e.preventDefault(); finishEditing(); return; }
     // Option (Alt) + ←/→ turns by a tenth of a degree; with Shift, by a whole one.
     if (!e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
     e.preventDefault();
@@ -897,13 +909,6 @@
     return cursor;
   }
 
-  const fitText = $derived(
-    fit === "paper" ? t("page-area-paper")
-      : fit === "text" ? t("page-area-text")
-      : fit === "hand" ? t("page-area-hand")
-      : fit === "whole" ? t("page-area-whole")
-      : t("page-area-not-yet"),
-  );
   const angleText = $derived(shown ? (Math.round(shown.angle * 10) / 10).toString() : "0");
 </script>
 
@@ -1003,6 +1008,7 @@
       <button class="reset" title={t(together ? "page-area-reset-help-many" : "page-area-reset-help")} onclick={reset}>
         {t("page-area-reset")}
       </button>
+      <button class="primary done" title={t("page-area-done-help")} onclick={finishEditing}>{t("page-area-done")}</button>
     </div>
   {/if}
 
@@ -1016,15 +1022,6 @@
     <button class="plain packs" class:on={fitMode === "width"} title={t("fit-width")} aria-label={t("fit-width")} onclick={fitWidth}>
       <span class="ic"><Icon name="fitWidth" /></span><span class="label">{t("fit-width")}</span></button>
     <span title={t("scan-view-help", { key: zoomKey })}>{Math.round(view.scale * 100)} %</span>
-    {#if editing || areaEditable}<span class="divider"></span>{/if}
-    {#if editing}
-      <button class="primary done" title={t("page-area-done-help")} onclick={finishEditing}>{t("page-area-done")}</button>
-    {:else if areaEditable}
-      <button class="plain packs" class:check={fit === "text"} title={tip(t("page-area"), undefined, stack.length ? t("page-area-menu-help-many") : fitText)} aria-label={t("page-area")} disabled={!shown}
-        onclick={() => (stack.length ? editTogether() : edit())}>
-        <span class="ic"><Icon name="area" /></span><span class="label">{t("page-area")}</span>{#if fit === "text"}&nbsp;⚠︎{/if}
-      </button>
-    {/if}
   </div>
 </div>
 
@@ -1076,12 +1073,10 @@
   .tools:global(.compact) .packs.on { background: var(--accent-soft); border-color: var(--accent); }
   .tools:global(.compact) .packs :global(svg) { display: block; width: 16px; height: 16px; }
   .tools > span:last-child { margin-right: 6px; }
-  .tools .divider { width: 1px; height: 16px; background: var(--line); margin: 0 4px 0 8px; }
   .tools .on { color: var(--accent-text); font-weight: 600; }
-  .tools .check { color: var(--warning); }
   .hint { color: var(--muted); }
   .hint { font-size: 0.92em; }
-  .tools .done { padding: 3px 10px; }
+  .area-tools .done { padding: 3px 10px; }
   .angle { display: flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--muted); }
   .paper { font: inherit; }
   .angle input { width: 52px; font: inherit; padding: 2px 4px; border: 1px solid var(--line); border-radius: 5px; text-align: right; }

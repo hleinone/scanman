@@ -21,8 +21,6 @@ export const ICONS = {
   arrowUpRight: { grid: 24, stroke: "M7 7h10v10 M7 17 17 7" },
   /** Add Page: Lucide's file-plus, a page with a plus. */
   filePlus: { grid: 24, stroke: "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z M14 2v4a2 2 0 0 0 2 2h4 M9 15h6 M12 18v-6" },
-  /** Join Paragraphs Across Pages: Lucide's link. */
-  link: { grid: 24, stroke: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71 M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" },
   /** ＋ Lucide's plus. */
   plus: { grid: 24, stroke: "M5 12h14 M12 5v14" },
   /** − Lucide's minus. */
@@ -58,8 +56,8 @@ export const ICONS = {
   /** ＋▢ Add Image Area. */
   // Lucide image-plus.
   addArea: { grid: 24, stroke: "M16 5h6 M19 2v6 M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5 M21 15l-3.086-3.086a2 2 0 0 0-2.828 0L6 21 M11 9a2 2 0 1 1-4 0 2 2 0 1 1 4 0z" },
-  /** ▢ Page Area. */
-  area: { stroke: "M3 2h10v12H3z" },
+  /** Page Area: Lucide's crop. */
+  crop: { grid: 24, stroke: "M6 2v14a2 2 0 0 0 2 2h14 M18 22V8a2 2 0 0 0-2-2H2" },
   /** ⎙ Rescan. */
   rescan: { stroke: "M4.5 6V1.8h7V6 M2 6h12v5.5h-2.5 M4.5 11.5H2 M4.5 9.5h7v4.7h-7z" },
 } as const;

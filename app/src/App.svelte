@@ -200,6 +200,14 @@
   /** More sets selected in the sidebar, besides the one open. */
   let extraSets = $state<SetId[]>([]);
   let pageScan = $state<ScanView>();
+  /** Page Area is open in the page's scan view: its button in the page bar is pressed. */
+  let pageAreaEditing = $state(false);
+
+  /** How the page's area was found, for the Page Area button's tooltip. */
+  function fitText(fit: PageDetail["fit"]): string {
+    return t(fit === "paper" ? "page-area-paper" : fit === "text" ? "page-area-text" : fit === "hand" ? "page-area-hand"
+      : fit === "whole" ? "page-area-whole" : "page-area-not-yet");
+  }
   /** Add Image Area is on, and can be (the page is shown with its areas). */
   let pageDrawing = $state(false), pageDrawable = $state(false);
 
@@ -1086,6 +1094,10 @@
               {/if}
               {@render readingButtons(detail, selectedRow)}
               <span class="sep"></span>
+              <button class="icon-button" class:check={detail.fit === "text"} aria-pressed={pageAreaEditing} aria-label={t("page-area")}
+                title={tip(t("page-area"), undefined, pageAreaEditing ? t("page-area-done-help") : multi ? t("page-area-menu-help-many") : fitText(detail.fit))}
+                disabled={detail.status.kind === "imageMissing"} onclick={() => pageScan?.toggleArea()}><Icon name="crop" /></button>
+              <span class="sep"></span>
               <div class="group" role="group" aria-label={t("page-rotate")}>
                 <button class="icon-button" title={tip(t("page-rotate-left"), undefined, turnable.length > 1 ? t("page-rotate-many-help") : undefined)} aria-label={t("page-rotate-left")}
                   disabled={detail.status.kind === "imageMissing"} onclick={() => rotateSelected(false)}><Icon name="rotateLeft" /></button>
@@ -1097,7 +1109,7 @@
               {#if detail.status.kind === "imageMissing"}
                 <div class="placeholder"><p class="muted">{t("image-missing-detail")}</p></div>
               {:else}
-                <ScanView bind:this={pageScan} bind:drawing={pageDrawing} bind:drawable={pageDrawable} src={pageImageUrl(detail.set, detail.id, detail.version)} alt={t("page-image-alt", { number: detail.number })}
+                <ScanView bind:this={pageScan} bind:areaEditing={pageAreaEditing} bind:drawing={pageDrawing} bind:drawable={pageDrawable} src={pageImageUrl(detail.set, detail.id, detail.version)} alt={t("page-image-alt", { number: detail.number })}
                   edges={detail.edges} rect={detail.rect} dpi={detail.dpi} fit={detail.fit}
                   {stack}
                   onrectall={(rect) => run(() => api.setPageRects(detail!.set, [detail!.id, ...othersWithImages.map((p) => p.id)], rect, detail!.id))}
@@ -1297,8 +1309,7 @@
   .page-bar .sep { width: 1px; height: 18px; background: var(--line); flex: none; }
   .page-bar:global(.compact) .label { display: none; }
   /* Down to their icons, as big as the icon buttons. */
-  .page-bar:global(.compact) button.packs, .page-bar:global(.brief) button.packs.minor { width: 26px; padding: 0; }
-  .page-bar button.packs :global(svg) { width: 16px; height: 16px; }
+  .page-bar button.icon-button.check:not([aria-pressed="true"]) { color: var(--warning); }
   .toolbar:global(.compact) button.packs { box-sizing: border-box; width: 26px; height: 26px; padding: 0;
     display: inline-flex; align-items: center; justify-content: center; }
   .toolbar:global(.compact) button.packs :global(svg) { display: block; width: 16px; height: 16px; }
