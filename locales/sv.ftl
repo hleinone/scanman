@@ -11,6 +11,7 @@ set-untitled = Namnlöst dokument
 set-name = Namn
 set-rename = Byt namn…
 set-more = Exportera, byt namn eller radera
+sets-selected = { $count } dokument markerade
 set-rename-title = Byt namn på dokumentet
 set-delete = Radera dokument…
 set-delete-title = Flytta dokumentet { $name } till papperskorgen?

@@ -11,6 +11,7 @@ set-untitled = Untitled Document
 set-name = Name
 set-rename = Rename…
 set-more = Export, rename or delete
+sets-selected = { $count } documents selected
 set-rename-title = Rename Document
 set-delete = Delete Document…
 set-delete-title = Move the document { $name } to the Trash?

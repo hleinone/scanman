@@ -11,6 +11,7 @@ set-untitled = Documento sin título
 set-name = Nombre
 set-rename = Renombrar…
 set-more = Exportar, renombrar o eliminar
+sets-selected = { $count } documentos seleccionados
 set-rename-title = Renombrar documento
 set-delete = Eliminar documento…
 set-delete-title = ¿Trasladar el documento { $name } a la papelera?

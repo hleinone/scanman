@@ -11,6 +11,7 @@ set-untitled = Unbenanntes Dokument
 set-name = Name
 set-rename = Umbenennen …
 set-more = Exportieren, umbenennen oder löschen
+sets-selected = { $count } Dokumente ausgewählt
 set-rename-title = Dokument umbenennen
 set-delete = Dokument löschen …
 set-delete-title = Das Dokument { $name } in den Papierkorb legen?

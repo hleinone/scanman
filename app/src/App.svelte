@@ -691,6 +691,12 @@
     dialog = { kind: "newSet", name: "", language: usable ? last : (downloaded[0]?.tag ?? "") };
   }
 
+  /** Several documents selected: instead of the open one, the main view lists them, with
+   * Export of them all. A plain click on one goes back to it. */
+  const chosenSets = $derived(current && extraSets.some((id) => id !== current!.id)
+    ? sets.filter((s) => s.id === current!.id || extraSets.includes(s.id)) : []);
+  const manySets = $derived(chosenSets.length > 1);
+
   /** File > Export…: the documents selected that have pages, as their context menu does. */
   function exportChosen() {
     if (!current) return;
@@ -794,7 +800,7 @@
 
   /** Import Images…: the files chosen go to the end of the set. */
   async function chooseImages() {
-    if (!current) return;
+    if (!current || manySets) return;
     const set = current.id;
     const paths = await api.chooseImages(t("import-images-prompt"), t("import-images-kind"));
     if (paths.length) await run(() => api.importImages(set, paths, null));
@@ -828,6 +834,7 @@
   }
 
   function scan() {
+    if (manySets) return;
     if (current && scanner?.status.kind === "ready") void run(() => api.scan(current!.id, null));
   }
 
@@ -1029,7 +1036,30 @@
     onselect={(id) => run(() => openSet(id))} onnew={newSet} onmenu={setMenu}
     ondownload={download} />
 
-  {#if current}
+  {#if manySets}
+    {@const exportable = chosenSets.filter((s) => s.pages > 0)}
+    {@const left = chosenSets.length - exportable.length}
+    <main>
+      <header class="toolbar" use:packed>
+        <h2>{t("sets-selected", { count: chosenSets.length })}</h2>
+        <div class="spacer"></div>
+        <button class="primary packs" aria-label={t("export")} disabled={!exportable.length}
+          title={tip(t("export"), undefined, !exportable.length ? t("set-export-many-none") : left ? t("set-export-left-out", { count: left }) : t("set-export-many-help"))}
+          onclick={exportChosen}>{@render label("export", t("export"))}</button>
+      </header>
+      {#each errors as error (error.id)}
+        <div class="error" role="alert" title={t("error-details", { detail: error.detail })}>
+          <span>{errorText(error)}</span>
+          <button class="icon-button" aria-label={t("close")} onclick={() => (errors = errors.filter((x) => x.id !== error.id))}><Icon name="x" /></button>
+        </div>
+      {/each}
+      <ul class="chosen-sets">
+        {#each chosenSets as s (s.id)}
+          <li><span>{s.name}</span> <span class="muted">{t("set-pages", { count: s.pages })}</span></li>
+        {/each}
+      </ul>
+    </main>
+  {:else if current}
     <section class="pages" class:file-drop={fileDrop !== null}>
       <!-- A toolbar of icons, for the narrow panel: what adds pages (scanning's progress while it
            scans), then the selected pages' breaks. The page count under it. -->
@@ -1284,6 +1314,8 @@
   .pages.file-drop { box-shadow: inset 0 0 0 2px var(--accent); }
   .pages :global(.list) { flex: 1; min-height: 0; }
   main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .chosen-sets { list-style: none; margin: 0; padding: 16px 20px; overflow-y: auto; display: grid; gap: 8px; align-content: start; font-size: 15px; }
+  .chosen-sets li { overflow-wrap: anywhere; }
   .toolbar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); min-height: 34px; }
   .toolbar h2 { margin: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 60px; }
   .language { display: flex; align-items: center; gap: 6px; white-space: nowrap; }

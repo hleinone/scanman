@@ -12,6 +12,7 @@ set-untitled = Document sans titre
 set-name = Nom
 set-rename = Renommer…
 set-more = Exporter, renommer ou supprimer
+sets-selected = { $count } documents sélectionnés
 set-rename-title = Renommer le document
 set-delete = Supprimer le document…
 set-delete-title = Placer le document { $name } dans la corbeille ?

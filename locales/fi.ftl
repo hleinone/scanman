@@ -11,6 +11,7 @@ set-untitled = Nimetön asiakirja
 set-name = Nimi
 set-rename = Nimeä uudelleen…
 set-more = Vie, nimeä uudelleen tai poista
+sets-selected = { $count } asiakirjaa valittu
 set-rename-title = Nimeä asiakirja uudelleen
 set-delete = Poista asiakirja…
 set-delete-title = Siirretäänkö asiakirja { $name } roskakoriin?
