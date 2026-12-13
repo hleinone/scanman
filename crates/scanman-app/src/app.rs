@@ -1096,6 +1096,9 @@ impl App {
                     let check = page_check::evaluate(&measurements);
                     let set = state.set_mut(&job.set).expect("found above");
                     let before = set.page(job.page).map(scanman_core::model::Page::page_rect);
+                    // Image areas are found on a scan's first reading only: a new page area,
+                    // a turn or Read Again doesn't bring back ones that were removed or moved.
+                    let first = set.page(job.page).is_some_and(|p| p.ocr_lines.is_none());
                     _ = set.update_page(job.page, |p| {
                         p.check = Some(check);
                         p.ocr_lines = Some(reading.lines);
@@ -1114,7 +1117,8 @@ impl App {
                     {
                         _ = set.keep_figures_on_scan(job.page, before, size);
                     }
-                    if !figures.is_empty()
+                    if first
+                        && !figures.is_empty()
                         && let Err(e) = set.add_detected_figures(job.page, &figures, &rows)
                     {
                         self.emit(Event::Error(AppError::from(e)));
