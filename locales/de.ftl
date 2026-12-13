@@ -128,6 +128,7 @@ page-area-done = Fertig
 page-area-turn-hint = Eine Ecke bei gedrückter Taste { $key } ziehen, um zu drehen
 page-area-reset-help = Wieder an die erkannte Seite anpassen
 page-area-done-help = Seitenbereich sichern und Bearbeiten beenden
+page-area-cancel-help = Bearbeiten beenden und die Änderungen verwerfen
 page-area-unsaved-title = Änderungen am Seitenbereich sichern?
 page-area-unsaved-detail = Die Seite wird mit dem neuen Bereich erneut gelesen.
 page-area-save = Sichern

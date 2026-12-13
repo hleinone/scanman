@@ -128,6 +128,7 @@ page-area-done = Valmis
 page-area-turn-hint = Käännä vetämällä kulmaa { $key }-näppäin painettuna
 page-area-reset-help = Sovita uudelleen tunnistettuun sivuun
 page-area-done-help = Tallenna sivun alue ja lopeta muokkaus
+page-area-cancel-help = Lopeta muokkaus ja unohda muutokset
 page-area-unsaved-title = Tallennetaanko sivun alueen muutokset?
 page-area-unsaved-detail = Sivu luetaan uudelleen uudella alueella.
 page-area-save = Tallenna

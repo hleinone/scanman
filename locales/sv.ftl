@@ -128,6 +128,7 @@ page-area-done = Klar
 page-area-turn-hint = Dra ett hörn med { $key } nedtryckt för att vrida
 page-area-reset-help = Anpassa till den identifierade sidan igen
 page-area-done-help = Spara sidområdet och sluta redigera det
+page-area-cancel-help = Sluta redigera och förkasta ändringarna
 page-area-unsaved-title = Spara ändringarna av sidområdet?
 page-area-unsaved-detail = Sidan läses igen med det nya området.
 page-area-save = Spara

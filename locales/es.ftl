@@ -128,6 +128,7 @@ page-area-done = OK
 page-area-turn-hint = Arrastra una esquina con { $key } pulsada para girar
 page-area-reset-help = Ajustar de nuevo a la página detectada
 page-area-done-help = Guardar el área de página y terminar de editarla
+page-area-cancel-help = Dejar de editar y descartar los cambios
 page-area-unsaved-title = ¿Guardar los cambios del área de página?
 page-area-unsaved-detail = La página se vuelve a leer con la nueva área.
 page-area-save = Guardar

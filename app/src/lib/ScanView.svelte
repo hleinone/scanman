@@ -785,12 +785,27 @@
     else if (value !== "custom") pickPaper(value);
   }
 
-  /** A paper size picked: laid as the area lies, upright or on its side. */
+  /** A size typed in the width or height field: the size is Custom from then on. */
+  function typeSize(width: number, height: number) {
+    customSize = true;
+    sizeTo(width, height);
+  }
+
+  /** How paper `a` × `b` mm lies on the scan: as the area lies (upright or on its side), else
+   * the other way; null when it fits neither way (bigger than the scan). */
+  function laid(a: number, b: number): [number, number] | null {
+    if (!shown || !dpi) return null;
+    const scan = { w: mm(natural.w) + 0.5, h: mm(natural.h) + 0.5 };
+    const ways: [number, number][] = shown.w > shown.h ? [[b, a], [a, b]] : [[a, b], [b, a]];
+    return ways.find(([w, h]) => w <= scan.w && h <= scan.h) ?? null;
+  }
+
+  /** A paper size picked: laid as the area lies, upright or on its side (the other way when
+   * only that fits on the scan). */
   function pickPaper(name: string) {
     const found = PAPERS.find(([n]) => n === name);
-    if (!found || !shown) return;
-    const [, a, b] = found;
-    if (shown.w > shown.h) sizeTo(b, a); else sizeTo(a, b);
+    const way = found && laid(found[1], found[2]);
+    if (way) sizeTo(way[0], way[1]);
   }
 
   /** Option (Alt) is held: corners turn the area. */
@@ -1010,22 +1025,22 @@
         onchange={(e) => { const select = e.currentTarget as HTMLSelectElement; choose(select.value); select.value = sizeChoice; }}>
         <option value="auto" title={t(together ? "page-area-reset-help-many" : "page-area-reset-help")}>{t("page-area-reset")}</option>
         <hr />
-        {#each PAPERS as [name] (name)}<option value={name} disabled={!sizeMm}>{name}</option>{/each}
+        {#each PAPERS as [name, a, b] (name)}<option value={name} disabled={!sizeMm || !laid(a, b)}>{name}</option>{/each}
         <option value="custom" disabled={!sizeMm}>{t("page-area-custom")}</option>
       </select>
-      {#if sizeChoice === "custom" && sizeMm}
-        <span class="size">
-          <input type="number" step="1" min="10" aria-label={t("page-area-width")} title={t("page-area-width")} value={mmText(sizeMm.w)}
-            onchange={(e) => sizeTo(parseFloat((e.currentTarget as HTMLInputElement).value), sizeMm.h)} />×
-          <input type="number" step="1" min="10" aria-label={t("page-area-height")} title={t("page-area-height")} value={mmText(sizeMm.h)}
-            onchange={(e) => sizeTo(sizeMm.w, parseFloat((e.currentTarget as HTMLInputElement).value))} />mm
-        </span>
-      {/if}
+      <!-- The size, always shown: typing one makes the size Custom. -->
+      <span class="size">
+        <input type="number" step="1" min="10" aria-label={t("page-area-width")} title={t("page-area-width")} value={sizeMm ? mmText(sizeMm.w) : ""}
+          disabled={!sizeMm} onchange={(e) => typeSize(parseFloat((e.currentTarget as HTMLInputElement).value), sizeMm?.h ?? 0)} />×
+        <input type="number" step="1" min="10" aria-label={t("page-area-height")} title={t("page-area-height")} value={sizeMm ? mmText(sizeMm.h) : ""}
+          disabled={!sizeMm} onchange={(e) => typeSize(sizeMm?.w ?? 0, parseFloat((e.currentTarget as HTMLInputElement).value))} />mm
+      </span>
       <label class="angle" title={t("page-area-angle-help", { key: turnKey })}>
         {t("page-area-angle")}
         <input type="number" step="0.1" min="-45" max="45" value={angleText}
           onchange={(e) => turnTo(parseFloat((e.currentTarget as HTMLInputElement).value))} />°
       </label>
+      <button class="cancel" title={t("page-area-cancel-help")} onclick={cancelEditing}>{t("cancel")}</button>
       <button class="primary done" title={t("page-area-done-help")} onclick={finishEditing}>{t("page-area-done")}</button>
     </div>
   {/if}
@@ -1093,7 +1108,8 @@
   .tools .on { color: var(--accent-text); font-weight: 600; }
   .hint { color: var(--muted); }
   .hint { font-size: 0.92em; }
-  .area-tools .done { padding: 3px 10px; margin-left: auto; }
+  .area-tools .cancel { margin-left: auto; }
+  .area-tools .done { padding: 3px 10px; }
   .size { display: flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--muted); }
   .size input { width: 60px; font: inherit; padding: 2px 4px; border: 1px solid var(--line); border-radius: 5px; text-align: right; }
   .angle { display: flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--muted); }

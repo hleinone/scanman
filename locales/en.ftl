@@ -128,6 +128,7 @@ page-area-done = Done
 page-area-turn-hint = Drag a corner with { $key } held to turn
 page-area-reset-help = Fit to the detected page again
 page-area-done-help = Save the page area and stop editing it
+page-area-cancel-help = Stop editing and forget the changes
 page-area-unsaved-title = Save the changes to the page area?
 page-area-unsaved-detail = The page is read again with the new area.
 page-area-save = Save

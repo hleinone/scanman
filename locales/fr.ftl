@@ -129,6 +129,7 @@ page-area-done = Terminé
 page-area-turn-hint = Faites glisser un coin en maintenant { $key } pour faire pivoter
 page-area-reset-help = Ajuster de nouveau à la page détectée
 page-area-done-help = Enregistrer la zone de page et terminer sa modification
+page-area-cancel-help = Arrêter la modification et oublier les changements
 page-area-unsaved-title = Enregistrer les modifications de la zone de page ?
 page-area-unsaved-detail = La page est relue avec la nouvelle zone.
 page-area-save = Enregistrer
