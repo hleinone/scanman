@@ -965,7 +965,7 @@
 {#snippet label(icon: string, text: string, minor = false)}<span class="ic" class:minor>{#if isIconName(icon)}<Icon name={icon} />{:else}{icon}{/if}</span><span class="label" class:minor>{text}</span>{/snippet}
 
 {#snippet addAreaButton(drawable: boolean, drawing: boolean, view: () => ScanView | undefined)}
-  <button class="icon-button" class:on={drawing} aria-pressed={drawing} disabled={!drawable && !drawing} title={tip(t("image-area-add"), undefined, t("image-area-add-help"))} aria-label={t("image-area-add")}
+  <button class="icon-button" class:on={drawing} aria-pressed={drawing} disabled={pageAreaEditing || (!drawable && !drawing)} title={tip(t("image-area-add"), undefined, t("image-area-add-help"))} aria-label={t("image-area-add")}
     onclick={() => view()?.toggleDrawing()}><Icon name="addArea" /></button>
 {/snippet}
 
@@ -978,9 +978,9 @@
   {:else}
     <div class="group" role="group" aria-label={t("text-reading")}>
       <button class="icon-button" title={tip(t("page-read-again"), undefined, t(multi ? "page-read-again-many-help" : "page-read-again-help"))} aria-label={t("page-read-again")}
-        disabled={detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
+        disabled={pageAreaEditing || detail.status.kind === "imageMissing" || detail.status.kind === "reading"}
         onclick={() => readAgain(multi ? turnable : [row])}><Icon name="scanText" /></button>
-      <button class="ai icon-button" title={tip(t("ai-improve"), undefined, t(multi ? "ai-improve-many-help" : "ai-improve-help"))} aria-label={t("ai-improve")} disabled={detail.status.kind === "imageMissing"}
+      <button class="ai icon-button" title={tip(t("ai-improve"), undefined, t(multi ? "ai-improve-many-help" : "ai-improve-help"))} aria-label={t("ai-improve")} disabled={pageAreaEditing || detail.status.kind === "imageMissing"}
         onclick={() => improve(multi ? turnable : [row])}><Icon name="scanTextAi" /></button>
     </div>
   {/if}
@@ -1100,9 +1100,9 @@
               <span class="sep"></span>
               <div class="group" role="group" aria-label={t("page-rotate")}>
                 <button class="icon-button" title={tip(t("page-rotate-left"), undefined, turnable.length > 1 ? t("page-rotate-many-help") : undefined)} aria-label={t("page-rotate-left")}
-                  disabled={detail.status.kind === "imageMissing"} onclick={() => rotateSelected(false)}><Icon name="rotateLeft" /></button>
+                  disabled={pageAreaEditing || detail.status.kind === "imageMissing"} onclick={() => rotateSelected(false)}><Icon name="rotateLeft" /></button>
                 <button class="icon-button" title={tip(t("page-rotate-right"), undefined, turnable.length > 1 ? t("page-rotate-many-help") : undefined)} aria-label={t("page-rotate-right")}
-                  disabled={detail.status.kind === "imageMissing"} onclick={() => rotateSelected(true)}><Icon name="rotateRight" /></button>
+                  disabled={pageAreaEditing || detail.status.kind === "imageMissing"} onclick={() => rotateSelected(true)}><Icon name="rotateRight" /></button>
               </div>
             </div>
             <div class="scan-area">

@@ -774,6 +774,19 @@
     commit(within({ ...shown, w: (width / 25.4) * dpi, h: (height / 25.4) * dpi }));
   }
 
+  /** Custom picked in the size menu: the width and height fields show, whatever the size. */
+  let customSize = $state(false);
+  $effect(() => { if (!editing) customSize = false; });
+  /** The size menu's choice: detected (as found, not changed by hand), a paper size, or custom. */
+  const sizeChoice = $derived(customSize ? "custom" : !pending && fit !== "hand" ? "auto" : paper || "custom");
+
+  /** Picked in the size menu: detect it again, a paper size, or Custom (the fields). */
+  function choose(value: string) {
+    customSize = value === "custom";
+    if (value === "auto") reset();
+    else if (value !== "custom") pickPaper(value);
+  }
+
   /** A paper size picked: laid as the area lies, upright or on its side. */
   function pickPaper(name: string) {
     const found = PAPERS.find(([n]) => n === name);
@@ -995,19 +1008,26 @@
     <div class="area-tools" bind:this={areaBar} role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
       {#if together}<strong>{t("page-area-together", { count: stack.length + 1 })}</strong>{/if}
       <select class="paper" title={t(dpi ? "page-area-paper-size" : "page-area-no-resolution")} aria-label={t("page-area-paper-size")}
-        value={paper} disabled={!sizeMm}
-        onchange={(e) => { const select = e.currentTarget as HTMLSelectElement; pickPaper(select.value); select.value = paper; }}>
-        <option value="" disabled>{sizeMm ? t("page-area-custom", { width: mmText(sizeMm.w), height: mmText(sizeMm.h) }) : t("page-area-paper-size")}</option>
-        {#each PAPERS as [name] (name)}<option value={name}>{name}</option>{/each}
+        value={sizeChoice}
+        onchange={(e) => { const select = e.currentTarget as HTMLSelectElement; choose(select.value); select.value = sizeChoice; }}>
+        <option value="auto" title={t(together ? "page-area-reset-help-many" : "page-area-reset-help")}>{t("page-area-reset")}</option>
+        <hr />
+        {#each PAPERS as [name] (name)}<option value={name} disabled={!sizeMm}>{name}</option>{/each}
+        <option value="custom" disabled={!sizeMm}>{t("page-area-custom")}</option>
       </select>
+      {#if sizeChoice === "custom" && sizeMm}
+        <span class="size">
+          <input type="number" step="1" min="10" aria-label={t("page-area-width")} title={t("page-area-width")} value={mmText(sizeMm.w)}
+            onchange={(e) => sizeTo(parseFloat((e.currentTarget as HTMLInputElement).value), sizeMm.h)} />×
+          <input type="number" step="1" min="10" aria-label={t("page-area-height")} title={t("page-area-height")} value={mmText(sizeMm.h)}
+            onchange={(e) => sizeTo(sizeMm.w, parseFloat((e.currentTarget as HTMLInputElement).value))} />mm
+        </span>
+      {/if}
       <label class="angle" title={t("page-area-angle-help", { key: turnKey })}>
         {t("page-area-angle")}
         <input type="number" step="0.1" min="-45" max="45" value={angleText}
           onchange={(e) => turnTo(parseFloat((e.currentTarget as HTMLInputElement).value))} />°
       </label>
-      <button class="reset" title={t(together ? "page-area-reset-help-many" : "page-area-reset-help")} onclick={reset}>
-        {t("page-area-reset")}
-      </button>
       <button class="primary done" title={t("page-area-done-help")} onclick={finishEditing}>{t("page-area-done")}</button>
     </div>
   {/if}
@@ -1058,8 +1078,7 @@
   .tools, .area-tools { position: absolute; display: flex; gap: 2px; align-items: center; background: var(--float-bg); color: var(--text);
     border-radius: 7px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); cursor: default; }
   .tools { left: 10px; bottom: 10px; padding: 3px 3px 3px 3px; white-space: nowrap; }
-  .area-tools { left: 50%; top: 10px; transform: translateX(-50%); padding: 4px 4px 4px 10px; gap: 4px 8px; width: max-content;
-    max-width: calc(100% - 20px); flex-wrap: wrap; justify-content: center; }
+  .area-tools { left: 10px; right: 10px; top: 10px; padding: 4px 4px 4px 10px; gap: 4px 8px; flex-wrap: wrap; }
   .tools > span { margin-left: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
   /* A narrow scan (packed.ts): the zoom bar's buttons keep their icons, their names in the
      tooltips. */
@@ -1076,7 +1095,9 @@
   .tools .on { color: var(--accent-text); font-weight: 600; }
   .hint { color: var(--muted); }
   .hint { font-size: 0.92em; }
-  .area-tools .done { padding: 3px 10px; }
+  .area-tools .done { padding: 3px 10px; margin-left: auto; }
+  .size { display: flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--muted); }
+  .size input { width: 60px; font: inherit; padding: 2px 4px; border: 1px solid var(--line); border-radius: 5px; text-align: right; }
   .angle { display: flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--muted); }
   .paper { font: inherit; }
   .angle input { width: 52px; font: inherit; padding: 2px 4px; border: 1px solid var(--line); border-radius: 5px; text-align: right; }
