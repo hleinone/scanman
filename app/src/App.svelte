@@ -171,15 +171,23 @@
   let showPreview = $state(false);
   let previewStart = $state(1);
 
+  /** Where the text was scrolled when the preview opened, in pixels. */
+  let textTopAtPreview = 0;
+
+  /** Opens or closes the preview. Neither moves the scan: opening it shows the text's top
+   * page, and closing it, unless the preview was scrolled, leaves the text where it was. */
   async function togglePreview() {
     if (!showPreview) {
+      textTopAtPreview = documentEditor?.scrollState().top ?? 0;
       previewStart = pageAtTop();
       showPreview = true;
     } else {
-      const page = preview?.topPage() ?? 1;
+      const page = preview?.movedPage() ?? null;
       showPreview = false;
       await tick();
-      scrollToPage(page);
+      heldUntil = performance.now() + 400;
+      if (page === null) documentEditor?.scrollToTop(textTopAtPreview);
+      else scrollToPage(page);
     }
   }
 

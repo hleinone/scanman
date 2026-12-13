@@ -116,10 +116,14 @@
     if (view) openSearchPanel(view);
   }
 
-  /** The line (0-based) at the top of what's shown. */
+  /** The space `scrollToLine` leaves above the line it brings to the top, in pixels. */
+  const TOP_MARGIN = 8;
+
+  /** The line (0-based) at the top of what's shown: just below the margin `scrollToLine`
+   * leaves, so the line it brought to the top is the one found. */
   export function topLine(): number {
     if (!view) return 0;
-    const top = view.scrollDOM.getBoundingClientRect().top - view.documentTop;
+    const top = view.scrollDOM.getBoundingClientRect().top - view.documentTop + TOP_MARGIN + 4;
     const block = view.lineBlockAtHeight(Math.max(top, 0));
     return view.state.doc.lineAt(block.from).number - 1;
   }
@@ -137,12 +141,17 @@
     return { top: d?.scrollTop ?? 0, height: d?.scrollHeight ?? 0, visible: d?.clientHeight ?? 0 };
   }
 
+  /** Scrolled back to `top` pixels, as `scrollState` gave it. */
+  export function scrollToTop(top: number) {
+    if (view) view.scrollDOM.scrollTop = top;
+  }
+
   /** Brings line `line` (0-based) to the top, without moving the cursor. */
   export function scrollToLine(line: number) {
     if (!view) return;
     const doc = view.state.doc;
     const at = doc.line(Math.min(Math.max(line + 1, 1), doc.lines)).from;
-    view.dispatch({ effects: EditorView.scrollIntoView(at, { y: "start", yMargin: 8 }) });
+    view.dispatch({ effects: EditorView.scrollIntoView(at, { y: "start", yMargin: TOP_MARGIN }) });
   }
 
   /** CodeMirror's own words, in the UI's language. */

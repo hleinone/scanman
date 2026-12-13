@@ -24,9 +24,23 @@
   let html = $state("");
   let failed = $state(false);
 
-  /** The page at the top of what's shown: of the last marker above its top. */
-  export function topPage(): number {
-    const top = scroller.getBoundingClientRect().top + 4;
+  /** The space `scrollToPage` leaves above the marker it brings to the top, in pixels. */
+  const TOP_MARGIN = 8;
+  /** Still where it opened: the user hasn't scrolled it (nor clicked or typed in it). Until
+   * then it keeps `startPage` at the top as its pictures load, and tells no page. */
+  let pinned = true;
+  function moved() { pinned = false; }
+
+  /** The page at the top of what's shown, when the user scrolled it (null: still at
+   * `startPage`, where it opened). */
+  export function movedPage(): number | null {
+    return pinned ? null : topPage();
+  }
+
+  /** The page at the top of what's shown: of the last marker at or above where
+   * `scrollToPage` brings one. */
+  function topPage(): number {
+    const top = scroller.getBoundingClientRect().top + TOP_MARGIN + 4;
     let page = 1;
     for (const m of scroller.querySelectorAll<HTMLElement>(".page-marker")) {
       if (m.getBoundingClientRect().top > top) break;
@@ -43,7 +57,7 @@
   /** Brings page `page`'s marker to the top (the start for page 1). */
   export function scrollToPage(page: number) {
     const marker = scroller.querySelector<HTMLElement>(`.page-marker[data-page="${page}"]`);
-    if (marker) scroller.scrollTop += marker.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8;
+    if (marker) scroller.scrollTop += marker.getBoundingClientRect().top - scroller.getBoundingClientRect().top - TOP_MARGIN;
     else if (page <= 1) scroller.scrollTop = 0;
   }
 
@@ -55,7 +69,7 @@
       if (m.getBoundingClientRect().top > top) break;
       page = parseInt(m.dataset.page!, 10);
     }
-    if (page !== lastPage) { lastPage = page; onpage?.(page); }
+    if (page !== lastPage) { lastPage = page; if (!pinned) onpage?.(page); }
     onscroll?.();
   }
 
@@ -84,6 +98,11 @@
     scrolled();
   }
 
+  /** A picture loaded, moving what's below it: while it's where it opened, back to its page. */
+  function loaded() {
+    if (pinned) scrollToPage(startPage);
+  }
+
   /** The pictures at their areas' addresses, which change with the areas. */
   function showFigures(refs: FigureRef[]) {
     const byId = new Map(refs.map((f) => [f.id, f]));
@@ -100,7 +119,8 @@
   $effect(() => { if (html) showFigures(figures); });
 </script>
 
-<div class="preview" bind:this={scroller} onscroll={scrolled} onclick={clicked} role="presentation">
+<div class="preview" bind:this={scroller} onscroll={scrolled} onclick={clicked} role="presentation"
+  onwheel={moved} onpointerdown={moved} ontouchmove={moved} onkeydown={moved} onloadcapture={loaded}>
   {#if failed}
     <p class="muted">{t("preview-failed")}</p>
   {/if}
