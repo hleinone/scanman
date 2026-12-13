@@ -682,6 +682,7 @@ impl App {
                 },
                 (None, None) => PageFit::NotYet,
             },
+            detected: p.fitted.map(|f| f.rect),
             status: state.status(s, &set.to_owned(), p),
             issues: check
                 .issues

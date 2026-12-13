@@ -16,11 +16,15 @@
   import { holdPointer, releasePointer } from "./dragging";
 
   let {
-    src, alt, edges, rect, dpi = null, fit, onrect, onreset, areaEditable = true, stack = [], onrectall, onresetall,
+    src, alt, edges, rect, dpi = null, fit, detected = null, onrect, onreset, onareaexit, areaEditable = true, stack = [], onrectall, onresetall,
     areas = null, selectedArea = null, onareaselect, onareachange, onareadraw, onarearemove, onareafit,
     drawing = $bindable(false), drawable = $bindable(false), areaEditing = $bindable(false),
   }: {
     src: string;
+    /** The rectangle last found on the scan: Detect Automatically shows it until Done. */
+    detected?: PageRect | null;
+    /** Esc while the page area has changes not saved: the caller asks whether to keep them. */
+    onareaexit?: () => void;
     /** Page Area is being edited (shown by the page bar's Page Area button). */
     areaEditing?: boolean;
     alt: string;
@@ -381,55 +385,56 @@
     setEditing(true);
   }
 
-  /** Stops editing and puts the area back as it was: by hand as it was set, else fitted again. */
-  function cancelEditing() {
-    clearTimeout(saveTimer);
-    if (together) {
-      together = false;
-      pending = null;
-      setEditing(false);
-      return;
-    }
-    const was = before;
-    setEditing(false);
-    if (!was) return;
-    const r = pending ? toRect(pending) : rect;
-    const same = (["x", "y", "width", "height", "angle"] as const).every((k) => Math.abs(r[k] - was.rect[k]) < 1e-6);
-    if (same) return;
+  /** Stops editing and forgets its changes: nothing was saved. */
+  export function cancelEditing() {
+    together = false;
     pending = null;
-    if (was.hand) onrect(was.rect); else onreset();
+    detecting = false;
+    setEditing(false);
   }
 
-  /** Stops editing, saving a turn typed or keyed in and not saved yet. */
+  /** Stops editing, saving the area (of all the pages, when together) if it changed. */
   export function finishEditing() {
-    clearTimeout(saveTimer);
-    if (together) {
-      together = false;
-      onrectall?.(pending ? toRect(pending) : rect);
-    } else if (pending) commit(pending);
+    if (!editing) return;
+    const all = together;
+    together = false;
+    if (detecting) {
+      detecting = false;
+      if (all) onresetall?.(); else onreset();
+    } else if (all) onrectall?.(pending ? toRect(pending) : rect);
+    else if (pending && !sameRect(toRect(pending), rect)) onrect(toRect(pending));
+    else pending = null;
     setEditing(false);
   }
 
-  function reset() {
-    clearTimeout(saveTimer);
-    pending = null;
-    if (together) {
-      together = false;
-      setEditing(false);
-      onresetall?.();
-    } else onreset();
+  /** Changes made in Page Area and not saved yet (Done saves them). */
+  export function hasAreaChanges(): boolean {
+    return editing && (detecting || (!!pending && !sameRect(toRect(pending), before?.rect ?? rect)));
+  }
+
+  const sameRect = (a: PageRect, b: PageRect) =>
+    (["x", "y", "width", "height", "angle"] as const).every((k) => Math.abs(a[k] - b[k]) < 1e-6);
+
+  /** Detect Automatically picked: the area found on the scan is shown, and Done goes back to it
+   * (each page's own, when together). */
+  let detecting = $state(false);
+  function detect() {
+    pending = within(toBox(detected ?? { x: 0.5, y: 0.5, width: 1, height: 1, angle: 0 }));
+    detecting = true;
   }
 
   /** Changed here and not saved yet (or saved, until the new rectangle comes back). */
   let pending = $state<Box | null>(null);
   $effect(() => {
     void rect;
-    pending = null;
+    if (!untrack(() => editing)) pending = null;
   });
   $effect(() => {
     void src;
     editing = false;
     together = false;
+    detecting = false;
+    pending = null;
   });
 
   /** Starts or stops editing the page area; the scan is fitted between the bars, or kept in
@@ -479,12 +484,10 @@
     if (fitMode === "page") fitPage(); else if (fitMode === "width") fitWidth(); else view = kept(view);
   }
 
+  /** The area changed while editing: shown, and saved by Done. */
   function commit(b: Box) {
     pending = b;
-    if (together) return;
-    const r = toRect(b);
-    const same = (["x", "y", "width", "height", "angle"] as const).every((k) => Math.abs(r[k] - rect[k]) < 1e-6);
-    if (!same) onrect(r);
+    detecting = false;
   }
 
   // MARK: Dragging
@@ -741,13 +744,9 @@
 
   // MARK: Turning by degrees
 
-  let saveTimer: ReturnType<typeof setTimeout> | undefined;
   function turnTo(angle: number) {
     if (!shown || !Number.isFinite(angle)) return;
-    pending = inside({ ...toBox(rect), angle: Math.min(45, Math.max(-45, angle)) });
-    clearTimeout(saveTimer);
-    const b = pending;
-    saveTimer = setTimeout(() => commit(b), 500);
+    commit(inside({ ...shown, angle: Math.min(45, Math.max(-45, angle)) }));
   }
 
   // MARK: Size in millimetres
@@ -770,7 +769,6 @@
   /** Sides `width` × `height` mm long, the centre and angle kept, moved in from the edges. */
   function sizeTo(width: number, height: number) {
     if (!shown || !dpi || !(width > 0) || !(height > 0)) return;
-    clearTimeout(saveTimer);
     commit(within({ ...shown, w: (width / 25.4) * dpi, h: (height / 25.4) * dpi }));
   }
 
@@ -778,12 +776,12 @@
   let customSize = $state(false);
   $effect(() => { if (!editing) customSize = false; });
   /** The size menu's choice: detected (as found, not changed by hand), a paper size, or custom. */
-  const sizeChoice = $derived(customSize ? "custom" : !pending && fit !== "hand" ? "auto" : paper || "custom");
+  const sizeChoice = $derived(detecting ? "auto" : customSize ? "custom" : !pending && fit !== "hand" ? "auto" : paper || "custom");
 
   /** Picked in the size menu: detect it again, a paper size, or Custom (the fields). */
   function choose(value: string) {
     customSize = value === "custom";
-    if (value === "auto") reset();
+    if (value === "auto") detect();
     else if (value !== "custom") pickPaper(value);
   }
 
@@ -814,7 +812,7 @@
   function key(e: KeyboardEvent) {
     modifiers(e);
     const target = e.target instanceof Element ? e.target : null;
-    if (target?.closest("input, textarea, [contenteditable='true'], .cm-editor")) return;
+    if (target?.closest("input, textarea, [contenteditable='true'], .cm-editor, .backdrop")) return;
     if (!editing && pageOnly && areas) {
       if (e.key === "Escape" && drawing) { stopDrawing(null); return; }
       if (e.key === "Escape" && selectedArea) { onareaselect?.(null); return; }
@@ -825,7 +823,7 @@
       return;
     }
     if (!editing || !shown) return;
-    if (e.key === "Escape") { cancelEditing(); return; }
+    if (e.key === "Escape") { if (hasAreaChanges() && onareaexit) onareaexit(); else cancelEditing(); return; }
     if (e.key === "Enter") { e.preventDefault(); finishEditing(); return; }
     // Option (Alt) + ←/→ turns by a tenth of a degree; with Shift, by a whole one.
     if (!e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
@@ -840,7 +838,7 @@
       if (fitMode === "page") fitPage(); else if (fitMode === "width") fitWidth(); else view = kept(view);
     });
     resized.observe(box);
-    return () => { resized.disconnect(); clearTimeout(saveTimer); };
+    return () => resized.disconnect();
   });
 
   // MARK: Drawing

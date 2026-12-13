@@ -209,6 +209,9 @@ pub struct PageDetail {
     /// an image that doesn't say.
     pub dpi: Option<f64>,
     pub fit: PageFit,
+    /// The rectangle last found on the scan (Detect Automatically puts it back); `None` before
+    /// the page is read.
+    pub detected: Option<PageRect>,
     pub status: PageStatus,
     pub issues: Vec<IssueView>,
     pub edges: EdgeMarks,

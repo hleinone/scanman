@@ -127,7 +127,12 @@ page-area-reset = Detect Automatically
 page-area-done = Done
 page-area-turn-hint = Drag a corner with { $key } held to turn
 page-area-reset-help = Fit to the detected page again
-page-area-done-help = Done editing the page area (Esc cancels the changes)
+page-area-done-help = Save the page area and stop editing it
+page-area-unsaved-title = Save the changes to the page area?
+page-area-unsaved-detail = The page is read again with the new area.
+page-area-save = Save
+page-area-discard = Discard Changes
+page-area-keep-editing = Keep Editing
 page-image-alt = Scan of page { $number }
 image-missing-detail = The image file of this page isn't in the document's pages folder. The page and its text are kept. Put the file back, or rescan the page.
 

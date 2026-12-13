@@ -59,7 +59,8 @@
     | { kind: "removePages"; pages: PageRow[] }
     | { kind: "rescan"; page: PageRow }
     | { kind: "readAgain"; pages: PageRow[]; typed: PageRow[] }
-    | { kind: "improve"; pages: PageRow[]; typed: PageRow[] };
+    | { kind: "improve"; pages: PageRow[]; typed: PageRow[] }
+    | { kind: "areaUnsaved" };
   let dialog = $state<DialogState | null>(null);
   let settingsOpen = $state(false);
   let aboutOpen = $state(false);
@@ -202,6 +203,30 @@
   let pageScan = $state<ScanView>();
   /** Page Area is open in the page's scan view: its button in the page bar is pressed. */
   let pageAreaEditing = $state(false);
+
+  /** Leaving Page Area another way than Done (a click outside the scan, or Esc): with changes,
+   * asked whether to save them; without, it just closes. */
+  function leaveArea() {
+    if (pageScan?.hasAreaChanges()) dialog = { kind: "areaUnsaved" };
+    else pageScan?.cancelEditing();
+  }
+
+  // While Page Area is edited, a click outside the scan's pane (the documents, the pages, the
+  // text) only asks whether to keep the changes; the click itself does nothing else.
+  $effect(() => {
+    if (!pageAreaEditing) return;
+    const outside = (e: Event) =>
+      !dialog && e.target instanceof Element && !e.target.closest(".scan-pane, .backdrop, .menu, .cover");
+    const block = (e: Event) => {
+      if (!outside(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.type === "pointerdown") leaveArea();
+    };
+    const types = ["pointerdown", "mousedown", "click", "dblclick", "auxclick", "contextmenu"];
+    for (const type of types) window.addEventListener(type, block, true);
+    return () => { for (const type of types) window.removeEventListener(type, block, true); };
+  });
 
   /** How the page's area was found, for the Page Area button's tooltip. */
   function fitText(fit: PageDetail["fit"]): string {
@@ -1110,7 +1135,8 @@
                 <div class="placeholder"><p class="muted">{t("image-missing-detail")}</p></div>
               {:else}
                 <ScanView bind:this={pageScan} bind:areaEditing={pageAreaEditing} bind:drawing={pageDrawing} bind:drawable={pageDrawable} src={pageImageUrl(detail.set, detail.id, detail.version)} alt={t("page-image-alt", { number: detail.number })}
-                  edges={detail.edges} rect={detail.rect} dpi={detail.dpi} fit={detail.fit}
+                  edges={detail.edges} rect={detail.rect} dpi={detail.dpi} fit={detail.fit} detected={detail.detected}
+                  onareaexit={leaveArea}
                   {stack}
                   onrectall={(rect) => run(() => api.setPageRects(detail!.set, [detail!.id, ...othersWithImages.map((p) => p.id)], rect, detail!.id))}
                   onresetall={() => run(() => api.resetPageRects(detail!.set, [detail!.id, ...othersWithImages.map((p) => p.id)]))}
@@ -1245,6 +1271,12 @@
 {:else if dialog?.kind === "deleteSets"}
   <Dialog title={t("set-delete-many-title", { count: dialog.sets.length })} detail={t("set-delete-many-detail")} confirm={t("delete")}
     confirmKind="danger" onconfirm={confirmDialog} oncancel={() => (dialog = null)} />
+{:else if dialog?.kind === "areaUnsaved"}
+  <Dialog title={t("page-area-unsaved-title")} detail={t("page-area-unsaved-detail")} confirm={t("page-area-save")}
+    cancel={t("page-area-keep-editing")} other={t("page-area-discard")}
+    onconfirm={() => { dialog = null; pageScan?.finishEditing(); }}
+    onother={() => { dialog = null; pageScan?.cancelEditing(); }}
+    oncancel={() => (dialog = null)} />
 {:else if dialog?.kind === "removePages"}
   {@const one = dialog.pages.length === 1}
   <Dialog title={one ? t("page-remove-title", { number: dialog.pages[0].number }) : t("page-remove-many-title", { count: dialog.pages.length })}

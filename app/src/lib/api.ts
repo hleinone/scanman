@@ -106,6 +106,8 @@ export interface PageDetail {
   /** The scan's resolution (dots per inch); null when the image doesn't say. */
   dpi: number | null;
   fit: PageFit;
+  /** The rectangle last found on the scan (Detect Automatically); null before it's read. */
+  detected: PageRect | null;
   status: PageStatus;
   issues: IssueView[];
   edges: EdgeMarks;

@@ -127,7 +127,12 @@ page-area-reset = Tunnista automaattisesti
 page-area-done = Valmis
 page-area-turn-hint = Käännä vetämällä kulmaa { $key }-näppäin painettuna
 page-area-reset-help = Sovita uudelleen tunnistettuun sivuun
-page-area-done-help = Sivun alue valmis (Esc peruu muutokset)
+page-area-done-help = Tallenna sivun alue ja lopeta muokkaus
+page-area-unsaved-title = Tallennetaanko sivun alueen muutokset?
+page-area-unsaved-detail = Sivu luetaan uudelleen uudella alueella.
+page-area-save = Tallenna
+page-area-discard = Hylkää muutokset
+page-area-keep-editing = Jatka muokkausta
 page-image-alt = Sivun { $number } skannaus
 image-missing-detail = Tämän sivun kuvatiedostoa ei ole asiakirjan pages-kansiossa. Sivu ja sen teksti säilyvät. Palauta tiedosto tai skannaa sivu uudelleen.
 

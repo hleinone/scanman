@@ -127,7 +127,12 @@ page-area-reset = Identifiera automatiskt
 page-area-done = Klar
 page-area-turn-hint = Dra ett hörn med { $key } nedtryckt för att vrida
 page-area-reset-help = Anpassa till den identifierade sidan igen
-page-area-done-help = Sluta redigera sidområdet (Esc förkastar ändringarna)
+page-area-done-help = Spara sidområdet och sluta redigera det
+page-area-unsaved-title = Spara ändringarna av sidområdet?
+page-area-unsaved-detail = Sidan läses igen med det nya området.
+page-area-save = Spara
+page-area-discard = Förkasta ändringar
+page-area-keep-editing = Fortsätt redigera
 page-image-alt = Skanning av sida { $number }
 image-missing-detail = Den här sidans bildfil finns inte i dokumentets sidmapp. Sidan och dess text behålls. Lägg tillbaka filen eller skanna om sidan.
 

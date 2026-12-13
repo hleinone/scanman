@@ -127,7 +127,12 @@ page-area-reset = Automatisch erkennen
 page-area-done = Fertig
 page-area-turn-hint = Eine Ecke bei gedrückter Taste { $key } ziehen, um zu drehen
 page-area-reset-help = Wieder an die erkannte Seite anpassen
-page-area-done-help = Bearbeiten des Seitenbereichs beenden (Esc verwirft die Änderungen)
+page-area-done-help = Seitenbereich sichern und Bearbeiten beenden
+page-area-unsaved-title = Änderungen am Seitenbereich sichern?
+page-area-unsaved-detail = Die Seite wird mit dem neuen Bereich erneut gelesen.
+page-area-save = Sichern
+page-area-discard = Änderungen verwerfen
+page-area-keep-editing = Weiter bearbeiten
 page-image-alt = Scan von Seite { $number }
 image-missing-detail = Die Bilddatei dieser Seite ist nicht im Seitenordner des Dokuments. Die Seite und ihr Text bleiben erhalten. Legen Sie die Datei zurück oder scannen Sie die Seite erneut.
 

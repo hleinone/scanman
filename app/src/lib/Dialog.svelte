@@ -10,8 +10,11 @@
     confirm,
     confirmKind = "primary",
     canConfirm = true,
+    cancel = "",
+    other = "",
     onconfirm,
     oncancel,
+    onother,
     children,
   }: {
     title: string;
@@ -19,8 +22,13 @@
     confirm: string;
     confirmKind?: "primary" | "danger";
     canConfirm?: boolean;
+    /** The cancel button's name, when not Cancel. */
+    cancel?: string;
+    /** A third choice, at the left (such as Discard Changes). */
+    other?: string;
     onconfirm: () => void;
     oncancel: () => void;
+    onother?: () => void;
     children?: Snippet;
   } = $props();
 
@@ -44,7 +52,8 @@
     {#if detail}<p>{detail}</p>{/if}
     {#if children}<div class="content">{@render children()}</div>{/if}
     <div class="buttons">
-      <button onclick={oncancel}>{t("cancel")}</button>
+      {#if other}<button class="other" onclick={onother}>{other}</button>{/if}
+      <button onclick={oncancel}>{cancel || t("cancel")}</button>
       <button class="{confirmKind} default" disabled={!canConfirm} onclick={onconfirm}>{confirm}</button>
     </div>
   </div>
@@ -57,4 +66,5 @@
   p { margin: 0 0 12px; color: var(--muted); line-height: 1.4; }
   .content { display: grid; gap: 10px; margin: 12px 0; }
   .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .buttons .other { margin-right: auto; }
 </style>

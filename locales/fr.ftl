@@ -128,7 +128,12 @@ page-area-reset = Détecter automatiquement
 page-area-done = Terminé
 page-area-turn-hint = Faites glisser un coin en maintenant { $key } pour faire pivoter
 page-area-reset-help = Ajuster de nouveau à la page détectée
-page-area-done-help = Terminer la modification de la zone de page (Échap annule les changements)
+page-area-done-help = Enregistrer la zone de page et terminer sa modification
+page-area-unsaved-title = Enregistrer les modifications de la zone de page ?
+page-area-unsaved-detail = La page est relue avec la nouvelle zone.
+page-area-save = Enregistrer
+page-area-discard = Ignorer les modifications
+page-area-keep-editing = Continuer la modification
 page-image-alt = Numérisation de la page { $number }
 image-missing-detail = Le fichier d’image de cette page n’est pas dans le dossier des pages du document. La page et son texte sont conservés. Remettez le fichier en place ou numérisez la page à nouveau.
 

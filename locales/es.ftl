@@ -127,7 +127,12 @@ page-area-reset = Detectar automáticamente
 page-area-done = OK
 page-area-turn-hint = Arrastra una esquina con { $key } pulsada para girar
 page-area-reset-help = Ajustar de nuevo a la página detectada
-page-area-done-help = Terminar de editar el área de página (Esc descarta los cambios)
+page-area-done-help = Guardar el área de página y terminar de editarla
+page-area-unsaved-title = ¿Guardar los cambios del área de página?
+page-area-unsaved-detail = La página se vuelve a leer con la nueva área.
+page-area-save = Guardar
+page-area-discard = Descartar cambios
+page-area-keep-editing = Seguir editando
 page-image-alt = Escaneo de la página { $number }
 image-missing-detail = El archivo de imagen de esta página no está en la carpeta de páginas del documento. La página y su texto se conservan. Vuelve a poner el archivo o escanea la página de nuevo.
 
