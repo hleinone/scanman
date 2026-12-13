@@ -757,7 +757,22 @@
   ];
   const mm = (pixels: number) => (dpi ? (pixels / dpi) * 25.4 : 0);
   const sizeMm = $derived(shown && dpi ? { w: mm(shown.w), h: mm(shown.h) } : null);
-  const mmText = (v: number) => (Math.round(v * 10) / 10).toString();
+  /** The unit the size is shown and typed in (remembered): its millimetres, field step and
+   * decimals. */
+  const UNITS = { mm: { mm: 1, step: 1, digits: 1 }, cm: { mm: 10, step: 0.1, digits: 2 }, in: { mm: 25.4, step: 0.01, digits: 2 } } as const;
+  type Unit = keyof typeof UNITS;
+  const storedUnit = localStorage.getItem("scanman.sizeUnit");
+  let unit = $state<Unit>(storedUnit && storedUnit in UNITS ? (storedUnit as Unit) : "mm");
+  $effect(() => localStorage.setItem("scanman.sizeUnit", unit));
+  /** `v` mm in the unit, for a field. */
+  const inUnit = (v: number) => (Math.round((v / UNITS[unit].mm) * 10 ** UNITS[unit].digits) / 10 ** UNITS[unit].digits).toString();
+  /** A value typed in the unit, in mm. */
+  const fromUnit = (v: number) => v * UNITS[unit].mm;
+  /** A paper size's sides in the unit, for the menu: "210 × 297 mm". */
+  const sizeLabel = (a: number, b: number) => {
+    const f = new Intl.NumberFormat(undefined, { maximumFractionDigits: UNITS[unit].digits });
+    return `${f.format(a / UNITS[unit].mm)} × ${f.format(b / UNITS[unit].mm)} ${unit}`;
+  };
   /** The paper size the area is (within a millimetre), either way round; "" for none. */
   const paper = $derived(
     sizeMm ? (PAPERS.find(([, a, b]) => {
@@ -1025,15 +1040,18 @@
         onchange={(e) => { const select = e.currentTarget as HTMLSelectElement; choose(select.value); select.value = sizeChoice; }}>
         <option value="auto" title={t(together ? "page-area-reset-help-many" : "page-area-reset-help")}>{t("page-area-reset")}</option>
         <hr />
-        {#each PAPERS as [name, a, b] (name)}<option value={name} disabled={!sizeMm || !laid(a, b)}>{name}</option>{/each}
+        {#each PAPERS as [name, a, b] (name)}<option value={name} disabled={!sizeMm || !laid(a, b)}>{name} ({sizeLabel(a, b)})</option>{/each}
         <option value="custom" disabled={!sizeMm}>{t("page-area-custom")}</option>
       </select>
       <!-- The size, always shown: typing one makes the size Custom. -->
       <span class="size">
-        <input type="number" step="1" min="10" aria-label={t("page-area-width")} title={t("page-area-width")} value={sizeMm ? mmText(sizeMm.w) : ""}
-          disabled={!sizeMm} onchange={(e) => typeSize(parseFloat((e.currentTarget as HTMLInputElement).value), sizeMm?.h ?? 0)} />×
-        <input type="number" step="1" min="10" aria-label={t("page-area-height")} title={t("page-area-height")} value={sizeMm ? mmText(sizeMm.h) : ""}
-          disabled={!sizeMm} onchange={(e) => typeSize(sizeMm?.w ?? 0, parseFloat((e.currentTarget as HTMLInputElement).value))} />mm
+        <input type="number" step={UNITS[unit].step} min="0" aria-label={t("page-area-width")} title={t("page-area-width")} value={sizeMm ? inUnit(sizeMm.w) : ""}
+          disabled={!sizeMm} onchange={(e) => typeSize(fromUnit(parseFloat((e.currentTarget as HTMLInputElement).value)), sizeMm?.h ?? 0)} />×
+        <input type="number" step={UNITS[unit].step} min="0" aria-label={t("page-area-height")} title={t("page-area-height")} value={sizeMm ? inUnit(sizeMm.h) : ""}
+          disabled={!sizeMm} onchange={(e) => typeSize(sizeMm?.w ?? 0, fromUnit(parseFloat((e.currentTarget as HTMLInputElement).value)))} />
+        <select class="unit" aria-label={t("page-area-unit")} title={t("page-area-unit")} bind:value={unit}>
+          {#each Object.keys(UNITS) as u (u)}<option value={u}>{u}</option>{/each}
+        </select>
       </span>
       <label class="angle" title={t("page-area-angle-help", { key: turnKey })}>
         {t("page-area-angle")}
@@ -1111,7 +1129,8 @@
   .area-tools .cancel { margin-left: auto; }
   .area-tools .done { padding: 3px 10px; }
   .size { display: flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--muted); }
-  .size input { width: 60px; font: inherit; padding: 2px 4px; border: 1px solid var(--line); border-radius: 5px; text-align: right; }
+  .unit { font: inherit; }
+  .size input { width: 64px; font: inherit; padding: 2px 4px; border: 1px solid var(--line); border-radius: 5px; text-align: right; }
   .angle { display: flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--muted); }
   .paper { font: inherit; }
   .angle input { width: 52px; font: inherit; padding: 2px 4px; border: 1px solid var(--line); border-radius: 5px; text-align: right; }
