@@ -75,7 +75,7 @@ jobs:
           (cd app && node scripts/notices.mjs)
 
       - name: Test
-        run: cargo test --workspace --locked --exclude scanman-spell --exclude spike-tauri
+        run: cargo test --workspace --locked --no-fail-fast --exclude scanman-spell --exclude spike-tauri
 
       - name: Clippy
         run: cargo clippy --workspace --locked --exclude scanman-spell --exclude spike-tauri --all-targets
