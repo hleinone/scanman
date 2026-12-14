@@ -255,6 +255,8 @@ export const api = {
   setAppearance: (appearance: Appearance) => invoke<void>("set_appearance", { appearance }),
   setMenus: (words: Record<string, string>) => invoke<void>("set_menus", { words }),
   documentOpen: (open: boolean) => invoke<void>("document_open", { open }),
+  /** The window shows the library: the start's times go to startup.log. */
+  started: () => invoke<void>("started"),
   toggleFullScreen: () => invoke<void>("toggle_full_screen"),
   split: () => invoke<number>("split"),
   setSplit: (split: number) => invoke<void>("set_split", { split }),

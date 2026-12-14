@@ -30,8 +30,13 @@ use uuid::Uuid;
 #[allow(unsafe_code)]
 mod frame;
 mod menus;
+mod startup;
 
 use menus::{DocumentMenu, EditMenu};
+use startup::Startup;
+
+/// How long the start takes (startup.rs).
+static STARTUP: std::sync::OnceLock<Startup> = std::sync::OnceLock::new();
 
 const WEBSITE: &str = "https://github.com/hleinone/scanman";
 const LICENSE: &str = "https://github.com/hleinone/scanman/blob/main/LICENSE";
@@ -572,6 +577,14 @@ fn document_open(menu: State<'_, DocumentMenu>, open: bool) {
     menu.set_open(open);
 }
 
+/// The window shows the library: the start is over (startup.rs).
+#[tauri::command]
+fn started() {
+    if let Some(startup) = STARTUP.get() {
+        startup.finish();
+    }
+}
+
 /// View > Full Screen on Windows and Linux, and F11 there.
 #[tauri::command]
 fn toggle_full_screen(window: tauri::WebviewWindow) {
@@ -753,6 +766,7 @@ fn start(app: &tauri::AppHandle) -> Result<App, Box<dyn std::error::Error>> {
 }
 
 fn main() {
+    STARTUP.get_or_init(Startup::begin).mark("main");
     let app = tauri::Builder::default()
         // Opening the application again brings its window forward instead of a second copy.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -790,8 +804,22 @@ fn main() {
             let app = ctx.app_handle().state::<App>().inner().clone();
             std::thread::spawn(move || responder.respond(image_response(&app, &request)));
         })
+        .on_page_load(|_, payload| {
+            if let (tauri::webview::PageLoadEvent::Finished, Some(startup)) = (payload.event(), STARTUP.get()) {
+                startup.mark("page loaded");
+            }
+        })
         .setup(|app| {
+            if let Some(startup) = STARTUP.get() {
+                startup.mark("window set up");
+                if let Ok(folder) = app.path().app_log_dir() {
+                    startup.log_to(folder);
+                }
+            }
             let started = start(app.handle())?;
+            if let Some(startup) = STARTUP.get() {
+                startup.mark("library opened");
+            }
             // The window's frame in the chosen look from the start.
             if let Some(window) = app.get_webview_window("main") {
                 show_look(&window, started.appearance());
@@ -845,6 +873,7 @@ fn main() {
             name_undo,
             set_menus,
             document_open,
+            started,
             toggle_full_screen,
             ui_language,
             set_ui_language,

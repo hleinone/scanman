@@ -34,7 +34,7 @@ tauri-plugin-single-instance = "2"
 
 [target.'cfg(windows)'.dependencies]
 # The title bar's colour (src/frame.rs).
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Threading"] }
 
 # The workspace's lints, except that unsafe code is denied rather than forbidden: the one
 # Windows module that calls the system (`frame`) allows it.

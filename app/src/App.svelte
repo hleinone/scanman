@@ -667,6 +667,7 @@
     void run(async () => {
       [sets, languages, scanner, reading, split] = await Promise.all([api.sets(), api.languages(), api.scanner(), api.reading(), api.split()]);
       if (sets.length) await openSet(sets[0].id);
+      void api.started();
       // No language packs yet: start with them, the UI's language ticked.
       if (!downloaded.length && !reading?.waiting.some((w) => w.downloading !== null)) {
         manager = { preselect: [languages.some((l) => l.tag === locale()) ? locale() : "en"] };
