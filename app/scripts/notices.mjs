@@ -2,7 +2,7 @@
 //   node scripts/notices.mjs
 //
 // - src/generated/notices.json: every third-party Rust crate the application links (as built
-//   for macOS, arm64 and x86_64) and every npm package in its web page, with their licences,
+//   for this system: macOS arm64 and x86_64, or Windows x64) and every npm package in its web page, with their licences,
 //   listed in About.
 // - ../target/notices/THIRD-PARTY-NOTICES.txt, a resource of the bundle that About opens: the
 //   licence texts and copyright notices of all of them, and of the parts that aren't crates or
@@ -25,11 +25,15 @@ const cargo = (args) => execFileSync("cargo", args, { cwd: root, maxBuffer: 256 
 
 // MARK: Rust crates
 
-// What the application links, as built for macOS: the window's crate and its normal
+// What the application links, as built for this system (macOS: both of the universal build's
+// halves; Windows: x64): the window's crate and its normal
 // dependencies, with the features they get there. (`cargo metadata` alone would merge in the
 // features that the other crates' tests turn on, and list crates the application doesn't hold.)
 const linked = new Map();
-for (const target of ["aarch64-apple-darwin", "x86_64-apple-darwin"]) {
+const targets = process.platform === "win32"
+  ? ["x86_64-pc-windows-msvc"]
+  : ["aarch64-apple-darwin", "x86_64-apple-darwin"];
+for (const target of targets) {
   const tree = cargo(["tree", "-p", "scanman-tauri", "-e", "normal", "--target", target,
     "--prefix", "none", "--no-dedupe", "-f", "{p}|{l}"]);
   for (const line of tree.split("\n")) {
