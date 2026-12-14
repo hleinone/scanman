@@ -13,6 +13,7 @@
   --error: #d1342c;
   /* Under white text (Remove buttons): the same in both looks. */
   --error-fill: #d1342c;
+  --error-fill-hover: #b02a23;
   --error-bg: #fdeceb;
   --error-fg: #8c1d17;
   --error-line: #f3c3c0;
@@ -117,6 +118,7 @@ button.ai:hover:not(:disabled) { background: var(--ai-soft); }
 button.ai-primary { background: var(--ai); border-color: var(--ai); color: white; font-weight: 500; }
 button.ai-primary:hover:not(:disabled) { background: var(--ai-hover); }
 button.danger { background: var(--error-fill); border-color: var(--error-fill); color: white; }
+button.danger:hover:not(:disabled) { background: var(--error-fill-hover); border-color: var(--error-fill-hover); }
 button.plain { border: none; background: transparent; padding: 3px 6px; }
 button.plain:hover:not(:disabled) { background: var(--hover-tint); }
 /* A button's icon (Icon.svelte, icons.ts): 1.15em square, its middle at the capitals' middle
@@ -134,6 +136,7 @@ button.icon-button:hover:not(:disabled) { background: var(--surface-hover); }
 button.icon-button[aria-pressed="true"], button.icon-button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
 button.icon-button svg { display: block; width: 16px; height: 16px; flex: none; }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.danger:focus-visible { outline-color: var(--error-fill); }
 
 select, input[type="text"] {
   font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; background: var(--surface);
