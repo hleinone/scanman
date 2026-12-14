@@ -34,6 +34,27 @@ impl EditMenu {
     }
 }
 
+/// File's items for the open document (Scan Page, Import Images, Export), off while no
+/// document is open. Kept, so a menu bar built again starts the same way.
+#[derive(Default)]
+pub struct DocumentMenu(Mutex<DocumentItems>);
+
+#[derive(Default)]
+struct DocumentItems {
+    items: Vec<MenuItem<Wry>>,
+    open: bool,
+}
+
+impl DocumentMenu {
+    pub fn set_open(&self, open: bool) {
+        let mut doc = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        for item in &doc.items {
+            _ = item.set_enabled(open);
+        }
+        doc.open = open;
+    }
+}
+
 /// Each item's id and its English words.
 const ENGLISH: &[(&str, &str)] = &[
     ("about", "About {app}"),
@@ -84,9 +105,11 @@ pub const UI_ITEMS: &[&str] = &[
     "find",
     "next-unknown-word",
     "website",
+    FULL_SCREEN,
 ];
 
-/// Full Screen on Windows and Linux, which the menu bar's own items can't do there.
+/// Full Screen on Windows and Linux, which the menu bar's own items can't do there. It goes to
+/// the UI too, which also takes F11 there (see `shortcuts.ts`) and so does it only once.
 pub const FULL_SCREEN: &str = "full-screen";
 
 /// The menu bar in `words` (by id; any missing in English).
@@ -98,6 +121,13 @@ pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<
     };
     let item = |id: &str, key: Option<&str>| MenuItem::with_id(app, id, w(id), true, key);
     let sep = || PredefinedMenuItem::separator(app);
+    // To the open document: the UI knows whether a scanner is ready and which documents are
+    // selected. Off while there's none.
+    let open = app.state::<DocumentMenu>().inner().0.lock().unwrap_or_else(|e| e.into_inner()).open;
+    let doc_item = |id: &str, key: Option<&str>| MenuItem::with_id(app, id, w(id), open, key);
+    let scan_page = doc_item("scan-page", Some("CmdOrCtrl+Shift+S"))?;
+    let import_images = doc_item("import-images", Some("CmdOrCtrl+Shift+I"))?;
+    let export = doc_item("export", None)?;
 
     // Undo and Redo go to the UI, which undoes the typing in the text first, then the
     // application's own changes; Find opens the text's Find bar. Join Paragraphs Across Pages
@@ -149,12 +179,10 @@ pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<
             &[
                 &item("new-set", Some("CmdOrCtrl+N"))?,
                 &sep()?,
-                // To the open document: the UI knows whether a scanner is ready and which
-                // documents are selected.
-                &item("scan-page", Some("CmdOrCtrl+Shift+S"))?,
-                &item("import-images", Some("CmdOrCtrl+Shift+I"))?,
+                &scan_page,
+                &import_images,
                 &sep()?,
-                &item("export", None)?,
+                &export,
                 &sep()?,
                 &PredefinedMenuItem::close_window(app, Some(&w("close-window")))?,
             ],
@@ -193,10 +221,10 @@ pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<
             &[
                 &item("new-set", Some("Ctrl+N"))?,
                 &sep()?,
-                &item("scan-page", Some("Ctrl+Shift+S"))?,
-                &item("import-images", Some("Ctrl+Shift+I"))?,
+                &scan_page,
+                &import_images,
                 &sep()?,
-                &item("export", None)?,
+                &export,
                 &sep()?,
                 &item("settings", Some("Ctrl+,"))?,
                 &sep()?,
@@ -214,5 +242,7 @@ pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<
         _ = redo.set_text(r);
     }
     edit.items = Some((undo, redo));
+    app.state::<DocumentMenu>().inner().0.lock().unwrap_or_else(|e| e.into_inner()).items =
+        vec![scan_page, import_images, export];
     Ok(menu)
 }

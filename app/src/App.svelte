@@ -12,7 +12,7 @@
     type PageRow, type Quad, type AreaAction, type ReadingView, type ScanPlace, type ScannerView, type SetId, type SetRow, type SetView, type TextAction,
   } from "./lib/api";
   import { errorMessage, languageName, locale, megabytes, t, tip } from "./lib/i18n";
-  import { modHeld, shortcut } from "./lib/shortcuts";
+  import { menuKey, modHeld, onMac, shortcut } from "./lib/shortcuts";
   import { statusText } from "./lib/issues";
   import { holdPointer, releasePointer } from "./lib/dragging";
   import Dialog from "./lib/Dialog.svelte";
@@ -672,17 +672,7 @@
         manager = { preselect: [languages.some((l) => l.tag === locale()) ? locale() : "en"] };
       }
     });
-    const menuEvents = listen<string>("scanman-menu", (e) => {
-      if (e.payload === "settings") settingsOpen = true;
-      if (e.payload === "about") aboutOpen = true;
-      if (e.payload === "new-set" && !covered()) void newSet();
-      if (e.payload === "scan-page" && !covered()) scan();
-      if (e.payload === "import-images" && current && !covered()) void chooseImages();
-      if (e.payload === "export" && !covered()) exportChosen();
-      if (e.payload === "undo" || e.payload === "redo") menuUndo(e.payload === "redo");
-      if (e.payload === "find") findHere();
-      if (e.payload === "next-unknown-word") nextUnknownWord();
-    });
+    const menuEvents = listen<string>("scanman-menu", (e) => menuAction(e.payload));
     const drops = getCurrentWebview().onDragDropEvent((e) => fileDrag(e.payload));
     return () => {
       void unlisten.then((f) => f());
@@ -692,6 +682,31 @@
   });
 
   // MARK: Actions
+
+  /** The last menu item done from the keyboard (Windows and Linux), so the menu bar's own
+   *  shortcut, should it come through too, doesn't do it again. */
+  let keyed = { id: "", at: 0 };
+
+  /** A menu bar item chosen, or its shortcut pressed. */
+  function menuAction(id: string, fromKey = false) {
+    if (fromKey) keyed = { id, at: performance.now() };
+    else if (keyed.id === id && performance.now() - keyed.at < 500) return;
+    if (id === "settings") settingsOpen = true;
+    if (id === "about") aboutOpen = true;
+    if (id === "new-set" && !covered()) void newSet();
+    if (id === "scan-page" && current && !covered()) scan();
+    if (id === "import-images" && current && !covered()) void chooseImages();
+    if (id === "export" && !covered()) exportChosen();
+    if (id === "undo" || id === "redo") menuUndo(id === "redo");
+    if (id === "find") findHere();
+    if (id === "next-unknown-word") nextUnknownWord();
+    if (id === "full-screen") void run(() => api.toggleFullScreen());
+  }
+
+  // File's items for the open document are off while there's none.
+  $effect(() => {
+    void api.documentOpen(current !== null);
+  });
 
   const selectedRow = $derived(current?.pages.find((p) => p.id === selected) ?? null);
 
@@ -950,10 +965,17 @@
   function key(e: KeyboardEvent) {
     focusChanged++;
     const target = e.target instanceof Element ? e.target : null;
-    if (modHeld(e) && e.key.toLowerCase() === "z" && !e.defaultPrevented && !isField(target) && !editorOf(target) && !covered()) {
-      // Outside the texts: the application's last change.
+    const redoY = !e.shiftKey && e.key.toLowerCase() === "y" && !onMac;
+    if (modHeld(e) && (e.key.toLowerCase() === "z" || redoY) && !e.defaultPrevented && !isField(target) && !editorOf(target) && !covered()) {
+      // Outside the texts: the application's last change (Ctrl+Y redoes on Windows and Linux).
       e.preventDefault();
-      keyAppUndo(e.shiftKey);
+      keyAppUndo(e.shiftKey || redoY);
+      return;
+    }
+    const item = e.defaultPrevented ? null : menuKey(e);
+    if (item) {
+      e.preventDefault();
+      menuAction(item, true);
       return;
     }
     if (dialog || menu || settingsOpen || aboutOpen || manager || filling) return;

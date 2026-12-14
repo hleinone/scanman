@@ -31,7 +31,7 @@ use uuid::Uuid;
 mod frame;
 mod menus;
 
-use menus::EditMenu;
+use menus::{DocumentMenu, EditMenu};
 
 const WEBSITE: &str = "https://github.com/hleinone/scanman";
 const LICENSE: &str = "https://github.com/hleinone/scanman/blob/main/LICENSE";
@@ -566,6 +566,18 @@ fn name_undo(menu: State<'_, EditMenu>, undo: String, redo: String) {
     menu.name(&undo, &redo);
 }
 
+/// Whether a document is open, for File's items that act on it.
+#[tauri::command]
+fn document_open(menu: State<'_, DocumentMenu>, open: bool) {
+    menu.set_open(open);
+}
+
+/// View > Full Screen on Windows and Linux, and F11 there.
+#[tauri::command]
+fn toggle_full_screen(window: tauri::WebviewWindow) {
+    _ = window.set_fullscreen(!window.is_fullscreen().unwrap_or(false));
+}
+
 /// The menu bar built again in the UI's words (by item id).
 #[tauri::command]
 fn set_menus(handle: tauri::AppHandle, words: HashMap<String, String>) -> AppResult<()> {
@@ -751,14 +763,10 @@ fn main() {
             }
         }))
         .manage(EditMenu::default())
+        .manage(DocumentMenu::default())
         .menu(|app| menus::build(app, &HashMap::new()))
         .on_menu_event(|app, event| match event.id().as_ref() {
             "website" => _ = tauri::async_runtime::spawn(open_link("website".into())),
-            menus::FULL_SCREEN => {
-                if let Some(window) = app.get_webview_window("main") {
-                    _ = window.set_fullscreen(!window.is_fullscreen().unwrap_or(false));
-                }
-            }
             id if menus::UI_ITEMS.contains(&id) => _ = app.emit("scanman-menu", id),
             _ => {}
         })
@@ -836,6 +844,8 @@ fn main() {
             redo,
             name_undo,
             set_menus,
+            document_open,
+            toggle_full_screen,
             ui_language,
             set_ui_language,
             appearance,
