@@ -1,5 +1,5 @@
 //! Scanman's scanners: the `ScannerBackend` / `ScanSession` traits, the ImageCaptureCore
-//! backend on macOS (`ica`), and a fake scanner (`fake`) for tests and for trying the
+//! backend on macOS (`ica`), the WIA backend on Windows (`wia`), and a fake scanner (`fake`) for tests and for trying the
 //! application without one.
 //!
 //! Flatbed only, one page per scan, always the whole glass.
@@ -13,6 +13,9 @@ pub mod fake;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 pub mod ica;
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub mod wia;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DeviceId(pub String);
@@ -129,8 +132,9 @@ pub fn nearest_resolution(supported: &[u32], wanted: u32) -> Option<u32> {
     supported.iter().copied().min_by_key(|&r| (r.abs_diff(wanted), r))
 }
 
-/// The backend for this system: ImageCaptureCore on macOS, with `SCANMAN_FAKE_SCANNER` set
-/// the fake scanner instead (also the only one elsewhere, until Phase 7).
+/// The backend for this system: ImageCaptureCore on macOS, WIA on Windows, with
+/// `SCANMAN_FAKE_SCANNER` set the fake scanner instead (also the only one elsewhere, until
+/// Phase 7).
 pub fn system_backend() -> Arc<dyn ScannerBackend> {
     if std::env::var_os("SCANMAN_FAKE_SCANNER").is_some() {
         return Arc::new(fake::FakeBackend::default());
@@ -139,7 +143,11 @@ pub fn system_backend() -> Arc<dyn ScannerBackend> {
     {
         Arc::new(ica::IcaBackend::start())
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        Arc::new(wia::WiaBackend::start())
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         Arc::new(fake::FakeBackend::without_devices())
     }

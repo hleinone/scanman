@@ -1,6 +1,6 @@
 [package]
 name = "scanman-scan"
-description = "Scanman's scanners: the Scanner trait, ImageCaptureCore on macOS, a fake scanner for tests"
+description = "Scanman's scanners: the Scanner trait, ImageCaptureCore on macOS, WIA on Windows, a fake scanner for tests"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -20,11 +20,26 @@ objc2-core-foundation = "0.3"
 objc2-image-capture-core = "0.3"
 dispatch2 = "0.3"
 
+[target.'cfg(windows)'.dependencies]
+# WIA gives BMP, written as PNG like the other backends' scans.
+image = { version = "0.25", default-features = false, features = ["png", "bmp"] }
+windows = { version = "0.62", features = [
+    "Win32_Devices_ImageAcquisition",
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+    "Win32_UI_Shell",
+] }
+# The `implement` macro names this crate.
+windows-core = "0.62"
+
 [dev-dependencies]
 tempfile.workspace = true
 
 # The workspace forbids unsafe code. Calling ImageCaptureCore needs it, so this crate only
-# denies it, and the one module that talks to it (`ica`) allows it.
+# denies it, and the modules that talk to the system's scanning (`ica`, `wia`) allow it.
 [lints.rust]
 unsafe_code = "deny"
 
