@@ -32,5 +32,14 @@ rfd = "0.18"
 # One copy of the application at a time: two would write the same library.
 tauri-plugin-single-instance = "2"
 
-[lints]
-workspace = true
+[target.'cfg(windows)'.dependencies]
+# The title bar's colour (src/frame.rs).
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }
+
+# The workspace's lints, except that unsafe code is denied rather than forbidden: the one
+# Windows module that calls the system (`frame`) allows it.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

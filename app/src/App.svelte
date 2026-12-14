@@ -485,7 +485,7 @@
   const MENU_ITEMS = [
     "about", "settings", "services", "hide", "hide-others", "show-all", "quit",
     "file", "new-set", "scan-page", "import-images", "export", "close-window", "edit", "undo", "redo", "cut", "copy", "paste", "select-all", "find", "spelling", "next-unknown-word",
-    "view", "fullscreen", "window", "minimize", "zoom", "bring-all-to-front", "help", "website",
+    "view", "fullscreen", "full-screen", "exit", "window", "minimize", "zoom", "bring-all-to-front", "help", "website",
   ];
   // The menu bar follows the UI's language; `{app}` is filled in with the application's name.
   $effect(() => {

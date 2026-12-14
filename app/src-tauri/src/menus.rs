@@ -1,6 +1,10 @@
 //! The menu bar, in the UI's language. The UI sends its words (`set_menus`) at start and
 //! whenever its language changes, and the whole menu bar is built again from them; until then
 //! it's in English. `{app}` in a word is the application's name.
+//!
+//! macOS gets its own menus: the application's menu (About, Settings, Services, Hide, Quit)
+//! and Window. Elsewhere the menus are laid out as Windows applications do: Settings and Exit
+//! in File, Full Screen (F11) in View, About in Help, and no Window menu.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -57,6 +61,8 @@ const ENGLISH: &[(&str, &str)] = &[
     ("next-unknown-word", "Next Unknown Word"),
     ("view", "View"),
     ("fullscreen", "Enter Full Screen"),
+    ("full-screen", "Full Screen"),
+    ("exit", "Exit"),
     ("window", "Window"),
     ("minimize", "Minimize"),
     ("zoom", "Zoom"),
@@ -80,6 +86,9 @@ pub const UI_ITEMS: &[&str] = &[
     "website",
 ];
 
+/// Full Screen on Windows and Linux, which the menu bar's own items can't do there.
+pub const FULL_SCREEN: &str = "full-screen";
+
 /// The menu bar in `words` (by id; any missing in English).
 pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<Menu<Wry>> {
     let name = app.package_info().name.clone();
@@ -90,46 +99,11 @@ pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<
     let item = |id: &str, key: Option<&str>| MenuItem::with_id(app, id, w(id), true, key);
     let sep = || PredefinedMenuItem::separator(app);
 
-    let application = Submenu::with_items(
-        app,
-        &name,
-        true,
-        &[
-            &item("about", None)?,
-            &sep()?,
-            &item("settings", Some("CmdOrCtrl+,"))?,
-            &sep()?,
-            &PredefinedMenuItem::services(app, Some(&w("services")))?,
-            &sep()?,
-            &PredefinedMenuItem::hide(app, Some(&w("hide")))?,
-            &PredefinedMenuItem::hide_others(app, Some(&w("hide-others")))?,
-            &PredefinedMenuItem::show_all(app, Some(&w("show-all")))?,
-            &sep()?,
-            &PredefinedMenuItem::quit(app, Some(&w("quit")))?,
-        ],
-    )?;
-    let file = Submenu::with_items(
-        app,
-        w("file"),
-        true,
-        &[
-            &item("new-set", Some("CmdOrCtrl+N"))?,
-            &sep()?,
-            // To the open document: the UI knows whether a scanner is ready and which documents
-            // are selected.
-            &item("scan-page", Some("CmdOrCtrl+Shift+S"))?,
-            &item("import-images", Some("CmdOrCtrl+Shift+I"))?,
-            &sep()?,
-            &item("export", None)?,
-            &sep()?,
-            &PredefinedMenuItem::close_window(app, Some(&w("close-window")))?,
-        ],
-    )?;
     // Undo and Redo go to the UI, which undoes the typing in the text first, then the
     // application's own changes; Find opens the text's Find bar. Join Paragraphs Across Pages
     // and Keep Page Breaks go to the UI too, which knows the selected pages.
     let undo = item("undo", Some("CmdOrCtrl+Z"))?;
-    let redo = item("redo", Some("CmdOrCtrl+Shift+Z"))?;
+    let redo = item("redo", Some(if cfg!(target_os = "macos") { "CmdOrCtrl+Shift+Z" } else { "Ctrl+Y" }))?;
     let edit = Submenu::with_items(
         app,
         w("edit"),
@@ -147,27 +121,93 @@ pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<
             &Submenu::with_items(app, w("spelling"), true, &[&item("next-unknown-word", Some("CmdOrCtrl+;"))?])?,
         ],
     )?;
-    let view =
-        Submenu::with_items(app, w("view"), true, &[&PredefinedMenuItem::fullscreen(app, Some(&w("fullscreen")))?])?;
-    let window = Submenu::with_items(
-        app,
-        w("window"),
-        true,
-        &[
-            &PredefinedMenuItem::minimize(app, Some(&w("minimize")))?,
-            &PredefinedMenuItem::maximize(app, Some(&w("zoom")))?,
-            &sep()?,
-            &PredefinedMenuItem::bring_all_to_front(app, Some(&w("bring-all-to-front")))?,
-        ],
-    )?;
-    let help = Submenu::with_items(app, w("help"), true, &[&item("website", None)?])?;
-    let menu = Menu::with_items(app, &[&application, &file, &edit, &view, &window, &help])?;
+
     #[cfg(target_os = "macos")]
-    {
+    let menu = {
+        let application = Submenu::with_items(
+            app,
+            &name,
+            true,
+            &[
+                &item("about", None)?,
+                &sep()?,
+                &item("settings", Some("CmdOrCtrl+,"))?,
+                &sep()?,
+                &PredefinedMenuItem::services(app, Some(&w("services")))?,
+                &sep()?,
+                &PredefinedMenuItem::hide(app, Some(&w("hide")))?,
+                &PredefinedMenuItem::hide_others(app, Some(&w("hide-others")))?,
+                &PredefinedMenuItem::show_all(app, Some(&w("show-all")))?,
+                &sep()?,
+                &PredefinedMenuItem::quit(app, Some(&w("quit")))?,
+            ],
+        )?;
+        let file = Submenu::with_items(
+            app,
+            w("file"),
+            true,
+            &[
+                &item("new-set", Some("CmdOrCtrl+N"))?,
+                &sep()?,
+                // To the open document: the UI knows whether a scanner is ready and which
+                // documents are selected.
+                &item("scan-page", Some("CmdOrCtrl+Shift+S"))?,
+                &item("import-images", Some("CmdOrCtrl+Shift+I"))?,
+                &sep()?,
+                &item("export", None)?,
+                &sep()?,
+                &PredefinedMenuItem::close_window(app, Some(&w("close-window")))?,
+            ],
+        )?;
+        let view = Submenu::with_items(
+            app,
+            w("view"),
+            true,
+            &[&PredefinedMenuItem::fullscreen(app, Some(&w("fullscreen")))?],
+        )?;
+        let window = Submenu::with_items(
+            app,
+            w("window"),
+            true,
+            &[
+                &PredefinedMenuItem::minimize(app, Some(&w("minimize")))?,
+                &PredefinedMenuItem::maximize(app, Some(&w("zoom")))?,
+                &sep()?,
+                &PredefinedMenuItem::bring_all_to_front(app, Some(&w("bring-all-to-front")))?,
+            ],
+        )?;
+        let help = Submenu::with_items(app, w("help"), true, &[&item("website", None)?])?;
+        let menu = Menu::with_items(app, &[&application, &file, &edit, &view, &window, &help])?;
         // macOS lists the windows in this one and adds its search field to this one.
         _ = window.set_as_windows_menu_for_nsapp();
         _ = help.set_as_help_menu_for_nsapp();
-    }
+        menu
+    };
+
+    #[cfg(not(target_os = "macos"))]
+    let menu = {
+        let file = Submenu::with_items(
+            app,
+            w("file"),
+            true,
+            &[
+                &item("new-set", Some("Ctrl+N"))?,
+                &sep()?,
+                &item("scan-page", Some("Ctrl+Shift+S"))?,
+                &item("import-images", Some("Ctrl+Shift+I"))?,
+                &sep()?,
+                &item("export", None)?,
+                &sep()?,
+                &item("settings", Some("Ctrl+,"))?,
+                &sep()?,
+                &PredefinedMenuItem::quit(app, Some(&w("exit")))?,
+            ],
+        )?;
+        let view = Submenu::with_items(app, w("view"), true, &[&item(FULL_SCREEN, Some("F11"))?])?;
+        let help =
+            Submenu::with_items(app, w("help"), true, &[&item("website", None)?, &sep()?, &item("about", None)?])?;
+        Menu::with_items(app, &[&file, &edit, &view, &help])?
+    };
     let mut edit = app.state::<EditMenu>().inner().0.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((u, r)) = &edit.names {
         _ = undo.set_text(u);

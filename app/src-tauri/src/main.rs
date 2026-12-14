@@ -26,6 +26,9 @@ use tauri::http::{Request, Response, StatusCode};
 use tauri::{Emitter, Manager, RunEvent, State};
 use uuid::Uuid;
 
+#[cfg(windows)]
+#[allow(unsafe_code)]
+mod frame;
 mod menus;
 
 use menus::EditMenu;
@@ -597,8 +600,22 @@ async fn set_appearance(
     appearance: scanman_app::Appearance,
 ) -> AppResult<()> {
     app.set_appearance(appearance);
-    _ = window.set_theme(theme(appearance));
+    show_look(&window, appearance);
     Ok(())
+}
+
+/// Gives the window's frame and the system's menus and tooltips `appearance`.
+fn show_look(window: &tauri::WebviewWindow, appearance: scanman_app::Appearance) {
+    _ = window.set_theme(theme(appearance));
+    #[cfg(windows)]
+    {
+        let dark = match appearance {
+            scanman_app::Appearance::Dark => true,
+            scanman_app::Appearance::Light => false,
+            scanman_app::Appearance::System => matches!(window.theme(), Ok(tauri::Theme::Dark)),
+        };
+        frame::match_menu_bar(window, dark);
+    }
 }
 
 /// The window's theme for a look; none follows the system.
@@ -737,8 +754,29 @@ fn main() {
         .menu(|app| menus::build(app, &HashMap::new()))
         .on_menu_event(|app, event| match event.id().as_ref() {
             "website" => _ = tauri::async_runtime::spawn(open_link("website".into())),
+            menus::FULL_SCREEN => {
+                if let Some(window) = app.get_webview_window("main") {
+                    _ = window.set_fullscreen(!window.is_fullscreen().unwrap_or(false));
+                }
+            }
             id if menus::UI_ITEMS.contains(&id) => _ = app.emit("scanman-menu", id),
             _ => {}
+        })
+        // The system's look changed: on Windows the title bar follows when the look is the
+        // system's.
+        .on_window_event(|window, event| {
+            #[cfg(windows)]
+            if let tauri::WindowEvent::ThemeChanged(theme) = event
+                && let Some(window) = window.app_handle().get_webview_window(window.label())
+                && window
+                    .app_handle()
+                    .try_state::<App>()
+                    .is_some_and(|app| app.appearance() == scanman_app::Appearance::System)
+            {
+                frame::match_menu_bar(&window, matches!(theme, tauri::Theme::Dark));
+            }
+            #[cfg(not(windows))]
+            let _ = (window, event);
         })
         .register_asynchronous_uri_scheme_protocol("scanman", |ctx, request, responder| {
             let app = ctx.app_handle().state::<App>().inner().clone();
@@ -748,7 +786,7 @@ fn main() {
             let started = start(app.handle())?;
             // The window's frame in the chosen look from the start.
             if let Some(window) = app.get_webview_window("main") {
-                _ = window.set_theme(theme(started.appearance()));
+                show_look(&window, started.appearance());
             }
             app.manage(started);
             Ok(())
