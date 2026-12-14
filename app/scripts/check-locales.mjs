@@ -44,5 +44,22 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith(".ftl") && f !== "e
   }
   for (const id of other.keys()) if (!english.has(id)) fail(`${file}: ${id} isn't in en.ftl`);
 }
-console.log(failed ? "locales differ" : `locales match (${english.size} messages)`);
+
+// Windows' own words (windows/<language>.ftl) replace messages of the same language's file, so
+// each one must be there, with the same variables.
+const windowsDir = new URL("windows/", dir);
+let overrides = 0;
+for (const file of readdirSync(windowsDir).filter((f) => f.endsWith(".ftl"))) {
+  const base = parse(file);
+  for (const [id, vars] of parse(`windows/${file}`)) {
+    overrides++;
+    const theirs = base.get(id);
+    if (!theirs) fail(`windows/${file}: ${id} isn't in ${file}`);
+    else if ([...vars].sort().join() !== [...theirs].sort().join()) fail(`windows/${file}: ${id}'s variables differ from ${file}'s`);
+  }
+}
+for (const file of readdirSync(dir).filter((f) => f.endsWith(".ftl"))) {
+  if (!readdirSync(windowsDir).includes(file)) fail(`windows/${file} is missing`);
+}
+console.log(failed ? "locales differ" : `locales match (${english.size} messages, ${overrides} Windows words)`);
 process.exit(failed ? 1 : 0);

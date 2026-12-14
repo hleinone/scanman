@@ -8,11 +8,24 @@ import es from "../../../locales/es.ftl?raw";
 import fi from "../../../locales/fi.ftl?raw";
 import fr from "../../../locales/fr.ftl?raw";
 import sv from "../../../locales/sv.ftl?raw";
+import deWindows from "../../../locales/windows/de.ftl?raw";
+import enWindows from "../../../locales/windows/en.ftl?raw";
+import esWindows from "../../../locales/windows/es.ftl?raw";
+import fiWindows from "../../../locales/windows/fi.ftl?raw";
+import frWindows from "../../../locales/windows/fr.ftl?raw";
+import svWindows from "../../../locales/windows/sv.ftl?raw";
 import { ui } from "./uiLanguage.svelte";
 import { shortcut } from "./shortcuts";
 
 // In the order of their own names: Deutsch, English, Español, Français, Suomi, Svenska.
 const sources: Record<string, string> = { de, en, es, fr, fi, sv };
+
+/** On Windows, its own words where they differ from the Mac's (Recycle Bin, Credential
+ *  Manager, Enter, the menus' names), read on top of each language's. */
+const windows: Record<string, string> = {
+  de: deWindows, en: enWindows, es: esWindows, fr: frWindows, fi: fiWindows, sv: svWindows,
+};
+const onWindows = typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);
 
 /** The languages the UI can be in, by tag. */
 export const UI_LANGUAGES = Object.keys(sources);
@@ -25,6 +38,10 @@ function bundle(locale: string): FluentBundle {
     b = new FluentBundle(locale, { useIsolating: false });
     const errors = b.addResource(new FluentResource(sources[locale]));
     for (const e of errors) console.error(`${locale}.ftl:`, e);
+    if (onWindows) {
+      const overrides = b.addResource(new FluentResource(windows[locale]), { allowOverrides: true });
+      for (const e of overrides) console.error(`windows/${locale}.ftl:`, e);
+    }
     bundles.set(locale, b);
   }
   return b;
