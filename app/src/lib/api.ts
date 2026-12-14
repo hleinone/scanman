@@ -1,6 +1,6 @@
 // The Rust side as the UI sees it: the view models of `scanman-app` (crates/scanman-app/src/
 // views.rs and events.rs, camelCase), its commands, and its events.
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { Appearance } from "./theme";
 
@@ -352,8 +352,10 @@ export function onEvent(handler: (e: AppEvent) => void): Promise<UnlistenFn> {
   return listen<AppEvent>("scanman", (e) => handler(e.payload));
 }
 
-// Images come through the `scanman:` scheme; WebKit on macOS reaches it as scanman://localhost.
-const base = "scanman://localhost";
+// Images come through the `scanman:` scheme, which WebKit on macOS reaches as
+// scanman://localhost and WebView2 on Windows as http://scanman.localhost: Tauri's own
+// convertFileSrc knows which.
+const base = convertFileSrc("", "scanman").replace(/\/$/, "");
 
 export function pageImageUrl(set: SetId, page: string, version: number): string {
   return `${base}/page/${encodeURIComponent(set)}/${page}?v=${version}`;
