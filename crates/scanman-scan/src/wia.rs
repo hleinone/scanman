@@ -447,7 +447,7 @@ impl Device {
         let result = match downloaded {
             _ if cancel.is_cancelled() => Err(ScanError::Cancelled),
             Err(e) => Err(failed(e)),
-            Ok(()) => to_png(&bmp, &png, gray),
+            Ok(()) => to_png(&bmp, &png, gray, dpi),
         };
         _ = std::fs::remove_file(&bmp);
         if result.is_err() {
@@ -460,11 +460,12 @@ impl Device {
 }
 
 /// Writes the downloaded BMP as PNG (one channel for a grey scan, which WIA may give as a
-/// paletted image).
-fn to_png(bmp: &Path, png: &Path, gray: bool) -> Result<()> {
+/// paletted image), with its resolution: the page's size in millimetres (Page Area, the
+/// exports) comes from it.
+fn to_png(bmp: &Path, path: &Path, gray: bool, dpi: u32) -> Result<()> {
     let image = image::open(bmp).map_err(|e| ScanError::Failed(format!("the scanner's image can't be read: {e}")))?;
-    let saved = if gray { image.to_luma8().save(png) } else { image.to_rgb8().save(png) };
-    saved.map_err(io_failed)
+    let image = if gray { image.to_luma8().into() } else { image.to_rgb8().into() };
+    scanman_image::write_png(&image, path, Some(f64::from(dpi))).map_err(io_failed)
 }
 
 /// WIA's callback during a download: gives it the file to write and hears its progress.
@@ -548,5 +549,15 @@ mod tests {
         assert_eq!(transport(r"\\.\Usbscan0"), Transport::Usb);
         assert_eq!(transport("http://192.168.1.20:80/WSD/DEVICE"), Transport::Network);
         assert_eq!(transport(""), Transport::Unknown);
+    }
+
+    #[test]
+    fn the_png_keeps_the_scan_resolution() {
+        let dir = tempfile::tempdir().unwrap();
+        let (bmp, png) = (dir.path().join("scan.bmp"), dir.path().join("scan.png"));
+        image::RgbImage::from_pixel(30, 40, image::Rgb([200, 200, 200])).save(&bmp).unwrap();
+        to_png(&bmp, &png, true, 300).unwrap();
+        assert_eq!(scanman_image::dpi(&png), Some(300.0));
+        assert_eq!(image::open(&png).unwrap().color(), image::ColorType::L8);
     }
 }
