@@ -9,9 +9,10 @@
 //!   licences are named). Not offered because spellbook can't read them: Danish (a word with
 //!   a `/` in its `.dic`), Latin (an `.aff` rule with fewer rows than it says) and Turkish (a
 //!   flag `0` in its `.aff`).
-//! - The helper is built for macOS (arm64 and x86_64 in one) by
-//!   `app/scripts/spelling-release.sh` and comes from Scanman's release `spell-helper-1`.
-//!   There's no helper for other systems yet: there, packs have no spelling part.
+//! - The helper comes from Scanman's release `spell-helper-1`: for macOS (arm64 and x86_64 in
+//!   one) built by `app/scripts/spelling-release.sh`, for Windows (x86-64) by
+//!   `app/scripts/spelling-release-windows.sh`. There's no helper for other systems yet:
+//!   there, packs have no spelling part.
 
 /// The wooorm/dictionaries commit the Hunspell dictionaries come from (2024-09-09).
 pub const WOOORM_COMMIT: &str = "8cfea406b505e4d7df52d5a19bce525df98c54ab";
@@ -20,7 +21,10 @@ const WOOORM_URL: &str = "https://raw.githubusercontent.com/wooorm/dictionaries"
 const RELEASES_URL: &str = "https://github.com/hleinone/scanman/releases/download";
 
 /// The helper's file name in the spelling folder (as `scanman_text::SPELL_PROGRAM`).
+#[cfg(not(windows))]
 pub const HELPER_PROGRAM: &str = "scanman-spell";
+#[cfg(windows)]
+pub const HELPER_PROGRAM: &str = "scanman-spell.exe";
 pub const HELPER_LICENCE: &str = "GPL-2.0-or-later";
 
 /// Where a file comes from.

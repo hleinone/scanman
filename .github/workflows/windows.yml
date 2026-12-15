@@ -5,8 +5,10 @@ name: Windows
 # push to main, by hand (Actions > Windows > Run workflow, any branch), and from the Release
 # workflow, which attaches the installer to the tag's release.
 #
-# The spelling helper (scanman-spell) isn't built: it needs libvoikko, which has no Windows
-# build here yet, so the Windows application has no spelling for now.
+# The spelling helper (scanman-spell.exe) is cross-built on Linux with MinGW-w64
+# (app/scripts/spelling-release-windows.sh), kept as the artifact "scanman-spell-windows" (the
+# archive uploaded to the release spell-helper-1) and tried out by the Windows tests. The
+# application downloads it with the first language that has a spelling dictionary.
 
 on:
   push:
@@ -25,9 +27,36 @@ env:
   TESSERACT_RS_CACHE_DIR: ${{ github.workspace }}\..\tesseract-rs
 
 jobs:
+  spell-helper:
+    name: Build spelling helper
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+
+      - name: Install MinGW-w64 and autotools
+        run: sudo apt-get update -q && sudo apt-get install -y -q mingw-w64 autoconf automake libtool pkg-config
+
+      - name: Build helper
+        run: app/scripts/spelling-release-windows.sh target/spell-work target/spell-release
+
+      - name: Keep helper
+        uses: actions/upload-artifact@v4
+        with:
+          name: scanman-spell-windows
+          path: target/spell-release/scanman-spell-1-windows-x64.tar.gz
+          if-no-files-found: error
+
   windows:
     name: Test and build installer
     runs-on: windows-2025
+    needs: spell-helper
 
     defaults:
       run:
@@ -75,6 +104,25 @@ jobs:
         run: |
           cargo run -q -p scanman-ocr --bin scanman-tessdata -- bundled target/tessdata/bundled
           (cd app && node scripts/notices.mjs)
+
+      # The helper where the tests look for it (target/debug), and Voikko's Finnish dictionary
+      # for them, from its release.
+      - name: Get spelling helper
+        uses: actions/download-artifact@v5
+        with:
+          name: scanman-spell-windows
+          path: spell-helper
+
+      - name: Put spelling helper and Finnish dictionary in place
+        run: |
+          mkdir -p target/debug
+          tar xzf spell-helper/scanman-spell-1-windows-x64.tar.gz -C target/debug scanman-spell.exe
+          curl -sSfL -o voikko-fi.tar.gz \
+            https://github.com/hleinone/scanman/releases/download/spell-data-1/voikko-fi-2.5.tar.gz
+          echo "2a7b729bb2461e0f782f1eeb73f7df134de9496115b107c1179ea4d9ddca8953  voikko-fi.tar.gz" | sha256sum -c
+          mkdir -p target/voikko-fi && tar xzf voikko-fi.tar.gz -C target/voikko-fi
+          echo "SCANMAN_TEST_VOIKKO_FI=$(cygpath -w "$PWD/target/voikko-fi")" >> "$GITHUB_ENV"
+          rm -rf spell-helper voikko-fi.tar.gz
 
       - name: Test
         run: cargo test --workspace --locked --no-fail-fast --exclude scanman-spell --exclude spike-tauri

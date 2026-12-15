@@ -11,7 +11,10 @@ use serde_json::{Value, json};
 use crate::{SpellError, Spelling};
 
 /// The helper's file name.
+#[cfg(not(windows))]
 pub const SPELL_PROGRAM: &str = "scanman-spell";
+#[cfg(windows)]
+pub const SPELL_PROGRAM: &str = "scanman-spell.exe";
 
 /// The protocol version this client speaks.
 const PROTOCOL: u64 = 1;
@@ -73,12 +76,17 @@ impl HelperSpelling {
         if !self.program.is_file() {
             return Err(SpellError::NoHelper);
         }
-        let mut child = Command::new(&self.program)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| SpellError::Helper(e.to_string()))?;
+        let mut command = Command::new(&self.program);
+        command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            // A console program started by a window program gets a console window of its
+            // own, unless it's told not to.
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            command.creation_flags(CREATE_NO_WINDOW);
+        }
+        let mut child = command.spawn().map_err(|e| SpellError::Helper(e.to_string()))?;
         let input = child.stdin.take().expect("piped");
         let output = BufReader::new(child.stdout.take().expect("piped"));
         let mut running = Running { child, input, output };
@@ -189,5 +197,38 @@ mod tests {
         // A broken dictionary is the helper's answer, not a reason to restart it.
         std::fs::create_dir(dir.path().join("yy")).unwrap();
         assert!(matches!(spelling.check("yy", &["a".into()]), Err(SpellError::Helper(m)) if m.contains("no .aff")));
+    }
+
+    /// Finnish with Voikko, from a folder whose name isn't in Windows' "ANSI" code page:
+    /// `SCANMAN_TEST_VOIKKO_FI` names an unpacked voikko-fi (the folder holding `5/`). The
+    /// Windows workflow sets it.
+    #[test]
+    fn checks_finnish_from_a_folder_with_any_letters() {
+        let Some(program) = built_helper() else { return };
+        let Some(voikko) = std::env::var_os("SCANMAN_TEST_VOIKKO_FI") else {
+            eprintln!("SCANMAN_TEST_VOIKKO_FI isn't set: skipped");
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let dictionaries = dir.path().join("Jääskeläinen Ŝ 東京");
+        copy_folder(voikko.as_ref(), &dictionaries.join("fi"));
+        let spelling = HelperSpelling::new(program, dictionaries);
+        assert!(spelling.has("fi"));
+        let words = ["linja-auto", "linjaauto", "Hämeenlinnassa", "kisssa"].map(String::from);
+        assert_eq!(spelling.check("fi", &words).unwrap(), [true, false, true, false]);
+        assert!(spelling.suggest("fi", "kisssa").unwrap().contains(&"kissa".to_owned()));
+    }
+
+    fn copy_folder(from: &std::path::Path, to: &std::path::Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap() {
+            let path = entry.unwrap().path();
+            let target = to.join(path.file_name().unwrap());
+            if path.is_dir() {
+                copy_folder(&path, &target);
+            } else {
+                std::fs::copy(&path, &target).unwrap();
+            }
+        }
     }
 }
