@@ -33,8 +33,7 @@ Languages.
 
 On Windows, download `Scanman_<version>_x64-setup.exe` from the
 [latest release](https://github.com/hleinone/scanman/releases/latest) and run it. The installer
-isn't signed yet, so Windows SmartScreen asks before running it (More info, Run anyway). The
-Windows version has no spelling check yet.
+isn't signed yet, so Windows SmartScreen asks before running it (More info, Run anyway).
 
 ## Features
 
@@ -218,7 +217,11 @@ These are released apart from the application, by hand, and only when they chang
        app/scripts/spelling-release.sh target/spell-work target/spell-release
    ```
 
-   It prints each archive's SHA-256 and size.
+   It prints each archive's SHA-256 and size. The Windows helper
+   (`scanman-spell-1-windows-x64.tar.gz`, unsigned) is built by the Windows workflow from the
+   pushed commit (`app/scripts/spelling-release-windows.sh`, on Linux with MinGW-w64): take
+   it from that run's artifact `scanman-spell-windows`, and its SHA-256 and size from the end
+   of the "Build helper" step's log.
 2. Put them in `HELPER` and the Finnish `DICTIONARIES` entry in
    `crates/scanman-ocr/src/spelling.rs` and commit. A new helper or dictionary gets a new
    release tag (`spell-helper-2`…), so the files an older version of the application
@@ -227,7 +230,8 @@ These are released apart from the application, by hand, and only when they chang
 
    ```sh
    gh release create spell-helper-1 --prerelease --title "Spelling helper 1" \
-       target/spell-release/scanman-spell-1-macos-universal.tar.gz
+       target/spell-release/scanman-spell-1-macos-universal.tar.gz \
+       scanman-spell-1-windows-x64.tar.gz
    gh release create spell-data-1 --prerelease --title "Finnish dictionary (Voikko) 2.5" \
        target/spell-release/voikko-fi-2.5.tar.gz
    ```

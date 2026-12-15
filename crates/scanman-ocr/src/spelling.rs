@@ -349,7 +349,15 @@ pub const HELPER: Option<SpellFile> = Some(SpellFile {
     name: "scanman-spell-1-macos-universal.tar.gz",
     unpack: true,
 });
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(windows, target_arch = "x86_64"))]
+pub const HELPER: Option<SpellFile> = Some(SpellFile {
+    source: Source::Release { tag: "spell-helper-1", file: "scanman-spell-1-windows-x64.tar.gz" },
+    sha256: "e76191c930488f55d24d36f985d7551e56715439649eb459c69b89d3a6547d03",
+    size: 785_470,
+    name: "scanman-spell-1-windows-x64.tar.gz",
+    unpack: true,
+});
+#[cfg(not(any(target_os = "macos", all(windows, target_arch = "x86_64"))))]
 pub const HELPER: Option<SpellFile> = None;
 
 /// The spelling dictionary for language `tag`, if there's one.
