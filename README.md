@@ -10,9 +10,10 @@ order in a folder of its own, read their text, finish it into one document and e
 PDFs, Markdown or a web page.
 
 Scanman is written in Rust with a [Tauri](https://tauri.app) window (from version 0.4.0; the
-versions before it were a Swift application for macOS only). It runs on macOS today
-(Apple silicon and Intel); scanning uses macOS's Image Capture, so any scanner that works with
-Image Capture works with Scanman (it's built with a Canon TS3300 Series).
+versions before it were a Swift application for macOS only). It runs on macOS (Apple silicon
+and Intel) and, from version 0.5.0, on 64-bit Windows. Scanning uses macOS's Image Capture or
+Windows' WIA, so any scanner that works with them works with Scanman (it's built with a Canon
+TS3300 Series).
 
 ## Install
 
@@ -29,6 +30,11 @@ Coming from the Swift versions (0.3.1 and earlier): the upgrade replaces the app
 documents aren't carried over (they stay in `~/Documents/Scanman`, unlisted), the Claude API
 key has to be entered again in Settings, and the languages are downloaded again in Manage
 Languages.
+
+On Windows, download `Scanman_<version>_x64-setup.exe` from the
+[latest release](https://github.com/hleinone/scanman/releases/latest) and run it. The installer
+isn't signed yet, so Windows SmartScreen asks before running it (More info, Run anyway). The
+Windows version has no spelling check yet.
 
 ## Features
 
@@ -179,7 +185,8 @@ The icon's master is `design/icon-source-v7-1.jpg`. `scripts/make-icon.sh` makes
    the tests, the universal build signed with the Developer ID and the hardened runtime,
    notarization and stapling, and `Scanman-<version>.zip`, made with `ditto` and checked
    again after unzipping. It publishes the zip as the tag's release, with the cask's `version`
-   and `sha256` in its notes.
+   and `sha256` in its notes. At the same time it runs the Windows workflow, and attaches its installer,
+   `Scanman_<version>_x64-setup.exe`, and that file's sha256 to the same release.
 4. Put those values in `Casks/scanman.rb` in
    [hleinone/homebrew-tap](https://github.com/hleinone/homebrew-tap) (`docs/homebrew-cask.rb`
    is the cask for this application, to copy there), then check with

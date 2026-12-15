@@ -2,7 +2,8 @@ name: Windows
 
 # Tests Scanman on Windows and builds its installer (Scanman_<version>_x64-setup.exe, unsigned),
 # kept as the run's artifact "scanman-windows" for trying out on a Windows PC. Runs on every
-# push to main and by hand (Actions > Windows > Run workflow, any branch).
+# push to main, by hand (Actions > Windows > Run workflow, any branch), and from the Release
+# workflow, which attaches the installer to the tag's release.
 #
 # The spelling helper (scanman-spell) isn't built: it needs libvoikko, which has no Windows
 # build here yet, so the Windows application has no spelling for now.
@@ -12,6 +13,7 @@ on:
     branches:
       - main
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read

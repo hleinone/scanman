@@ -2,7 +2,9 @@ name: Release
 
 # A tag v<version> builds Scanman (universal: arm64 + x86_64), signs it with the Developer
 # ID, notarizes and staples it, and publishes Scanman-<version>.zip as the tag's release,
-# with the Homebrew cask's version and sha256 in its notes. The tag must match the version in
+# with the Homebrew cask's version and sha256 in its notes. The Windows workflow builds the
+# Windows installer (Scanman_<version>_x64-setup.exe, unsigned) at the same time, and it's
+# attached to the same release once that exists. The tag must match the version in
 # tauri.conf.json, Cargo.toml and app/package.json (scripts/check-version.sh).
 #
 # The spelling helper's and dictionary's releases (spell-helper-<n>, spell-data-<n>) are made
@@ -192,3 +194,48 @@ jobs:
         run: |
           security delete-keychain "$RUNNER_TEMP/scanman-signing.keychain-db" || true
           rm -f "$RUNNER_TEMP/AuthKey.p8"
+
+  windows:
+    name: Windows
+    uses: ./.github/workflows/windows.yml
+
+  windows-release:
+    name: Attach Windows installer
+    needs: [release, windows]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Validate release tag
+        run: scripts/check-version.sh "$GITHUB_REF_NAME"
+
+      - name: Download installer
+        uses: actions/download-artifact@v4
+        with:
+          name: scanman-windows
+          path: windows
+
+      - name: Attach installer to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          version="$(scripts/check-version.sh "$GITHUB_REF_NAME")"
+          installer="windows/Scanman_${version}_x64-setup.exe"
+          test -f "$installer"
+          sha256="$(sha256sum "$installer" | awk '{print $1}')"
+
+          gh release upload "$GITHUB_REF_NAME" "$installer" --clobber
+
+          notes_file="$(mktemp)"
+          gh release view "$GITHUB_REF_NAME" --json body --jq .body > "$notes_file"
+          {
+              echo
+              echo "Windows installer (64-bit, unsigned: Windows SmartScreen asks before running it):"
+              echo
+              echo "\`Scanman_${version}_x64-setup.exe\` sha256 \`${sha256}\`"
+          } >> "$notes_file"
+          gh release edit "$GITHUB_REF_NAME" --notes-file "$notes_file"
