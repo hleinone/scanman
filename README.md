@@ -5,17 +5,16 @@
 # Scanman
 
 A desktop application for digitizing printed and handwritten documents with a flatbed
-scanner: scan the pages, check that each one was scanned whole, keep each document's pages in
-order in a folder of its own, read their text, finish it into one document and export it as
-PDFs, Markdown or a web page.
+scanner: scan the pages, read their text and export each document as a PDF, Markdown or a web
+page. For handwriting, Scanman can optionally have Anthropic's Claude read the pages, which
+makes hard-to-read text much easier to get right.
 
-Scanman is written in Rust with a [Tauri](https://tauri.app) window (from version 0.4.0; the
-versions before it were a Swift application for macOS only). It runs on macOS (Apple silicon
-and Intel) and, from version 0.5.0, on 64-bit Windows. Scanning uses macOS's Image Capture or
-Windows' WIA, so any scanner that works with them works with Scanman (it's built with a Canon
-TS3300 Series).
+Scanman runs on macOS (Apple silicon and Intel) and 64-bit Windows. It scans with macOS's
+Image Capture or Windows' WIA, so any scanner that works with them works with Scanman.
 
 ## Install
+
+### macOS
 
 Install Scanman with [Homebrew](https://brew.sh):
 
@@ -26,67 +25,31 @@ brew install --cask hleinone/tap/scanman
 It needs macOS 11 Big Sur or later. Releases are signed with a Developer ID and notarized by
 Apple. Update with `brew upgrade --cask scanman`.
 
-Coming from the Swift versions (0.3.1 and earlier): the upgrade replaces the application. Its
-documents aren't carried over (they stay in `~/Documents/Scanman`, unlisted), the Claude API
-key has to be entered again in Settings, and the languages are downloaded again in Manage
-Languages.
+### Windows
 
-On Windows, download `Scanman_<version>_x64-setup.exe` from the
-[latest release](https://github.com/hleinone/scanman/releases/latest) and run it. The installer
-isn't signed yet, so Windows SmartScreen asks before running it (More info, Run anyway).
+Download `Scanman_<version>_x64-setup.exe` from the
+[latest release](https://github.com/hleinone/scanman/releases/latest) and run it. The installer isn't signed,
+so Windows SmartScreen asks before running it (More info, Run anyway).
 
 ## Features
 
-- **Documents**: each document is a folder of its own in the library,
-  `~/Documents/Scanman`, with its scanned pages and their texts. Documents made by the Swift
-  versions (before 0.4.0) in the same folder aren't listed; their files are left as they are.
-- **Add pages**: scan a page from the flatbed (150, 300 or 600 dpi, grayscale or color), or
-  import image files (also by dragging them onto the page list). New pages go to the end.
-- **Page check**: each page is checked when it's read. Scanman warns when text runs into an
-  edge of the scan (part of the page is probably cut off), when ink touches an edge, when the
-  text is tilted, and when the page looks blank or has no text. A warning that turns out fine
-  can be dismissed.
-- **Page area**: the part of the scan that is the page, fitted to the paper's edge or the text,
-  and adjustable by hand (moved, resized and turned). Its size can be picked from
-  paper sizes (A3, A4, A5, B5, Letter, Legal). Several selected pages can get the
-  same area at once (Page Area with them selected), their scans shown on top of each other.
-- **Several pages at once**: with more than one page selected, the scan view shows their pages
-  on top of each other, and Read Again, Improve with AI, Rotate and Page Area work on them all.
-  A click in the text, or on a single page, goes back to one page.
-- **Page order**: drag pages in the list, or use their context menu. Rescan, rotate or remove
-  pages (rotate and remove several selected at once); removed pages and replaced images go to
-  the Trash. Several selected documents can be exported or moved to the Trash together.
-- **Text recognition** with [Tesseract](https://github.com/tesseract-ocr/tesseract), on your
-  computer. Each document has a text language, or **Detect automatically** chooses among the
-  downloaded languages.
-- **Language packs**: a language's Tesseract model, its language detection data and, where
-  there is one, its spelling dictionary, downloaded when you add the language (**Manage
-  Languages…**). 40 languages that use the Latin script are offered.
-- **Spell checking** in the text editor, with Finnish checked by Voikko.
-- **AI assist (optional)**: **Improve with AI** has Anthropic's Claude read a page again,
-  which helps most with handwriting. Words Claude can't read are marked `[?]`, and **Fill
-  Gaps** steps through them next to the matching part of the scan. **Suggest with AI** in the
-  document's **Details** suggests a description, keywords, the author and the date.
-- **Document text**: all the pages' texts in one editor beside the scan, with a page marker
-  where each page starts. Each marker says whether the paragraph continues across the page
-  break or a new one starts there; the exports join the paragraphs that continue.
-- **Markdown and image areas**: the text is Markdown. Pictures on a page are marked as image
-  areas on the scan, and an image tag `![description](figure:ID)` puts them into the text.
-  **Preview** shows the text as it will be exported.
-- **Export**, all into one folder named after the document's title:
-  - a **searchable PDF of the scans**, with the text as an invisible layer,
-  - a **PDF from the document text**, typeset anew on A4 with [Typst](https://typst.app),
-  - **Markdown** and a **web page**, with the image areas cut from the scans.
+Scanman keeps each document in a folder of its own, with its pages in order. It scans pages
+or imports images, and checks that each page was captured whole and straight, warning when
+part of it may be cut off.
 
-  Several documents export at once: select them in the documents list with ⌘-click or
-  ⇧-click and Control-click them for **Export**; each goes into a folder of its own.
-- **Details**: title, author, date, language, description, keywords and source, written into
-  the exports' metadata.
-- The user interface is in English, Finnish, German, French, Spanish and Swedish.
+It reads the text of printed pages on your own computer, in 40 languages. For handwriting, an
+optional AI assist with Anthropic's Claude can read the pages again and help fill in the words
+it couldn't make out.
 
-Nothing leaves your computer except the downloads of language packs, and, only when you use
-AI assist, the page image or document text sent to Anthropic's API with your own API key
-(kept in the system's keychain).
+You can correct the whole document's text in one place, next to the scans, and keep the
+pictures in it. Scanman then exports the document as a searchable PDF of the scans, a newly
+typeset PDF, Markdown or a web page.
+
+The user interface is in English, Finnish, German, French, Spanish and Swedish.
+
+Nothing leaves your computer except the downloads of language packs and, only when you use
+AI assist, the page image or document text sent to Anthropic's API with your own API key,
+kept in the system's keychain or credential store.
 
 ## How it's kept on disk
 
@@ -98,8 +61,11 @@ AI assist, the page image or document text sent to Anthropic's API with your own
     pages/          one image per page
 ```
 
-Language packs are kept in `~/Library/Application Support/me.hleinone.Scanman/tessdata`,
-settings in `~/Library/Application Support/me.hleinone.Scanman`.
+On Windows the library is `Documents\Scanman` in your user folder.
+
+Language packs are kept in the `tessdata` folder of Scanman's application data, and settings
+in the application data itself: `~/Library/Application Support/me.hleinone.Scanman` on macOS,
+`%APPDATA%\me.hleinone.Scanman` on Windows.
 
 ## Languages
 
@@ -110,7 +76,7 @@ Norwegian, Polish, Portuguese, Romanian, Slovak, Slovenian, Spanish, Swahili, Sw
 Turkish, Vietnamese, Welsh and Yoruba: every Latin-script language that both Tesseract's
 `tessdata_best` models and the [Lingua](https://github.com/pemistahl/lingua-rs) language
 detector have. Languages in other scripts would need detection models of those scripts in
-the application too, so they aren't offered yet.
+the application too, so they aren't offered.
 
 A language pack downloads, each pinned to its SHA-256:
 
@@ -127,7 +93,21 @@ A language pack downloads, each pinned to its SHA-256:
 The application itself holds Tesseract's orientation model and its Latin-script model, for
 detecting the language.
 
-## Building
+## Development
+
+Scanman is written in Rust, with a [Tauri](https://tauri.app) window made with Svelte and
+TypeScript and a CodeMirror text editor. Text recognition is
+[Tesseract](https://github.com/tesseract-ocr/tesseract), built in statically; language
+detection is [Lingua](https://github.com/pemistahl/lingua-rs); the PDF of the document text is
+typeset with [Typst](https://typst.app). On macOS it scans through ImageCaptureCore, on
+Windows through WIA. Finnish spell checking is Voikko, run in a helper program of its own
+(see Languages).
+
+The code is a Cargo workspace: `crates/` holds the application's parts (documents and the
+library, images, text recognition, scanning, export, AI assist, the spelling helper), `app/`
+the Tauri window and `locales/` its translations.
+
+### Building on macOS
 
 You need:
 
@@ -159,7 +139,13 @@ cd app && npm ci && npx tauri dev
 library folder. `app/scripts/spelling-dev.sh` puts a spelling helper built against Homebrew's
 libvoikko, and the Finnish dictionary, where the application looks for them.
 
-Tests:
+### Building on Windows
+
+The Windows installer is built by the Windows workflow (`.github/workflows/windows.yml`) on a
+`windows-2025` runner: it runs the tests and `tauri build`, and cross-builds the spelling
+helper on Linux with MinGW-w64.
+
+### Tests
 
 ```sh
 cargo test --workspace
@@ -169,6 +155,8 @@ cargo clippy --workspace --all-targets
 
 `npm run check` type-checks the window, checks that every translation in `locales/`
 has the same messages as `locales/en.ftl` (`app/scripts/check-locales.mjs`), and runs its tests.
+
+### Icon
 
 The icon's master is `design/icon-source-v7-1.jpg`. `scripts/make-icon.sh` makes
 `design/AppIcon-1024.png` from it and the application's icons from that.
