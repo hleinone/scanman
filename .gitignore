@@ -1,14 +1,7 @@
 .DS_Store
-design/icon-candidates/
-# Local builds of the old Swift application
-/build/
-/.build/
-/.swiftpm/
 
 # Rust
 /target/
-/spikes/*/out
-/spikes/tauri/gen/
 /app/src-tauri/gen/
 /app/dist/
 /app/node_modules/

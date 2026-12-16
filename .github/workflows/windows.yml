@@ -125,10 +125,10 @@ jobs:
           rm -rf spell-helper voikko-fi.tar.gz
 
       - name: Test
-        run: cargo test --workspace --locked --no-fail-fast --exclude scanman-spell --exclude spike-tauri
+        run: cargo test --workspace --locked --no-fail-fast --exclude scanman-spell
 
       - name: Clippy
-        run: cargo clippy --workspace --locked --exclude scanman-spell --exclude spike-tauri --all-targets
+        run: cargo clippy --workspace --locked --exclude scanman-spell --all-targets
 
       - name: Check the window
         working-directory: app
