@@ -48,9 +48,9 @@ pinned_version() {
 # fetch <version>: unpacks the lingua crate of that version into $WORK/lingua-<version> and
 # prints that folder.
 fetch() {
-    local version=$1 crate="$WORK/lingua-$1.crate" expected actual
-    expected=$(curl -fsS https://index.crates.io/li/ng/lingua |
-        grep "\"vers\":\"$version\"" | sed 's/.*"cksum":"\([0-9a-f]*\)".*/\1/' || true)
+    local version=$1 crate="$WORK/lingua-$1.crate" index expected actual
+    index=$(curl -fsS https://index.crates.io/li/ng/lingua) || die "couldn't read lingua's entry in crates.io's index"
+    expected=$(echo "$index" | grep "\"vers\":\"$version\"" | sed 's/.*"cksum":"\([0-9a-f]*\)".*/\1/' || true)
     [ -n "$expected" ] || die "lingua $version isn't on crates.io"
     curl -fsSL -o "$crate" "https://crates.io/api/v1/crates/lingua/$version/download"
     actual=$(sha256 "$crate")

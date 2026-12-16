@@ -9,6 +9,8 @@ name: Windows
 # (app/scripts/spelling-release-windows.sh), kept as the artifact "scanman-spell-windows" (the
 # archive uploaded to the release spell-helper-1) and tried out by the Windows tests. The
 # application downloads it with the first language that has a spelling dictionary.
+#
+# It also checks that vendor/lingua is still upstream lingua with scanman.patch.
 
 on:
   push:
@@ -27,6 +29,19 @@ env:
   TESSERACT_RS_CACHE_DIR: ${{ github.workspace }}\..\tesseract-rs
 
 jobs:
+  # vendor/lingua must be upstream lingua with scanman.patch, so no change there is lost on the
+  # next upgrade (vendor/lingua/README-SCANMAN.md).
+  vendor-lingua:
+    name: Check vendored lingua
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Compare vendor/lingua with upstream and scanman.patch
+        run: scripts/vendor-lingua.sh check
+
   spell-helper:
     name: Build spelling helper
     runs-on: ubuntu-24.04
