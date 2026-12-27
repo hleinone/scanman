@@ -3,6 +3,7 @@
 # beside the macOS one. Runs on Linux (Ubuntu 24.04; GitHub Actions' Windows workflow runs it
 # for every push) with MinGW-w64, autotools and Rust's x86_64-pc-windows-gnu target:
 #   sudo apt-get install mingw-w64 autoconf automake libtool pkg-config
+#   rustup default 1.100.1   (from 1.101 on the helper crashes with Binutils before 2.44)
 #   rustup target add x86_64-pc-windows-gnu
 #   app/scripts/spelling-release-windows.sh WORK_DIR OUT_DIR
 #

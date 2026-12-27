@@ -50,9 +50,12 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v5
 
+      # Not the newest: from 1.101 on, Rust's windows-gnu programs need Binutils 2.44, and with
+      # Ubuntu 24.04's (2.41) they crash as they start (rust-lang/rust#159021).
       - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.100.1
           targets: x86_64-pc-windows-gnu
 
       - name: Install MinGW-w64 and autotools

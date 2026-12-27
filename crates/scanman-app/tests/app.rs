@@ -172,9 +172,10 @@ impl Harness {
         self.app.set_view(set).unwrap().pages.into_iter().map(|p| p.id).collect()
     }
 
-    /// Waits up to five seconds for `ok`.
+    /// Waits for `ok`, for long enough that a slow machine gets there (GitHub's Windows runner
+    /// takes five times as long as a Mac).
     fn wait(&self, what: &str, ok: impl Fn() -> bool) {
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while !ok() {
             assert!(Instant::now() < deadline, "timed out waiting for {what}");
             std::thread::sleep(Duration::from_millis(10));
