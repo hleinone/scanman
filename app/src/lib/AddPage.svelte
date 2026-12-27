@@ -133,7 +133,7 @@
   .progress .track { stroke: var(--line); }
   .progress .done { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray 0.2s; }
   .progress svg.spinning { animation: spin 1s linear infinite; }
-  @keyframes spin { to { transform: rotate(270deg); } }
+  @keyframes spin { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
   .cover { position: fixed; inset: 0; z-index: 1000; }
   .popover { position: fixed; z-index: 1001; width: 280px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px 12px; box-shadow: 0 10px 30px var(--shadow); display: grid; gap: 10px; outline: none; font-size: 13px; }
   .item { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border: none; background: none; padding: 5px 8px; margin: -4px -6px; width: calc(100% + 12px); border-radius: 6px; text-align: left; font: inherit; color: inherit; cursor: pointer; }

@@ -148,7 +148,9 @@ input[type="text"] { user-select: text; -webkit-user-select: text; }
   display: inline-block; width: 10px; height: 10px; border-radius: 50%;
   border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.8s linear infinite;
 }
-@keyframes spin { to { transform: rotate(360deg); } }
+/* The start is said too: without it, WebKit starts each turn at the angle the spinner had when
+   its colours last changed (its page was selected), and it jumps on every turn. */
+@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 .bar { height: 4px; background: var(--track); border-radius: 2px; overflow: hidden; }
 .bar > div { height: 100%; background: var(--accent); transition: width 0.2s; }
 

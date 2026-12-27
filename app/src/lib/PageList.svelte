@@ -173,6 +173,6 @@
   .selected .ai-mark { color: white; }
   .ai-mark.waiting { opacity: 0.45; }
   .ai-mark.busy { animation: pulse 1.2s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity: 0.3; } }
+  @keyframes pulse { from, to { opacity: 1; } 50% { opacity: 0.3; } }
   .drop { height: 3px; margin: -3px 4px 1px; background: var(--accent); border-radius: 2px; }
 </style>

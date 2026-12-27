@@ -1415,7 +1415,7 @@
   .ai-progress { color: var(--ai-text); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .ai-spark { color: var(--ai-text); }
   .ai-progress .ai-spark { display: inline-block; animation: pulse 1.2s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity: 0.3; } }
+  @keyframes pulse { from, to { opacity: 1; } 50% { opacity: 0.3; } }
   /* Buttons that belong together, joined. */
   .group { display: inline-flex; }
   .group > :global(button) { border-radius: 0; margin-left: -1px; }
