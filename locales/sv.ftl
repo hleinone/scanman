@@ -275,6 +275,7 @@ ai-improve-help = Skicka sidans bild till Claude för att läsas igen: bäst fö
 ai-improving-start = Skickar till Claude…
 ai-improving = Claude läser… { $chars } tecken
 ai-improving-mark = Claude läser den här sidan
+ai-mark = Claude har läst den här sidan
 ai-cancel = Avbryt
 ai-cancel-help = Stoppa Claudes läsning av den här sidan. Sidans text förblir som den är.
 ai-improve-title = Du har ändrat texten på sida { $number }. Ersätta den med Claudes text?

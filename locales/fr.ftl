@@ -276,6 +276,7 @@ ai-improve-help = Envoyer l’image de la page à Claude pour qu’il la relise�
 ai-improving-start = Envoi à Claude…
 ai-improving = Claude lit… { $chars } caractères
 ai-improving-mark = Claude lit cette page
+ai-mark = Claude a lu cette page
 ai-cancel = Annuler
 ai-cancel-help = Arrêter la lecture de cette page par Claude. Le texte de la page reste tel quel.
 ai-improve-title = Vous avez modifié le texte de la page { $number }. Le remplacer par le texte de Claude ?

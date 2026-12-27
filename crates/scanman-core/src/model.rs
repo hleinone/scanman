@@ -132,6 +132,18 @@ impl PageCheck {
             issue.dismissed = dismissed;
         }
     }
+
+    /// Dismisses or restores the issues of `kind`.
+    pub fn set_kind_dismissed(&mut self, kind: IssueKind, dismissed: bool) {
+        for issue in self.issues.iter_mut().filter(|i| i.kind == kind) {
+            issue.dismissed = dismissed;
+        }
+    }
+
+    /// Whether the page has an issue of `kind` and it's dismissed.
+    pub fn is_kind_dismissed(&self, kind: IssueKind) -> bool {
+        self.issues.iter().any(|i| i.kind == kind && i.dismissed)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -226,6 +238,11 @@ pub struct Page {
     /// AI, Rescan) asks first. Not for text taken from Claude.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub typed: bool,
+    /// Claude's text was put in place of the page's (Improve with AI), perhaps corrected by
+    /// hand since: marked in the pages list, and the page isn't warned of as hard to read.
+    /// Until the page is read again or rescanned, or the change is undone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub improved: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub figures: Vec<Figure>,
     /// Detected areas the user removed: left out when the page is read again.
@@ -288,6 +305,7 @@ impl Page {
             detected_language: None,
             edited_text: None,
             typed: false,
+            improved: false,
             figures: Vec::new(),
             dismissed_figures: Vec::new(),
             crop: None,
@@ -321,6 +339,15 @@ impl Page {
     /// Checked: read, its check fine (or its warnings dismissed), its image there.
     pub fn is_checked(&self, reading: bool, image_missing: bool) -> bool {
         !reading && !image_missing && self.check.as_ref().is_some_and(|c| c.worst() == Severity::Ok)
+    }
+
+    /// The page check of a new reading. A page whose text is Claude's isn't warned of as hard
+    /// to read: that's about the recognized text.
+    pub fn set_check(&mut self, mut check: PageCheck) {
+        if self.improved {
+            check.set_kind_dismissed(IssueKind::HardToRead, true);
+        }
+        self.check = Some(check);
     }
 
     /// Forgets everything read from the old image (after a rescan).

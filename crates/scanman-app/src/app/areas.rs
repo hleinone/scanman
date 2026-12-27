@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use scanman_core::DocumentSet;
 use scanman_core::geometry::{PageRect, Quad};
-use scanman_core::model::Figure;
+use scanman_core::model::{Figure, IssueKind};
 use uuid::Uuid;
 
 use super::history::Step;
@@ -14,13 +14,16 @@ use super::{App, State};
 use crate::events::{AppError, AppResult, ErrorCode, Event};
 use crate::views::{AreaAction, Undoable};
 
-/// A page's areas and the text their tags are in.
+/// A page's areas and the text their tags are in, and what Improve with AI marks with it.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct PageAreas {
     figures: Vec<Figure>,
     dismissed: Vec<Figure>,
     edited_text: Option<String>,
     typed: bool,
+    improved: bool,
+    /// Its hard-to-read warning is dismissed.
+    hard_to_read_dismissed: bool,
 }
 
 /// An area change (or Claude's text put in): the page before and after it. Undo (and Redo)
@@ -41,6 +44,8 @@ impl State {
             dismissed: p.dismissed_figures.clone(),
             edited_text: p.edited_text.clone(),
             typed: p.typed,
+            improved: p.improved,
+            hard_to_read_dismissed: p.check.as_ref().is_some_and(|c| c.is_kind_dismissed(IssueKind::HardToRead)),
         })
     }
 
@@ -160,6 +165,13 @@ impl Change {
             if now.edited_text == from.edited_text {
                 p.edited_text = to.edited_text.clone();
                 p.typed = to.typed;
+                p.improved = to.improved;
+                // Only if the change dismissed it: one dismissed by hand since stays so.
+                if from.hard_to_read_dismissed != to.hard_to_read_dismissed
+                    && let Some(check) = &mut p.check
+                {
+                    check.set_kind_dismissed(IssueKind::HardToRead, to.hard_to_read_dismissed);
+                }
             }
         })?;
         let document_changed = now.edited_text == from.edited_text && from.edited_text != to.edited_text;

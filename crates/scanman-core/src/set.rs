@@ -16,7 +16,7 @@ use crate::language::TextLanguage;
 use crate::manifest::{MANIFEST_NAME, SetManifest};
 use crate::markdown;
 use crate::metadata::DocumentMetadata;
-use crate::model::{Figure, FigureSource, Page};
+use crate::model::{Figure, FigureSource, IssueKind, Page};
 
 pub const PAGES_FOLDER: &str = "pages";
 
@@ -239,6 +239,7 @@ impl DocumentSet {
         page.clear_reading();
         page.edited_text = None;
         page.typed = false;
+        page.improved = false;
         page.figures.clear();
         page.crop = None;
         page.fitted = None;
@@ -427,7 +428,8 @@ impl DocumentSet {
         page.figures.retain(|f| f.id != figure);
     }
 
-    /// Makes Claude's transcription page `id`'s text (Improve with AI); it isn't typed. The
+    /// Makes Claude's transcription page `id`'s text (Improve with AI); it isn't typed, the
+    /// page is marked improved, and its hard-to-read warning is dismissed. The
     /// `figure:N` tags become figure ids and the boxes the page's AI figures. Earlier AI
     /// figures go unless the new text uses them; a detected area goes if one of Claude's is
     /// the same picture, and stays (dismissed if its tag went) otherwise.
@@ -479,6 +481,10 @@ impl DocumentSet {
         let page = &mut self.manifest.pages[index];
         page.figures = figures;
         page.typed = false;
+        page.improved = true;
+        if let Some(check) = &mut page.check {
+            check.set_kind_dismissed(IssueKind::HardToRead, true);
+        }
         let edited = page.edited_text_for_draft(&text);
         self.set_edited_text(id, edited)
     }
@@ -488,6 +494,7 @@ impl DocumentSet {
     pub fn use_recognized_text(&mut self, id: Uuid) -> Result<()> {
         let index = self.index(id).ok_or(Error::NoPage(id))?;
         self.manifest.pages[index].typed = false;
+        self.manifest.pages[index].improved = false;
         self.set_edited_text(id, None)
     }
 

@@ -275,6 +275,7 @@ ai-improve-help = Send the page's image to Claude to read again: best for handwr
 ai-improving-start = Sending to Claude…
 ai-improving = Claude is reading… { $chars } characters
 ai-improving-mark = Claude is reading this page
+ai-mark = Claude has read this page
 ai-cancel = Cancel
 ai-cancel-help = Stop Claude reading this page. The page's text stays as it is.
 ai-improve-title = You've changed page { $number }'s text. Replace it with Claude's text?

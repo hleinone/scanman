@@ -146,7 +146,8 @@
       <div class="caption" title={statusText(page.status)}>
         <StatusIcon status={page.status} />
         <span>{t("page-number", { number: page.number })}</span>
-        {#if page.improving}<span class="ai-mark busy" title={t("ai-improving-mark")}><Icon name="scanTextAi" /></span>{/if}
+        {#if page.improving}<span class="ai-mark busy" title={t("ai-improving-mark")}><Icon name="scanTextAi" /></span>
+        {:else if page.improved}<span class="ai-mark" role="img" title={t("ai-mark")} aria-label={t("ai-mark")}><Icon name="sparkle" /></span>{/if}
       </div>
     </div>
   {/each}

@@ -51,6 +51,8 @@ pub struct PageRow {
     /// Its text was typed by hand: replacing it asks first.
     pub typed: bool,
     pub detected_language: Option<String>,
+    /// Its text is Claude's (Improve with AI), perhaps corrected by hand since.
+    pub improved: bool,
     /// Claude is reading the page.
     pub improving: bool,
     /// The paragraph before it continues onto it (guessed or set).

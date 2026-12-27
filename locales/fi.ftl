@@ -275,6 +275,7 @@ ai-improve-help = Lähetä sivun kuva Claudelle luettavaksi uudelleen: paras kä
 ai-improving-start = Lähetetään Claudelle…
 ai-improving = Claude lukee… { $chars } merkkiä
 ai-improving-mark = Claude lukee tätä sivua
+ai-mark = Claude on lukenut tämän sivun
 ai-cancel = Keskeytä
 ai-cancel-help = Keskeytä Clauden lukeminen. Sivun teksti pysyy ennallaan.
 ai-improve-title = Olet muuttanut sivun { $number } tekstiä. Korvataanko se Clauden tekstillä?

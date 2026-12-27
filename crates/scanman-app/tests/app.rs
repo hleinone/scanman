@@ -61,6 +61,8 @@ struct FakeOcr {
     gate: Arc<(Mutex<bool>, Condvar)>,
     /// Put the first line at the top edge of the page.
     at_edge: Mutex<bool>,
+    /// Be unsure of what it reads, as of handwriting.
+    unsure: AtomicBool,
     reads: Mutex<usize>,
     /// The size of each image read.
     sizes: Mutex<Vec<(u32, u32)>>,
@@ -81,6 +83,10 @@ impl Ocr for FakeOcr {
         self.sizes.lock().unwrap().push(image.dimensions());
         *self.reads.lock().unwrap() += 1;
         let top = if *self.at_edge.lock().unwrap() { 0.0 } else { 0.4 };
+        if self.unsure.load(Ordering::SeqCst) {
+            let line = |text: &str, y| TextLine::new(text, Rect::new(0.1, y, 0.6, 0.02), 0.4);
+            return Ok(Reading { lines: vec![line("Hyv", 0.4), line("yst", 0.45), line("terv", 0.5)], detected: None });
+        }
         Ok(Reading {
             lines: vec![
                 TextLine::new("Ensimmäinen rivi", Rect::new(0.1, top, 0.6, 0.02), 0.95),
@@ -117,6 +123,7 @@ impl Harness {
             models: models.clone(),
             gate: Arc::new((Mutex::new(true), Condvar::new())),
             at_edge: Mutex::new(false),
+            unsure: AtomicBool::new(false),
             reads: Mutex::new(0),
             sizes: Mutex::new(Vec::new()),
         });
@@ -675,6 +682,53 @@ fn improving_with_ai_puts_claudes_text_in_place_and_undo_brings_the_old_back() {
         h.events().iter().any(|e| matches!(e, Event::Error(e) if e.code == ErrorCode::AiRefused && e.page == Some(1)))
     });
     assert_eq!(h.app.page(&set, page).unwrap().text, improved, "the text stays");
+}
+
+#[test]
+fn an_improved_page_is_marked_and_not_warned_of_as_hard_to_read() {
+    let h = Harness::new();
+    h.ocr.unsure.store(true, Ordering::SeqCst);
+    let set = h.set("Kirjeet");
+    let page = h.scan(&set);
+    let other = h.scan(&set);
+    h.wait("the pages to be read", || h.statuses(&set) == [PageStatus::Warning, PageStatus::Warning]);
+    let improved = || h.app.set_view(&set).unwrap().pages.iter().map(|p| p.improved).collect::<Vec<_>>();
+    assert_eq!(improved(), [false, false]);
+
+    // One succeeds, one fails: only the first is marked, and only its warning goes.
+    h.app.save_ai_key("sk-ant-made-up").unwrap();
+    h.api.push(ai_reply("Hyvä ystävä,", serde_json::json!([])));
+    h.app.improve_with_ai(&set, page).unwrap();
+    h.wait("Claude's text", || improved()[0]);
+    h.api.push(MockReply::error(400, "no"));
+    h.app.improve_with_ai(&set, other).unwrap();
+    h.wait("the failure", || h.app.page(&set, other).unwrap().improving.is_none());
+    assert_eq!(improved(), [true, false]);
+    assert_eq!(h.statuses(&set), [PageStatus::Ok, PageStatus::Warning]);
+    assert!(h.app.page(&set, page).unwrap().issues[0].dismissed, "dismissed, so it can be restored");
+
+    // Undo takes the mark and the dismissal back too, Redo brings them again.
+    h.app.undo(&set).unwrap();
+    assert_eq!((improved()[0], &h.statuses(&set)[0]), (false, &PageStatus::Warning));
+    h.app.redo(&set).unwrap();
+    assert_eq!((improved()[0], &h.statuses(&set)[0]), (true, &PageStatus::Ok));
+
+    // Corrected by hand, it's still Claude's; turned, its text stays, so the warning stays away.
+    h.app.edit_page_text(&set, page, "Hyvä ystäväni,".into()).unwrap();
+    h.app.flush_drafts();
+    assert!(improved()[0]);
+    let reads = *h.ocr.reads.lock().unwrap();
+    h.app.rotate_page(&set, page, true).unwrap();
+    h.wait("the turned page to be read", || {
+        *h.ocr.reads.lock().unwrap() > reads && h.statuses(&set)[0] == PageStatus::Ok
+    });
+    assert_eq!(h.app.page(&set, page).unwrap().issues.len(), 1, "found again, and dismissed");
+    assert!(improved()[0]);
+
+    // Read Again: the recognized text is back, and so is the warning.
+    h.app.read_page(&set, page).unwrap();
+    assert!(!improved()[0]);
+    h.wait("the page to be read again", || h.statuses(&set)[0] == PageStatus::Warning);
 }
 
 #[test]

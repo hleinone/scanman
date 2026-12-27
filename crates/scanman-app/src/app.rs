@@ -639,6 +639,7 @@ impl App {
                     status: state.status(set, &id, p),
                     typed: p.typed,
                     detected_language: p.detected_language.as_ref().map(|l| l.to_string()),
+                    improved: p.improved,
                     improving: state.improving.contains_key(&Job { set: id.clone(), page: p.id }),
                     continues: i > 0 && breaks[i - 1].continues,
                 })
@@ -1101,7 +1102,7 @@ impl App {
                     // a turn or Read Again doesn't bring back ones that were removed or moved.
                     let first = set.page(job.page).is_some_and(|p| p.ocr_lines.is_none());
                     _ = set.update_page(job.page, |p| {
-                        p.check = Some(check);
+                        p.set_check(check);
                         p.ocr_lines = Some(reading.lines);
                         p.detected_language = reading.detected;
                         if fitted.is_some() {

@@ -37,6 +37,8 @@ export interface PageRow {
   /** Its text was typed by hand: replacing it asks first. */
   typed: boolean;
   detectedLanguage: string | null;
+  /** Its text is Claude's (Improve with AI), perhaps corrected by hand since. */
+  improved: boolean;
   /** Claude is reading it (Improve with AI). */
   improving: boolean;
   /** The paragraph before it continues onto it (guessed or set). */
