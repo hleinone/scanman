@@ -10,13 +10,14 @@
   import {
     boundingBox, dragged, isBigEnough, partAt, points, pushed, quadAngle, rectQuad, snappedCorner, turned, type Guide, type Part,
   } from "./areaEditing";
+  import { drawLayers, pictureScale, type Layer, type Placed } from "./stacking";
   import { t, tip } from "./i18n";
   import { packed } from "./packed";
   import { turnKey, wheelAction, zoomKey } from "./wheel";
   import { holdPointer, releasePointer } from "./dragging";
 
   let {
-    src, alt, edges, rect, dpi = null, fit, detected = null, onrect, onreset, onareaexit, areaEditable = true, stack = [], onrectall, onresetall,
+    src, alt, edges, rect, dpi = null, fit, detected = null, onrect, onreset, onareaexit, areaEditable = true, stack = [], stackCount = stack.length, onrectall, onresetall,
     areas = null, selectedArea = null, onareaselect, onareachange, onareadraw, onarearemove, onareafit,
     drawing = $bindable(false), drawable = $bindable(false), areaEditing = $bindable(false),
   }: {
@@ -41,6 +42,8 @@
      * said, or not known yet), shown see-through on this one while Page Area of them all is
      * edited (`editTogether`). */
     stack?: { src: string; dpi: number | null; rect: PageRect }[];
+    /** How many other pages are selected: more than `stack` when only some of them are drawn. */
+    stackCount?: number;
     /** Page Area of several pages done: this area for all of them. */
     onrectall?: (rect: PageRect) => void;
     /** Page Area of several pages reset: each fitted again. */
@@ -309,28 +312,21 @@
     return { cx: centre.x, cy: centre.y, w: d[0] + d[1], h: d[2] + d[3], angle };
   }
 
-  /** The other scans' sizes in pixels, as they load. */
-  let layerNatural = $state<Record<string, { w: number; h: number }>>({});
-  function layerLoaded(src: string, e: Event) {
-    const img = e.currentTarget as HTMLImageElement;
-    layerNatural[src] = { w: img.naturalWidth, h: img.naturalHeight };
-  }
+  type Size = { w: number; h: number };
   /** Another scan drawn where Done puts this area on it (as the application's `scaled_rect`):
    * at the same size in millimetres when the sizes differ and both say their resolution, else
-   * stretched over this one, at the same shares of the scan. Null until it has loaded. */
-  function layerSize(layer: { src: string; dpi: number | null }): { w: number; h: number; transform?: string } | null {
-    const own = layerNatural[layer.src];
-    if (!own || !natural.w) return null;
+   * stretched over this one, at the same shares of the scan. */
+  function layerSize(layer: { dpi: number | null }, own: Size): Placed | null {
+    if (!natural.w) return null;
     const same = own.w === natural.w && own.h === natural.h;
     if (same || !dpi || !layer.dpi) return { w: natural.w, h: natural.h };
     return { w: (own.w * dpi) / layer.dpi, h: (own.h * dpi) / layer.dpi };
   }
 
   /** Another scan outside Page Area: its own page drawn over this one's, turned upright and
-   * stretched to the same size, as the page is shown. Null until it has loaded. */
-  function layerOnPage(layer: { src: string; rect: PageRect }): { w: number; h: number; transform: string } | null {
-    const own = layerNatural[layer.src];
-    if (!own || !content.w) return null;
+   * stretched to the same size, as the page is shown. */
+  function layerOnPage(layer: { rect: PageRect }, own: Size): Placed | null {
+    if (!content.w) return null;
     const r = layer.rect;
     const b: Box = { cx: r.x * own.w, cy: r.y * own.h, w: r.width * own.w, h: r.height * own.h, angle: r.angle };
     const c = corners(b)[0];
@@ -472,6 +468,45 @@
   const drawnCorners = $derived(
     pageOnly ? [{ x: 0, y: 0 }, { x: content.w, y: 0 }, { x: content.w, y: content.h }, { x: 0, y: content.h }] : shownCorners,
   );
+
+  // MARK: Several pages on top of each other
+
+  let picture = $state<HTMLCanvasElement>();
+  /** What the picture is drawn from: it's drawn anew only when this changes. */
+  const pictureOf = $derived(
+    stacked && content.w ? JSON.stringify([src, pageOnly, content.w, content.h, dpi, pageOnly ? rect : null,
+      stack.map((l) => [l.src, pageOnly ? l.rect : l.dpi])]) : "",
+  );
+  /** What was on the picture last: the page and the size it was drawn for. */
+  let drawnFor = "";
+  $effect(() => {
+    const canvas = picture;
+    if (!pictureOf || !canvas) { drawnFor = ""; return; }
+    return untrack(() => {
+      const { w, h } = content;
+      const scale = pictureScale(w, h);
+      const place = `${src} ${pageOnly} ${w} ${h}`;
+      // Of another page or size: what's there goes at once, and the scans show as they come.
+      // Else (a page's own area or resolution changed) it's replaced once the new one is done.
+      const anew = place !== drawnFor;
+      const target = anew ? canvas : document.createElement("canvas");
+      target.width = Math.max(1, Math.round(w * scale));
+      target.height = Math.max(1, Math.round(h * scale));
+      drawnFor = place;
+      const own: Layer = { src, place: (size) => ({ ...size, transform: pageTransform }) };
+      const others = stack.map((l): Layer => ({ src: l.src, place: (size) => (pageOnly ? layerOnPage(l, size) : layerSize(l, size)) }));
+      let stopped = false, done = false;
+      // After a moment: the pages' resolutions come one by one, and so do their areas while
+      // they're read, each of which would load all the scans again.
+      const timer = setTimeout(async () => {
+        await drawLayers(target, [own, ...others], scale, () => stopped);
+        if (stopped) return;
+        if (!anew) canvas.getContext("2d")?.drawImage(target, 0, 0);
+        done = true;
+      }, anew ? 150 : 1500);
+      return () => { stopped = true; clearTimeout(timer); if (anew && !done) drawnFor = ""; };
+    });
+  });
 
   // A new or reset area changes what is shown outside Page Area: fit it again.
   $effect(() => {
@@ -962,12 +997,8 @@
       <img {src} {alt} onload={loaded} draggable="false"
         style={natural.w ? `width: ${natural.w}px; height: ${natural.h}px; transform: ${pageTransform}` : ""} />
       {#if stacked}
-        <!-- Each scan weighs the same: the one under it shows through by what's left. -->
-        {#each stack as layer, i (layer.src)}
-          {@const placed = pageOnly ? layerOnPage(layer) : layerSize(layer)}
-          <img src={layer.src} alt="" draggable="false" onload={(e) => layerLoaded(layer.src, e)}
-            style="opacity: {1 / (i + 2)}; {placed ? `width: ${placed.w}px; height: ${placed.h}px; transform: ${placed.transform ?? ''}` : 'visibility: hidden'}" />
-        {/each}
+        <!-- This page's scan and the others selected, each weighing the same. -->
+        <canvas bind:this={picture} style="width: {content.w}px; height: {content.h}px"></canvas>
       {/if}
     </div>
     {#if shown}
@@ -1034,7 +1065,7 @@
 
   {#if editing}
     <div class="area-tools" bind:this={areaBar} role="toolbar" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
-      {#if together}<strong>{t("page-area-together", { count: stack.length + 1 })}</strong>{/if}
+      {#if together}<strong>{t("page-area-together", { count: stackCount + 1 })}</strong>{/if}
       <select class="paper" title={t(dpi ? "page-area-paper-size" : "page-area-no-resolution")} aria-label={t("page-area-paper-size")}
         value={sizeChoice}
         onchange={(e) => { const select = e.currentTarget as HTMLSelectElement; choose(select.value); select.value = sizeChoice; }}>
@@ -1081,7 +1112,7 @@
   .scan:active { cursor: grabbing; }
   .page { position: absolute; left: 0; top: 0; transform-origin: 0 0; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.45); background: white; }
   .page.gliding { transition: transform 0.18s ease-out; }
-  img, svg { position: absolute; left: 0; top: 0; display: block; }
+  img, svg, canvas { position: absolute; left: 0; top: 0; display: block; }
   img { transform-origin: 0 0; max-width: none; }
   .clip { position: absolute; inset: 0; overflow: hidden; }
   svg { overflow: visible; pointer-events: none; }

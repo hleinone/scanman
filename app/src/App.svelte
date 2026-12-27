@@ -35,6 +35,7 @@
   import DetailsSheet from "./lib/DetailsSheet.svelte";
   import ExportDialog from "./lib/ExportDialog.svelte";
   import { follow, readingLine, scrolledTo } from "./lib/scrollSync";
+  import { MOST_LAYERS, spread } from "./lib/stacking";
   import * as gaps from "./lib/gaps";
   import { markerLineOf, pageSections, withMarkers, type BreakToggle } from "./lib/markers";
   import { packed } from "./lib/packed";
@@ -227,16 +228,25 @@
   $effect(() => {
     if (!pageAreaEditing) return;
     const outside = (e: Event) =>
-      !dialog && e.target instanceof Element && !e.target.closest(".scan-pane, .backdrop, .menu, .cover");
+      e.target instanceof Element && !e.target.closest(".scan-pane, .backdrop, .menu, .cover");
     const block = (e: Event) => {
       if (!outside(e)) return;
       e.preventDefault();
       e.stopPropagation();
-      if (e.type === "pointerdown") leaveArea();
+      // The rest of the click that asked does nothing either.
+      if (e.type === "pointerdown" && !dialog) leaveArea();
     };
+    // The arrow keys in the pages list would show another page.
+    const arrows = (e: KeyboardEvent) => {
+      if ((e.key === "ArrowUp" || e.key === "ArrowDown") && e.target instanceof Element && e.target.closest(".pages")) block(e);
+    };
+    window.addEventListener("keydown", arrows, true);
     const types = ["pointerdown", "mousedown", "click", "dblclick", "auxclick", "contextmenu"];
     for (const type of types) window.addEventListener(type, block, true);
-    return () => { for (const type of types) window.removeEventListener(type, block, true); };
+    return () => {
+      window.removeEventListener("keydown", arrows, true);
+      for (const type of types) window.removeEventListener(type, block, true);
+    };
   });
 
   /** How the page's area was found, for the Page Area button's tooltip. */
@@ -385,7 +395,7 @@
    * shows its page, `onpage`.) */
   function syncScan() {
     const source = documentEditor;
-    if (showPreview || !doc || !source || !places.length || performance.now() < heldUntil) return;
+    if (showPreview || pageAreaEditing || !doc || !source || !places.length || performance.now() < heldUntil) return;
     const { top, height, visible } = source.scrollState();
     const delta = top - followedTop;
     followedTop = top;
@@ -438,6 +448,8 @@
   /** The cursor (or the reading line) went into marker `number`'s section: the scan shows
    * that page. */
   function cursorPage(number: number) {
+    // Not while Page Area is edited: another page shown would close it.
+    if (pageAreaEditing) return;
     const id = doc?.view.pages[number - 1];
     if (!id || !current?.pages.some((p) => p.id === id)) return;
     followed = id;
@@ -447,10 +459,10 @@
   }
 
   $effect(() => {
-    // Another page chosen: an edit of the page area still waiting to be saved is saved for
-    // the page it was made on, and Page Area closes.
+    // Another page chosen: Page Area closes without saving. Only Done (or Save, when asked)
+    // saves the area, as the pages are then read again.
     void selected;
-    untrack(() => pageScan?.finishEditing());
+    untrack(() => pageScan?.cancelEditing());
   });
 
   $effect(() => {
@@ -640,7 +652,7 @@
         if (e.set === current?.id) {
           void run(async () => {
             await reloadSet();
-            if (e.select) { selected = e.page; extra = []; }
+            if (e.select && !pageAreaEditing) { selected = e.page; extra = []; }
           });
           reloadDocument();
         }
@@ -766,20 +778,26 @@
   const othersWithImages = $derived(
     current?.pages.filter((p) => extra.includes(p.id) && p.id !== selected && p.status.kind !== "imageMissing") ?? [],
   );
+  /** Those drawn on top of the page shown: when very many are selected, some of them, evenly
+   * spread (Page Area is still of them all). */
+  const layers = $derived(spread(othersWithImages, MOST_LAYERS - 1));
   /** Their scans' resolutions, by page and image version, as they come: Page Area shows each
    * scan at the size Done gives it the area at. */
   let stackDpis = $state<Record<string, number | null>>({});
+  /** The ones asked for, each once. */
+  const dpisAsked = new Set<string>();
   $effect(() => {
     const set = current?.id;
     if (!set) return;
-    for (const p of othersWithImages) {
+    for (const p of layers) {
       const key = `${p.id}@${p.version}`;
-      if (key in stackDpis) continue;
-      api.page(set, p.id).then((d) => { stackDpis[key] = d.dpi; }, () => {});
+      if (dpisAsked.has(key)) continue;
+      dpisAsked.add(key);
+      api.page(set, p.id).then((d) => { stackDpis[key] = d.dpi; }, () => { dpisAsked.delete(key); });
     }
   });
   const stack = $derived(
-    detail ? othersWithImages.map((p) => ({ src: pageImageUrl(detail!.set, p.id, p.version), dpi: stackDpis[`${p.id}@${p.version}`] ?? null, rect: p.rect })) : [],
+    detail ? layers.map((p) => ({ src: pageImageUrl(detail!.set, p.id, p.version), dpi: stackDpis[`${p.id}@${p.version}`] ?? null, rect: p.rect })) : [],
   );
 
   /** Several pages selected: the scan view shows their scans on top of each other, and Read
@@ -1180,7 +1198,7 @@
                 <ScanView bind:this={pageScan} bind:areaEditing={pageAreaEditing} bind:drawing={pageDrawing} bind:drawable={pageDrawable} src={pageImageUrl(detail.set, detail.id, detail.version)} alt={t("page-image-alt", { number: detail.number })}
                   edges={detail.edges} rect={detail.rect} dpi={detail.dpi} fit={detail.fit} detected={detail.detected}
                   onareaexit={leaveArea}
-                  {stack}
+                  {stack} stackCount={othersWithImages.length}
                   onrectall={(rect) => run(() => api.setPageRects(detail!.set, [detail!.id, ...othersWithImages.map((p) => p.id)], rect, detail!.id))}
                   onresetall={() => run(() => api.resetPageRects(detail!.set, [detail!.id, ...othersWithImages.map((p) => p.id)]))}
                   areas={multi ? null : detail.areas} {selectedArea} onareaselect={(id) => (selectedArea = id)} onareadraw={areaDrawn}
