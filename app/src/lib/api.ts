@@ -215,7 +215,7 @@ export type ErrorCode =
   | "unsupportedScript" | "noDetectionModels" | "noDetectionLanguages" | "downloadFailed" | "imageFailed"
   | "aiNoKey" | "aiInvalidKey" | "aiForbidden" | "aiRateLimited" | "aiSpendLimit" | "aiOverloaded" | "aiApi" | "aiConnection"
   | "aiPageChanged" | "aiRefused" | "aiTooLong" | "aiBadResponse" | "aiCancelled" | "aiKeyring" | "noArea"
-  | "spelling" | "exportFailed" | "importUnsupported";
+  | "spelling" | "exportFailed" | "importUnsupported" | "updateCheck" | "updateFailed" | "updateBusy";
 
 export interface Rect { x: number; y: number; width: number; height: number }
 /** Where a gap probably is on the page area: shares, origin top-left. */
@@ -262,6 +262,10 @@ export interface ExportInfo {
 }
 /** The UI's words for what an export names and writes. */
 export interface ExportWords { untitled: string; original: string; defaultCaption: string; date: string; source: string }
+
+/** A new version of the application. */
+export interface UpdateView { version: string }
+export interface UpdateProgress { done: number; total: number | null }
 
 export function isAppError(e: unknown): e is AppError {
   return typeof e === "object" && e !== null && "code" in e && "detail" in e;
@@ -373,9 +377,25 @@ export const api = {
   redo: (set: SetId) => invoke<void>("redo", { set }),
   /** Edit > Undo's and Redo's names. */
   nameUndo: (undo: string, redo: string) => invoke<void>("name_undo", { undo, redo }),
+  /** Asks GitHub for a new version; null when this is the newest. */
+  checkUpdate: () => invoke<UpdateView | null>("check_update"),
+  /** The same without being asked: null also when it's off, was done today or failed. */
+  checkUpdateDaily: () => invoke<UpdateView | null>("check_update_daily"),
+  /** Downloads the version found and installs it, then the application starts again; false
+   * when cancelled. */
+  installUpdate: () => invoke<boolean>("install_update"),
+  cancelUpdate: () => invoke<void>("cancel_update"),
+  /** Settings: whether to look for new versions without being asked. */
+  checkUpdates: () => invoke<boolean>("check_updates"),
+  setCheckUpdates: (check: boolean) => invoke<void>("set_check_updates", { check }),
   openNotices: () => invoke<void>("open_notices"),
-  openLink: (link: "console" | "billing" | "keys" | "website" | "license") => invoke<void>("open_link", { link }),
+  openLink: (link: "console" | "billing" | "keys" | "website" | "releases" | "license") => invoke<void>("open_link", { link }),
 };
+
+/** How the new version's download is going (`total` null when not known). */
+export function onUpdateProgress(handler: (p: UpdateProgress) => void): Promise<UnlistenFn> {
+  return listen<UpdateProgress>("scanman-update", (e) => handler(e.payload));
+}
 
 export function onEvent(handler: (e: AppEvent) => void): Promise<UnlistenFn> {
   return listen<AppEvent>("scanman", (e) => handler(e.payload));

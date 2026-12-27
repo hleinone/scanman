@@ -13,5 +13,15 @@
         "installerHooks": "./windows/installer-hooks.nsh"
       }
     }
+  },
+  "plugins": {
+    "updater": {
+      "windows": {
+        "installMode": "passive",
+        "installerArgs": [
+          "/LAUNCH"
+        ]
+      }
+    }
   }
 }

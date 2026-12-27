@@ -17,6 +17,9 @@ cask "scanman" do
     strategy :github_releases
   end
 
+  # Scanman updates itself too (Check for Updates…). `brew upgrade` then goes by the version of
+  # the installed application, so it leaves one that has already updated itself alone.
+  auto_updates true
   depends_on :macos
 
   app "Scanman.app"

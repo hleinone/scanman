@@ -5,6 +5,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use jiff::{SignedDuration, Timestamp};
 use scanman_core::autosave::Autosave;
 use scanman_core::bin::Bin;
 use scanman_core::geometry::{PageRect, Rect};
@@ -515,6 +516,42 @@ impl App {
         let mut state = self.lock();
         state.settings.appearance = appearance;
         self.save_settings(&state.settings);
+    }
+
+    // MARK: Updates (the window's part looks for them and installs them)
+
+    /// Whether a new version is looked for without asking.
+    pub fn check_updates(&self) -> bool {
+        self.lock().settings.check_updates
+    }
+
+    pub fn set_check_updates(&self, check: bool) {
+        let mut state = self.lock();
+        state.settings.check_updates = check;
+        self.save_settings(&state.settings);
+    }
+
+    /// Whether to look for a new version now, without being asked: it's allowed and a day has
+    /// gone since the last time (or the clock was set back).
+    pub fn update_check_due(&self, now: Timestamp) -> bool {
+        let state = self.lock();
+        let day = SignedDuration::from_hours(24);
+        state.settings.check_updates
+            && state.settings.updates_checked.is_none_or(|last| last > now || now.duration_since(last) >= day)
+    }
+
+    /// The server answered at `now` whether there's a new version.
+    pub fn updates_checked(&self, now: Timestamp) {
+        let mut state = self.lock();
+        state.settings.updates_checked = Some(now);
+        self.save_settings(&state.settings);
+    }
+
+    /// Whether something is under way that closing the application would cut short and that
+    /// wouldn't go on by itself at the next start: a scan, or pages Claude reads.
+    pub fn is_busy(&self) -> bool {
+        let state = self.lock();
+        state.scanner_busy() || !state.improving.is_empty()
     }
 
     /// The scan pane's share of the page view's width.

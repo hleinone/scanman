@@ -31,14 +31,17 @@ use uuid::Uuid;
 mod frame;
 mod menus;
 mod startup;
+mod updates;
 
 use menus::{DocumentMenu, EditMenu};
 use startup::Startup;
+use updates::Updates;
 
 /// How long the start takes (startup.rs).
 static STARTUP: std::sync::OnceLock<Startup> = std::sync::OnceLock::new();
 
 const WEBSITE: &str = "https://github.com/hleinone/scanman";
+const RELEASES: &str = "https://github.com/hleinone/scanman/releases/latest";
 const LICENSE: &str = "https://github.com/hleinone/scanman/blob/main/LICENSE";
 
 // MARK: Commands. Async, so they run off the main thread, which ImageCaptureCore needs free.
@@ -354,6 +357,7 @@ async fn open_link(link: String) -> AppResult<()> {
         "billing" => "https://platform.claude.com/settings/billing",
         "keys" => "https://platform.claude.com/settings/keys",
         "website" => WEBSITE,
+        "releases" => RELEASES,
         "license" => LICENSE,
         _ => return Ok(()),
     };
@@ -786,6 +790,9 @@ fn main() {
                 _ = window.set_focus();
             }
         }))
+        // New versions (updates.rs), by its Rust side only: the page has no permission for its own.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(Updates::default())
         .manage(EditMenu::default())
         .manage(DocumentMenu::default())
         .menu(|app| menus::build(app, &HashMap::new()))
@@ -917,6 +924,12 @@ fn main() {
             choose_folder,
             choose_import_files,
             import_files,
+            updates::check_update,
+            updates::check_update_daily,
+            updates::install_update,
+            updates::cancel_update,
+            updates::check_updates,
+            updates::set_check_updates,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Tauri application");

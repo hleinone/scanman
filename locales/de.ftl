@@ -566,3 +566,22 @@ error-import-unsupported = Diese Dateien können nicht als Seiten hinzugefügt w
 
 menu-spelling = Rechtschreibung
 menu-next-unknown-word = Nächstes unbekanntes Wort
+
+## Updates
+
+menu-check-updates = Nach Updates suchen …
+settings-updates = Automatisch nach neuen Versionen suchen
+settings-updates-help = { $app } fragt höchstens einmal am Tag bei GitHub nach der Nummer der neuesten Version. Geladen wird erst, wenn Sie das Update wählen.
+update-checking = Es wird nach einer neuen Version gesucht …
+update-none-title = { $app } ist auf dem neuesten Stand
+update-none = Version { $version } ist die neueste.
+update-found-title = { $app } { $version } ist verfügbar
+update-found = Sie haben Version { $current }. { $app } lädt die neue Version, installiert sie und startet neu. Ihre Dokumente bleiben, wie sie sind.
+update-install = Aktualisieren
+update-later = Später
+update-installing = Die neue Version wird installiert. { $app } startet gleich neu.
+update-open = Aktualisieren …
+update-releases = Seite der Version
+error-update-check = GitHub konnte nicht nach einer neuen Version gefragt werden. Prüfen Sie die Internetverbindung und versuchen Sie es erneut.
+error-update-failed = Die neue Version konnte nicht installiert werden, es hat sich also nichts geändert. Versuchen Sie es erneut oder laden Sie sie von der Seite der Version.
+error-update-busy = Scanman scannt, importiert oder lässt Claude Seiten lesen. Aktualisieren Sie, wenn das fertig ist.

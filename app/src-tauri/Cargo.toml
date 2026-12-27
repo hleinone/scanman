@@ -31,6 +31,12 @@ scanman-export = { path = "../../crates/scanman-export" }
 rfd = "0.18"
 # One copy of the application at a time: two would write the same library.
 tauri-plugin-single-instance = "2"
+# New versions of the application (src/updates.rs). With the system's TLS: rustls would bring
+# a second cryptography library (aws-lc) along.
+tauri-plugin-updater = { version = "2.14", default-features = false, features = ["native-tls", "zip"] }
+jiff.workspace = true
+# What the configuration of plugins becomes (tauri::generate_context).
+serde_json.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # The title bar's colour (src/frame.rs).

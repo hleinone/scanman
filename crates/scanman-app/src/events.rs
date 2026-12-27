@@ -104,6 +104,13 @@ pub enum ErrorCode {
     /// Files that can't be added as pages (not PNG, JPEG, TIFF, HEIC or PDF, damaged, or a PDF with
     /// a password); the detail names them.
     ImportUnsupported,
+    /// Looking for a new version failed: no connection, or an answer that makes no sense.
+    UpdateCheck,
+    /// The new version couldn't be downloaded, its signature is wrong, or it couldn't be put in
+    /// place.
+    UpdateFailed,
+    /// A scan or Claude's reading is under way: not the time to restart.
+    UpdateBusy,
 }
 
 /// An error for the UI: a code it words in its language, the page it concerns (its number)

@@ -58,6 +58,7 @@ impl DocumentMenu {
 /// Each item's id and its English words.
 const ENGLISH: &[(&str, &str)] = &[
     ("about", "About {app}"),
+    ("check-updates", "Check for Updates…"),
     ("settings", "Settings…"),
     ("services", "Services"),
     ("hide", "Hide {app}"),
@@ -95,6 +96,7 @@ const ENGLISH: &[(&str, &str)] = &[
 /// The ids of the items that go to the UI (as `scanman-menu` events) when chosen.
 pub const UI_ITEMS: &[&str] = &[
     "about",
+    "check-updates",
     "settings",
     "new-set",
     "scan-page",
@@ -160,6 +162,7 @@ pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<
             true,
             &[
                 &item("about", None)?,
+                &item("check-updates", None)?,
                 &sep()?,
                 &item("settings", Some("CmdOrCtrl+,"))?,
                 &sep()?,
@@ -232,8 +235,12 @@ pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<
             ],
         )?;
         let view = Submenu::with_items(app, w("view"), true, &[&item(FULL_SCREEN, Some("F11"))?])?;
-        let help =
-            Submenu::with_items(app, w("help"), true, &[&item("website", None)?, &sep()?, &item("about", None)?])?;
+        let help = Submenu::with_items(
+            app,
+            w("help"),
+            true,
+            &[&item("website", None)?, &item("check-updates", None)?, &sep()?, &item("about", None)?],
+        )?;
         Menu::with_items(app, &[&file, &edit, &view, &help])?
     };
     let mut edit = app.state::<EditMenu>().inner().0.lock().unwrap_or_else(|e| e.into_inner());

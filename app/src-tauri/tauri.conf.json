@@ -36,5 +36,12 @@
       "../../target/notices/THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
     },
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/hleinone/scanman/releases/latest/download/latest.json"],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEM2QjBBNjk3QzcyRTc1NEEKUldSS2RTN0hsNmF3eHJsTVFDZmxuYmtDWjlHcHFXNTY5eDBySXdmcFNBMHZ5aWIzMWIxbTNHUnEK",
+      "requireSignedVersion": true
+    }
   }
 }

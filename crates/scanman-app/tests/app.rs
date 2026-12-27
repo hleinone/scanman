@@ -1592,3 +1592,17 @@ impl Pdf {
 fn normalized(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
+
+#[test]
+fn a_new_version_is_looked_for_once_a_day_unless_off() {
+    let h = Harness::new();
+    let now: jiff::Timestamp = "2026-12-27T18:00:00Z".parse().unwrap();
+    let hours = |n| now + jiff::SignedDuration::from_hours(n);
+    assert!(h.app.update_check_due(now), "never looked for yet");
+    h.app.updates_checked(now);
+    assert!(!h.app.update_check_due(hours(23)));
+    assert!(h.app.update_check_due(hours(24)));
+    assert!(h.app.update_check_due(hours(-1)), "the clock was set back");
+    h.app.set_check_updates(false);
+    assert!(!h.app.update_check_due(hours(48)));
+}

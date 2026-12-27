@@ -566,3 +566,22 @@ error-import-unsupported = These files can't be added as pages: { $detail }. PNG
 
 menu-spelling = Spelling
 menu-next-unknown-word = Next Unknown Word
+
+## Updates
+
+menu-check-updates = Check for Updates…
+settings-updates = Look for new versions automatically
+settings-updates-help = At most once a day, { $app } asks GitHub for the newest version's number. Nothing is downloaded before you choose to update.
+update-checking = Looking for a new version…
+update-none-title = { $app } is up to date
+update-none = Version { $version } is the newest.
+update-found-title = { $app } { $version } is available
+update-found = You have version { $current }. { $app } downloads the new version, installs it and starts again. Your documents stay as they are.
+update-install = Update
+update-later = Later
+update-installing = Installing the new version. { $app } starts again in a moment.
+update-open = Update…
+update-releases = Release page
+error-update-check = GitHub couldn't be asked for a new version. Check the internet connection and try again.
+error-update-failed = The new version couldn't be installed, so nothing changed. Try again, or download it from the release page.
+error-update-busy = Scanman is scanning, importing or having Claude read pages. Update when that's finished.

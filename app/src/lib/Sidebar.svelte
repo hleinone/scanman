@@ -1,9 +1,9 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
   // The document sets, and below them how importing and reading are going, with the language models pages
-  // wait for. Click opens a set; ⌘-click and ⇧-click select more besides the one open, for
+  // wait for, and a new version when there is one. Click opens a set; ⌘-click and ⇧-click select more besides the one open, for
   // what's done to several at once from the context menu.
-  import type { ImportingView, ReadingView, SetId, SetRow } from "./api";
+  import type { ImportingView, ReadingView, SetId, SetRow, UpdateView } from "./api";
   import { megabytes, t, tip } from "./i18n";
   import { shortcut } from "./shortcuts";
   import { modelName } from "./issues";
@@ -14,6 +14,9 @@
     extra = $bindable(),
     reading,
     importing,
+    update,
+    onupdate,
+    onupdateclose,
     onselect,
     onnew,
     onmenu,
@@ -27,6 +30,10 @@
     reading: ReadingView | null;
     /** A PDF's pages being imported. */
     importing: ImportingView | null;
+    /** A new version, found without asking. */
+    update: UpdateView | null;
+    onupdate: () => void;
+    onupdateclose: () => void;
     onselect: (id: SetId) => void;
     onnew: () => void;
     onmenu: (set: SetRow, x: number, y: number) => void;
@@ -128,6 +135,17 @@
       {/each}
     </footer>
   {/if}
+  {#if update}
+    <footer>
+      <div class="waiting" role="status">
+        <span>{t("update-found-title", { app: "Scanman", version: update.version })}</span>
+        <div class="buttons">
+          <button class="primary" onclick={onupdate}>{t("update-open")}</button>
+          <button onclick={onupdateclose}>{t("update-later")}</button>
+        </div>
+      </div>
+    </footer>
+  {/if}
 </aside>
 
 <style>
@@ -151,5 +169,6 @@
   footer { border-top: 1px solid var(--line); padding: 10px 14px 12px; display: grid; gap: 10px; }
   .progress, .waiting { display: grid; gap: 5px; line-height: 1.35; }
   .waiting button { justify-self: start; }
+  .buttons { display: flex; gap: 6px; flex-wrap: wrap; }
   .failed { color: var(--error); }
 </style>

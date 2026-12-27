@@ -23,13 +23,24 @@ brew install --cask hleinone/tap/scanman
 ```
 
 It needs macOS 11 Big Sur or later. Releases are signed with a Developer ID and notarized by
-Apple. Update with `brew upgrade --cask scanman`.
+Apple.
 
 ### Windows
 
 Download `Scanman_<version>_x64-setup.exe` from the
 [latest release](https://github.com/hleinone/scanman/releases/latest) and run it. The installer isn't signed,
 so Windows SmartScreen asks before running it (More info, Run anyway).
+
+### Updates
+
+Scanman tells you when there's a new version and, when you choose Update, downloads it,
+checks its signature, installs it and starts again. You can also look for one with Check for
+Updates… (in the Scanman menu on macOS, Help on Windows). By itself it looks at most once a
+day, which can be turned off in Settings. On macOS `brew upgrade --cask scanman` works as
+well.
+
+Versions up to 0.5.0 don't have this: update them once with Homebrew, or with the installer
+on Windows.
 
 ## Features
 
@@ -47,7 +58,8 @@ typeset PDF, Markdown or a web page.
 
 The user interface is in English, Finnish, German, French, Spanish and Swedish.
 
-Nothing leaves your computer except the downloads of language packs and, only when you use
+Nothing leaves your computer except the downloads of language packs, the question to GitHub
+whether there's a new version (which can be turned off) and, only when you use
 AI assist, the page image or document text sent to Anthropic's API with your own API key,
 kept in the system's keychain or credential store.
 
@@ -173,7 +185,10 @@ The icon's master is `design/icon-source-v7-1.jpg`. `scripts/make-icon.sh` makes
    notarization and stapling, and `Scanman-<version>.zip`, made with `ditto` and checked
    again after unzipping. It publishes the zip as the tag's release, with the cask's `version`
    and `sha256` in its notes. At the same time it runs the Windows workflow, and attaches its installer,
-   `Scanman_<version>_x64-setup.exe`, and that file's sha256 to the same release.
+   `Scanman_<version>_x64-setup.exe`, and that file's sha256 to the same release. Last it signs
+   both for updates and attaches `Scanman-<version>.app.tar.gz` and `latest.json`
+   (`scripts/update-manifest.mjs`), from which installed copies learn of the new version. If a
+   job fails, they aren't told: run the failed jobs again.
 4. Put those values in `Casks/scanman.rb` in
    [hleinone/homebrew-tap](https://github.com/hleinone/homebrew-tap) (`docs/homebrew-cask.rb`
    is the cask for this application, to copy there), then check with
@@ -191,6 +206,12 @@ The workflow needs these GitHub Actions secrets:
 - `APPLE_NOTARY_KEY_BASE64`: an App Store Connect API key (`AuthKey_<id>.p8`), base64-encoded.
 - `APPLE_NOTARY_KEY_ID`: that key's ID.
 - `APPLE_NOTARY_ISSUER_ID`: the App Store Connect issuer ID.
+- `TAURI_SIGNING_PRIVATE_KEY`: the private key updates are signed with (`npx tauri signer
+  generate`), whose public key is `plugins.updater.pubkey` in `tauri.conf.json`.
+- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: its password.
+
+Keep a copy of the updates' key and its password somewhere safe. Installed copies only accept
+updates signed with it: if it's lost, everyone has to install the next version by hand.
 
 ### The spelling helper and the Finnish dictionary
 

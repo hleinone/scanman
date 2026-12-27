@@ -566,3 +566,22 @@ error-import-unsupported = Näitä tiedostoja ei voi lisätä sivuiksi: { $detai
 
 menu-spelling = Oikoluku
 menu-next-unknown-word = Seuraava tuntematon sana
+
+## Updates
+
+menu-check-updates = Tarkista päivitykset…
+settings-updates = Etsi uusia versioita automaattisesti
+settings-updates-help = { $app } kysyy GitHubista uusimman version numeron enintään kerran päivässä. Mitään ei ladata, ennen kuin päätät päivittää.
+update-checking = Etsitään uutta versiota…
+update-none-title = { $app } on ajan tasalla
+update-none = Versio { $version } on uusin.
+update-found-title = { $app } { $version } on saatavilla
+update-found = Sinulla on versio { $current }. { $app } lataa uuden version, asentaa sen ja käynnistyy uudelleen. Asiakirjasi pysyvät ennallaan.
+update-install = Päivitä
+update-later = Myöhemmin
+update-installing = Asennetaan uutta versiota. { $app } käynnistyy hetken kuluttua uudelleen.
+update-open = Päivitä…
+update-releases = Julkaisusivu
+error-update-check = Uutta versiota ei voitu kysyä GitHubista. Tarkista internetyhteys ja yritä uudelleen.
+error-update-failed = Uutta versiota ei voitu asentaa, joten mikään ei muuttunut. Yritä uudelleen tai lataa se julkaisusivulta.
+error-update-busy = Scanman skannaa, tuo sivuja tai luettaa niitä Claudella. Päivitä, kun se on valmis.

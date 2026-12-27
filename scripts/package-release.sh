@@ -19,6 +19,9 @@
 #   are set.
 # - Zips it with ditto, unzips the archive into a temporary folder and checks the copy there:
 #   its signature and, when notarized, its staple and Gatekeeper's verdict.
+# - Packs it as Scanman-<version>.app.tar.gz too, which installed copies update themselves
+#   from (app/src-tauri/src/updates.rs), and checks that copy the same way. The release
+#   workflow signs it with the updates' own key.
 # - Prints the archive's SHA-256 and the cask's version and sha256 lines.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -29,6 +32,7 @@ app_name="Scanman.app"
 app="target/universal-apple-darwin/release/bundle/macos/$app_name"
 out="target/release-package"
 archive="$out/Scanman-$version.zip"
+update="$out/Scanman-$version.app.tar.gz"
 identity="${CODESIGN_IDENTITY:-}"
 notary_profile="${NOTARY_PROFILE:-}"
 notary_key="${NOTARY_KEY:-}"
@@ -90,19 +94,28 @@ fi
 
 rm -f "$archive"
 ditto -c -k --keepParent "$app" "$archive"
+# Without extended attributes, which tar would write as files of their own (._name) and the
+# updater would unpack into the bundle, breaking its signature.
+rm -f "$update"
+COPYFILE_DISABLE=1 /usr/bin/tar --no-xattrs --no-mac-metadata -czf "$update" -C "$(dirname "$app")" "$app_name"
 
-# The application as it comes out of the archive.
+# The application as it comes out of each archive.
 verify_dir=$(mktemp -d)
 trap 'rm -rf "$verify_dir"' EXIT
-ditto -x -k "$archive" "$verify_dir"
-codesign --verify --deep --strict --verbose=2 "$verify_dir/$app_name"
-if [[ "$notarize" == true ]]; then
-    xcrun stapler validate "$verify_dir/$app_name"
-    spctl --assess --type execute --verbose=4 "$verify_dir/$app_name"
-fi
+mkdir "$verify_dir/zip" "$verify_dir/update"
+ditto -x -k "$archive" "$verify_dir/zip"
+/usr/bin/tar -xzf "$update" -C "$verify_dir/update"
+for copy in "$verify_dir/zip/$app_name" "$verify_dir/update/$app_name"; do
+    codesign --verify --deep --strict --verbose=2 "$copy"
+    if [[ "$notarize" == true ]]; then
+        xcrun stapler validate "$copy"
+        spctl --assess --type execute --verbose=4 "$copy"
+    fi
+done
 
 sha256=$(shasum -a 256 "$archive" | awk '{print $1}')
 echo "Archive: $archive"
+echo "Update: $update"
 echo "SHA-256: $sha256"
 echo
 echo "For the cask:"

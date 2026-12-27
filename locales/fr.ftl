@@ -567,3 +567,22 @@ error-import-unsupported = Ces fichiers ne peuvent pas être ajoutés comme page
 
 menu-spelling = Orthographe
 menu-next-unknown-word = Mot inconnu suivant
+
+## Updates
+
+menu-check-updates = Rechercher les mises à jour…
+settings-updates = Rechercher automatiquement les nouvelles versions
+settings-updates-help = Une fois par jour au plus, { $app } demande à GitHub le numéro de la dernière version. Rien n’est téléchargé avant que vous choisissiez la mise à jour.
+update-checking = Recherche d’une nouvelle version…
+update-none-title = { $app } est à jour
+update-none = La version { $version } est la plus récente.
+update-found-title = { $app } { $version } est disponible
+update-found = Vous avez la version { $current }. { $app } télécharge la nouvelle version, l’installe et redémarre. Vos documents restent tels quels.
+update-install = Mettre à jour
+update-later = Plus tard
+update-installing = Installation de la nouvelle version. { $app } redémarre dans un instant.
+update-open = Mettre à jour…
+update-releases = Page de la version
+error-update-check = Impossible de demander à GitHub s’il y a une nouvelle version. Vérifiez la connexion à Internet et réessayez.
+error-update-failed = La nouvelle version n’a pas pu être installée, rien n’a donc changé. Réessayez ou téléchargez-la depuis la page de la version.
+error-update-busy = Scanman numérise, importe ou fait lire des pages par Claude. Faites la mise à jour quand ce sera terminé.

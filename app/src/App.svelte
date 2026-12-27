@@ -10,6 +10,7 @@
     api, isAppError, onEvent, pageImageUrl,
     type AppError, type AppEvent, type BreakAction, type DocumentView, type LanguageChoice, type PageDetail,
     type PageRow, type Quad, type AreaAction, type ImportingView, type ReadingView, type ScanPlace, type ScannerView, type SetId, type SetRow, type SetView, type TextAction,
+    type UpdateView,
   } from "./lib/api";
   import { errorMessage, languageName, locale, megabytes, t, tip } from "./lib/i18n";
   import { menuKey, modHeld, onMac, shortcut } from "./lib/shortcuts";
@@ -21,6 +22,7 @@
   import ManageLanguages from "./lib/ManageLanguages.svelte";
   import Settings from "./lib/Settings.svelte";
   import About from "./lib/About.svelte";
+  import UpdateSheet from "./lib/UpdateSheet.svelte";
   import Menu, { type MenuItem } from "./lib/Menu.svelte";
   import type { Speller } from "./lib/spelling";
   import PageList from "./lib/PageList.svelte";
@@ -68,6 +70,10 @@
   let dialog = $state<DialogState | null>(null);
   let settingsOpen = $state(false);
   let aboutOpen = $state(false);
+  /** A new version found without asking, told of in the sidebar until Later. */
+  let update = $state<UpdateView | null>(null);
+  /** Check for Updates…, or the sidebar's Update… (`found`). */
+  let updating = $state<{ found: UpdateView | null } | null>(null);
   /** The scan pane's share of the page view's width (the text pane has the rest). */
   let split = $state(0.5);
   let pageView = $state<HTMLDivElement>();
@@ -498,7 +504,7 @@
 
   /** The menu bar's items, by id; each one's words are `menu-<id>`. */
   const MENU_ITEMS = [
-    "about", "settings", "services", "hide", "hide-others", "show-all", "quit",
+    "about", "check-updates", "settings", "services", "hide", "hide-others", "show-all", "quit",
     "file", "new-set", "scan-page", "import-files", "export", "close-window", "edit", "undo", "redo", "cut", "copy", "paste", "select-all", "find", "spelling", "next-unknown-word",
     "view", "fullscreen", "full-screen", "exit", "window", "minimize", "zoom", "bring-all-to-front", "help", "website",
   ];
@@ -509,7 +515,7 @@
   });
 
   /** Whether a sheet or dialog is over the window: its fields undo their own typing only. */
-  const covered = () => !!(dialog || menu || settingsOpen || aboutOpen || manager || filling || showDetails || exportOpen);
+  const covered = () => !!(dialog || menu || settingsOpen || aboutOpen || updating || manager || filling || showDetails || exportOpen);
 
   setAppHistory({
     undo: () => { if (current?.undo && !covered()) appChange(api.undo); },
@@ -692,8 +698,13 @@
       }
     });
     const menuEvents = listen<string>("scanman-menu", (e) => menuAction(e.payload));
+    // Rust knows when it's time to look for a new version (once a day, if at all).
+    const lookForUpdate = () => void api.checkUpdateDaily().then((u) => { if (u) update = u; });
+    lookForUpdate();
+    const updateTimer = setInterval(lookForUpdate, 3_600_000);
     const drops = getCurrentWebview().onDragDropEvent((e) => fileDrag(e.payload));
     return () => {
+      clearInterval(updateTimer);
       void unlisten.then((f) => f());
       void menuEvents.then((f) => f());
       void drops.then((f) => f());
@@ -712,6 +723,7 @@
     else if (keyed.id === id && performance.now() - keyed.at < 500) return;
     if (id === "settings") settingsOpen = true;
     if (id === "about") aboutOpen = true;
+    if (id === "check-updates" && !covered()) updating = { found: null };
     if (id === "new-set" && !covered()) void newSet();
     if (id === "scan-page" && current && !covered()) scan();
     if (id === "import-files" && current && !covered()) void chooseFiles();
@@ -1003,7 +1015,7 @@
       menuAction(item, true);
       return;
     }
-    if (dialog || menu || settingsOpen || aboutOpen || manager || filling) return;
+    if (dialog || menu || settingsOpen || aboutOpen || updating || manager || filling) return;
     const inList = (e.target as HTMLElement | null)?.closest?.(".pages");
     if (inList && (e.key === "Backspace" || e.key === "Delete") && selectedRow) {
       e.preventDefault();
@@ -1079,6 +1091,7 @@
 
 <div class="window">
   <Sidebar {sets} selected={current?.id ?? null} bind:extra={extraSets} {reading} {importing}
+    {update} onupdate={() => (updating = { found: update })} onupdateclose={() => (update = null)}
     onselect={(id) => run(() => openSet(id))} onnew={newSet} onmenu={setMenu}
     ondownload={download} />
 
@@ -1298,6 +1311,10 @@
 
 {#if aboutOpen}
   <About onclose={() => (aboutOpen = false)} />
+{/if}
+
+{#if updating}
+  <UpdateSheet found={updating.found} importing={importing !== null} onclose={() => (updating = null)} />
 {/if}
 
 {#if settingsOpen}

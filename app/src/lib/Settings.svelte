@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
-  // Settings: the application's language (switched at once), the language packs, and AI assist: how to get an Anthropic API key, the
+  // Settings: the application's language (switched at once), whether it looks for new versions, the language packs, and AI assist: how to get an Anthropic API key, the
   // key itself (saved in the system's keychain, never shown again), and a test that costs
   // nothing.
   import { onMount } from "svelte";
@@ -16,9 +16,11 @@
 
   let uiLanguage = $state("");
   let appearance = $state<Appearance>("system");
+  let checkUpdates = $state(true);
   onMount(async () => {
     uiLanguage = (await api.uiLanguage()) ?? "";
     appearance = await api.appearance();
+    checkUpdates = await api.checkUpdates();
   });
 
   const APPEARANCES: Appearance[] = ["system", "light", "dark"];
@@ -97,6 +99,12 @@
       </div>
     </div>
 
+    <label class="check">
+      <input type="checkbox" checked={checkUpdates}
+        onchange={(e) => { checkUpdates = e.currentTarget.checked; void api.setCheckUpdates(checkUpdates); }} />
+      <span>{t("settings-updates")}<br /><span class="muted">{t("settings-updates-help", { app: "Scanman" })}</span></span>
+    </label>
+
     <h3>{t("languages-title")}</h3>
     <div class="row">
       <p class="grow">{t("settings-language-packs-help")}</p>
@@ -162,6 +170,8 @@
   h2 + h3 { border-top: none; padding-top: 0; }
   .choose { display: grid; grid-template-columns: 190px 1fr; align-items: center; gap: 8px; }
   .choose select { font: inherit; justify-self: start; max-width: 100%; }
+  .check { display: flex; align-items: baseline; gap: 6px; line-height: 1.4; }
+  .check input { margin: 0; flex: none; }
   .segmented { display: inline-flex; justify-self: start; }
   .segmented button { border-radius: 0; margin-left: -1px; padding: 3px 12px; }
   .segmented button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }

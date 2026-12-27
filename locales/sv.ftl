@@ -566,3 +566,22 @@ error-import-unsupported = De här filerna kan inte läggas till som sidor: { $d
 
 menu-spelling = Stavning
 menu-next-unknown-word = Nästa okända ord
+
+## Updates
+
+menu-check-updates = Sök efter uppdateringar…
+settings-updates = Sök efter nya versioner automatiskt
+settings-updates-help = Högst en gång om dagen frågar { $app } GitHub efter den senaste versionens nummer. Inget hämtas förrän du väljer att uppdatera.
+update-checking = Söker efter en ny version…
+update-none-title = { $app } är uppdaterat
+update-none = Version { $version } är den senaste.
+update-found-title = { $app } { $version } är tillgängligt
+update-found = Du har version { $current }. { $app } hämtar den nya versionen, installerar den och startar om. Dina dokument förblir som de är.
+update-install = Uppdatera
+update-later = Senare
+update-installing = Installerar den nya versionen. { $app } startar om alldeles strax.
+update-open = Uppdatera…
+update-releases = Versionens sida
+error-update-check = Det gick inte att fråga GitHub om en ny version. Kontrollera internetanslutningen och försök igen.
+error-update-failed = Det gick inte att installera den nya versionen, så inget har ändrats. Försök igen eller hämta den från versionens sida.
+error-update-busy = Scanman skannar, importerar eller låter Claude läsa sidor. Uppdatera när det är klart.

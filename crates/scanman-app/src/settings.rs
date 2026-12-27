@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use jiff::Timestamp;
 use scanman_core::TextLanguage;
 use scanman_export::Format;
 use serde::{Deserialize, Serialize};
@@ -26,6 +27,10 @@ pub struct Settings {
     pub ui_language: Option<String>,
     /// Light or dark, or as the system is.
     pub appearance: Appearance,
+    /// Whether a new version is looked for at start, at most once a day (Settings).
+    pub check_updates: bool,
+    /// When a new version was last looked for that way.
+    pub updates_checked: Option<Timestamp>,
 }
 
 /// The application's look: as the system's, or always light or dark.
@@ -50,6 +55,8 @@ impl Default for Settings {
             export_destination: None,
             ui_language: None,
             appearance: Appearance::System,
+            check_updates: true,
+            updates_checked: None,
         }
     }
 }
@@ -106,6 +113,8 @@ mod tests {
             export_destination: Some("/tmp/vienti".into()),
             ui_language: Some("fi".into()),
             appearance: Appearance::Dark,
+            check_updates: false,
+            updates_checked: Some(Timestamp::UNIX_EPOCH),
         };
         settings.save(&path).unwrap();
         assert_eq!(Settings::load(&path), settings);

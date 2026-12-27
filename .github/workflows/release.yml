@@ -4,7 +4,9 @@ name: Release
 # ID, notarizes and staples it, and publishes Scanman-<version>.zip as the tag's release,
 # with the Homebrew cask's version and sha256 in its notes. The Windows workflow builds the
 # Windows installer (Scanman_<version>_x64-setup.exe, unsigned) at the same time, and it's
-# attached to the same release once that exists. The tag must match the version in
+# attached to the same release once that exists. Last, both are signed for Scanman's own updates
+# and latest.json is attached, which is what tells installed copies of the new version: until
+# then they see none. The tag must match the version in
 # tauri.conf.json, Cargo.toml and app/package.json (scripts/check-version.sh).
 #
 # The spelling helper's and dictionary's releases (spell-helper-<n>, spell-data-<n>) are made
@@ -43,16 +45,24 @@ jobs:
           APPLE_NOTARY_KEY_BASE64: ${{ secrets.APPLE_NOTARY_KEY_BASE64 }}
           APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
           APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
 
           missing=0
+          if [[ -z "$(jq -r .plugins.updater.pubkey app/src-tauri/tauri.conf.json)" ]]; then
+              echo "::error::tauri.conf.json has no plugins.updater.pubkey"
+              missing=1
+          fi
           for secret_name in \
               DEVELOPER_ID_CERTIFICATE_BASE64 \
               DEVELOPER_ID_CERTIFICATE_PASSWORD \
               APPLE_NOTARY_KEY_BASE64 \
               APPLE_NOTARY_KEY_ID \
-              APPLE_NOTARY_ISSUER_ID
+              APPLE_NOTARY_ISSUER_ID \
+              TAURI_SIGNING_PRIVATE_KEY \
+              TAURI_SIGNING_PRIVATE_KEY_PASSWORD
           do
               if [[ -z "${!secret_name}" ]]; then
                   echo "::error::Missing GitHub secret ${secret_name}"
@@ -154,6 +164,13 @@ jobs:
           NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
         run: scripts/package-release.sh
 
+      - name: Keep the application for updates
+        uses: actions/upload-artifact@v4
+        with:
+          name: scanman-macos-update
+          path: target/release-package/*.app.tar.gz
+          if-no-files-found: error
+
       - name: Create or update GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -239,3 +256,57 @@ jobs:
               echo "\`Scanman_${version}_x64-setup.exe\` sha256 \`${sha256}\`"
           } >> "$notes_file"
           gh release edit "$GITHUB_REF_NAME" --notes-file "$notes_file"
+
+  # Only this job has the updates' key, and it builds nothing.
+  updates:
+    name: Sign updates
+    needs: windows-release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Validate release tag
+        run: scripts/check-version.sh "$GITHUB_REF_NAME"
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Install Tauri's command line
+        working-directory: app
+        run: npm ci --ignore-scripts
+
+      - name: Download application for macOS
+        uses: actions/download-artifact@v4
+        with:
+          name: scanman-macos-update
+          path: updates
+
+      - name: Download Windows installer
+        uses: actions/download-artifact@v4
+        with:
+          name: scanman-windows
+          path: updates
+
+      # latest.json goes last: it names the other files. The script checks the signatures with
+      # the public key in tauri.conf.json before it writes it.
+      - name: Sign, and tell installed copies
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          version="$(scripts/check-version.sh "$GITHUB_REF_NAME")"
+          mac="updates/Scanman-${version}.app.tar.gz"
+          windows="updates/Scanman_${version}_x64-setup.exe"
+          for file in "$mac" "$windows"; do
+              app/node_modules/.bin/tauri signer sign --app-version "$version" "$file" > /dev/null
+          done
+          node scripts/update-manifest.mjs "$version" "$mac" "$windows" updates/latest.json
+          gh release upload "$GITHUB_REF_NAME" "$mac" --clobber
+          gh release upload "$GITHUB_REF_NAME" updates/latest.json --clobber

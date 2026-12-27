@@ -566,3 +566,22 @@ error-import-unsupported = Estos archivos no se pueden añadir como páginas: { 
 
 menu-spelling = Ortografía
 menu-next-unknown-word = Siguiente palabra desconocida
+
+## Updates
+
+menu-check-updates = Buscar actualizaciones…
+settings-updates = Buscar versiones nuevas automáticamente
+settings-updates-help = Como máximo una vez al día, { $app } pregunta a GitHub el número de la última versión. No se descarga nada hasta que decidas actualizar.
+update-checking = Buscando una versión nueva…
+update-none-title = { $app } está actualizado
+update-none = La versión { $version } es la más reciente.
+update-found-title = { $app } { $version } está disponible
+update-found = Tienes la versión { $current }. { $app } descarga la versión nueva, la instala y se vuelve a abrir. Tus documentos se quedan como están.
+update-install = Actualizar
+update-later = Más tarde
+update-installing = Instalando la versión nueva. { $app } se volverá a abrir en un momento.
+update-open = Actualizar…
+update-releases = Página de la versión
+error-update-check = No se ha podido preguntar a GitHub por una versión nueva. Comprueba la conexión a internet e inténtalo de nuevo.
+error-update-failed = No se ha podido instalar la versión nueva, así que nada ha cambiado. Inténtalo de nuevo o descárgala de la página de la versión.
+error-update-busy = Scanman está escaneando, importando o haciendo que Claude lea páginas. Actualiza cuando termine.

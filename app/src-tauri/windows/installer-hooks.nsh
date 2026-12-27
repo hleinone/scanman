@@ -15,3 +15,17 @@
     Exec '"$WINDIR\explorer.exe" "$INSTDIR\${MAINBINARYNAME}.exe"'
   FunctionEnd
 !macroend
+
+; An update from inside Scanman (src/updates.rs) runs this installer with only a progress bar
+; and /LAUNCH (tauri.windows.conf.json): the new version is started the same way, through
+; Explorer, not with Tauri's /R, which would start it with RunAsUser and block.
+!macro NSIS_HOOK_POSTINSTALL
+  Push $0
+  ClearErrors
+  ${GetOptions} $CMDLINE "/LAUNCH" $0
+  ${IfNot} ${Errors}
+    Exec '"$WINDIR\explorer.exe" "$INSTDIR\${MAINBINARYNAME}.exe"'
+  ${EndIf}
+  ClearErrors
+  Pop $0
+!macroend
