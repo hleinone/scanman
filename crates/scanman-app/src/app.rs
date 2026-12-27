@@ -142,6 +142,8 @@ struct State {
     stopping: bool,
     /// Pages Claude is reading.
     improving: HashMap<Job, ai::Improving>,
+    /// Pages waiting for Claude, and how each set's run is going.
+    ai: ai::AiQueue,
     /// Rows of writing found on pages, for Fill Gaps: by page, for its image version and area.
     rows: HashMap<Uuid, (u32, PageRect, Arc<Vec<Rect>>)>,
     /// Asking Claude for details: its cancel flag.
@@ -367,6 +369,7 @@ impl App {
                 scan_cancel: None,
                 stopping: false,
                 improving: HashMap::new(),
+                ai: ai::AiQueue::default(),
                 rows: HashMap::new(),
                 suggesting: None,
             }),
@@ -564,12 +567,8 @@ impl App {
         state.waiting.retain(|(_, j)| !gone(j));
         state.drafts.retain(|j, _| !gone(j));
         state.history.remove(id);
-        state.improving.retain(|j, i| {
-            if gone(j) {
-                i.cancel();
-            }
-            !gone(j)
-        });
+        self.drop_ai_jobs(&mut state, gone);
+        state.ai.close(id);
         self.emit_reading(&state);
         drop(state);
         self.emit(Event::Library);
@@ -623,6 +622,7 @@ impl App {
         let set = state.set(id)?;
         let breaks = set.page_breaks(&state.page_texts(id)?);
         let id = id.to_owned();
+        let ai_waiting = state.ai.waiting_pages(&id);
         Ok(SetView {
             id: id.clone(),
             name: set.name().to_owned(),
@@ -641,11 +641,13 @@ impl App {
                     detected_language: p.detected_language.as_ref().map(|l| l.to_string()),
                     improved: p.improved,
                     improving: state.improving.contains_key(&Job { set: id.clone(), page: p.id }),
+                    ai_waiting: ai_waiting.contains(&p.id),
                     continues: i > 0 && breaks[i - 1].continues,
                 })
                 .collect(),
             undo: state.history.get(&id).and_then(|h| h.names().0),
             redo: state.history.get(&id).and_then(|h| h.names().1),
+            ai: state.ai_run(&id),
         })
     }
 
@@ -702,6 +704,7 @@ impl App {
             text: state.drafts.get(&job).map(|d| d.text.clone()).unwrap_or_else(|| p.text()),
             typed: state.drafts.get(&job).map_or(p.typed, |d| d.text != p.text() || p.typed),
             improving: state.improving.get(&job).map(|i| i.chars),
+            ai_waiting: state.ai.is_waiting(&job),
             detected_language: p.detected_language.as_ref().map(|l| l.to_string()),
             areas: p
                 .figures
@@ -946,9 +949,7 @@ impl App {
         for &page in pages {
             let job = Job { set: set.to_owned(), page };
             state.forget(&job);
-            if let Some(improving) = state.improving.remove(&job) {
-                improving.cancel();
-            }
+            self.drop_ai_jobs(&mut state, |j| *j == job);
             // The rest are removed even if one can't be (its image couldn't go to the Trash).
             if let Err(e) = state.set_mut(set).and_then(|s| Ok(s.remove_page(page)?)) {
                 result = result.and(Err(e));

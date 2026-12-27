@@ -97,7 +97,7 @@ pub fn read(body: impl Read, cancel: &AtomicBool, mut progress: impl FnMut(usize
                 "error" => {
                     let message = json["error"]["message"].as_str().map(str::to_owned);
                     return Err(match json["error"]["type"].as_str() {
-                        Some("rate_limit_error") => AiError::RateLimited(message),
+                        Some("rate_limit_error") => AiError::RateLimited { message, retry_after: None },
                         Some("overloaded_error" | "api_error") => AiError::Overloaded(message),
                         _ => AiError::Api { status: 200, message },
                     });

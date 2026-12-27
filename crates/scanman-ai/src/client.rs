@@ -80,7 +80,7 @@ impl Claude {
     pub fn test_key(&self, key: &str) -> Result<(), AiError> {
         let never = AtomicBool::new(false);
         let url = self.url(&format!("/v1/models/{MODEL}"));
-        self.send(&never, || {
+        self.send(&never, self.retry.max, || {
             self.agent.get(&url).header("x-api-key", key).header("anthropic-version", API_VERSION).call()
         })
         .map(drop)
@@ -89,9 +89,29 @@ impl Claude {
     /// A POST of `body` (JSON) to the Messages API, with the key and the version and beta
     /// headers; retried as `Retry` says. The reply is a success (2xx).
     pub fn post_messages(&self, key: &str, body: &serde_json::Value, cancel: &AtomicBool) -> Result<Reply, AiError> {
+        self.post(key, body, cancel, self.retry.max)
+    }
+
+    /// `post_messages` tried once: for a caller that sends many and waits for them all.
+    pub fn post_messages_once(
+        &self,
+        key: &str,
+        body: &serde_json::Value,
+        cancel: &AtomicBool,
+    ) -> Result<Reply, AiError> {
+        self.post(key, body, cancel, 0)
+    }
+
+    /// The wait before trying again after `failures` failures in a row, when the server
+    /// doesn't say.
+    pub fn backoff(&self, failures: u32) -> Duration {
+        self.retry.base.saturating_mul(2u32.saturating_pow(failures.saturating_sub(1))).min(self.retry.max_wait)
+    }
+
+    fn post(&self, key: &str, body: &serde_json::Value, cancel: &AtomicBool, retries: u32) -> Result<Reply, AiError> {
         let url = self.url("/v1/messages");
         let bytes = serde_json::to_vec(body).expect("plain JSON");
-        self.send(cancel, || {
+        self.send(cancel, retries, || {
             self.agent
                 .post(&url)
                 .header("x-api-key", key)
@@ -104,7 +124,12 @@ impl Claude {
 
     /// Runs `request`, trying again after a rate limit or overload, until it succeeds, fails
     /// otherwise, runs out of retries or is cancelled.
-    fn send(&self, cancel: &AtomicBool, request: impl Fn() -> Result<Reply, ureq::Error>) -> Result<Reply, AiError> {
+    fn send(
+        &self,
+        cancel: &AtomicBool,
+        retries: u32,
+        request: impl Fn() -> Result<Reply, ureq::Error>,
+    ) -> Result<Reply, AiError> {
         let mut attempt = 0;
         loop {
             if cancel.load(Ordering::Relaxed) {
@@ -116,13 +141,13 @@ impl Claude {
                 return Ok(reply);
             }
             let after = retry_after(&reply);
-            let error = AiError::from_status(status, error_message(reply));
-            if !error.is_retryable() || attempt >= self.retry.max {
+            let (message, code) = error_message(reply);
+            let error = AiError::from_status(status, message, code.as_deref(), after);
+            if !error.is_retryable() || attempt >= retries {
                 return Err(error);
             }
-            let wait = after.unwrap_or(self.retry.base * 2u32.pow(attempt)).min(self.retry.max_wait);
-            sleep(wait, cancel)?;
             attempt += 1;
+            sleep(after.unwrap_or(self.backoff(attempt)).min(self.retry.max_wait), cancel)?;
         }
     }
 }
@@ -134,14 +159,21 @@ fn connection(e: ureq::Error) -> AiError {
 /// The server's `retry-after` (seconds).
 fn retry_after(reply: &Reply) -> Option<Duration> {
     let value = reply.headers().get("retry-after")?.to_str().ok()?;
-    value.trim().parse::<f64>().ok().filter(|s| s.is_finite() && *s >= 0.0).map(Duration::from_secs_f64)
+    value
+        .trim()
+        .parse::<f64>()
+        .ok()
+        .filter(|s| s.is_finite() && *s >= 0.0)
+        .and_then(|s| Duration::try_from_secs_f64(s).ok())
 }
 
-/// The API's own error message (`{"type":"error","error":{"message":…}}`).
-fn error_message(mut reply: Reply) -> Option<String> {
-    let text = reply.body_mut().read_to_string().ok()?;
-    let json: serde_json::Value = serde_json::from_str(&text).ok()?;
-    json["error"]["message"].as_str().map(str::to_owned).filter(|m| !m.is_empty())
+/// The API's own error message and code
+/// (`{"type":"error","error":{"message":…,"details":{"error_code":…}}}`).
+fn error_message(mut reply: Reply) -> (Option<String>, Option<String>) {
+    let text = reply.body_mut().read_to_string().unwrap_or_default();
+    let json: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+    let text = |v: &serde_json::Value| v.as_str().map(str::to_owned).filter(|m| !m.is_empty());
+    (text(&json["error"]["message"]), text(&json["error"]["details"]["error_code"]))
 }
 
 /// Waits `wait`, or less if cancelled.

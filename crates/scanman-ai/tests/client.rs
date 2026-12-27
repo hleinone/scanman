@@ -67,3 +67,15 @@ fn no_connection_is_its_own_error() {
     let claude = Claude::new("http://127.0.0.1:9");
     assert!(matches!(claude.test_key(KEY), Err(AiError::Connection(_))));
 }
+
+#[test]
+fn a_spend_limit_is_told_from_a_rate_limit_and_not_tried_again() {
+    let capped = serde_json::json!({"type": "error", "error": {"type": "rate_limit_error", "message": "capped",
+        "details": {"error_code": "enforced_spend_limit_reached"}}});
+    let own = "You have reached your specified API usage limits.";
+    for reply in [MockReply::json(429, capped), MockReply::error(400, own), MockReply::error(402, "billing")] {
+        let server = MockServer::start(vec![reply]);
+        assert!(matches!(quick(&server).test_key(KEY), Err(AiError::SpendLimit(Some(_)))));
+        assert_eq!(server.requests().len(), 1);
+    }
+}

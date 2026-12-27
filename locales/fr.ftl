@@ -235,6 +235,7 @@ error-ai-no-key = Ajoutez d’abord votre clé API : Réglages ({ $settings }) 
 error-ai-invalid-key = La clé API a été refusée. Vérifiez-la dans Réglages → Aide IA.
 error-ai-forbidden = La clé API n’est pas autorisée à faire cela. Vérifiez son espace de travail et ses limites dans la Claude Console.
 error-ai-rate-limited = Claude a limité la requête, trop de demandes ayant été faites. Réessayez sous peu.
+error-ai-spend-limit = La limite de dépenses de l’API Claude est atteinte ou le crédit est épuisé. Vérifiez-les dans la Claude Console.
 error-ai-overloaded = Claude est occupé. Réessayez dans un instant.
 error-ai-api = L’API Claude a renvoyé une erreur.
 error-ai-connection = L’API Claude n’a pas pu être jointe. Vérifiez la connexion à Internet.
@@ -277,6 +278,24 @@ ai-improving-start = Envoi à Claude…
 ai-improving = Claude lit… { $chars } caractères
 ai-improving-mark = Claude lit cette page
 ai-mark = Claude a lu cette page
+ai-waiting = En attente d’être lue par Claude
+ai-run-progress = Amélioration avec l’IA : { $done } pages sur { $total } terminées.
+ai-run-paused = { $why ->
+    [aiRateLimited] Claude limite l’utilisation. Le reste reprendra tout seul après une pause.
+    [aiConnection] L’API Claude est injoignable. Nouvel essai sous peu.
+   *[other] Claude est occupé. Nouvel essai sous peu.
+}
+ai-run-stop = Arrêter
+ai-run-stop-help = Arrêter la lecture des pages restantes. Les pages déjà lues gardent le texte de Claude.
+ai-run-done = { $count ->
+    [one] Claude a lu { $count } page.
+   *[other] Claude a lu { $count } pages.
+}
+ai-run-failed = { $count ->
+    [one] { $count } page n’a pas pu être lue :
+   *[other] { $count } pages n’ont pas pu être lues :
+}
+ai-run-retry = Réessayer les pages en échec
 ai-cancel = Annuler
 ai-cancel-help = Arrêter la lecture de cette page par Claude. Le texte de la page reste tel quel.
 ai-improve-title = Vous avez modifié le texte de la page { $number }. Le remplacer par le texte de Claude ?

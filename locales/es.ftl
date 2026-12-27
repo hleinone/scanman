@@ -234,6 +234,7 @@ error-ai-no-key = Añade primero tu clave de API: Ajustes ({ $settings }) → Ay
 error-ai-invalid-key = Se ha rechazado la clave de API. Revísala en Ajustes → Ayuda de IA.
 error-ai-forbidden = La clave de API no tiene permiso para hacer esto. Revisa su espacio de trabajo y sus límites en la Claude Console.
 error-ai-rate-limited = Claude ha limitado la solicitud por exceso de peticiones. Inténtalo de nuevo en breve.
+error-ai-spend-limit = Has alcanzado el límite de gasto de la API de Claude o se ha agotado el saldo. Revísalos en la Claude Console.
 error-ai-overloaded = Claude está ocupado. Inténtalo de nuevo dentro de un momento.
 error-ai-api = La API de Claude ha devuelto un error.
 error-ai-connection = No se ha podido contactar con la API de Claude. Comprueba la conexión a internet.
@@ -276,6 +277,24 @@ ai-improving-start = Enviando a Claude…
 ai-improving = Claude está leyendo… { $chars } caracteres
 ai-improving-mark = Claude está leyendo esta página
 ai-mark = Claude ha leído esta página
+ai-waiting = Esperando su turno para que Claude la lea
+ai-run-progress = Mejorando con IA: { $done } de { $total } páginas listas.
+ai-run-paused = { $why ->
+    [aiRateLimited] Claude está limitando el uso. El resto seguirá solo tras una pausa.
+    [aiConnection] No se puede contactar con la API de Claude. Se volverá a intentar en breve.
+   *[other] Claude está ocupado. Se volverá a intentar en breve.
+}
+ai-run-stop = Detener
+ai-run-stop-help = Dejar de leer las páginas que quedan. Las ya leídas conservan el texto de Claude.
+ai-run-done = { $count ->
+    [one] Claude ha leído una página.
+   *[other] Claude ha leído { $count } páginas.
+}
+ai-run-failed = { $count ->
+    [one] No se ha podido leer una página:
+   *[other] No se han podido leer { $count } páginas:
+}
+ai-run-retry = Reintentar las fallidas
 ai-cancel = Cancelar
 ai-cancel-help = Detener la lectura de esta página por Claude. El texto de la página se queda como está.
 ai-improve-title = Has cambiado el texto de la página { $number }. ¿Sustituirlo por el texto de Claude?

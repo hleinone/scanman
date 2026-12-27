@@ -234,6 +234,7 @@ error-ai-no-key = Fügen Sie zuerst Ihren API-Schlüssel hinzu: Einstellungen ({
 error-ai-invalid-key = Der API-Schlüssel wurde abgelehnt. Prüfen Sie ihn unter Einstellungen → KI-Hilfe.
 error-ai-forbidden = Der API-Schlüssel darf das nicht. Prüfen Sie seinen Workspace und seine Limits in der Claude Console.
 error-ai-rate-limited = Claude hat die Anfrage wegen zu vieler Anfragen begrenzt. Versuchen Sie es gleich noch einmal.
+error-ai-spend-limit = Das Ausgabenlimit der Claude-API ist erreicht oder das Guthaben aufgebraucht. Prüfen Sie beides in der Claude Console.
 error-ai-overloaded = Claude ist ausgelastet. Versuchen Sie es gleich noch einmal.
 error-ai-api = Die Claude-API hat einen Fehler gemeldet.
 error-ai-connection = Die Claude-API war nicht erreichbar. Prüfen Sie die Internetverbindung.
@@ -276,6 +277,24 @@ ai-improving-start = Wird an Claude gesendet …
 ai-improving = Claude liest … { $chars } Zeichen
 ai-improving-mark = Claude liest diese Seite
 ai-mark = Claude hat diese Seite gelesen
+ai-waiting = Wartet darauf, von Claude gelesen zu werden
+ai-run-progress = Mit KI verbessern: { $done } von { $total } Seiten fertig.
+ai-run-paused = { $why ->
+    [aiRateLimited] Claude begrenzt die Nutzung. Der Rest geht nach einer Pause von selbst weiter.
+    [aiConnection] Die Claude-API ist nicht erreichbar. Gleich wird es erneut versucht.
+   *[other] Claude ist ausgelastet. Gleich wird es erneut versucht.
+}
+ai-run-stop = Stoppen
+ai-run-stop-help = Das Lesen der übrigen Seiten stoppen. Bereits gelesene Seiten behalten den Text von Claude.
+ai-run-done = { $count ->
+    [one] Claude hat eine Seite gelesen.
+   *[other] Claude hat { $count } Seiten gelesen.
+}
+ai-run-failed = { $count ->
+    [one] Eine Seite konnte nicht gelesen werden:
+   *[other] { $count } Seiten konnten nicht gelesen werden:
+}
+ai-run-retry = Fehlgeschlagene erneut versuchen
 ai-cancel = Abbrechen
 ai-cancel-help = Claude beim Lesen dieser Seite anhalten. Der Text der Seite bleibt, wie er ist.
 ai-improve-title = Sie haben den Text von Seite { $number } geändert. Durch den Text von Claude ersetzen?

@@ -234,6 +234,7 @@ error-ai-no-key = Lisää ensin API-avaimesi: Asetukset ({ $settings }) → Teko
 error-ai-invalid-key = API-avain hylättiin. Tarkista se kohdassa Asetukset → Tekoälyapu.
 error-ai-forbidden = API-avaimella ei voi tehdä tätä. Tarkista sen työtila ja rajat Claude Consolessa.
 error-ai-rate-limited = Claude rajoitti pyyntöjen määrää. Yritä pian uudelleen.
+error-ai-spend-limit = Claude-rajapinnan kuluraja on täynnä tai saldo käytetty. Tarkista ne Claude Consolessa.
 error-ai-overloaded = Claude on ruuhkautunut. Yritä hetken kuluttua uudelleen.
 error-ai-api = Claude-rajapinta palautti virheen.
 error-ai-connection = Claude-rajapintaan ei saatu yhteyttä. Tarkista internetyhteys.
@@ -276,6 +277,24 @@ ai-improving-start = Lähetetään Claudelle…
 ai-improving = Claude lukee… { $chars } merkkiä
 ai-improving-mark = Claude lukee tätä sivua
 ai-mark = Claude on lukenut tämän sivun
+ai-waiting = Odottaa vuoroaan Clauden luettavaksi
+ai-run-progress = Parannetaan tekoälyllä: { $done }/{ $total } sivua valmiina.
+ai-run-paused = { $why ->
+    [aiRateLimited] Claude rajoittaa käyttöä. Loput jatkuvat itsestään tauon jälkeen.
+    [aiConnection] Claude-rajapintaan ei saada yhteyttä. Yritetään pian uudelleen.
+   *[other] Claude on ruuhkautunut. Yritetään pian uudelleen.
+}
+ai-run-stop = Lopeta
+ai-run-stop-help = Lopeta jäljellä olevien sivujen lukeminen. Jo luetuilla sivuilla säilyy Clauden teksti.
+ai-run-done = { $count ->
+    [one] Claude luki yhden sivun.
+   *[other] Claude luki { $count } sivua.
+}
+ai-run-failed = { $count ->
+    [one] Yhtä sivua ei voitu lukea:
+   *[other] { $count } sivua ei voitu lukea:
+}
+ai-run-retry = Yritä epäonnistuneita uudelleen
 ai-cancel = Keskeytä
 ai-cancel-help = Keskeytä Clauden lukeminen. Sivun teksti pysyy ennallaan.
 ai-improve-title = Olet muuttanut sivun { $number } tekstiä. Korvataanko se Clauden tekstillä?

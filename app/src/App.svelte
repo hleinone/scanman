@@ -31,6 +31,7 @@
   import TextEditor from "./lib/TextEditor.svelte";
   import GapFiller from "./lib/GapFiller.svelte";
   import Preview from "./lib/Preview.svelte";
+  import AiRun from "./lib/AiRun.svelte";
   import DetailsSheet from "./lib/DetailsSheet.svelte";
   import ExportDialog from "./lib/ExportDialog.svelte";
   import { follow, readingLine, scrolledTo } from "./lib/scrollSync";
@@ -927,7 +928,7 @@
           if (current) for (const p of d.pages) await api.readPage(current.id, p.id);
           break;
         case "improve":
-          if (current) for (const p of d.pages) await api.improveWithAi(current.id, p.id);
+          if (current) await api.improveWithAi(current.id, d.pages.map((p) => p.id));
           break;
       }
     });
@@ -941,7 +942,7 @@
     const typed = pages.filter((p) => p.typed);
     if (typed.length) { dialog = { kind: "improve", pages, typed }; return; }
     const set = current.id;
-    void run(async () => { for (const p of pages) await api.improveWithAi(set, p.id); });
+    void run(() => api.improveWithAi(set, pages.map((p) => p.id)));
   }
 
   /** The words marked [?] in each page's text, as the document has them. */
@@ -1032,9 +1033,9 @@
 
 <!-- Read Again and Improve with AI, or Claude's progress and Cancel in their place. -->
 {#snippet readingButtons(detail: PageDetail, row: PageRow)}
-  {#if detail.improving !== null}
+  {#if detail.improving !== null || detail.aiWaiting}
     <span class="ai-progress"><span class="ai-spark"><Icon name="scanTextAi" /></span>
-      {detail.improving ? t("ai-improving", { chars: detail.improving }) : t("ai-improving-start")}</span>
+      {detail.improving === null ? t("ai-waiting") : detail.improving ? t("ai-improving", { chars: detail.improving }) : t("ai-improving-start")}</span>
     <button title={tip(t("ai-cancel"), undefined, t("ai-cancel-help"))} onclick={() => run(() => api.cancelAi(detail.set, detail.id))}>{t("ai-cancel")}</button>
   {:else}
     <div class="group" role="group" aria-label={t("text-reading")}>
@@ -1135,6 +1136,12 @@
           <button class="icon-button" aria-label={t("close")} onclick={() => (errors = errors.filter((x) => x.id !== error.id))}><Icon name="x" /></button>
         </div>
       {/each}
+
+      {#if current.ai && (current.ai.total > 1 || current.ai.failed.length)}
+        <AiRun run={current.ai} onstop={() => run(() => api.stopAiRun(current!.id))} onclose={() => run(() => api.closeAiRun(current!.id))}
+          onpage={(id) => { selected = id; extra = []; }}
+          onretry={(ids) => improve(current!.pages.filter((p) => ids.includes(p.id) && p.status.kind !== "imageMissing"))} />
+      {/if}
 
       {#if detail && selectedRow}
         <div class="page" class:splitting bind:this={pageView}

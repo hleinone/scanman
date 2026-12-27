@@ -147,6 +147,7 @@
         <StatusIcon status={page.status} />
         <span>{t("page-number", { number: page.number })}</span>
         {#if page.improving}<span class="ai-mark busy" title={t("ai-improving-mark")}><Icon name="scanTextAi" /></span>
+        {:else if page.aiWaiting}<span class="ai-mark waiting" role="img" title={t("ai-waiting")} aria-label={t("ai-waiting")}><Icon name="scanTextAi" /></span>
         {:else if page.improved}<span class="ai-mark" role="img" title={t("ai-mark")} aria-label={t("ai-mark")}><Icon name="sparkle" /></span>{/if}
       </div>
     </div>
@@ -170,6 +171,7 @@
   .selected :global(.icon.reading) { color: white; }
   .ai-mark { display: inline-flex; font-size: 13px; color: var(--ai-text); }
   .selected .ai-mark { color: white; }
+  .ai-mark.waiting { opacity: 0.45; }
   .ai-mark.busy { animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.3; } }
   .drop { height: 3px; margin: -3px 4px 1px; background: var(--accent); border-radius: 2px; }

@@ -82,6 +82,8 @@ pub enum ErrorCode {
     /// The key may not do this (403).
     AiForbidden,
     AiRateLimited,
+    /// The API's spend limit is reached or its credit used up.
+    AiSpendLimit,
     AiOverloaded,
     /// Another HTTP error from the API; the detail has the status and message.
     AiApi,
@@ -134,7 +136,8 @@ impl From<scanman_ai::AiError> for AppError {
             E::NoKey => Self::new(ErrorCode::AiNoKey, ""),
             E::InvalidKey(m) => Self::new(ErrorCode::AiInvalidKey, message(m)),
             E::Forbidden(m) => Self::new(ErrorCode::AiForbidden, message(m)),
-            E::RateLimited(m) => Self::new(ErrorCode::AiRateLimited, message(m)),
+            E::RateLimited { message: m, .. } => Self::new(ErrorCode::AiRateLimited, message(m)),
+            E::SpendLimit(m) => Self::new(ErrorCode::AiSpendLimit, message(m)),
             E::Overloaded(m) => Self::new(ErrorCode::AiOverloaded, message(m)),
             E::Api { .. } => Self::new(ErrorCode::AiApi, &e),
             E::Connection(m) => Self::new(ErrorCode::AiConnection, m),

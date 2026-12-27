@@ -396,11 +396,23 @@ async fn test_ai_key(app: State<'_, App>, draft: Option<String>) -> AppResult<()
         .unwrap_or_else(|e| Err(scanman_app::AppError::new(scanman_app::ErrorCode::AiConnection, e)))
 }
 
+#[tauri::command]
+async fn stop_ai_run(app: State<'_, App>, set: String) -> AppResult<()> {
+    app.stop_ai_run(&set);
+    Ok(())
+}
+
+#[tauri::command]
+async fn close_ai_run(app: State<'_, App>, set: String) -> AppResult<()> {
+    app.close_ai_run(&set);
+    Ok(())
+}
+
 /// Reading the key may wait for the system's permission: on a blocking thread.
 #[tauri::command]
-async fn improve_with_ai(app: State<'_, App>, set: String, page: Uuid) -> AppResult<()> {
+async fn improve_with_ai(app: State<'_, App>, set: String, pages: Vec<Uuid>) -> AppResult<()> {
     let app = app.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || app.improve_with_ai(&set, page))
+    tauri::async_runtime::spawn_blocking(move || app.improve_with_ai(&set, &pages))
         .await
         .unwrap_or_else(|e| Err(scanman_app::AppError::new(scanman_app::ErrorCode::AiConnection, e)))
 }
@@ -860,6 +872,8 @@ fn main() {
             remove_ai_key,
             test_ai_key,
             improve_with_ai,
+            stop_ai_run,
+            close_ai_run,
             split,
             set_split,
             cancel_ai,

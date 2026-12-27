@@ -195,7 +195,8 @@ fn extract(text: &str) -> String {
 
 impl Claude {
     /// Sends the page (`jpeg`) to Claude with the OCR `draft` and reads the streamed reply;
-    /// `progress` gets the characters received so far.
+    /// `progress` gets the characters received so far. Tried once: the caller knows of the
+    /// other pages being read, and waits for them all.
     pub fn transcribe(
         &self,
         key: &str,
@@ -206,7 +207,7 @@ impl Claude {
         progress: impl FnMut(usize),
     ) -> Result<Transcription, AiError> {
         let body = request_body(jpeg, draft, language);
-        let reply = self.post_messages(key, &body, cancel)?;
+        let reply = self.post_messages_once(key, &body, cancel)?;
         let streamed = stream::read(reply.into_body().into_reader(), cancel, progress)?.checked()?;
         let text = streamed.text();
         if structured(&text).is_none()

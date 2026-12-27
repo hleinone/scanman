@@ -631,7 +631,7 @@ fn improving_with_ai_puts_claudes_text_in_place_and_undo_brings_the_old_back() {
     let page = h.scan(&set);
     h.wait("the page to be read", || h.statuses(&set) == [PageStatus::Ok]);
     assert!(h.api.requests().is_empty(), "nothing is sent unasked");
-    assert_eq!(h.app.improve_with_ai(&set, page).unwrap_err().code, ErrorCode::AiNoKey);
+    assert_eq!(h.app.improve_with_ai(&set, &[page]).unwrap_err().code, ErrorCode::AiNoKey);
     let read = h.app.page(&set, page).unwrap().text;
 
     h.app.save_ai_key("sk-ant-made-up").unwrap();
@@ -640,7 +640,7 @@ fn improving_with_ai_puts_claudes_text_in_place_and_undo_brings_the_old_back() {
         serde_json::json!([{"number": 1, "description": "Leima", "x": 0.6, "y": 0.8, "width": 0.3, "height": 0.1}]),
     ));
     h.events();
-    h.app.improve_with_ai(&set, page).unwrap();
+    h.app.improve_with_ai(&set, &[page]).unwrap();
     h.wait("Claude's text", || h.app.page(&set, page).unwrap().improving.is_none());
     let detail = h.app.page(&set, page).unwrap();
     assert!(
@@ -677,7 +677,7 @@ fn improving_with_ai_puts_claudes_text_in_place_and_undo_brings_the_old_back() {
         ("message_stop", serde_json::json!({"type": "message_stop"})),
     ]));
     h.events();
-    h.app.improve_with_ai(&set, page).unwrap();
+    h.app.improve_with_ai(&set, &[page]).unwrap();
     h.wait("the refusal", || {
         h.events().iter().any(|e| matches!(e, Event::Error(e) if e.code == ErrorCode::AiRefused && e.page == Some(1)))
     });
@@ -698,10 +698,10 @@ fn an_improved_page_is_marked_and_not_warned_of_as_hard_to_read() {
     // One succeeds, one fails: only the first is marked, and only its warning goes.
     h.app.save_ai_key("sk-ant-made-up").unwrap();
     h.api.push(ai_reply("Hyvä ystävä,", serde_json::json!([])));
-    h.app.improve_with_ai(&set, page).unwrap();
+    h.app.improve_with_ai(&set, &[page]).unwrap();
     h.wait("Claude's text", || improved()[0]);
     h.api.push(MockReply::error(400, "no"));
-    h.app.improve_with_ai(&set, other).unwrap();
+    h.app.improve_with_ai(&set, &[other]).unwrap();
     h.wait("the failure", || h.app.page(&set, other).unwrap().improving.is_none());
     assert_eq!(improved(), [true, false]);
     assert_eq!(h.statuses(&set), [PageStatus::Ok, PageStatus::Warning]);
@@ -729,6 +729,127 @@ fn an_improved_page_is_marked_and_not_warned_of_as_hard_to_read() {
     h.app.read_page(&set, page).unwrap();
     assert!(!improved()[0]);
     h.wait("the page to be read again", || h.statuses(&set)[0] == PageStatus::Warning);
+}
+
+/// A set of `n` pages read, and a key saved.
+fn pages_to_improve(h: &Harness, n: usize) -> (String, Vec<Uuid>) {
+    let set = h.set("Kirjeet");
+    let pages: Vec<Uuid> = (0..n).map(|_| h.scan(&set)).collect();
+    h.wait("the pages to be read", || h.statuses(&set).iter().all(|s| *s == PageStatus::Ok));
+    h.app.save_ai_key("sk-ant-made-up").unwrap();
+    (set, pages)
+}
+
+#[test]
+fn a_limited_run_waits_and_reads_every_page() {
+    let h = Harness::new();
+    let (set, pages) = pages_to_improve(&h, 7);
+    // The first ones sent are limited; each is sent again after the pause.
+    for _ in 0..4 {
+        h.api.push(MockReply::error(429, "slow down").header("retry-after", "0.2"));
+    }
+    for _ in 0..7 {
+        h.api.push(ai_reply("Hyvä ystävä,", serde_json::json!([])));
+    }
+    h.events();
+    h.app.improve_with_ai(&set, &pages).unwrap();
+    let view = h.app.set_view(&set).unwrap();
+    assert_eq!(view.pages.iter().filter(|p| p.ai_waiting).count(), 3, "four at a time");
+    let run = || h.app.set_view(&set).unwrap().ai.unwrap();
+    h.wait("the pause", || run().paused == Some(ErrorCode::AiRateLimited));
+    h.wait("the run", || run().left == 0);
+    let run = run();
+    assert_eq!((run.total, run.done, run.failed.len(), run.paused), (7, 7, 0, None));
+    assert!(h.app.set_view(&set).unwrap().pages.iter().all(|p| p.improved));
+    assert_eq!(h.api.requests().len(), 11);
+    assert!(!h.events().iter().any(|e| matches!(e, Event::Error(_))), "nothing to tell");
+    h.app.close_ai_run(&set);
+    assert!(h.app.set_view(&set).unwrap().ai.is_none());
+}
+
+#[test]
+fn failed_pages_are_listed_until_they_are_tried_again() {
+    let h = Harness::new();
+    let (set, pages) = pages_to_improve(&h, 3);
+    for _ in 0..3 {
+        h.api.push(MockReply::error(400, "no"));
+    }
+    h.app.improve_with_ai(&set, &pages).unwrap();
+    let run = || h.app.set_view(&set).unwrap().ai.unwrap();
+    h.wait("the run", || run().left == 0);
+    assert_eq!(run().failed.iter().map(|f| f.error.page).collect::<Vec<_>>(), [Some(1), Some(2), Some(3)]);
+    assert!(h.app.set_view(&set).unwrap().pages.iter().all(|p| !p.improved));
+
+    // Two tried again: the third is still listed.
+    h.api.push(ai_reply("Hyvä ystävä,", serde_json::json!([])));
+    h.api.push(ai_reply("Hyvä ystävä,", serde_json::json!([])));
+    h.app.improve_with_ai(&set, &pages[..2]).unwrap();
+    h.wait("the retry", || run().left == 0);
+    assert_eq!((run().total, run().done), (2, 2));
+    assert_eq!(run().failed.iter().map(|f| f.page).collect::<Vec<_>>(), [pages[2]]);
+}
+
+#[test]
+fn a_spend_limit_ends_the_run_without_sending_the_rest() {
+    let h = Harness::new();
+    let (set, pages) = pages_to_improve(&h, 7);
+    for _ in 0..7 {
+        h.api.push(MockReply::error(402, "billing"));
+    }
+    h.app.improve_with_ai(&set, &pages).unwrap();
+    let run = || h.app.set_view(&set).unwrap().ai.unwrap();
+    h.wait("the run", || run().left == 0);
+    assert_eq!(run().failed.len(), 7);
+    assert!(run().failed.iter().all(|f| f.error.code == ErrorCode::AiSpendLimit));
+    assert!(h.api.requests().len() <= 4, "those waiting aren't sent");
+}
+
+#[test]
+fn a_run_that_gets_nowhere_gives_up() {
+    let h = Harness::new();
+    let (set, pages) = pages_to_improve(&h, 6);
+    for _ in 0..60 {
+        h.api.push(MockReply::error(529, "busy"));
+    }
+    h.app.improve_with_ai(&set, &pages).unwrap();
+    let run = || h.app.set_view(&set).unwrap().ai.unwrap();
+    h.wait("the run", || run().left == 0);
+    assert_eq!((run().done, run().failed.len()), (0, 6));
+    assert!(run().failed.iter().all(|f| f.error.code == ErrorCode::AiOverloaded));
+}
+
+#[test]
+fn a_run_is_stopped_and_text_typed_while_waiting_stays() {
+    let h = Harness::new();
+    let (set, pages) = pages_to_improve(&h, 6);
+    for _ in 0..4 {
+        h.api.push(MockReply::error(429, "slow down").header("retry-after", "0.3"));
+    }
+    for _ in 0..5 {
+        h.api.push(ai_reply("Hyvä ystävä,", serde_json::json!([])));
+    }
+    h.app.improve_with_ai(&set, &pages).unwrap();
+    let run = || h.app.set_view(&set).unwrap().ai;
+    h.wait("the pause", || run().unwrap().paused.is_some());
+    h.app.edit_page_text(&set, pages[5], "Oma teksti".into()).unwrap();
+    h.wait("the run", || run().unwrap().left == 0);
+    assert_eq!(h.app.page(&set, pages[5]).unwrap().text, "Oma teksti");
+    let failed = run().unwrap().failed;
+    assert_eq!((failed.len(), failed[0].page, failed[0].error.code), (1, pages[5], ErrorCode::AiPageChanged));
+
+    // Stopped in a pause: nothing more is sent, and nothing is told.
+    h.app.close_ai_run(&set);
+    for _ in 0..2 {
+        h.api.push(MockReply::error(429, "slow down").header("retry-after", "0.3"));
+    }
+    h.app.improve_with_ai(&set, &pages[..2]).unwrap();
+    h.wait("the pause", || run().unwrap().paused.is_some());
+    h.wait("both to wait", || h.app.set_view(&set).unwrap().pages.iter().filter(|p| p.ai_waiting).count() == 2);
+    let sent = h.api.requests().len();
+    h.app.stop_ai_run(&set);
+    assert!(run().is_none());
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(h.api.requests().len(), sent);
 }
 
 #[test]

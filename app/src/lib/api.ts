@@ -41,6 +41,8 @@ export interface PageRow {
   improved: boolean;
   /** Claude is reading it (Improve with AI). */
   improving: boolean;
+  /** It waits for its turn to be read by Claude. */
+  aiWaiting: boolean;
   /** The paragraph before it continues onto it (guessed or set). */
   continues: boolean;
 }
@@ -64,6 +66,20 @@ export interface SetView {
   /** What Edit > Undo would take back, and Redo do again. */
   undo: AreaAction | BreakAction | TextAction | null;
   redo: AreaAction | BreakAction | TextAction | null;
+  /** Improve with AI of its pages: under way, or finished with something to tell. */
+  ai: AiRunView | null;
+}
+
+/** Improve with AI of a set's pages, a few at a time. */
+export interface AiRunView {
+  total: number;
+  /** Pages waiting or being read; 0: the run is finished. */
+  left: number;
+  done: number;
+  /** Pages Claude couldn't read (`error.page` is the number). */
+  failed: { page: string; error: AppError }[];
+  /** Nothing is sent for a while, and why. */
+  paused: ErrorCode | null;
 }
 
 /** The document: the pages' texts in order, each after its page marker line (marker line N
@@ -118,6 +134,8 @@ export interface PageDetail {
   typed: boolean;
   /** While Claude reads the page: characters written so far. */
   improving: number | null;
+  /** It waits for its turn to be read by Claude. */
+  aiWaiting: boolean;
   detectedLanguage: string | null;
   /** Its image areas, on the page (shares of its width and height, origin top-left). */
   areas: Area[];
@@ -195,7 +213,7 @@ export type ErrorCode =
   | "library" | "noSet" | "noPage" | "setExists" | "save" | "scannerBusy" | "noScanner"
   | "scannerDisconnected" | "scannerNoAnswer" | "scanFailed" | "readFailed" | "unsupportedLanguage"
   | "unsupportedScript" | "noDetectionModels" | "noDetectionLanguages" | "downloadFailed" | "imageFailed"
-  | "aiNoKey" | "aiInvalidKey" | "aiForbidden" | "aiRateLimited" | "aiOverloaded" | "aiApi" | "aiConnection"
+  | "aiNoKey" | "aiInvalidKey" | "aiForbidden" | "aiRateLimited" | "aiSpendLimit" | "aiOverloaded" | "aiApi" | "aiConnection"
   | "aiPageChanged" | "aiRefused" | "aiTooLong" | "aiBadResponse" | "aiCancelled" | "aiKeyring" | "noArea"
   | "spelling" | "exportFailed" | "importUnsupported";
 
@@ -302,7 +320,11 @@ export const api = {
   saveAiKey: (key: string) => invoke<void>("save_ai_key", { key }),
   removeAiKey: () => invoke<void>("remove_ai_key"),
   testAiKey: (draft: string | null) => invoke<void>("test_ai_key", { draft }),
-  improveWithAi: (set: SetId, page: string) => invoke<void>("improve_with_ai", { set, page }),
+  improveWithAi: (set: SetId, pages: string[]) => invoke<void>("improve_with_ai", { set, pages }),
+  /** Stops the set's run; pages read already keep Claude's text. */
+  stopAiRun: (set: SetId) => invoke<void>("stop_ai_run", { set }),
+  /** Closes a finished run's summary. */
+  closeAiRun: (set: SetId) => invoke<void>("close_ai_run", { set }),
   locateGap: (set: SetId, page: string, text: string, line: number, column: number) =>
     invoke<GapLocation>("locate_gap", { set, page, text, line, column }),
   cancelAi: (set: SetId, page: string) => invoke<void>("cancel_ai", { set, page }),

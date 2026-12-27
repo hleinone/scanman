@@ -7,6 +7,8 @@ use uuid::Uuid;
 use scanman_core::geometry::{PageRect, Point, Rect};
 use scanman_core::model::{Edge, IssueKind, Severity};
 
+use crate::events::{AppError, ErrorCode};
+
 /// A set is known by its lasting id (a UUID), which stays when it's renamed.
 pub type SetId = String;
 
@@ -55,6 +57,8 @@ pub struct PageRow {
     pub improved: bool,
     /// Claude is reading the page.
     pub improving: bool,
+    /// It waits for its turn to be read by Claude.
+    pub ai_waiting: bool,
     /// The paragraph before it continues onto it (guessed or set).
     pub continues: bool,
 }
@@ -70,6 +74,31 @@ pub struct SetView {
     pub undo: Option<Undoable>,
     /// What Edit > Redo would do again.
     pub redo: Option<Undoable>,
+    /// Improve with AI of its pages: under way, or finished with something to tell.
+    pub ai: Option<AiRunView>,
+}
+
+/// Improve with AI of a set's pages, a few at a time.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiRunView {
+    /// Pages asked for since the run began.
+    pub total: usize,
+    /// Of them, those waiting or being read; 0: the run is finished.
+    pub left: usize,
+    /// Pages Claude's text was put in.
+    pub done: usize,
+    pub failed: Vec<AiFailure>,
+    /// Nothing is sent for a while, and why (`AiRateLimited`, `AiOverloaded`, `AiConnection`).
+    pub paused: Option<ErrorCode>,
+}
+
+/// A page Claude couldn't read; `error.page` is its number.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiFailure {
+    pub page: Uuid,
+    pub error: AppError,
 }
 
 /// A change the application made that can be undone (and redone).
@@ -224,6 +253,8 @@ pub struct PageDetail {
     pub typed: bool,
     /// While Claude is reading the page: the characters it has written so far.
     pub improving: Option<usize>,
+    /// It waits for its turn to be read by Claude.
+    pub ai_waiting: bool,
     pub detected_language: Option<String>,
     /// Its image areas (on the page's straightened inside, shares of its width and height).
     pub areas: Vec<AreaView>,

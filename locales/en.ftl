@@ -234,6 +234,7 @@ error-ai-no-key = Add your API key first: Settings ({ $settings }) → AI assist
 error-ai-invalid-key = The API key was rejected. Check it in Settings → AI assist.
 error-ai-forbidden = The API key isn't allowed to do this. Check its workspace and limits in the Claude Console.
 error-ai-rate-limited = Claude rate limited the request. Try again shortly.
+error-ai-spend-limit = Your Claude API spend limit is reached or your credit is used up. Check them in the Claude Console.
 error-ai-overloaded = Claude is busy. Try again in a moment.
 error-ai-api = The Claude API returned an error.
 error-ai-connection = The Claude API couldn't be reached. Check the internet connection.
@@ -276,6 +277,24 @@ ai-improving-start = Sending to Claude…
 ai-improving = Claude is reading… { $chars } characters
 ai-improving-mark = Claude is reading this page
 ai-mark = Claude has read this page
+ai-waiting = Waiting for its turn to be read by Claude
+ai-run-progress = Improving with AI: { $done } of { $total } pages done.
+ai-run-paused = { $why ->
+    [aiRateLimited] Claude is limiting usage. The rest go on by themselves after a pause.
+    [aiConnection] The Claude API can't be reached. Trying again shortly.
+   *[other] Claude is busy. Trying again shortly.
+}
+ai-run-stop = Stop
+ai-run-stop-help = Stop reading the pages left. Pages already read keep Claude's text.
+ai-run-done = { $count ->
+    [one] Claude read one page.
+   *[other] Claude read { $count } pages.
+}
+ai-run-failed = { $count ->
+    [one] One page couldn't be read:
+   *[other] { $count } pages couldn't be read:
+}
+ai-run-retry = Retry Failed Pages
 ai-cancel = Cancel
 ai-cancel-help = Stop Claude reading this page. The page's text stays as it is.
 ai-improve-title = You've changed page { $number }'s text. Replace it with Claude's text?

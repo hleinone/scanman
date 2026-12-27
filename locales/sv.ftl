@@ -234,6 +234,7 @@ error-ai-no-key = Lägg först till din API-nyckel: Inställningar ({ $settings 
 error-ai-invalid-key = API-nyckeln avvisades. Kontrollera den under Inställningar → AI-hjälp.
 error-ai-forbidden = API-nyckeln får inte göra det här. Kontrollera dess arbetsyta och gränser i Claude Console.
 error-ai-rate-limited = Claude begränsade förfrågan på grund av för många förfrågningar. Försök igen om en stund.
+error-ai-spend-limit = Utgiftsgränsen för Claude-API:et är nådd eller så är krediten slut. Kontrollera dem i Claude Console.
 error-ai-overloaded = Claude är upptagen. Försök igen om ett ögonblick.
 error-ai-api = Claude-API:et returnerade ett fel.
 error-ai-connection = Det gick inte att nå Claude-API:et. Kontrollera internetanslutningen.
@@ -276,6 +277,24 @@ ai-improving-start = Skickar till Claude…
 ai-improving = Claude läser… { $chars } tecken
 ai-improving-mark = Claude läser den här sidan
 ai-mark = Claude har läst den här sidan
+ai-waiting = Väntar på sin tur att läsas av Claude
+ai-run-progress = Förbättrar med AI: { $done } av { $total } sidor klara.
+ai-run-paused = { $why ->
+    [aiRateLimited] Claude begränsar användningen. Resten fortsätter av sig själv efter en paus.
+    [aiConnection] Det går inte att nå Claude-API:et. Försöker snart igen.
+   *[other] Claude är upptagen. Försöker snart igen.
+}
+ai-run-stop = Stoppa
+ai-run-stop-help = Sluta läsa sidorna som är kvar. Sidor som redan har lästs behåller Claudes text.
+ai-run-done = { $count ->
+    [one] Claude läste en sida.
+   *[other] Claude läste { $count } sidor.
+}
+ai-run-failed = { $count ->
+    [one] En sida kunde inte läsas:
+   *[other] { $count } sidor kunde inte läsas:
+}
+ai-run-retry = Försök igen med misslyckade
 ai-cancel = Avbryt
 ai-cancel-help = Stoppa Claudes läsning av den här sidan. Sidans text förblir som den är.
 ai-improve-title = Du har ändrat texten på sida { $number }. Ersätta den med Claudes text?

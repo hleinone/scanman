@@ -1,6 +1,8 @@
 //! Why a request to the Claude API (or the keyring) failed. The UI words each kind in its
 //! language; the message from the API, if any, goes along as detail. Never carries the key.
 
+use std::time::Duration;
+
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum AiError {
     /// No API key is saved.
@@ -12,10 +14,13 @@ pub enum AiError {
     /// 403: the key may not do this (for example, no access to the model).
     #[error("the API key isn't allowed to do this: {}", detail(.0))]
     Forbidden(Option<String>),
-    /// 429, after the retries.
-    #[error("rate limited: {}", detail(.0))]
-    RateLimited(Option<String>),
-    /// 529 or another server error, after the retries.
+    /// 429: too much at once. `retry_after`: how long the server says to wait.
+    #[error("rate limited: {}", detail(.message))]
+    RateLimited { message: Option<String>, retry_after: Option<Duration> },
+    /// The month's spend limit is reached or the credit is used up: trying again doesn't help.
+    #[error("the spend limit is reached: {}", detail(.0))]
+    SpendLimit(Option<String>),
+    /// 529 or another server error.
     #[error("the API is overloaded: {}", detail(.0))]
     Overloaded(Option<String>),
     /// Any other HTTP error.
@@ -49,12 +54,24 @@ fn detail(message: &Option<String>) -> &str {
 }
 
 impl AiError {
-    /// From an HTTP status and the API's error message.
-    pub fn from_status(status: u16, message: Option<String>) -> Self {
+    /// From an HTTP status, the API's error message and code, and its `retry-after`.
+    pub fn from_status(
+        status: u16,
+        message: Option<String>,
+        code: Option<&str>,
+        retry_after: Option<Duration>,
+    ) -> Self {
+        // A limit set in the Console and used-up credit come as a plain 400, told only by
+        // the message.
+        let spent =
+            |m: &String| m.starts_with("You have reached your specified") || m.contains("credit balance is too low");
         match status {
+            402 => Self::SpendLimit(message),
+            429 if code == Some("enforced_spend_limit_reached") => Self::SpendLimit(message),
+            400 if message.as_ref().is_some_and(spent) => Self::SpendLimit(message),
             401 => Self::InvalidKey(message),
             403 => Self::Forbidden(message),
-            429 => Self::RateLimited(message),
+            429 => Self::RateLimited { message, retry_after },
             500..=599 => Self::Overloaded(message),
             _ => Self::Api { status, message },
         }
@@ -62,6 +79,11 @@ impl AiError {
 
     /// Worth trying again after a pause.
     pub fn is_retryable(&self) -> bool {
-        matches!(self, Self::RateLimited(_) | Self::Overloaded(_))
+        matches!(self, Self::RateLimited { .. } | Self::Overloaded(_))
+    }
+
+    /// Every other page would fail the same way, until the user does something about it.
+    pub fn stops_all(&self) -> bool {
+        matches!(self, Self::NoKey | Self::InvalidKey(_) | Self::Forbidden(_) | Self::SpendLimit(_) | Self::Keyring(_))
     }
 }

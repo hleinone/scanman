@@ -136,11 +136,13 @@ fn an_error_in_the_stream_and_a_busy_api_are_told() {
     ])]);
     assert_eq!(transcribe(&server), Err(AiError::Overloaded(Some("Overloaded".into()))));
 
-    let server = MockServer::start(vec![
-        MockReply::error(529, "Overloaded"),
-        stream(&[Some(&reply("Hei", json!([])))], json!({"stop_reason": "end_turn"})),
-    ]);
-    assert_eq!(transcribe(&server).unwrap().text, "Hei", "retried before the stream starts");
+    let server = MockServer::start(vec![MockReply::error(429, "slow down").header("retry-after", "7")]);
+    let limited = AiError::RateLimited {
+        message: Some("slow down".into()),
+        retry_after: Some(std::time::Duration::from_secs(7)),
+    };
+    assert_eq!(transcribe(&server), Err(limited), "tried once: the caller waits");
+    assert_eq!(server.requests().len(), 1);
 }
 
 #[test]
