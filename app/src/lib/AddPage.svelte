@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
   // Add Page, an icon at the start of the pages panel's toolbar: its menu scans a page (with
-  // the scanner's state, or why it can't) or imports images, and has the scan settings
+  // the scanner's state, or why it can't) or imports files, and has the scan settings
   // (resolution, colour; the scanner only when there are two or more to choose from). While
   // the scanner works, the icon gives way to its progress, a ring, and Cancel.
   import type { ScannerView } from "./api";
@@ -91,8 +91,8 @@
           <span class="line">{statusLine}</span></span></span>
       <span class="keys">{shortcut("Mod+Shift+S")}</span>
     </button>
-    <button class="item" title={t("import-images-help", { keys: shortcut("Mod+Shift+I") })} onclick={() => choose(onimport)}>
-      <span>{t("import-images")}</span><span class="keys">{shortcut("Mod+Shift+I")}</span>
+    <button class="item" title={t("import-files-help", { keys: shortcut("Mod+Shift+I") })} onclick={() => choose(onimport)}>
+      <span>{t("import-files")}</span><span class="keys">{shortcut("Mod+Shift+I")}</span>
     </button>
     {#if scanner}
       <hr />

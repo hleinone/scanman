@@ -14,6 +14,8 @@ pub enum Error {
     Decode { path: PathBuf, source: image::ImageError },
     #[error("{}: couldn't write the image: {message}", path.display())]
     Encode { path: PathBuf, message: String },
+    #[error("{}: couldn't read the PDF: {message}", path.display())]
+    Pdf { path: PathBuf, message: String },
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;

@@ -37,6 +37,12 @@ pub enum Event {
         page: Uuid,
         chars: usize,
     },
+    /// Pages of a PDF being imported: `done` of its `total` are drawn. No total: none is any
+    /// more.
+    Importing {
+        done: usize,
+        total: usize,
+    },
     Scanner(ScannerView),
     Reading(ReadingView),
     Error(AppError),
@@ -93,7 +99,8 @@ pub enum ErrorCode {
     Spelling,
     /// An export couldn't be written; the detail says what failed.
     ExportFailed,
-    /// Files that can't be added as pages (not PNG, JPEG, TIFF or HEIC); the detail names them.
+    /// Files that can't be added as pages (not PNG, JPEG, TIFF, HEIC or PDF, damaged, or a PDF with
+    /// a password); the detail names them.
     ImportUnsupported,
 }
 

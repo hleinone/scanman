@@ -9,7 +9,7 @@
   import {
     api, isAppError, onEvent, pageImageUrl,
     type AppError, type AppEvent, type BreakAction, type DocumentView, type LanguageChoice, type PageDetail,
-    type PageRow, type Quad, type AreaAction, type ReadingView, type ScanPlace, type ScannerView, type SetId, type SetRow, type SetView, type TextAction,
+    type PageRow, type Quad, type AreaAction, type ImportingView, type ReadingView, type ScanPlace, type ScannerView, type SetId, type SetRow, type SetView, type TextAction,
   } from "./lib/api";
   import { errorMessage, languageName, locale, megabytes, t, tip } from "./lib/i18n";
   import { menuKey, modHeld, onMac, shortcut } from "./lib/shortcuts";
@@ -48,6 +48,8 @@
   let detail = $state<PageDetail | null>(null);
   let scanner = $state<ScannerView | null>(null);
   let reading = $state<ReadingView | null>(null);
+  /** A PDF's pages being imported. */
+  let importing = $state<ImportingView | null>(null);
   let errors = $state<(AppError & { id: number })[]>([]);
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
 
@@ -484,7 +486,7 @@
   /** The menu bar's items, by id; each one's words are `menu-<id>`. */
   const MENU_ITEMS = [
     "about", "settings", "services", "hide", "hide-others", "show-all", "quit",
-    "file", "new-set", "scan-page", "import-images", "export", "close-window", "edit", "undo", "redo", "cut", "copy", "paste", "select-all", "find", "spelling", "next-unknown-word",
+    "file", "new-set", "scan-page", "import-files", "export", "close-window", "edit", "undo", "redo", "cut", "copy", "paste", "select-all", "find", "spelling", "next-unknown-word",
     "view", "fullscreen", "full-screen", "exit", "window", "minimize", "zoom", "bring-all-to-front", "help", "website",
   ];
   // The menu bar follows the UI's language; `{app}` is filled in with the application's name.
@@ -654,6 +656,9 @@
         void run(loadLanguages);
         break;
       }
+      case "importing":
+        importing = e.total ? { done: e.done, total: e.total } : null;
+        break;
       case "error": {
         const { type: _, ...error } = e;
         report(error);
@@ -696,7 +701,7 @@
     if (id === "about") aboutOpen = true;
     if (id === "new-set" && !covered()) void newSet();
     if (id === "scan-page" && current && !covered()) scan();
-    if (id === "import-images" && current && !covered()) void chooseImages();
+    if (id === "import-files" && current && !covered()) void chooseFiles();
     if (id === "export" && !covered()) exportChosen();
     if (id === "undo" || id === "redo") menuUndo(id === "redo");
     if (id === "find") findHere();
@@ -812,17 +817,17 @@
     };
   }
 
-  // MARK: Importing image files
+  // MARK: Importing files
 
-  /** Import Images…: the files chosen go to the end of the set. */
-  async function chooseImages() {
+  /** Import Images or PDF…: the files chosen go to the end of the set. */
+  async function chooseFiles() {
     if (!current || manySets) return;
     const set = current.id;
-    const paths = await api.chooseImages(t("import-images-prompt"), t("import-images-kind"));
-    if (paths.length) await run(() => api.importImages(set, paths, null));
+    const paths = await api.chooseImportFiles(t("import-files-prompt"), t("import-files-kind"));
+    if (paths.length) await run(() => api.importFiles(set, paths, null));
   }
 
-  /** Image files dragged over the window: where in the page list they'd go (null: the end). */
+  /** Files dragged over the window: where in the page list they'd go (null: the end). */
   let fileDrop = $state<{ at: number | null } | null>(null);
 
   function dropIndex(x: number, y: number): number | null {
@@ -843,7 +848,7 @@
     if (e.type === "drop") {
       fileDrop = null;
       const set = current.id;
-      if (e.paths.length) void run(() => api.importImages(set, e.paths, at));
+      if (e.paths.length) void run(() => api.importFiles(set, e.paths, at));
     } else {
       fileDrop = { at };
     }
@@ -1054,7 +1059,7 @@
 <svelte:window onpointerup={textPointerUp} onpointercancel={() => (textPointer = null)} onkeydown={key} onfocusin={() => focusChanged++} onfocusout={() => focusChanged++} onkeyup={() => focusChanged++} />
 
 <div class="window">
-  <Sidebar {sets} selected={current?.id ?? null} bind:extra={extraSets} {reading}
+  <Sidebar {sets} selected={current?.id ?? null} bind:extra={extraSets} {reading} {importing}
     onselect={(id) => run(() => openSet(id))} onnew={newSet} onmenu={setMenu}
     ondownload={download} />
 
@@ -1087,7 +1092,7 @@
            scans), then the selected pages' breaks. The page count under it. -->
       <div class="pages-header">
         <AddPage {scanner} onscan={scan} oncancel={() => run(api.cancelScan)}
-          onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} onimport={chooseImages} />
+          onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} onimport={chooseFiles} />
       </div>
       <div class="muted count" title={t("drag-help")}>{t("set-pages", { count: current.pages.length })}</div>
       {#if current.pages.length}
@@ -1097,7 +1102,7 @@
         <div class="placeholder small">
           <p><strong>{t("no-pages")}</strong></p>
           <p class="first-page"><AddPage {scanner} label={t("add-page")} onscan={scan} oncancel={() => run(api.cancelScan)}
-            onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} onimport={chooseImages} /></p>
+            onsettings={(dpi, color, id) => run(() => api.setScanSettings(dpi, color, id))} onimport={chooseFiles} /></p>
           <p class="muted">{t("no-pages-help")}</p>
         </div>
       {/if}

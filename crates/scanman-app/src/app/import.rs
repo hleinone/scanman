@@ -1,7 +1,8 @@
-//! Image files added as pages (Import Images…, or dropped on the window): copied into the set,
-//! then checked and read like scans. PNG, JPEG and TIFF are taken as they are; on macOS HEIC
-//! is turned into JPEG first (with `sips`). Their resolution is the file's own, or 300 dpi
-//! for reading when it has none. PDFs and other files are left out and named in an error.
+//! Image files and the pages of PDFs added as pages (Import Images or PDF…, or dropped on the
+//! window): copied into the set, then checked and read like scans. PNG, JPEG and TIFF are
+//! taken as they are; on macOS HEIC is turned into JPEG first (with `sips`); each page of a
+//! PDF becomes a PNG. Their resolution is the file's own, or 300 dpi for reading when it has
+//! none. Other files are left out and named in an error.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -16,16 +17,16 @@ use crate::events::{AppError, AppResult, ErrorCode, Event};
 const READY: &[&str] = &["png", "jpg", "jpeg", "tif", "tiff"];
 
 impl App {
-    /// Adds the images in `paths` as pages, in that order, at index `at` in the page list
-    /// (the end when none). Returns the new pages. Files that aren't images it can use are
-    /// skipped and named in an `ImportUnsupported` error event.
-    pub fn import_images(&self, set: &str, paths: &[PathBuf], at: Option<usize>) -> AppResult<Vec<Uuid>> {
+    /// Adds the images and the PDFs' pages in `paths` as pages, in that order, at index `at` in
+    /// the page list (the end when none). Returns the new pages. Files it can't use are skipped
+    /// and named in an `ImportUnsupported` error event; a PDF comes whole or not at all.
+    pub fn import_files(&self, set: &str, paths: &[PathBuf], at: Option<usize>) -> AppResult<Vec<Uuid>> {
         let scratch = std::env::temp_dir().join(format!("scanman-import-{}", Uuid::new_v4()));
         let mut usable = Vec::new();
         let mut skipped = Vec::new();
         for path in paths {
-            match usable_image(path, &scratch) {
-                Some(p) => usable.push(p),
+            match self.usable_images(path, &scratch) {
+                Some(images) => usable.extend(images),
                 None => skipped.push(
                     path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned()),
                 ),
@@ -33,6 +34,9 @@ impl App {
         }
         let added = self.add_imported(set, &usable, at);
         _ = std::fs::remove_dir_all(&scratch);
+        if paths.iter().any(|p| is_pdf(p)) {
+            self.emit(Event::Importing { done: 0, total: 0 });
+        }
         if !skipped.is_empty() {
             self.emit(Event::Error(AppError::new(ErrorCode::ImportUnsupported, skipped.join(", "))));
         }
@@ -45,6 +49,16 @@ impl App {
             self.emit(Event::Scanned { set: set.to_owned(), page: first, select: true });
         }
         Ok(added)
+    }
+
+    /// The images `path` gives pages from: a PDF's pages, drawn in `scratch`, or the one image.
+    fn usable_images(&self, path: &Path, scratch: &Path) -> Option<Vec<PathBuf>> {
+        if !is_pdf(path) {
+            return usable_image(path, scratch).map(|p| vec![p]);
+        }
+        let folder = scratch.join(Uuid::new_v4().to_string());
+        std::fs::create_dir_all(&folder).ok()?;
+        scanman_image::pdf_pages(path, &folder, &|done, total| self.emit(Event::Importing { done, total })).ok()
     }
 
     fn add_imported(&self, set: &str, paths: &[PathBuf], at: Option<usize>) -> AppResult<Vec<Uuid>> {
@@ -87,6 +101,10 @@ impl App {
         self.emit_reading(&state);
         Ok(added)
     }
+}
+
+fn is_pdf(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
 }
 
 /// `path` as a file a page can be made from: itself when it's an image that can be read, a

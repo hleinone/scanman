@@ -11,4 +11,4 @@ bundle, opened from About) from the crates' and packages' own licence files and 
   The generator stops and names the id when one it needs is missing.
 
 The fonts' texts are `crates/scanman-export/fonts/LICENSE-*.txt`, Lucide's is
-`app/src/lib/lucideLicense.ts`, lingua's is `vendor/lingua/LICENSE`.
+`app/src/lib/lucideLicense.ts`, the Foxit fonts' comes with the crate hayro-interpret, lingua's is `vendor/lingua/LICENSE`.

@@ -32,6 +32,6 @@ export function menuKey(
   const key = e.key.toLowerCase();
   // ";" is typed with Shift on many keyboards (Finnish, Swedish, German), so Shift is ignored.
   if (key === ";") return "next-unknown-word";
-  if (e.shiftKey) return key === "s" ? "scan-page" : key === "i" ? "import-images" : null;
+  if (e.shiftKey) return key === "s" ? "scan-page" : key === "i" ? "import-files" : null;
   return ({ n: "new-set", ",": "settings", f: "find" } as Record<string, string>)[key] ?? null;
 }

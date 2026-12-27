@@ -34,7 +34,7 @@ impl EditMenu {
     }
 }
 
-/// File's items for the open document (Scan Page, Import Images, Export), off while no
+/// File's items for the open document (Scan Page, Import Images or PDF, Export), off while no
 /// document is open. Kept, so a menu bar built again starts the same way.
 #[derive(Default)]
 pub struct DocumentMenu(Mutex<DocumentItems>);
@@ -67,7 +67,7 @@ const ENGLISH: &[(&str, &str)] = &[
     ("file", "File"),
     ("new-set", "New Document…"),
     ("scan-page", "Scan Page"),
-    ("import-images", "Import Images…"),
+    ("import-files", "Import Images or PDF…"),
     ("export", "Export…"),
     ("close-window", "Close Window"),
     ("edit", "Edit"),
@@ -98,7 +98,7 @@ pub const UI_ITEMS: &[&str] = &[
     "settings",
     "new-set",
     "scan-page",
-    "import-images",
+    "import-files",
     "export",
     "undo",
     "redo",
@@ -126,7 +126,7 @@ pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<
     let open = app.state::<DocumentMenu>().inner().0.lock().unwrap_or_else(|e| e.into_inner()).open;
     let doc_item = |id: &str, key: Option<&str>| MenuItem::with_id(app, id, w(id), open, key);
     let scan_page = doc_item("scan-page", Some("CmdOrCtrl+Shift+S"))?;
-    let import_images = doc_item("import-images", Some("CmdOrCtrl+Shift+I"))?;
+    let import_files = doc_item("import-files", Some("CmdOrCtrl+Shift+I"))?;
     let export = doc_item("export", None)?;
 
     // Undo and Redo go to the UI, which undoes the typing in the text first, then the
@@ -180,7 +180,7 @@ pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<
                 &item("new-set", Some("CmdOrCtrl+N"))?,
                 &sep()?,
                 &scan_page,
-                &import_images,
+                &import_files,
                 &sep()?,
                 &export,
                 &sep()?,
@@ -222,7 +222,7 @@ pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<
                 &item("new-set", Some("Ctrl+N"))?,
                 &sep()?,
                 &scan_page,
-                &import_images,
+                &import_files,
                 &sep()?,
                 &export,
                 &sep()?,
@@ -243,6 +243,6 @@ pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<
     }
     edit.items = Some((undo, redo));
     app.state::<DocumentMenu>().inner().0.lock().unwrap_or_else(|e| e.into_inner()).items =
-        vec![scan_page, import_images, export];
+        vec![scan_page, import_files, export];
     Ok(menu)
 }

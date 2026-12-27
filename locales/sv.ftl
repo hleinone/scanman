@@ -69,7 +69,7 @@ reading-pack-missing = Sidorna väntar på språkpaketet för { $language }.
 
 page-number = Sida { $number }
 no-pages = Inga sidor ännu
-no-pages-help = Lägg en sida med texten nedåt i skannerns hörn, klicka sedan på Lägg till sida och välj Skanna sida, eller importera bilder. Du kan också dra bildfiler hit.
+no-pages-help = Lägg en sida med texten nedåt i skannerns hörn, klicka sedan på Lägg till sida och välj Skanna sida, eller importera bilder eller en PDF-fil. Du kan också dra filer hit.
 drag-help = Dra sidorna för att ändra ordningen.
 no-page-selected = Ingen sida vald
 no-page-selected-help = Välj en sida för att se skanningen, kontrollens resultat och texten.
@@ -169,7 +169,7 @@ issue-hard-to-read = Texten var svår att läsa, vilket är vanligt för handskr
 scan-page = Skanna sida
 scan-page-help = Skanna en sida och lägg till den sist
 add-page = Lägg till sida
-add-page-help = Skanna en sida ({ $scan }) eller importera bilder ({ $import }), sist
+add-page-help = Skanna en sida ({ $scan }) eller importera bilder eller PDF ({ $import }), sist
 scan-cancel = Avbryt
 scan-cancel-help = Stoppa den pågående skanningen
 scanner = Skanner
@@ -486,7 +486,7 @@ menu-exit = Avsluta
 menu-file = Arkiv
 menu-new-set = Nytt dokument…
 menu-scan-page = Skanna sida
-menu-import-images = Importera bilder…
+menu-import-files = Importera bilder eller PDF…
 menu-export = Exportera…
 menu-close-window = Stäng fönster
 menu-edit = Redigera
@@ -533,13 +533,14 @@ about-spelling-help = Stavningen kontrolleras av ett separat program, stavningsh
 about-all = Alla tredjepartskomponenter ({ $count })
 about-license-texts = Visa alla licenstexter
 
-## Importing image files as pages
+## Importing files as pages
 
-import-images = Importera bilder…
-import-images-help = Lägg till bildfiler som sidor i slutet av dokumentet ({ $keys }). Du kan också dra dem till sidlistan.
-import-images-prompt = Välj bilder att lägga till som sidor
-import-images-kind = Bilder
-error-import-unsupported = De här filerna kan inte läggas till som sidor: { $detail }. PNG-, JPEG-, TIFF- och HEIC-bilder kan det.
+import-files = Importera bilder eller PDF…
+import-files-help = Lägg till bildfiler eller sidorna i PDF-filer som sidor i slutet av dokumentet ({ $keys }). Du kan också dra dem till sidlistan.
+import-files-prompt = Välj bilder eller PDF-filer att lägga till som sidor
+import-files-kind = Bilder och PDF-filer
+import-progress = Importerar sidor… { $done } / { $total }
+error-import-unsupported = De här filerna kan inte läggas till som sidor: { $detail }. PNG-, JPEG-, TIFF- och HEIC-bilder kan det, liksom oskadade PDF-filer utan lösenord.
 
 ## Next Unknown Word
 

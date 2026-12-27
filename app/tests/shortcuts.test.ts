@@ -28,7 +28,7 @@ test("Windows and Linux: the menu bar's shortcuts by key, none on a Mac", () => 
     ({ key, ctrlKey: !!mods.ctrl, shiftKey: !!mods.shift, altKey: !!mods.alt, metaKey: false });
   assert.equal(menuKey(press("n", { ctrl: true }), false), "new-set");
   assert.equal(menuKey(press("S", { ctrl: true, shift: true }), false), "scan-page");
-  assert.equal(menuKey(press("I", { ctrl: true, shift: true }), false), "import-images");
+  assert.equal(menuKey(press("I", { ctrl: true, shift: true }), false), "import-files");
   assert.equal(menuKey(press(",", { ctrl: true }), false), "settings");
   assert.equal(menuKey(press("f", { ctrl: true }), false), "find");
   assert.equal(menuKey(press(";", { ctrl: true, shift: true }), false), "next-unknown-word", "; typed with Shift");

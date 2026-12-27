@@ -12,6 +12,9 @@ scanman-core = { path = "../scanman-core" }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff"] }
 png = "0.18"
 kamadak-exif = "0.6"
+# Draws the pages of imported PDFs (typst has it too). Its fonts stand in for the ones a PDF
+# names but doesn't hold.
+hayro = "0.7.1"
 uuid.workspace = true
 thiserror.workspace = true
 

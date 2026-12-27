@@ -1,9 +1,9 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
-  // The document sets, and below them how reading is going, with the language models pages
+  // The document sets, and below them how importing and reading are going, with the language models pages
   // wait for. Click opens a set; ⌘-click and ⇧-click select more besides the one open, for
   // what's done to several at once from the context menu.
-  import type { ReadingView, SetId, SetRow } from "./api";
+  import type { ImportingView, ReadingView, SetId, SetRow } from "./api";
   import { megabytes, t, tip } from "./i18n";
   import { shortcut } from "./shortcuts";
   import { modelName } from "./issues";
@@ -13,6 +13,7 @@
     selected,
     extra = $bindable(),
     reading,
+    importing,
     onselect,
     onnew,
     onmenu,
@@ -24,6 +25,8 @@
     /** More sets selected, besides the one open. */
     extra: SetId[];
     reading: ReadingView | null;
+    /** A PDF's pages being imported. */
+    importing: ImportingView | null;
     onselect: (id: SetId) => void;
     onnew: () => void;
     onmenu: (set: SetRow, x: number, y: number) => void;
@@ -94,15 +97,21 @@
       </div>
     {/each}
   </nav>
-  {#if reading && (reading.active > 0 || reading.waiting.length > 0)}
+  {#if importing || (reading && (reading.active > 0 || reading.waiting.length > 0))}
     <footer>
-      {#if reading.active > 0}
+      {#if importing}
+        <div class="progress">
+          <span>{t("import-progress", { done: importing.done, total: importing.total })}</span>
+          <div class="bar"><div style="width: {(100 * importing.done) / importing.total}%"></div></div>
+        </div>
+      {/if}
+      {#if reading && reading.active > 0}
         <div class="progress">
           <span>{t("reading-progress", { done: reading.done, total })}</span>
           <div class="bar"><div style="width: {total ? (100 * reading.done) / total : 0}%"></div></div>
         </div>
       {/if}
-      {#each reading.waiting as w (w.model)}
+      {#each reading?.waiting ?? [] as w (w.model)}
         <div class="waiting">
           {#if w.downloading !== null}
             <span>{t("reading-downloading-language", { language: modelName(w.model), percent: Math.round(w.downloading * 100) })}</span>

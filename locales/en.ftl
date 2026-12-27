@@ -69,7 +69,7 @@ reading-pack-missing = Pages wait for the { $language } language pack.
 
 page-number = Page { $number }
 no-pages = No pages yet
-no-pages-help = Place a page face down in the scanner's corner, then click Add Page and choose Scan Page, or import images. You can also drag image files here.
+no-pages-help = Place a page face down in the scanner's corner, then click Add Page and choose Scan Page, or import images or a PDF file. You can also drag files here.
 drag-help = Drag pages to change their order.
 no-page-selected = No page selected
 no-page-selected-help = Select a page to see the scan, the check result and the text.
@@ -169,7 +169,7 @@ issue-hard-to-read = The text was hard to read, which is common for handwriting.
 scan-page = Scan Page
 scan-page-help = Scan a page and add it to the end
 add-page = Add Page
-add-page-help = Scan a page ({ $scan }) or import images ({ $import }), to the end
+add-page-help = Scan a page ({ $scan }) or import images or a PDF ({ $import }), to the end
 scan-cancel = Cancel
 scan-cancel-help = Stop the scan in progress
 scanner = Scanner
@@ -486,7 +486,7 @@ menu-exit = Exit
 menu-file = File
 menu-new-set = New Document…
 menu-scan-page = Scan Page
-menu-import-images = Import Images…
+menu-import-files = Import Images or PDF…
 menu-export = Export…
 menu-close-window = Close Window
 menu-edit = Edit
@@ -533,13 +533,14 @@ about-spelling-help = Spelling is checked by a separate program, the spelling he
 about-all = All third-party components ({ $count })
 about-license-texts = Show All License Texts
 
-## Importing image files as pages
+## Importing files as pages
 
-import-images = Import Images…
-import-images-help = Add image files as pages at the end of the document ({ $keys }). You can also drag them onto the page list.
-import-images-prompt = Choose images to add as pages
-import-images-kind = Images
-error-import-unsupported = These files can't be added as pages: { $detail }. PNG, JPEG, TIFF and HEIC images can.
+import-files = Import Images or PDF…
+import-files-help = Add image files or the pages of PDF files as pages at the end of the document ({ $keys }). You can also drag them onto the page list.
+import-files-prompt = Choose images or PDF files to add as pages
+import-files-kind = Images and PDF files
+import-progress = Importing pages… { $done } / { $total }
+error-import-unsupported = These files can't be added as pages: { $detail }. PNG, JPEG, TIFF and HEIC images can, and undamaged PDF files without a password.
 
 ## Next Unknown Word
 

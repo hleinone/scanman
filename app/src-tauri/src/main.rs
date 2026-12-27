@@ -290,14 +290,12 @@ async fn choose_folder(window: tauri::WebviewWindow, start: PathBuf, prompt: Str
     dialog.set_parent(&window).pick_folder().await.map(|f| f.path().to_string_lossy().into_owned())
 }
 
-/// The image file picker (PNG, JPEG, TIFF, HEIC); empty when cancelled.
+/// The picker of files to import (PNG, JPEG, TIFF, HEIC, PDF), in the folder last used; empty
+/// when cancelled.
 #[tauri::command]
-async fn choose_images(window: tauri::WebviewWindow, prompt: String, kind: String) -> Vec<String> {
+async fn choose_import_files(window: tauri::WebviewWindow, prompt: String, kind: String) -> Vec<String> {
     let mut dialog =
-        rfd::AsyncFileDialog::new().add_filter(kind, &["png", "jpg", "jpeg", "tif", "tiff", "heic", "heif"]);
-    if let Some(pictures) = dirs::picture_dir() {
-        dialog = dialog.set_directory(pictures);
-    }
+        rfd::AsyncFileDialog::new().add_filter(kind, &["png", "jpg", "jpeg", "tif", "tiff", "heic", "heif", "pdf"]);
     if !prompt.is_empty() {
         dialog = dialog.set_title(&prompt);
     }
@@ -305,16 +303,16 @@ async fn choose_images(window: tauri::WebviewWindow, prompt: String, kind: Strin
     files.iter().map(|f| f.path().to_string_lossy().into_owned()).collect()
 }
 
-/// Adds image files as pages of `set` at index `at` (the end when none).
+/// Adds image files and PDFs' pages as pages of `set` at index `at` (the end when none).
 #[tauri::command]
-async fn import_images(
+async fn import_files(
     app: State<'_, App>,
     set: String,
     paths: Vec<PathBuf>,
     at: Option<usize>,
 ) -> AppResult<Vec<Uuid>> {
     let app = app.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || app.import_images(&set, &paths, at))
+    tauri::async_runtime::spawn_blocking(move || app.import_files(&set, &paths, at))
         .await
         .map_err(|e| scanman_app::AppError::new(scanman_app::ErrorCode::Library, e))?
 }
@@ -903,8 +901,8 @@ fn main() {
             export_folders,
             export,
             choose_folder,
-            choose_images,
-            import_images,
+            choose_import_files,
+            import_files,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Tauri application");

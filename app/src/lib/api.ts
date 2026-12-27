@@ -177,6 +177,8 @@ export interface WaitingView {
   failed: string | null;
 }
 export interface ReadingView { active: number; done: number; waiting: WaitingView[] }
+/** The pages of a PDF being imported; `total` 0 when none is. */
+export interface ImportingView { done: number; total: number }
 export interface LanguageChoice {
   tag: string;
   model: string | null;
@@ -213,6 +215,7 @@ export type AppEvent =
   | { type: "scanned"; set: SetId; page: string; select: boolean }
   | ({ type: "scanner" } & ScannerView)
   | ({ type: "reading" } & ReadingView)
+  | ({ type: "importing" } & ImportingView)
   | ({ type: "error" } & AppError);
 
 /** What a set can be exported as, in the order they're listed. */
@@ -321,9 +324,9 @@ export const api = {
     invoke<string[]>("export", { sets, formats, destination }),
   /** The folder picker; null when cancelled. */
   chooseFolder: (start: string, prompt: string) => invoke<string | null>("choose_folder", { start, prompt }),
-  chooseImages: (prompt: string, kind: string) => invoke<string[]>("choose_images", { prompt, kind }),
+  chooseImportFiles: (prompt: string, kind: string) => invoke<string[]>("choose_import_files", { prompt, kind }),
   /** Adds image files as pages at index `at` (the end when null); returns the new pages. */
-  importImages: (set: SetId, paths: string[], at: number | null) => invoke<string[]>("import_images", { set, paths, at }),
+  importFiles: (set: SetId, paths: string[], at: number | null) => invoke<string[]>("import_files", { set, paths, at }),
   details: (set: SetId) => invoke<DetailsView>("details", { set }),
   setDetails: (set: SetId, details: Details) => invoke<void>("set_details", { set, details }),
   suggestDetails: (set: SetId) => invoke<DetailsSuggestion>("suggest_details", { set }),

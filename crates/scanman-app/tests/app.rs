@@ -1168,7 +1168,7 @@ fn image_files_are_imported_as_pages_where_dropped() {
     std::fs::write(&broken, b"not an image").unwrap();
 
     // Dropped between the two scans, in the order given; what can't be used is named.
-    let added = h.app.import_images(&set, &[png, pdf, jpeg, broken], Some(1)).unwrap();
+    let added = h.app.import_files(&set, &[png, pdf, jpeg, broken], Some(1)).unwrap();
     assert_eq!(added.len(), 2);
     assert_eq!(h.pages(&set), [first, added[0], added[1], second]);
     let events = h.events();
@@ -1184,8 +1184,55 @@ fn image_files_are_imported_as_pages_where_dropped() {
     assert!(h.app.page_image(&set, added[1]).unwrap().extension().is_some_and(|e| e == "jpg"));
 
     // Without a place: at the end.
-    let more = h.app.import_images(&set, &[files.path().join("kirje.png")], None).unwrap();
+    let more = h.app.import_files(&set, &[files.path().join("kirje.png")], None).unwrap();
     assert_eq!(h.pages(&set).last(), more.first());
+}
+
+/// A PDF's pages come in as pages in its order, between the other files.
+#[test]
+fn a_pdfs_pages_are_imported_as_pages() {
+    use scanman_export::{Format, Words};
+
+    let h = Harness::new();
+    // The PDF is Scanman's own, of three pages of different widths.
+    let from = h.set("Lähde");
+    let files = tempfile::tempdir().unwrap();
+    let image = |width: u32| {
+        let path = files.path().join(format!("{width}.png"));
+        GrayImage::from_fn(width, 280, |x, y| image::Luma([if (x / 20 + y / 20) % 2 == 0 { 255 } else { 30 }]))
+            .save(&path)
+            .unwrap();
+        path
+    };
+    h.app.import_files(&from, &[image(200), image(220), image(240)], None).unwrap();
+    h.wait("the pages to be read", || h.statuses(&from).iter().all(|s| *s == PageStatus::Ok));
+    let folder = h.app.export(&from, &[Format::ScansPdf], files.path(), &Words::default()).unwrap();
+    let pdf = std::fs::read_dir(&folder).unwrap().flatten().map(|e| e.path());
+    let pdf = pdf.into_iter().find(|p| p.extension().is_some_and(|e| e == "pdf")).unwrap();
+
+    let set = h.set("Tuotu PDF");
+    h.events();
+    let added = h.app.import_files(&set, &[image(200), pdf.clone(), image(260)], None).unwrap();
+    assert_eq!(h.pages(&set), added);
+    assert_eq!(added.len(), 5);
+    let widths: Vec<f64> = added
+        .iter()
+        .map(|&p| {
+            let (w, h) = scanman_image::dimensions(&h.app.page_image(&set, p).unwrap()).unwrap();
+            // The export cuts the pages at their areas, a pixel or two in.
+            (w as f64 / h as f64 * 28.0).round() * 10.0
+        })
+        .collect();
+    assert_eq!(widths, [200.0, 200.0, 220.0, 240.0, 260.0]);
+    let progress: Vec<_> = h
+        .events()
+        .into_iter()
+        .filter_map(|e| if let Event::Importing { done, total } = e { Some((done, total)) } else { None })
+        .collect();
+    assert!(progress.contains(&(3, 3)), "{progress:?}");
+    assert_eq!(progress.last(), Some(&(0, 0)));
+    h.wait("the imported pages to be read", || h.statuses(&set).iter().all(|s| *s == PageStatus::Ok));
+    assert!(pdf.exists());
 }
 
 /// Every format from one made-up document, end to end: each comes out readable, with its

@@ -69,7 +69,7 @@ reading-pack-missing = Sivut odottavat kielipakettia: { $language }.
 
 page-number = Sivu { $number }
 no-pages = Ei vielä sivuja
-no-pages-help = Aseta sivu tekstipuoli alaspäin skannerin kulmaan, klikkaa Lisää sivu ja valitse Skannaa sivu, tai tuo kuvia. Voit myös vetää kuvatiedostoja tähän.
+no-pages-help = Aseta sivu tekstipuoli alaspäin skannerin kulmaan, klikkaa Lisää sivu ja valitse Skannaa sivu, tai tuo kuvia tai PDF-tiedosto. Voit myös vetää tiedostoja tähän.
 drag-help = Muuta sivujen järjestystä vetämällä.
 no-page-selected = Ei valittua sivua
 no-page-selected-help = Valitse sivu, niin näet skannauksen, tarkistuksen tuloksen ja tekstin.
@@ -169,7 +169,7 @@ issue-hard-to-read = Tekstiä oli vaikea lukea, mikä on tavallista käsialalle.
 scan-page = Skannaa sivu
 scan-page-help = Skannaa sivu ja lisää se loppuun
 add-page = Lisää sivu
-add-page-help = Skannaa sivu ({ $scan }) tai tuo kuvia ({ $import }) loppuun
+add-page-help = Skannaa sivu ({ $scan }) tai tuo kuvia tai PDF ({ $import }) loppuun
 scan-cancel = Keskeytä
 scan-cancel-help = Keskeytä käynnissä oleva skannaus
 scanner = Skanneri
@@ -486,7 +486,7 @@ menu-exit = Lopeta
 menu-file = Arkisto
 menu-new-set = Uusi asiakirja…
 menu-scan-page = Skannaa sivu
-menu-import-images = Tuo kuvia…
+menu-import-files = Tuo kuvia tai PDF…
 menu-export = Vie…
 menu-close-window = Sulje ikkuna
 menu-edit = Muokkaa
@@ -533,13 +533,14 @@ about-spelling-help = Oikoluvun tekee erillinen ohjelma, oikolukuapuri, joka lad
 about-all = Kaikki kolmannen osapuolen osat ({ $count })
 about-license-texts = Näytä kaikki lisenssitekstit
 
-## Importing image files as pages
+## Importing files as pages
 
-import-images = Tuo kuvia…
-import-images-help = Lisää kuvatiedostoja sivuiksi asiakirjan loppuun ({ $keys }). Voit myös vetää niitä sivuluetteloon.
-import-images-prompt = Valitse sivuiksi lisättävät kuvat
-import-images-kind = Kuvat
-error-import-unsupported = Näitä tiedostoja ei voi lisätä sivuiksi: { $detail }. PNG-, JPEG-, TIFF- ja HEIC-kuvia voi.
+import-files = Tuo kuvia tai PDF…
+import-files-help = Lisää kuvatiedostoja tai PDF-tiedostojen sivuja sivuiksi asiakirjan loppuun ({ $keys }). Voit myös vetää niitä sivuluetteloon.
+import-files-prompt = Valitse sivuiksi lisättävät kuvat tai PDF-tiedostot
+import-files-kind = Kuvat ja PDF-tiedostot
+import-progress = Tuodaan sivuja… { $done } / { $total }
+error-import-unsupported = Näitä tiedostoja ei voi lisätä sivuiksi: { $detail }. PNG-, JPEG-, TIFF- ja HEIC-kuvia voi, samoin ehjiä PDF-tiedostoja, joissa ei ole salasanaa.
 
 ## Next Unknown Word
 

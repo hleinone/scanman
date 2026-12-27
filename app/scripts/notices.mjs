@@ -184,6 +184,14 @@ addPart({
   license: "Bitstream-Vera AND LicenseRef-Arev-Fonts",
   files: [join(fonts, "LICENSE-DejaVu.txt")],
 });
+const hayroInterpret = metadata.packages.find((p) => p.name === "hayro-interpret");
+addPart({
+  title: "Foxit fonts",
+  detail: "https://pdfium.googlesource.com/pdfium (stand in for fonts an imported PDF doesn't hold, in the application)",
+  copyright: "Copyright © 2014 PDFium Authors; original code copyright © 2014 Foxit Software Inc.",
+  license: "BSD-3-Clause",
+  files: [join(dirname(hayroInterpret.manifest_path), "assets", "LICENSE_FOXIT")],
+});
 addPart({
   title: "Lucide",
   detail: "https://lucide.dev (icons copied into the application's window)",

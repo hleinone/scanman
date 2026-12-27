@@ -70,7 +70,7 @@ reading-pack-missing = Les pages attendent le module de langue { $language }.
 
 page-number = Page { $number }
 no-pages = Aucune page pour l’instant
-no-pages-help = Placez une page face vers le bas dans le coin du scanner, puis cliquez sur Ajouter une page et choisissez Numériser la page, ou importez des images. Vous pouvez aussi faire glisser des fichiers d’image ici.
+no-pages-help = Placez une page face vers le bas dans le coin du scanner, puis cliquez sur Ajouter une page et choisissez Numériser la page, ou importez des images ou un fichier PDF. Vous pouvez aussi faire glisser des fichiers ici.
 drag-help = Faites glisser les pages pour changer leur ordre.
 no-page-selected = Aucune page sélectionnée
 no-page-selected-help = Sélectionnez une page pour voir la numérisation, le résultat de la vérification et le texte.
@@ -170,7 +170,7 @@ issue-hard-to-read = Le texte était difficile à lire, ce qui est courant pour 
 scan-page = Numériser la page
 scan-page-help = Numériser une page et l’ajouter à la fin
 add-page = Ajouter une page
-add-page-help = Numériser une page ({ $scan }) ou importer des images ({ $import }), à la fin
+add-page-help = Numériser une page ({ $scan }) ou importer des images ou un PDF ({ $import }), à la fin
 scan-cancel = Annuler
 scan-cancel-help = Arrêter la numérisation en cours
 scanner = Scanner
@@ -487,7 +487,7 @@ menu-exit = Quitter
 menu-file = Fichier
 menu-new-set = Nouveau document…
 menu-scan-page = Numériser la page
-menu-import-images = Importer des images…
+menu-import-files = Importer des images ou un PDF…
 menu-export = Exporter…
 menu-close-window = Fermer la fenêtre
 menu-edit = Édition
@@ -534,13 +534,14 @@ about-spelling-help = L’orthographe est vérifiée par un programme distinct, 
 about-all = Tous les composants tiers ({ $count })
 about-license-texts = Afficher tous les textes de licence
 
-## Importing image files as pages
+## Importing files as pages
 
-import-images = Importer des images…
-import-images-help = Ajouter des fichiers d’image comme pages à la fin du document ({ $keys }). Vous pouvez aussi les faire glisser sur la liste des pages.
-import-images-prompt = Choisissez les images à ajouter comme pages
-import-images-kind = Images
-error-import-unsupported = Ces fichiers ne peuvent pas être ajoutés comme pages : { $detail }. Les images PNG, JPEG, TIFF et HEIC le peuvent.
+import-files = Importer des images ou un PDF…
+import-files-help = Ajouter des fichiers d’image ou les pages de fichiers PDF comme pages à la fin du document ({ $keys }). Vous pouvez aussi les faire glisser sur la liste des pages.
+import-files-prompt = Choisissez les images ou les fichiers PDF à ajouter comme pages
+import-files-kind = Images et fichiers PDF
+import-progress = Importation des pages… { $done } / { $total }
+error-import-unsupported = Ces fichiers ne peuvent pas être ajoutés comme pages : { $detail }. Les images PNG, JPEG, TIFF et HEIC le peuvent, ainsi que les fichiers PDF intacts et sans mot de passe.
 
 ## Next Unknown Word
 

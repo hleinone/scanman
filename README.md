@@ -34,7 +34,7 @@ so Windows SmartScreen asks before running it (More info, Run anyway).
 ## Features
 
 Scanman keeps each document in a folder of its own, with its pages in order. It scans pages
-or imports images, and checks that each page was captured whole and straight, warning when
+or imports images and the pages of PDF files, and checks that each page was captured whole and straight, warning when
 part of it may be cut off.
 
 It reads the text of printed pages on your own computer, in 40 languages. For handwriting, an

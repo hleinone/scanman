@@ -69,7 +69,7 @@ reading-pack-missing = Die Seiten warten auf das Sprachpaket { $language }.
 
 page-number = Seite { $number }
 no-pages = Noch keine Seiten
-no-pages-help = Legen Sie eine Seite mit der Schrift nach unten in die Ecke des Scanners, klicken Sie dann auf Seite hinzufügen und wählen Sie Seite scannen, oder importieren Sie Bilder. Sie können Bilddateien auch hierher ziehen.
+no-pages-help = Legen Sie eine Seite mit der Schrift nach unten in die Ecke des Scanners, klicken Sie dann auf Seite hinzufügen und wählen Sie Seite scannen, oder importieren Sie Bilder oder eine PDF-Datei. Sie können Dateien auch hierher ziehen.
 drag-help = Ziehen Sie die Seiten, um ihre Reihenfolge zu ändern.
 no-page-selected = Keine Seite ausgewählt
 no-page-selected-help = Wählen Sie eine Seite aus, um den Scan, das Prüfergebnis und den Text zu sehen.
@@ -169,7 +169,7 @@ issue-hard-to-read = Der Text war schwer zu lesen, was bei Handschrift häufig i
 scan-page = Seite scannen
 scan-page-help = Eine Seite scannen und am Ende hinzufügen
 add-page = Seite hinzufügen
-add-page-help = Eine Seite scannen ({ $scan }) oder Bilder importieren ({ $import }), am Ende
+add-page-help = Eine Seite scannen ({ $scan }) oder Bilder oder PDF importieren ({ $import }), am Ende
 scan-cancel = Abbrechen
 scan-cancel-help = Den laufenden Scan anhalten
 scanner = Scanner
@@ -486,7 +486,7 @@ menu-exit = Beenden
 menu-file = Ablage
 menu-new-set = Neues Dokument …
 menu-scan-page = Seite scannen
-menu-import-images = Bilder importieren …
+menu-import-files = Bilder oder PDF importieren …
 menu-export = Exportieren …
 menu-close-window = Fenster schließen
 menu-edit = Bearbeiten
@@ -533,13 +533,14 @@ about-spelling-help = Die Rechtschreibung prüft ein eigenes Programm, der Recht
 about-all = Alle Komponenten von Drittanbietern ({ $count })
 about-license-texts = Alle Lizenztexte zeigen
 
-## Importing image files as pages
+## Importing files as pages
 
-import-images = Bilder importieren …
-import-images-help = Bilddateien als Seiten am Ende des Dokuments hinzufügen ({ $keys }). Sie können sie auch auf die Seitenliste ziehen.
-import-images-prompt = Wählen Sie Bilder, die als Seiten hinzugefügt werden sollen
-import-images-kind = Bilder
-error-import-unsupported = Diese Dateien können nicht als Seiten hinzugefügt werden: { $detail }. PNG-, JPEG-, TIFF- und HEIC-Bilder können es.
+import-files = Bilder oder PDF importieren …
+import-files-help = Bilddateien oder die Seiten von PDF-Dateien als Seiten am Ende des Dokuments hinzufügen ({ $keys }). Sie können sie auch auf die Seitenliste ziehen.
+import-files-prompt = Wählen Sie Bilder oder PDF-Dateien, die als Seiten hinzugefügt werden sollen
+import-files-kind = Bilder und PDF-Dateien
+import-progress = Seiten werden importiert … { $done } / { $total }
+error-import-unsupported = Diese Dateien können nicht als Seiten hinzugefügt werden: { $detail }. PNG-, JPEG-, TIFF- und HEIC-Bilder können es, ebenso unbeschädigte PDF-Dateien ohne Passwort.
 
 ## Next Unknown Word
 
