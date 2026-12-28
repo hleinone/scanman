@@ -10,6 +10,7 @@
   import {
     boundingBox, dragged, isBigEnough, partAt, points, pushed, quadAngle, rectQuad, snappedCorner, turned, type Guide, type Part,
   } from "./areaEditing";
+  import { at, axes, corners, dot, inside, minus, placed, sticksOut, within, type Box, type Grip, type Pt } from "./pageArea";
   import { drawLayers, pictureScale, type Layer, type Placed } from "./stacking";
   import { t, tip } from "./i18n";
   import { packed } from "./packed";
@@ -259,58 +260,10 @@
 
   // MARK: The page's rectangle, in scan pixels
 
-  type Pt = { x: number; y: number };
-  /** Centre, size along its sides and angle, in pixels of the scan. */
-  type Box = { cx: number; cy: number; w: number; h: number; angle: number };
-
   const toBox = (r: PageRect): Box =>
     ({ cx: r.x * natural.w, cy: r.y * natural.h, w: r.width * natural.w, h: r.height * natural.h, angle: r.angle });
   const toRect = (b: Box): PageRect =>
     ({ x: b.cx / natural.w, y: b.cy / natural.h, width: b.w / natural.w, height: b.h / natural.h, angle: b.angle });
-
-  /** The directions of its top side and of its left side downwards. */
-  function axes(angle: number): [Pt, Pt] {
-    const a = (angle * Math.PI) / 180;
-    return [{ x: Math.cos(a), y: Math.sin(a) }, { x: -Math.sin(a), y: Math.cos(a) }];
-  }
-  const at = (c: Pt, u: Pt, v: Pt, a: number, b: number): Pt => ({ x: c.x + u.x * a + v.x * b, y: c.y + u.y * a + v.y * b });
-  const at_ = at;
-  const dot = (p: Pt, d: Pt) => p.x * d.x + p.y * d.y;
-  const minus = (p: Pt, q: Pt): Pt => ({ x: p.x - q.x, y: p.y - q.y });
-
-  /** Top-left, top-right, bottom-right, bottom-left. */
-  function corners(b: Box): Pt[] {
-    const [u, v] = axes(b.angle);
-    const c = { x: b.cx, y: b.cy };
-    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => at(c, u, v, (i * b.w) / 2, (j * b.h) / 2));
-  }
-
-  /** Kept inside the scan, at least 5 % of its shorter side (as `PageRect::clamped` does). */
-  function inside(b: Box): Box {
-    const { w: W, h: H } = natural;
-    const min = 0.05 * Math.min(W, H);
-    const angle = Math.min(45, Math.max(-45, b.angle));
-    const [u, v] = axes(angle);
-    const c = { x: Math.min(Math.max(b.cx, 0), W), y: Math.min(Math.max(b.cy, 0), H) };
-    // Distances from the centre to the left, right, top and bottom sides.
-    const d = [Math.max(b.w / 2, min / 2), Math.max(b.w / 2, min / 2), Math.max(b.h / 2, min / 2), Math.max(b.h / 2, min / 2)];
-    for (let round = 0; round < 8; round++) {
-      let moved = false;
-      for (const [aSide, bSide] of [[0, 2], [1, 2], [1, 3], [0, 3]]) {
-        const p = at(c, u, v, aSide === 0 ? -d[0] : d[1], bSide === 2 ? -d[2] : d[3]);
-        for (const [out, alongU, alongV] of [[Math.max(-p.x, p.x - W), u.x, v.x], [Math.max(-p.y, p.y - H), u.y, v.y]]) {
-          if (out <= 1e-9) continue;
-          const side = Math.abs(alongU) >= Math.abs(alongV) ? aSide : bSide;
-          const along = Math.max(Math.abs(side === aSide ? alongU : alongV), 1e-9);
-          d[side] = Math.max(d[side] - out / along, min / 2);
-          moved = true;
-        }
-      }
-      if (!moved) break;
-    }
-    const centre = at(c, u, v, (d[1] - d[0]) / 2, (d[3] - d[2]) / 2);
-    return { cx: centre.x, cy: centre.y, w: d[0] + d[1], h: d[2] + d[3], angle };
-  }
 
   type Size = { w: number; h: number };
   /** Another scan drawn where Done puts this area on it (as the application's `scaled_rect`):
@@ -332,17 +285,6 @@
     const c = corners(b)[0];
     const transform = `scale(${content.w / b.w}, ${content.h / b.h}) rotate(${-b.angle}deg) translate(${-c.x}px, ${-c.y}px)`;
     return { w: own.w, h: own.h, transform };
-  }
-
-  /** Kept inside the scan by moving it in, its size and angle kept (as `PageRect::moved_inside`
-   * does); only what's bigger than the scan is pulled in. */
-  function within(b: Box): Box {
-    const c = corners(b);
-    const xs = c.map((p) => p.x), ys = c.map((p) => p.y);
-    const shift = (lo: number, hi: number, side: number) =>
-      hi - lo >= side ? side / 2 - (lo + hi) / 2 : Math.max(-lo, 0) - Math.max(hi - side, 0);
-    const dx = shift(Math.min(...xs), Math.max(...xs), natural.w), dy = shift(Math.min(...ys), Math.max(...ys), natural.h);
-    return inside({ ...b, cx: b.cx + dx, cy: b.cy + dy });
   }
 
   /** The area when editing started, which Esc goes back to. */
@@ -415,7 +357,7 @@
    * (each page's own, when together). */
   let detecting = $state(false);
   function detect() {
-    pending = within(toBox(detected ?? { x: 0.5, y: 0.5, width: 1, height: 1, angle: 0 }));
+    pending = within(toBox(detected ?? { x: 0.5, y: 0.5, width: 1, height: 1, angle: 0 }), natural);
     detecting = true;
   }
 
@@ -437,20 +379,25 @@
    * the tighter limit once editing stops. */
   function setEditing(on: boolean) {
     if (on === editing) return;
-    if (on) before = { rect, hand: fit === "hand" };
+    if (on) {
+      // An area saved partly off the scan is shown pulled in, and saved so by Done.
+      const own = toBox(rect);
+      if (natural.w && sticksOut(own, natural)) pending = inside(own, natural);
+      before = { rect: pending ? toRect(pending) : rect, hand: fit === "hand" };
+    }
     // The point in the middle of the view stays there, in the page or on the scan.
     const middle = { x: box.clientWidth / 2, y: box.clientHeight / 2 };
-    let at = { x: (middle.x - view.x) / view.scale, y: (middle.y - view.y) / view.scale };
+    let middleAt = { x: (middle.x - view.x) / view.scale, y: (middle.y - view.y) / view.scale };
     if (shown) {
       const [u, v] = axes(shown.angle);
       const c0 = corners(shown)[0];
-      if (on) at = at_(c0, u, v, at.x, at.y);
-      else { const d = minus(at, c0); at = { x: dot(d, u), y: dot(d, v) }; }
+      if (on) middleAt = at(c0, u, v, middleAt.x, middleAt.y);
+      else { const d = minus(middleAt, c0); middleAt = { x: dot(d, u), y: dot(d, v) }; }
     }
     editing = on;
     requestAnimationFrame(() => {
       if (fitMode) refit();
-      else view = kept({ scale: view.scale, x: middle.x - at.x * view.scale, y: middle.y - at.y * view.scale });
+      else view = kept({ scale: view.scale, x: middle.x - middleAt.x * view.scale, y: middle.y - middleAt.y * view.scale });
     });
   }
   const shown = $derived<Box | null>(natural.w ? (pending ?? toBox(rect)) : null);
@@ -533,7 +480,6 @@
     return { x: (p.x - view.x) / view.scale, y: (p.y - view.y) / view.scale };
   }
 
-  type Grip = "rotate" | "move" | { corner: number } | { side: number };
   // Every move works from where the drag started, so the rectangle stays under the pointer
   // and a turn that pulls it in at the scan's edge springs back when turned back.
   let drag:
@@ -690,7 +636,7 @@
     drag.moved = true;
     drag.last = p;
     drag.fine = e.shiftKey;
-    pending = placed(drag.start, drag.grip, drag.from, toImage(p), e.shiftKey);
+    pending = placed(drag.start, drag.grip, drag.from, toImage(p), natural, e.shiftKey);
   }
 
   /** Near the view's edges (or a bar), a handle being dragged scrolls the scan along. */
@@ -708,7 +654,7 @@
       panBy(dx, dy);
       if (view.x !== before.x || view.y !== before.y) {
         drag.moved = true;
-        pending = placed(drag.start, drag.grip, drag.from, toImage(p), drag.fine);
+        pending = placed(drag.start, drag.grip, drag.from, toImage(p), natural, drag.fine);
       }
     }
     requestAnimationFrame(edgeScroll);
@@ -733,55 +679,11 @@
     drag = null;
   }
 
-  /** `start` dragged and kept inside the scan: moved whole, it stops at the edge; resized or
-   * turned, what sticks out is pulled in. */
-  const placed = (start: Box, grip: Grip, from: Pt, to: Pt, fine: boolean): Box =>
-    grip === "move" ? within(reshaped(start, grip, from, to, fine)) : inside(reshaped(start, grip, from, to, fine));
-
-  /** `start` with grip `grip` dragged from `from` to `to` (scan pixels). */
-  function reshaped(start: Box, grip: Grip, from: Pt, to: Pt, fine: boolean): Box {
-    const [u, v] = axes(start.angle);
-    const c = { x: start.cx, y: start.cy };
-    const d = minus(to, from);
-    if (grip === "move") return { ...start, cx: start.cx + d.x, cy: start.cy + d.y };
-    const min = 0.05 * Math.min(natural.w, natural.h);
-    if (grip === "rotate") {
-      const a0 = Math.atan2(from.y - c.y, from.x - c.x), a1 = Math.atan2(to.y - c.y, to.x - c.x);
-      let angle = start.angle + ((a1 - a0) * 180) / Math.PI;
-      angle = ((angle + 540) % 360) - 180;
-      // Shift: whole half degrees.
-      if (fine) angle = Math.round(angle * 2) / 2;
-      return { ...start, angle: Math.min(45, Math.max(-45, angle)) };
-    }
-    if ("corner" in grip) {
-      // The opposite corner stays.
-      const sx = grip.corner === 1 || grip.corner === 2 ? 1 : -1;
-      const sy = grip.corner >= 2 ? 1 : -1;
-      const fixed = at(c, u, v, (-sx * start.w) / 2, (-sy * start.h) / 2);
-      const handle = at(c, u, v, (sx * start.w) / 2, (sy * start.h) / 2);
-      const p = { x: handle.x + d.x, y: handle.y + d.y };
-      const w = Math.max(min, sx * dot(minus(p, fixed), u));
-      const h = Math.max(min, sy * dot(minus(p, fixed), v));
-      const centre = at(fixed, u, v, (sx * w) / 2, (sy * h) / 2);
-      return { ...start, cx: centre.x, cy: centre.y, w, h };
-    }
-    // A side: the opposite one stays. 0 top, 1 right, 2 bottom, 3 left.
-    const along = grip.side === 1 || grip.side === 3 ? u : v;
-    const sign = grip.side === 1 || grip.side === 2 ? 1 : -1;
-    const half = (grip.side === 1 || grip.side === 3 ? start.w : start.h) / 2;
-    const size = Math.max(min, 2 * half + sign * dot(d, along));
-    const shift = (sign * (size - 2 * half)) / 2;
-    const centre = { x: c.x + along.x * shift, y: c.y + along.y * shift };
-    return grip.side === 1 || grip.side === 3
-      ? { ...start, cx: centre.x, cy: centre.y, w: size }
-      : { ...start, cx: centre.x, cy: centre.y, h: size };
-  }
-
   // MARK: Turning by degrees
 
   function turnTo(angle: number) {
     if (!shown || !Number.isFinite(angle)) return;
-    commit(inside({ ...shown, angle: Math.min(45, Math.max(-45, angle)) }));
+    commit(inside({ ...shown, angle }, natural));
   }
 
   // MARK: Size in millimetres
@@ -819,7 +721,7 @@
   /** Sides `width` × `height` mm long, the centre and angle kept, moved in from the edges. */
   function sizeTo(width: number, height: number) {
     if (!shown || !dpi || !(width > 0) || !(height > 0)) return;
-    commit(within({ ...shown, w: (width / 25.4) * dpi, h: (height / 25.4) * dpi }));
+    commit(within({ ...shown, w: (width / 25.4) * dpi, h: (height / 25.4) * dpi }, natural));
   }
 
   /** Custom picked in the size menu: the width and height fields show, whatever the size. */
@@ -1074,12 +976,13 @@
         {#each PAPERS as [name, a, b] (name)}<option value={name} disabled={!sizeMm || !laid(a, b)}>{name} ({sizeLabel(a, b)})</option>{/each}
         <option value="custom" disabled={!sizeMm}>{t("page-area-custom")}</option>
       </select>
-      <!-- The size, always shown: typing one makes the size Custom. -->
+      <!-- The size, always shown: typing one makes the size Custom. The fields then show what
+           the area became, as it's kept on the scan. -->
       <span class="size">
         <input type="number" step={UNITS[unit].step} min="0" aria-label={t("page-area-width")} title={t("page-area-width")} value={sizeMm ? inUnit(sizeMm.w) : ""}
-          disabled={!sizeMm} onchange={(e) => typeSize(fromUnit(parseFloat((e.currentTarget as HTMLInputElement).value)), sizeMm?.h ?? 0)} />×
+          disabled={!sizeMm} onchange={(e) => { const field = e.currentTarget as HTMLInputElement; typeSize(fromUnit(parseFloat(field.value)), sizeMm?.h ?? 0); field.value = sizeMm ? inUnit(sizeMm.w) : ""; }} />×
         <input type="number" step={UNITS[unit].step} min="0" aria-label={t("page-area-height")} title={t("page-area-height")} value={sizeMm ? inUnit(sizeMm.h) : ""}
-          disabled={!sizeMm} onchange={(e) => typeSize(sizeMm?.w ?? 0, fromUnit(parseFloat((e.currentTarget as HTMLInputElement).value)))} />
+          disabled={!sizeMm} onchange={(e) => { const field = e.currentTarget as HTMLInputElement; typeSize(sizeMm?.w ?? 0, fromUnit(parseFloat(field.value))); field.value = sizeMm ? inUnit(sizeMm.h) : ""; }} />
         <select class="unit" aria-label={t("page-area-unit")} title={t("page-area-unit")} bind:value={unit}>
           {#each Object.keys(UNITS) as u (u)}<option value={u}>{u}</option>{/each}
         </select>
@@ -1087,7 +990,7 @@
       <label class="angle" title={t("page-area-angle-help", { key: turnKey })}>
         {t("page-area-angle")}
         <input type="number" step="0.1" min="-45" max="45" value={angleText}
-          onchange={(e) => turnTo(parseFloat((e.currentTarget as HTMLInputElement).value))} />°
+          onchange={(e) => { const field = e.currentTarget as HTMLInputElement; turnTo(parseFloat(field.value)); field.value = angleText; }} />°
       </label>
       <button class="cancel" title={t("page-area-cancel-help")} onclick={cancelEditing}>{t("cancel")}</button>
       <button class="primary done" title={t("page-area-done-help")} onclick={finishEditing}>{t("page-area-done")}</button>

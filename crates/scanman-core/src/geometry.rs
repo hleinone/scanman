@@ -466,37 +466,43 @@ impl PageRect {
         }))
     }
 
-    /// Kept inside a `w` × `h` scan: the centre is moved in, then any side whose corners stick
-    /// out is pulled in, and it stays at least `MIN_SIDE` of the shorter side.
+    /// Kept inside a `w` × `h` scan: any side whose corners stick out is pulled in, the others
+    /// stay, and it stays at least `MIN_SIDE` of the shorter side (as `inside` in the window's
+    /// `pageArea.ts`).
     pub fn clamped(&self, w: f64, h: f64) -> PageRect {
         let finite = |v: f64, or: f64| if v.is_finite() { v } else { or };
-        let min = Self::MIN_SIDE * w.min(h);
+        let least = Self::MIN_SIDE * w.min(h) / 2.0;
         let angle = finite(self.angle, 0.0).clamp(-45.0, 45.0);
         let (u, v) = PageRect { angle, ..*self }.axes();
-        let c = Point::new(finite(self.x, 0.5).clamp(0.0, 1.0) * w, finite(self.y, 0.5).clamp(0.0, 1.0) * h);
+        let from = Point::new(finite(self.x, 0.5) * w, finite(self.y, 0.5) * h);
+        // Room for the smallest area around the centre, turned like this.
+        let margin = least * (u.x.abs() + u.y.abs());
+        let c = Point::new(from.x.clamp(margin, w - margin), from.y.clamp(margin, h - margin));
         let (hw, hh) =
-            ((finite(self.width, 1.0) * w / 2.0).max(min / 2.0), (finite(self.height, 1.0) * h / 2.0).max(min / 2.0));
-        // Distances from the centre to the left, right, top and bottom sides.
-        let mut d = [hw, hw, hh, hh];
+            ((finite(self.width, 1.0) * w / 2.0).max(least), (finite(self.height, 1.0) * h / 2.0).max(least));
+        // Distances from the centre to the left, right, top and bottom sides, which stay where
+        // they were when the centre moves.
+        let (dx, dy) = (c.x - from.x, c.y - from.y);
+        let (mu, mv) = (dx * u.x + dy * u.y, dx * v.x + dy * v.y);
+        let mut d = [hw + mu, hw - mu, hh + mv, hh - mv];
+        const CORNERS: [(usize, usize); 4] = [(0, 2), (1, 2), (1, 3), (0, 3)];
+        let corner = |d: &[f64; 4], (a_side, b_side): (usize, usize)| {
+            let a = if a_side == 0 { -d[0] } else { d[1] };
+            let b = if b_side == 2 { -d[2] } else { d[3] };
+            Point::new(c.x + u.x * a + v.x * b, c.y + u.y * a + v.y * b)
+        };
         for _ in 0..8 {
             let mut moved = false;
-            for (a_side, b_side) in [(0, 2), (1, 2), (1, 3), (0, 3)] {
-                let a = if a_side == 0 { -d[0] } else { d[1] };
-                let b = if b_side == 2 { -d[2] } else { d[3] };
-                let p = Point::new(c.x + u.x * a + v.x * b, c.y + u.y * a + v.y * b);
-                // Pull in the side whose direction moves the corner most along the axis it is out on.
-                let fix = |over: f64, along_u: f64, along_v: f64, d: &mut [f64; 4]| {
-                    if along_u.abs() >= along_v.abs() {
-                        let i = a_side;
-                        d[i] = (d[i] - over / along_u.abs().max(1e-9)).max(min / 2.0);
-                    } else {
-                        let i = b_side;
-                        d[i] = (d[i] - over / along_v.abs().max(1e-9)).max(min / 2.0);
-                    }
-                };
+            for sides in CORNERS {
+                let p = corner(&d, sides);
                 for (out, along_u, along_v) in [((-p.x).max(p.x - w), u.x, v.x), ((-p.y).max(p.y - h), u.y, v.y)] {
                     if out > 1e-9 {
-                        fix(out, along_u, along_v, &mut d);
+                        // The side whose direction moves the corner most that way.
+                        let (i, along) =
+                            if along_u.abs() >= along_v.abs() { (sides.0, along_u) } else { (sides.1, along_v) };
+                        // It can pass the centre, but not come nearer the opposite side than
+                        // the smallest size.
+                        d[i] = (d[i] - out / along.abs()).max(2.0 * least - d[i ^ 1]);
                         moved = true;
                     }
                 }
@@ -505,6 +511,20 @@ impl PageRect {
                 break;
             }
         }
+        // What a side at its shortest couldn't take: all of them, towards the smallest area.
+        let mut t = 1.0_f64;
+        for sides in CORNERS {
+            let (good, p) = (corner(&[least; 4], sides), corner(&d, sides));
+            for (a, b, end) in [(good.x, p.x, w), (good.y, p.y, h)] {
+                if b > end + 1e-9 {
+                    t = t.min((end - a) / (b - a));
+                } else if b < -1e-9 {
+                    t = t.min(a / (a - b));
+                }
+            }
+        }
+        let t = t.max(0.0);
+        let d = d.map(|x| least + (x - least) * t);
         let (a, b) = ((d[1] - d[0]) / 2.0, (d[3] - d[2]) / 2.0);
         let center = Point::new(c.x + u.x * a + v.x * b, c.y + u.y * a + v.y * b);
         PageRect::from_pixels(center, (d[0] + d[1], d[2] + d[3]), angle, w, h)
@@ -641,6 +661,20 @@ mod tests {
         let off = PageRect { x: 0.1, y: 0.5, width: 0.4, height: 0.5, angle: 0.0 }.clamped(w, h);
         assert!(inside(off));
         assert!((off.x - 0.15).abs() < 1e-6 && (off.width - 0.3).abs() < 1e-6, "{off:?}");
+        // Its centre off the scan too: the right side still stays, and nothing sticks out.
+        let far = PageRect { x: -0.05, y: 0.5, width: 0.5, height: 0.5, angle: 0.0 }.clamped(w, h);
+        assert!(inside(far) && (far.x - 0.1).abs() < 1e-6 && (far.width - 0.2).abs() < 1e-6, "{far:?}");
+        // Turned too: only what sticks out is cut off.
+        let turned = PageRect { x: -0.02, y: 0.3, width: 0.3, height: 0.25, angle: 12.0 }.clamped(w, h);
+        assert!(inside(turned) && turned.width > 0.09 && (turned.height - 0.25).abs() < 1e-6, "{turned:?}");
+        // Anywhere, any size, any angle.
+        for i in 0..20 * 20 * 13 {
+            let (x, y, a) = (f64::from(i % 20), f64::from(i / 20 % 20), f64::from(i / 400));
+            for (width, height) in [(0.01, 0.01), (0.3, 1.5), (1.2, 0.1), (3.0, 3.0)] {
+                let r = PageRect { x: x / 5.0 - 1.5, y: y / 5.0 - 1.5, width, height, angle: a * 7.5 - 45.0 };
+                assert!(inside(r.clamped(w, h)), "{r:?} → {:?}", r.clamped(w, h));
+            }
+        }
         // Too small, or nonsense.
         let tiny = PageRect { width: 0.0, height: 0.001, ..PageRect::FULL }.clamped(w, h);
         assert!((tiny.width * w - 50.0).abs() < 1e-6 && (tiny.height * h - 50.0).abs() < 1e-6, "{tiny:?}");
