@@ -286,17 +286,23 @@ async function main() {
   closeExplorer();
   const pick = async (file) => {
     await click("Import Document");
+    // With window messages: keys typed don't get to it here.
     await until("the picker takes the file", () => powershell(`
-      Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-      $a = [Windows.Automation.AutomationElement]; $below = [Windows.Automation.TreeScope]::Descendants
-      function Find($in, $what, $is) { $in.FindFirst($below, (New-Object Windows.Automation.PropertyCondition $what, $is)) }
-      $picker = Find $a::RootElement $a::NameProperty 'Choose a Scanman document to import'
-      $name = $picker.FindFirst($below, (New-Object Windows.Automation.AndCondition @(
-        (New-Object Windows.Automation.PropertyCondition $a::NameProperty, 'File name:'),
-        (New-Object Windows.Automation.PropertyCondition $a::ControlTypeProperty, ([Windows.Automation.ControlType]::Edit)))))
-      $name.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('${file}')
-      (Find $picker $a::AutomationIdProperty '1').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-      'done'`).endsWith("done"));
+      Add-Type -Namespace Try -Name Win -MemberDefinition '
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string title);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr w, string text);
+        [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+        [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr window, int id);'
+      $none = [IntPtr]::Zero
+      $picker = [Try.Win]::FindWindowEx($none, $none, '#32770', 'Choose a Scanman document to import')
+      $name = $picker
+      foreach ($kind in 'ComboBoxEx32', 'ComboBox', 'Edit') { if ($name -ne $none) { $name = [Try.Win]::FindWindowEx($name, $none, $kind, [NullString]::Value) } }
+      if ($name -eq $none) { 'not yet' } else {
+        Start-Sleep -Milliseconds 1000
+        [void][Try.Win]::SendMessage($name, 0x000C, $none, '${file}')
+        [void][Try.Win]::PostMessage([Try.Win]::GetDlgItem($picker, 1), 0x00F5, $none, $none)
+        'done'
+      }`).endsWith("done"));
   };
   const plain = path.join(os.homedir(), "scanman-try");
   fs.mkdirSync(plain, { recursive: true });
