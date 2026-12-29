@@ -3,6 +3,10 @@
 // tell: the installer's file association, the files opened reaching the window, the pickers.
 //
 //     node scripts/try-windows.mjs INSTALLER.exe SCREENSHOTS_FOLDER
+//     node scripts/try-windows.mjs OLDER_INSTALLER.exe SCREENSHOTS_FOLDER VERSION
+//
+// With VERSION, the newest one released, it installs the older one and updates it to that from
+// inside Scanman instead.
 //
 // For a machine of its own (GitHub's): it installs Scanman and works in Documents\Scanman,
 // which must not be there yet. The window is a web view, driven through its debugging port.
@@ -14,12 +18,16 @@ import os from "node:os";
 import path from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 
-const [installer, shots] = process.argv.slice(2);
+const [installer, shots, version] = process.argv.slice(2);
 const PORT = 9222;
-process.env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = `--remote-debugging-port=${PORT}`;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const powershell = (command) =>
-  execFileSync("powershell", ["-NoProfile", "-Command", command], { encoding: "utf8" }).trim();
+  execFileSync("powershell", ["-NoProfile", "-Command", `$ErrorActionPreference = "Stop"; ${command}`], { encoding: "utf8" }).trim();
+
+/** Has Scanman's web view open its debugging port. By the machine's policy: the variable
+ * WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS isn't heeded for administrators, as GitHub's user is. */
+const openPort = () => execFileSync("reg", ["add", "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments",
+  "/v", "scanman.exe", "/t", "REG_SZ", "/d", `--remote-debugging-port=${PORT}`, "/f"], { stdio: "ignore" });
 
 function check(what, ok, detail = "") {
   if (!ok) throw new Error(`${what}${detail ? `: ${detail}` : ""}`);
@@ -181,6 +189,10 @@ async function click(words) {
   })()`), 15);
 }
 
+/** The items selected in Explorer's windows. */
+const shownInExplorer = () => powershell("[Console]::OutputEncoding = [Text.Encoding]::UTF8; (New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Document.SelectedItems() | ForEach-Object Path }").split(/\r?\n/);
+const closeExplorer = () => powershell("@((New-Object -ComObject Shell.Application).Windows()) | ForEach-Object { $_.Quit() }");
+
 async function quit() {
   socket?.close();
   execFileSync("taskkill", ["/F", "/T", "/IM", "scanman.exe"], { stdio: "ignore" });
@@ -198,6 +210,7 @@ const work = fs.mkdtempSync(path.join(os.tmpdir(), "scanman try "));
 async function main() {
   fs.mkdirSync(shots, { recursive: true });
   check("the library isn't there yet", !fs.existsSync(library), library);
+  openPort();
   execFileSync(installer, ["/S"], { stdio: "inherit" });
   const kind = powershell("(Get-ItemProperty 'Registry::HKEY_CLASSES_ROOT\\.scanman').'(default)'");
   const command = powershell(`(Get-ItemProperty 'Registry::HKEY_CLASSES_ROOT\\${kind}\\shell\\open\\command').'(default)'`);
@@ -244,7 +257,7 @@ async function main() {
   await click("Replace");
   await until("the file's version took its place", () => {
     const all = fs.readdirSync(library).filter(inLibrary).map(manifestOf);
-    return all.length === 3 && all.find((m) => m.id === edited.id)?.pages[0].editedText === "Edited elsewhere";
+    return all.length === 3 && all.find((m) => m.id === edited.id)?.pages[0].editedText.includes("Edited elsewhere"); // (Reading may add its image tag.)
   });
   const binned = powershell("(New-Object -ComObject Shell.Application).Namespace(10).Items() | ForEach-Object Name");
   check("the old one is in the Recycle Bin", binned.split(/\r?\n/).includes("Maps"), binned);
@@ -267,17 +280,33 @@ async function main() {
   const title = letters.manifest.name;
   const exported = path.join(library, title, title, `${title}.scanman`);
   await until("the file is written", async () => fs.existsSync(exported) && !(await sheet()));
+  await until("Explorer shows its folder", () => shownInExplorer().includes(path.dirname(exported)));
   await click("Export");
   await click("Export");
   await until("and written again over the first", async () => fs.existsSync(exported) && !(await sheet()));
   check("nothing half done is left", !fs.readdirSync(path.dirname(exported)).some((n) => n.endsWith(".tmp")));
 
   console.log("\nThe Import Document button and its picker");
+  closeExplorer();
   const pick = async (file) => {
     await click("Import Document");
-    await wait(3000);
-    screen("picker");
-    powershell(`$s = New-Object -ComObject WScript.Shell; $s.SendKeys('${file}'); Start-Sleep -Milliseconds 700; $s.SendKeys('{ENTER}')`);
+    // With window messages: keys typed don't get to it here.
+    await until("the picker takes the file", () => powershell(`
+      Add-Type -Namespace Try -Name Win -MemberDefinition '
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string title);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr w, string text);
+        [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+        [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr window, int id);'
+      $none = [IntPtr]::Zero
+      $picker = [Try.Win]::FindWindowEx($none, $none, '#32770', 'Choose a Scanman document to import')
+      $name = $picker
+      foreach ($kind in 'ComboBoxEx32', 'ComboBox', 'Edit') { if ($name -ne $none) { $name = [Try.Win]::FindWindowEx($name, $none, $kind, [NullString]::Value) } }
+      if ($name -eq $none) { 'not yet' } else {
+        Start-Sleep -Milliseconds 1000
+        [void][Try.Win]::SendMessage($name, 0x000C, $none, '${file}')
+        [void][Try.Win]::PostMessage([Try.Win]::GetDlgItem($picker, 1), 0x00F5, $none, $none)
+        'done'
+      }`).endsWith("done"));
   };
   const plain = path.join(os.homedir(), "scanman-try");
   fs.mkdirSync(plain, { recursive: true });
@@ -307,13 +336,64 @@ async function main() {
   await quit();
 }
 
-main().then(() => console.log("\nAll of it works."), async (e) => {
+// MARK: Updating
+
+const installed = () => powershell("(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Scanman').DisplayVersion");
+
+async function updating() {
+  fs.mkdirSync(shots, { recursive: true });
+  check("the library isn't there yet", !fs.existsSync(library), library);
+  openPort();
+  execFileSync(installer, ["/S"], { stdio: "inherit" });
+  const before = installed();
+  check(`an older version is installed (${before})`, before && before !== version);
+
+  // A document from before the update.
+  const old = newDocument("From before");
+  const pages = path.join(library, old.manifest.name, "pages");
+  fs.mkdirSync(pages, { recursive: true });
+  old.images.forEach((image, i) => fs.writeFileSync(path.join(pages, old.manifest.pages[i].fileName), image));
+  fs.writeFileSync(path.join(library, old.manifest.name, "scanman.json"), JSON.stringify(old.manifest));
+
+  const program = path.join(process.env.LOCALAPPDATA, "Scanman", "scanman.exe");
+  spawn("explorer", [program], { stdio: "ignore" });
+  await connect();
+  await until("the document is shown", async () => (await selected()) === old.manifest.name, 60);
+  await until("the language packs are offered", async () => (await sheet()).includes("English"));
+  await click("Close");
+  await until("Scanman tells of the new version by itself", () => page(`document.querySelector("aside").innerText.includes(${JSON.stringify(version)})`), 60);
+  await screenshot("told");
+  await click("Update");
+  await until("the window says what happens", async () => (await sheet()).includes(`${version} is available`));
+  await screenshot("available");
+  await click("Update");
+  await until("the new version is installed", () => installed() === version, 180);
+  socket.close();
+  await until("and has started by itself", async () => {
+    const file = powershell("(Get-Process scanman).Path");
+    return powershell(`(Get-Item '${file}').VersionInfo.ProductVersion`).startsWith(version);
+  }, 120);
+  await connect();
+  await until("the document is still there", async () => (await names()).includes(old.manifest.name), 60);
+  check("one Scanman is running", running() === 1, `${running()}`);
+  await until("the language packs are offered", async () => (await sheet()).includes("English"));
+  await click("Close");
+  const maps = newDocument("Maps");
+  open(writeDocument(maps, path.join(work, "maps.scanman")));
+  await until("a Scanman document double-clicked is imported", () => inLibrary("Maps"));
+  await until("and is shown", async () => (await selected()) === "Maps");
+  await screenshot("updated");
+  await quit();
+}
+
+(version ? updating() : main()).then(() => console.log("\nAll of it works."), async (e) => {
   console.error(`\n✗ ${e.stack}`);
   if (socket) {
     await screenshot("failed");
     console.error(await page("document.body.innerText").catch(() => ""));
   }
   screen("failed-screen");
+  console.error(powershell("Get-CimInstance Win32_Process -Filter \"name='msedgewebview2.exe'\" | Select-Object -First 1 -ExpandProperty CommandLine"));
   try { console.error("library:", fs.readdirSync(library, { recursive: true })); } catch { /* not made */ }
   process.exitCode = 1;
 }).finally(() => setTimeout(() => process.exit(), 500));

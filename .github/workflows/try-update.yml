@@ -1,0 +1,52 @@
+name: Try update on Windows
+
+# After a release: installs an older version on Windows and updates it to the newest from
+# inside Scanman, as its users do (app/scripts/try-windows.mjs). By hand: Actions > Try update
+# on Windows > Run workflow.
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: The version to update from
+        required: true
+        default: "0.6.0"
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  try-update:
+    name: Update to the newest version
+    runs-on: windows-2025
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Install the older version and update it
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ inputs.from }}
+        run: |
+          newest="$(gh release view --json tagName --jq .tagName)"
+          gh release download "v$FROM" --pattern '*_x64-setup.exe' --dir installer
+          node app/scripts/try-windows.mjs installer/*.exe screenshots "${newest#v}"
+
+      - name: Keep screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scanman-update-screenshots
+          path: screenshots
+          if-no-files-found: ignore
