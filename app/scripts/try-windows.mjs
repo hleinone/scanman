@@ -253,7 +253,7 @@ async function main() {
   await click("Replace");
   await until("the file's version took its place", () => {
     const all = fs.readdirSync(library).filter(inLibrary).map(manifestOf);
-    return all.length === 3 && all.find((m) => m.id === edited.id)?.pages[0].editedText === "Edited elsewhere";
+    return all.length === 3 && all.find((m) => m.id === edited.id)?.pages[0].editedText.includes("Edited elsewhere"); // (Reading may add its image tag.)
   });
   const binned = powershell("(New-Object -ComObject Shell.Application).Namespace(10).Items() | ForEach-Object Name");
   check("the old one is in the Recycle Bin", binned.split(/\r?\n/).includes("Maps"), binned);
