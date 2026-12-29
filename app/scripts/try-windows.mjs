@@ -18,7 +18,7 @@ const [installer, shots] = process.argv.slice(2);
 const PORT = 9222;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const powershell = (command) =>
-  execFileSync("powershell", ["-NoProfile", "-Command", command], { encoding: "utf8" }).trim();
+  execFileSync("powershell", ["-NoProfile", "-Command", `$ErrorActionPreference = "Stop"; ${command}`], { encoding: "utf8" }).trim();
 
 /** Has Scanman's web view open its debugging port. By the machine's policy: the variable
  * WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS isn't heeded for administrators, as GitHub's user is. */
@@ -286,10 +286,17 @@ async function main() {
   closeExplorer();
   const pick = async (file) => {
     await click("Import Document");
-    await until("the picker is in front", () => powershell("(New-Object -ComObject WScript.Shell).AppActivate('Choose a Scanman document to import')") === "True");
-    await wait(2000);
-    screen("picker");
-    powershell(`$s = New-Object -ComObject WScript.Shell; $s.SendKeys('${file}'); Start-Sleep -Milliseconds 700; $s.SendKeys('{ENTER}')`);
+    await until("the picker takes the file", () => powershell(`
+      Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+      $a = [Windows.Automation.AutomationElement]; $below = [Windows.Automation.TreeScope]::Descendants
+      function Find($in, $what, $is) { $in.FindFirst($below, (New-Object Windows.Automation.PropertyCondition $what, $is)) }
+      $picker = Find $a::RootElement $a::NameProperty 'Choose a Scanman document to import'
+      $name = $picker.FindFirst($below, (New-Object Windows.Automation.AndCondition @(
+        (New-Object Windows.Automation.PropertyCondition $a::NameProperty, 'File name:'),
+        (New-Object Windows.Automation.PropertyCondition $a::ControlTypeProperty, ([Windows.Automation.ControlType]::Edit)))))
+      $name.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('${file}')
+      (Find $picker $a::AutomationIdProperty '1').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+      'done'`).endsWith("done"));
   };
   const plain = path.join(os.homedir(), "scanman-try");
   fs.mkdirSync(plain, { recursive: true });
