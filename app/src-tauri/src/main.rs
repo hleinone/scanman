@@ -354,13 +354,17 @@ fn opened_files(files: State<'_, OpenedFiles>) -> Vec<PathBuf> {
 
 /// Shows `path` selected in the file manager.
 fn reveal(path: &std::path::Path) {
-    let shown = if cfg!(target_os = "macos") {
-        std::process::Command::new("open").arg("-R").arg(path).status()
-    } else if cfg!(windows) {
-        std::process::Command::new("explorer").arg(format!("/select,{}", path.display())).status()
-    } else {
-        std::process::Command::new("xdg-open").arg(path.parent().unwrap_or(path)).status()
+    #[cfg(target_os = "macos")]
+    let shown = std::process::Command::new("open").arg("-R").arg(path).status();
+    // Explorer wants the quotes around the path only; around the whole argument, as `arg` puts
+    // them when there's a space in it, it shows Documents instead.
+    #[cfg(windows)]
+    let shown = {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", path.display())).status()
     };
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let shown = std::process::Command::new("xdg-open").arg(path.parent().unwrap_or(path)).status();
     if let Err(e) = shown {
         eprintln!("couldn't show {}: {e}", path.display());
     }
