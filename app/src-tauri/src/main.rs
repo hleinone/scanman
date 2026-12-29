@@ -20,6 +20,7 @@ use scanman_core::document_date::Precision;
 use scanman_core::geometry::{PageRect, Quad};
 use scanman_core::library::LIBRARY_FOLDER;
 use scanman_core::metadata::DocumentMetadata;
+use scanman_core::shared;
 use scanman_ocr::{ModelStore, Tesseract};
 use scanman_text::{HelperSpelling, SPELL_PROGRAM};
 use tauri::http::{Request, Response, StatusCode};
@@ -30,10 +31,12 @@ use uuid::Uuid;
 #[allow(unsafe_code)]
 mod frame;
 mod menus;
+mod opened;
 mod startup;
 mod updates;
 
 use menus::{DocumentMenu, EditMenu};
+use opened::OpenedFiles;
 use startup::Startup;
 use updates::Updates;
 
@@ -318,6 +321,68 @@ async fn import_files(
     tauri::async_runtime::spawn_blocking(move || app.import_files(&set, &paths, at))
         .await
         .map_err(|e| scanman_app::AppError::new(scanman_app::ErrorCode::Library, e))?
+}
+
+// MARK: Sharing
+
+/// Where to write the file that shares set `set`: the save panel, with the document's name;
+/// None when cancelled.
+#[tauri::command]
+async fn choose_share_file(
+    window: tauri::WebviewWindow,
+    app: State<'_, App>,
+    set: String,
+    prompt: String,
+    kind: String,
+) -> AppResult<Option<String>> {
+    let name = scanman_core::set::folder_name(&app.set_view(&set)?.name);
+    let dialog = rfd::AsyncFileDialog::new()
+        .add_filter(kind, &[shared::EXTENSION])
+        .set_file_name(format!("{name}.{}", shared::EXTENSION))
+        .set_can_create_directories(true)
+        .set_title(&prompt)
+        .set_parent(&window);
+    Ok(dialog.save_file().await.map(|f| f.path().to_string_lossy().into_owned()))
+}
+
+/// Writes set `set` as the file `path`, on a blocking thread, and shows it.
+#[tauri::command]
+async fn share_set(app: State<'_, App>, set: String, path: PathBuf) -> AppResult<()> {
+    let app = app.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        app.share_set(&set, &path)?;
+        reveal(&path);
+        Ok(())
+    })
+    .await
+    .unwrap_or_else(|e| Err(scanman_app::AppError::new(scanman_app::ErrorCode::ShareFailed, e)))
+}
+
+/// The picker of a shared document to import; None when cancelled.
+#[tauri::command]
+async fn choose_shared_file(window: tauri::WebviewWindow, prompt: String, kind: String) -> Option<String> {
+    let dialog = rfd::AsyncFileDialog::new().add_filter(kind, &[shared::EXTENSION]).set_title(&prompt);
+    dialog.set_parent(&window).pick_file().await.map(|f| f.path().to_string_lossy().into_owned())
+}
+
+/// Takes a shared document into the library, on a blocking thread.
+#[tauri::command]
+async fn import_shared(
+    app: State<'_, App>,
+    path: PathBuf,
+    if_there: Option<scanman_app::IfThere>,
+    untitled: String,
+) -> AppResult<scanman_app::ImportedShared> {
+    let app = app.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || app.import_shared(&path, if_there, &untitled))
+        .await
+        .unwrap_or_else(|e| Err(scanman_app::AppError::new(scanman_app::ErrorCode::Library, e)))
+}
+
+/// The shared documents opened from the file manager since last asked.
+#[tauri::command]
+fn opened_files(files: State<'_, OpenedFiles>) -> Vec<PathBuf> {
+    files.take()
 }
 
 /// Shows `path` selected in the file manager.
@@ -783,18 +848,20 @@ fn main() {
     STARTUP.get_or_init(Startup::begin).mark("main");
     let app = tauri::Builder::default()
         // Opening the application again brings its window forward instead of a second copy.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             if let Some(window) = app.get_webview_window("main") {
                 _ = window.unminimize();
                 _ = window.show();
                 _ = window.set_focus();
             }
+            opened::opened(app, opened::in_arguments(args.into_iter().map(PathBuf::from), cwd.as_ref()));
         }))
         // New versions (updates.rs), by its Rust side only: the page has no permission for its own.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Updates::default())
         .manage(EditMenu::default())
         .manage(DocumentMenu::default())
+        .manage(OpenedFiles::default())
         .menu(|app| menus::build(app, &HashMap::new()))
         .on_menu_event(|app, event| match event.id().as_ref() {
             "website" => _ = tauri::async_runtime::spawn(open_link("website".into())),
@@ -842,6 +909,8 @@ fn main() {
                 show_look(&window, started.appearance());
             }
             app.manage(started);
+            let cwd = std::env::current_dir().unwrap_or_default();
+            opened::opened(app.handle(), opened::in_arguments(std::env::args_os().map(PathBuf::from), &cwd));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -924,6 +993,11 @@ fn main() {
             choose_folder,
             choose_import_files,
             import_files,
+            choose_share_file,
+            share_set,
+            choose_shared_file,
+            import_shared,
+            opened_files,
             updates::check_update,
             updates::check_update_daily,
             updates::install_update,
@@ -933,18 +1007,29 @@ fn main() {
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Tauri application");
-    app.run(|handle, event| {
-        if let RunEvent::Exit = event
-            && let Some(app) = handle.try_state::<App>()
-        {
-            app.stop();
+    app.run(|handle, event| match event {
+        RunEvent::Exit => {
+            if let Some(app) = handle.try_state::<App>() {
+                app.stop();
+            }
         }
+        #[cfg(target_os = "macos")]
+        RunEvent::Opened { urls } => opened::opened(handle, urls.iter().filter_map(|u| u.to_file_path().ok())),
+        _ => {}
     });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn files_in_the_arguments_are_found_from_where_it_was_started() {
+        let cwd = std::env::temp_dir();
+        let whole = cwd.join("a.scanman");
+        let found = opened::in_arguments(["scanman".into(), "b.scanman".into(), whole.clone()], &cwd);
+        assert_eq!(found, [cwd.join("b.scanman"), whole]);
+    }
 
     #[test]
     fn set_names_in_addresses_are_decoded() {

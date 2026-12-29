@@ -21,6 +21,8 @@ thiserror = "2"
 trash = "5"
 dirs = "7"
 tempfile = "3"
+# Without any compression: shared documents only store.
+zip = { version = "9", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

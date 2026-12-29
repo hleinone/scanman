@@ -56,6 +56,8 @@ You can correct the whole document's text in one place, next to the scans, and k
 pictures in it. Scanman then exports the document as a searchable PDF of the scans, a newly
 typeset PDF, Markdown or a web page.
 
+To let someone else go on editing a document, share it as one file (see Sharing a document).
+
 The user interface is in English, Finnish, German, French, Spanish and Swedish.
 
 Nothing leaves your computer except the downloads of language packs, the question to GitHub
@@ -78,6 +80,19 @@ On Windows the library is `Documents\Scanman` in your user folder.
 Language packs are kept in the `tessdata` folder of Scanman's application data, and settings
 in the application data itself: `~/Library/Application Support/me.hleinone.Scanman` on macOS,
 `%APPDATA%\me.hleinone.Scanman` on Windows.
+
+## Sharing a document
+
+File > Share Document… saves a document as one `.scanman` file, with its scans, texts, page areas
+and details. The other person opens it by double-clicking it, dragging it onto Scanman's window
+or with File > Import Document…, on macOS or Windows alike, and it's added to their library.
+
+When they've edited it, they share it back the same way. Scanman knows the document and asks
+whether the version in the file replaces yours, which then goes to the Trash, or is kept as a
+document of its own. It doesn't merge two people's changes, so edit in turns.
+
+The file is a ZIP of the document's folder, about as big as the scans. Language packs, learned words
+and the Claude API key aren't in it.
 
 ## Languages
 

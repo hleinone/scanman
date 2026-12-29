@@ -30,6 +30,16 @@
     "targets": ["app"],
     "category": "Productivity",
     "copyright": "© 2026 Hannu Leinonen",
+    "fileAssociations": [
+      {
+        "ext": ["scanman"],
+        "name": "Scanman Document",
+        "description": "Scanman Document",
+        "role": "Editor",
+        "rank": "Owner",
+        "exportedType": { "identifier": "me.hleinone.scanman.document", "conformsTo": ["public.data"] }
+      }
+    ],
     "macOS": { "minimumSystemVersion": "11.0", "hardenedRuntime": true },
     "resources": {
       "../../target/tessdata/bundled/": "tessdata/",

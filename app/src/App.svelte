@@ -23,6 +23,7 @@
   import Settings from "./lib/Settings.svelte";
   import About from "./lib/About.svelte";
   import UpdateSheet from "./lib/UpdateSheet.svelte";
+  import Working from "./lib/Working.svelte";
   import Menu, { type MenuItem } from "./lib/Menu.svelte";
   import type { Speller } from "./lib/spelling";
   import PageList from "./lib/PageList.svelte";
@@ -66,7 +67,8 @@
     | { kind: "rescan"; page: PageRow }
     | { kind: "readAgain"; pages: PageRow[]; typed: PageRow[] }
     | { kind: "improve"; pages: PageRow[]; typed: PageRow[] }
-    | { kind: "areaUnsaved" };
+    | { kind: "areaUnsaved" }
+    | { kind: "sharedThere"; path: string; name: string; here: string | null; inFile: string | null };
   let dialog = $state<DialogState | null>(null);
   let settingsOpen = $state(false);
   let aboutOpen = $state(false);
@@ -505,7 +507,7 @@
   /** The menu bar's items, by id; each one's words are `menu-<id>`. */
   const MENU_ITEMS = [
     "about", "check-updates", "settings", "services", "hide", "hide-others", "show-all", "quit",
-    "file", "new-set", "scan-page", "import-files", "export", "close-window", "edit", "undo", "redo", "cut", "copy", "paste", "select-all", "find", "spelling", "next-unknown-word",
+    "file", "new-set", "import-shared", "scan-page", "import-files", "export", "share", "close-window", "edit", "undo", "redo", "cut", "copy", "paste", "select-all", "find", "spelling", "next-unknown-word",
     "view", "fullscreen", "full-screen", "exit", "window", "minimize", "zoom", "bring-all-to-front", "help", "website",
   ];
   // The menu bar follows the UI's language; `{app}` is filled in with the application's name.
@@ -515,7 +517,7 @@
   });
 
   /** Whether a sheet or dialog is over the window: its fields undo their own typing only. */
-  const covered = () => !!(dialog || menu || settingsOpen || aboutOpen || updating || manager || filling || showDetails || exportOpen);
+  const covered = () => !!(dialog || menu || settingsOpen || aboutOpen || updating || manager || filling || showDetails || exportOpen || working);
 
   setAppHistory({
     undo: () => { if (current?.undo && !covered()) appChange(api.undo); },
@@ -691,6 +693,7 @@
     void run(async () => {
       [sets, languages, scanner, reading, split] = await Promise.all([api.sets(), api.languages(), api.scanner(), api.reading(), api.split()]);
       if (sets.length) await openSet(sets[0].id);
+      ready = true;
       void api.started();
       // No language packs yet: start with them, the UI's language ticked.
       if (!downloaded.length && !reading?.waiting.some((w) => w.downloading !== null)) {
@@ -702,11 +705,14 @@
     const lookForUpdate = () => void api.checkUpdateDaily().then((u) => { if (u) update = u; });
     lookForUpdate();
     const updateTimer = setInterval(lookForUpdate, 3_600_000);
+    const openedEvents = listen("scanman-opened", takeOpened);
+    void openedEvents.then(takeOpened);
     const drops = getCurrentWebview().onDragDropEvent((e) => fileDrag(e.payload));
     return () => {
       clearInterval(updateTimer);
       void unlisten.then((f) => f());
       void menuEvents.then((f) => f());
+      void openedEvents.then((f) => f());
       void drops.then((f) => f());
     };
   });
@@ -728,6 +734,8 @@
     if (id === "scan-page" && current && !covered()) scan();
     if (id === "import-files" && current && !covered()) void chooseFiles();
     if (id === "export" && !covered()) exportChosen();
+    if (id === "share" && current && !manySets && !covered()) void shareSet(current.id, current.name);
+    if (id === "import-shared" && !covered()) void chooseShared();
     if (id === "undo" || id === "redo") menuUndo(id === "redo");
     if (id === "find") findHere();
     if (id === "next-unknown-word") nextUnknownWord();
@@ -771,6 +779,7 @@
         x, y,
         items: [
           { label: t("set-rename"), action: () => {}, disabled: true, hint: t("set-menu-one-document") },
+          { label: t("share"), action: () => {}, disabled: true, hint: t("set-menu-one-document") },
           { label: t("set-delete-many", { count: chosen.length }), action: () => (dialog = { kind: "deleteSets", sets: chosen }), danger: true, separator: true },
         ],
       };
@@ -780,6 +789,7 @@
       x, y,
       items: [
         { label: t("set-rename"), action: () => (dialog = { kind: "renameSet", set, name: set.name }) },
+        { label: t("share"), action: () => void shareSet(set.id, set.name), hint: t("share-help") },
         { label: t("set-delete"), action: () => (dialog = { kind: "deleteSet", set }), danger: true, separator: true },
       ],
     };
@@ -848,6 +858,72 @@
     };
   }
 
+  // MARK: Sharing
+
+  /** What a file is being written or read for: nothing else is done meanwhile. */
+  let working = $state<string | null>(null);
+
+  /** Share Document…: the set as one file, for someone who goes on editing it. */
+  async function shareSet(set: SetId, name: string) {
+    await run(async () => {
+      const path = await api.chooseShareFile(set, t("share-prompt"), t("shared-kind"));
+      if (!path) return;
+      working = t("share-working", { name });
+      try { await api.shareSet(set, path); } finally { working = null; }
+    });
+  }
+
+  /** Shared documents to import, one after another: chosen, dropped on the window or opened in
+   * the file manager. */
+  let toImport = $state<string[]>([]);
+  /** The library is shown: what was opened at the start can be imported. */
+  let ready = $state(false);
+
+  async function chooseShared() {
+    await run(async () => {
+      const path = await api.chooseSharedFile(t("import-shared-prompt"), t("shared-kind"));
+      if (path) toImport.push(path);
+    });
+  }
+
+  function takeOpened() {
+    void run(async () => { toImport.push(...(await api.openedFiles())); });
+  }
+
+  $effect(() => {
+    // Each waits for the sheet or question open now; Page Area asks about its changes first.
+    if (!ready || !toImport.length || covered()) return;
+    // (Keep Editing drops them, or it would ask again at once).
+    if (pageAreaEditing) { untrack(leaveArea); return; }
+    untrack(() => void importShared(toImport.shift()!, null));
+  });
+
+  async function importShared(path: string, ifThere: "replace" | "keepBoth" | null) {
+    working = t("import-shared-working");
+    await run(async () => {
+      try {
+        const done = await api.importShared(path, ifThere, t("set-untitled"));
+        if (done.kind === "there") {
+          dialog = { kind: "sharedThere", path, name: done.name, here: done.changedHere, inFile: done.changedInFile };
+          return;
+        }
+        await loadSets();
+        extraSets = [];
+        await openSet(done.set);
+      } finally {
+        working = null;
+      }
+    });
+  }
+
+  /** Replace or Keep Both. (`path` comes as an argument: the question's own is gone with it.) */
+  function answerShared(path: string, ifThere: "replace" | "keepBoth") {
+    dialog = null;
+    void importShared(path, ifThere);
+  }
+
+  const dateTime = (stored: string) => new Date(stored).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" });
+
   // MARK: Importing files
 
   /** Import Images or PDF…: the files chosen go to the end of the set. */
@@ -870,7 +946,11 @@
     return i < 0 ? items.length : i;
   }
 
+  const isShared = (path: string) => path.toLowerCase().endsWith(".scanman");
+
   function fileDrag(e: DragDropEvent) {
+    // Shared documents are documents of their own, not pages of this one.
+    if (e.type === "drop" && !covered()) toImport.push(...e.paths.filter(isShared));
     if (!current || covered()) { fileDrop = null; return; }
     if (e.type === "leave") { fileDrop = null; return; }
     // The position is in the window's physical pixels.
@@ -879,7 +959,8 @@
     if (e.type === "drop") {
       fileDrop = null;
       const set = current.id;
-      if (e.paths.length) void run(() => api.importFiles(set, e.paths, at));
+      const files = e.paths.filter((p) => !isShared(p));
+      if (files.length) void run(() => api.importFiles(set, files, at));
     } else {
       fileDrop = { at };
     }
@@ -1354,7 +1435,17 @@
     cancel={t("page-area-keep-editing")} other={t("page-area-discard")}
     onconfirm={() => { dialog = null; pageScan?.finishEditing(); }}
     onother={() => { dialog = null; pageScan?.cancelEditing(); }}
-    oncancel={() => (dialog = null)} />
+    oncancel={() => { dialog = null; toImport = []; }} />
+{:else if dialog?.kind === "sharedThere"}
+  {@const { path, name, here, inFile } = dialog}
+  <Dialog title={t("shared-there-title", { name })} detail={t("shared-there-detail")} confirm={t("replace")} other={t("keep-both")}
+    onconfirm={() => answerShared(path, "replace")}
+    onother={() => answerShared(path, "keepBoth")}
+    oncancel={() => (dialog = null)}>
+    {#if here && inFile}
+      <p class="changed">{t("shared-there-here", { date: dateTime(here) })}<br />{t("shared-there-file", { date: dateTime(inFile) })}</p>
+    {/if}
+  </Dialog>
 {:else if dialog?.kind === "removePages"}
   {@const one = dialog.pages.length === 1}
   <Dialog title={one ? t("page-remove-title", { number: dialog.pages[0].number }) : t("page-remove-many-title", { count: dialog.pages.length })}
@@ -1373,6 +1464,10 @@
 
 {#if exportOpen}
   <ExportDialog sets={exportOpen} onclose={() => (exportOpen = null)} />
+{/if}
+
+{#if working}
+  <Working text={working} />
 {/if}
 
 {#if showDetails && current}
@@ -1447,6 +1542,7 @@
   .field { display: grid; gap: 4px; }
   .field span { font-weight: 600; }
   .hint { margin: 0; font-size: 12px; line-height: 1.35; }
+  .changed { margin: 0; line-height: 1.5; }
   .editor-holder { position: absolute; inset: 0; }
   .editor-holder.hidden { display: none; }
   button.on { background: var(--accent-soft); border-color: var(--accent); }

@@ -25,6 +25,7 @@ pub mod scan_places;
 pub mod scan_rows;
 pub mod set;
 pub mod set_figures;
+pub mod shared;
 pub mod tables;
 pub mod text;
 
@@ -34,3 +35,4 @@ pub use library::Library;
 pub use manifest::SetManifest;
 pub use model::{Figure, Page, PageCheck, TextLine};
 pub use set::DocumentSet;
+pub use shared::SharedDocument;

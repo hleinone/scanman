@@ -164,6 +164,59 @@ impl DocumentSet {
         self.save()
     }
 
+    /// When the set was last saved.
+    pub fn changed(&self) -> Option<Timestamp> {
+        fs::metadata(self.manifest_path()).and_then(|m| m.modified()).ok()?.try_into().ok()
+    }
+
+    /// Makes `changed` the time the set was last saved: a shared document keeps its own.
+    fn set_changed(&self, changed: Timestamp) {
+        // Only for telling two copies apart: without it the time is now.
+        if let Ok(seconds) = u64::try_from(changed.as_second())
+            && let Ok(file) = fs::File::options().write(true).open(self.manifest_path())
+        {
+            _ = file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds));
+        }
+    }
+
+    /// Whether `manifest` has the same contents. The image versions only tell this window's
+    /// images apart, so they don't count.
+    pub fn has_same_contents(&self, manifest: &SetManifest) -> bool {
+        let plain = |m: &SetManifest| {
+            let mut m = m.clone();
+            m.pages.iter_mut().for_each(|p| p.image_version = 0);
+            m
+        };
+        plain(&self.manifest) == plain(manifest)
+    }
+
+    /// Opens the set unpacked from a shared document in `folder`, to be named `name`: its folder
+    /// moves to be named after that. When it takes the place of set `old`, a page whose image
+    /// isn't the one it had there gets a new image version, so the old image isn't shown for it.
+    pub(crate) fn from_shared(
+        folder: &Path,
+        name: &str,
+        old: Option<&SetManifest>,
+        changed: Option<Timestamp>,
+        bin: Arc<dyn Bin>,
+    ) -> Result<Self> {
+        let mut set = Self::open(folder, TextLanguage::default(), bin)?;
+        for page in &mut set.manifest.pages {
+            if let Some(before) = old.and_then(|o| o.pages.iter().find(|p| p.id == page.id)) {
+                page.image_version = if before.file_name == page.file_name {
+                    before.image_version
+                } else {
+                    before.image_version.max(page.image_version).wrapping_add(1)
+                };
+            }
+        }
+        set.rename(name)?;
+        if let Some(changed) = changed {
+            set.set_changed(changed);
+        }
+        Ok(set)
+    }
+
     // MARK: Editing the set
 
     /// Renames the set, and its folder to a folder-safe version of the name.

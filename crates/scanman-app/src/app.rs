@@ -29,6 +29,7 @@ use crate::settings::Settings;
 use crate::views::*;
 
 pub use export::{ExportFolder, ExportInfo, ExportWarning};
+pub use sharing::{IfThere, ImportedShared};
 
 mod ai;
 mod areas;
@@ -38,6 +39,7 @@ mod export;
 mod gaps;
 mod history;
 mod import;
+mod sharing;
 mod spelling;
 
 /// Where events go (the UI adapter forwards them).
@@ -599,17 +601,23 @@ impl App {
         let mut state = self.lock();
         let folder = state.set(id)?.folder().to_owned();
         state.library.discard_set(&folder)?;
+        self.forget_set(&mut state, id);
+        drop(state);
+        self.emit(Event::Library);
+        Ok(())
+    }
+
+    /// Forgets the work waiting or under way for set `id`, what was typed in it and its undo:
+    /// the set is gone, or another version took its place.
+    fn forget_set(&self, state: &mut State, id: &str) {
         let gone = |j: &Job| j.set == id;
         state.queue.retain(|j| !gone(j));
         state.waiting.retain(|(_, j)| !gone(j));
         state.drafts.retain(|j, _| !gone(j));
         state.history.remove(id);
-        self.drop_ai_jobs(&mut state, gone);
+        self.drop_ai_jobs(state, gone);
         state.ai.close(id);
-        self.emit_reading(&state);
-        drop(state);
-        self.emit(Event::Library);
-        Ok(())
+        self.emit_reading(state);
     }
 
     /// Changes the language a set's pages are read in. Pages already read keep their text
@@ -880,7 +888,8 @@ impl App {
     /// be measured, or was turned or rescanned meanwhile, none changes.
     pub fn set_page_rects(&self, set: &str, pages: &[Uuid], rect: PageRect, like: Uuid) -> AppResult<()> {
         let from = self.measure_page(set, like)?;
-        let measured = pages.iter().map(|&page| Ok((page, self.measure_page(set, page)?))).collect::<AppResult<Vec<_>>>()?;
+        let measured =
+            pages.iter().map(|&page| Ok((page, self.measure_page(set, page)?))).collect::<AppResult<Vec<_>>>()?;
         let mut state = self.lock();
         check_unchanged(&state, set, &measured)?;
         let mut changed = Vec::new();
@@ -895,7 +904,8 @@ impl App {
 
     /// "Reset to detected" for several pages.
     pub fn reset_page_rects(&self, set: &str, pages: &[Uuid]) -> AppResult<()> {
-        let measured = pages.iter().map(|&page| Ok((page, self.measure_page(set, page)?))).collect::<AppResult<Vec<_>>>()?;
+        let measured =
+            pages.iter().map(|&page| Ok((page, self.measure_page(set, page)?))).collect::<AppResult<Vec<_>>>()?;
         let mut state = self.lock();
         check_unchanged(&state, set, &measured)?;
         for (page, m) in &measured {

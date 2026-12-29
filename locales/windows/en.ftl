@@ -11,3 +11,4 @@ delete = Move to Recycle Bin
 error-ai-keyring = The key couldn't be read from or saved to Windows Credential Manager.
 ai-key-saved = Key saved in Windows Credential Manager
 gaps-return-help = Enter goes to the next gap. Shift+Enter starts a new line.
+shared-there-detail = The file has another version of it. Replace moves the version in your library to the Recycle Bin and puts the one in the file in its place. Keep Both adds the one in the file as a document of its own.
