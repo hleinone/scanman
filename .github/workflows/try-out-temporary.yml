@@ -1,0 +1,32 @@
+name: Try out (temporary)
+
+on:
+  push:
+    branches: [claude/project-thread-o5b6zd]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  try-out:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v5
+        with:
+          name: scanman-windows
+          path: installer
+          run-id: 52614235387
+          github-token: ${{ github.token }}
+      - shell: bash
+        run: node app/scripts/try-windows.mjs installer/*.exe screenshots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots

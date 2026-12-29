@@ -16,10 +16,14 @@ import { crc32, deflateSync } from "node:zlib";
 
 const [installer, shots] = process.argv.slice(2);
 const PORT = 9222;
-process.env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = `--remote-debugging-port=${PORT}`;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const powershell = (command) =>
   execFileSync("powershell", ["-NoProfile", "-Command", command], { encoding: "utf8" }).trim();
+
+/** Has Scanman's web view open its debugging port. By the machine's policy: the variable
+ * WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS isn't heeded for administrators, as GitHub's user is. */
+const openPort = () => execFileSync("reg", ["add", "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments",
+  "/v", "scanman.exe", "/t", "REG_SZ", "/d", `--remote-debugging-port=${PORT}`, "/f"], { stdio: "ignore" });
 
 function check(what, ok, detail = "") {
   if (!ok) throw new Error(`${what}${detail ? `: ${detail}` : ""}`);
@@ -198,6 +202,7 @@ const work = fs.mkdtempSync(path.join(os.tmpdir(), "scanman try "));
 async function main() {
   fs.mkdirSync(shots, { recursive: true });
   check("the library isn't there yet", !fs.existsSync(library), library);
+  openPort();
   execFileSync(installer, ["/S"], { stdio: "inherit" });
   const kind = powershell("(Get-ItemProperty 'Registry::HKEY_CLASSES_ROOT\\.scanman').'(default)'");
   const command = powershell(`(Get-ItemProperty 'Registry::HKEY_CLASSES_ROOT\\${kind}\\shell\\open\\command').'(default)'`);
@@ -314,6 +319,7 @@ main().then(() => console.log("\nAll of it works."), async (e) => {
     console.error(await page("document.body.innerText").catch(() => ""));
   }
   screen("failed-screen");
+  console.error(powershell("Get-CimInstance Win32_Process -Filter \"name='msedgewebview2.exe'\" | Select-Object -First 1 -ExpandProperty CommandLine"));
   try { console.error("library:", fs.readdirSync(library, { recursive: true })); } catch { /* not made */ }
   process.exitCode = 1;
 }).finally(() => setTimeout(() => process.exit(), 500));
