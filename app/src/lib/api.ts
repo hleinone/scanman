@@ -215,7 +215,7 @@ export type ErrorCode =
   | "unsupportedScript" | "noDetectionModels" | "noDetectionLanguages" | "downloadFailed" | "imageFailed"
   | "aiNoKey" | "aiInvalidKey" | "aiForbidden" | "aiRateLimited" | "aiSpendLimit" | "aiOverloaded" | "aiApi" | "aiConnection"
   | "aiPageChanged" | "aiRefused" | "aiTooLong" | "aiBadResponse" | "aiCancelled" | "aiKeyring" | "noArea"
-  | "spelling" | "exportFailed" | "importUnsupported" | "shareFailed" | "sharedDocument" | "sharedNewer" | "updateCheck" | "updateFailed" | "updateBusy";
+  | "spelling" | "exportFailed" | "importUnsupported" | "documentFile" | "documentNewer" | "updateCheck" | "updateFailed" | "updateBusy";
 
 export interface Rect { x: number; y: number; width: number; height: number }
 /** Where a gap probably is on the page area: shares, origin top-left. */
@@ -239,7 +239,7 @@ export type AppEvent =
   | ({ type: "error" } & AppError);
 
 /** What a set can be exported as, in the order they're listed. */
-export type ExportFormat = "scansPdf" | "textPdf" | "markdown" | "website";
+export type ExportFormat = "scansPdf" | "textPdf" | "markdown" | "website" | "scanmanDocument";
 export type ExportWarning = { kind: "imageMissing" | "reading" | "cutOff"; page: number };
 /** Where an export's folder goes: made, reused (empty or an earlier export), or numbered
  * because a folder of the title's name (`taken`) holds something else. */
@@ -263,9 +263,9 @@ export interface ExportInfo {
 /** The UI's words for what an export names and writes. */
 export interface ExportWords { untitled: string; original: string; defaultCaption: string; date: string; source: string }
 
-/** What came of importing a shared document: set `set`, or nothing yet, as another version of
+/** What came of importing a document file: set `set`, or nothing yet, as another version of
  * it is in the library as `name` (with when each was last changed, if known). */
-export type ImportedShared =
+export type ImportedDocument =
   | { kind: "imported"; set: SetId }
   | { kind: "there"; name: string; changedHere: string | null; changedInFile: string | null };
 
@@ -361,16 +361,11 @@ export const api = {
   chooseImportFiles: (prompt: string, kind: string) => invoke<string[]>("choose_import_files", { prompt, kind }),
   /** Adds image files as pages at index `at` (the end when null); returns the new pages. */
   importFiles: (set: SetId, paths: string[], at: number | null) => invoke<string[]>("import_files", { set, paths, at }),
-  /** The save panel for the file that shares a set; null when cancelled. */
-  chooseShareFile: (set: SetId, prompt: string, kind: string) =>
-    invoke<string | null>("choose_share_file", { set, prompt, kind }),
-  /** Writes the set as one file and shows it. */
-  shareSet: (set: SetId, path: string) => invoke<void>("share_set", { set, path }),
-  chooseSharedFile: (prompt: string, kind: string) => invoke<string | null>("choose_shared_file", { prompt, kind }),
-  /** Takes a shared document into the library; `ifThere`: what to do with one that's there. */
-  importShared: (path: string, ifThere: "replace" | "keepBoth" | null, untitled: string) =>
-    invoke<ImportedShared>("import_shared", { path, ifThere, untitled }),
-  /** The shared documents opened from the file manager since last asked (`scanman-opened`). */
+  chooseDocumentFile: (prompt: string, kind: string) => invoke<string | null>("choose_document_file", { prompt, kind }),
+  /** Takes a document file into the library; `ifThere`: what to do with one that's there. */
+  importDocument: (path: string, ifThere: "replace" | "keepBoth" | null, untitled: string) =>
+    invoke<ImportedDocument>("import_document", { path, ifThere, untitled }),
+  /** The document files opened from the file manager since last asked (`scanman-opened`). */
   openedFiles: () => invoke<string[]>("opened_files"),
   details: (set: SetId) => invoke<DetailsView>("details", { set }),
   setDetails: (set: SetId, details: Details) => invoke<void>("set_details", { set, details }),

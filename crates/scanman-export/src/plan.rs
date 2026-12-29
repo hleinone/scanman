@@ -18,11 +18,14 @@ pub enum Format {
     Markdown,
     /// The document text as a web page (`index.html`), its images in the shared images folder.
     Website,
+    /// The whole document as one file, for someone else to go on editing in their Scanman.
+    ScanmanDocument,
 }
 
 impl Format {
     /// In the order they're listed and written.
-    pub const ALL: [Format; 4] = [Format::ScansPdf, Format::TextPdf, Format::Markdown, Format::Website];
+    pub const ALL: [Format; 5] =
+        [Format::ScansPdf, Format::TextPdf, Format::Markdown, Format::Website, Format::ScanmanDocument];
 
     /// Markdown and the web page link to crops in the images folder.
     pub fn uses_images(self) -> bool {
@@ -161,6 +164,7 @@ impl Plan {
             Format::TextPdf => format!("{}.pdf", self.name),
             Format::Markdown => format!("{}.md", self.name),
             Format::Website => "index.html".to_owned(),
+            Format::ScanmanDocument => format!("{}.{}", self.name, scanman_core::document_file::EXTENSION),
         }
     }
 

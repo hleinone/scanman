@@ -17,10 +17,10 @@ use scanman_app::views::{
 use scanman_app::{App, AppConfig, AppResult, Event};
 use scanman_core::bin::SystemTrash;
 use scanman_core::document_date::Precision;
+use scanman_core::document_file;
 use scanman_core::geometry::{PageRect, Quad};
 use scanman_core::library::LIBRARY_FOLDER;
 use scanman_core::metadata::DocumentMetadata;
-use scanman_core::shared;
 use scanman_ocr::{ModelStore, Tesseract};
 use scanman_text::{HelperSpelling, SPELL_PROGRAM};
 use tauri::http::{Request, Response, StatusCode};
@@ -323,63 +323,30 @@ async fn import_files(
         .map_err(|e| scanman_app::AppError::new(scanman_app::ErrorCode::Library, e))?
 }
 
-// MARK: Sharing
+// MARK: Import Document
 
-/// Where to write the file that shares set `set`: the save panel, with the document's name;
-/// None when cancelled.
+/// The picker of a document file to import; None when cancelled.
 #[tauri::command]
-async fn choose_share_file(
-    window: tauri::WebviewWindow,
-    app: State<'_, App>,
-    set: String,
-    prompt: String,
-    kind: String,
-) -> AppResult<Option<String>> {
-    let name = scanman_core::set::folder_name(&app.set_view(&set)?.name);
-    let dialog = rfd::AsyncFileDialog::new()
-        .add_filter(kind, &[shared::EXTENSION])
-        .set_file_name(format!("{name}.{}", shared::EXTENSION))
-        .set_can_create_directories(true)
-        .set_title(&prompt)
-        .set_parent(&window);
-    Ok(dialog.save_file().await.map(|f| f.path().to_string_lossy().into_owned()))
-}
-
-/// Writes set `set` as the file `path`, on a blocking thread, and shows it.
-#[tauri::command]
-async fn share_set(app: State<'_, App>, set: String, path: PathBuf) -> AppResult<()> {
-    let app = app.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        app.share_set(&set, &path)?;
-        reveal(&path);
-        Ok(())
-    })
-    .await
-    .unwrap_or_else(|e| Err(scanman_app::AppError::new(scanman_app::ErrorCode::ShareFailed, e)))
-}
-
-/// The picker of a shared document to import; None when cancelled.
-#[tauri::command]
-async fn choose_shared_file(window: tauri::WebviewWindow, prompt: String, kind: String) -> Option<String> {
-    let dialog = rfd::AsyncFileDialog::new().add_filter(kind, &[shared::EXTENSION]).set_title(&prompt);
+async fn choose_document_file(window: tauri::WebviewWindow, prompt: String, kind: String) -> Option<String> {
+    let dialog = rfd::AsyncFileDialog::new().add_filter(kind, &[document_file::EXTENSION]).set_title(&prompt);
     dialog.set_parent(&window).pick_file().await.map(|f| f.path().to_string_lossy().into_owned())
 }
 
-/// Takes a shared document into the library, on a blocking thread.
+/// Takes a document file into the library, on a blocking thread.
 #[tauri::command]
-async fn import_shared(
+async fn import_document(
     app: State<'_, App>,
     path: PathBuf,
     if_there: Option<scanman_app::IfThere>,
     untitled: String,
-) -> AppResult<scanman_app::ImportedShared> {
+) -> AppResult<scanman_app::ImportedDocument> {
     let app = app.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || app.import_shared(&path, if_there, &untitled))
+    tauri::async_runtime::spawn_blocking(move || app.import_document(&path, if_there, &untitled))
         .await
         .unwrap_or_else(|e| Err(scanman_app::AppError::new(scanman_app::ErrorCode::Library, e)))
 }
 
-/// The shared documents opened from the file manager since last asked.
+/// The document files opened from the file manager since last asked.
 #[tauri::command]
 fn opened_files(files: State<'_, OpenedFiles>) -> Vec<PathBuf> {
     files.take()
@@ -993,10 +960,8 @@ fn main() {
             choose_folder,
             choose_import_files,
             import_files,
-            choose_share_file,
-            share_set,
-            choose_shared_file,
-            import_shared,
+            choose_document_file,
+            import_document,
             opened_files,
             updates::check_update,
             updates::check_update_daily,

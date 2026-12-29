@@ -169,7 +169,7 @@ impl DocumentSet {
         fs::metadata(self.manifest_path()).and_then(|m| m.modified()).ok()?.try_into().ok()
     }
 
-    /// Makes `changed` the time the set was last saved: a shared document keeps its own.
+    /// Makes `changed` the time the set was last saved: a document file keeps its own.
     fn set_changed(&self, changed: Timestamp) {
         // Only for telling two copies apart: without it the time is now.
         if let Ok(seconds) = u64::try_from(changed.as_second())
@@ -190,10 +190,10 @@ impl DocumentSet {
         plain(&self.manifest) == plain(manifest)
     }
 
-    /// Opens the set unpacked from a shared document in `folder`, to be named `name`: its folder
+    /// Opens the set unpacked from a document file in `folder`, to be named `name`: its folder
     /// moves to be named after that. When it takes the place of set `old`, a page whose image
     /// isn't the one it had there gets a new image version, so the old image isn't shown for it.
-    pub(crate) fn from_shared(
+    pub(crate) fn from_file(
         folder: &Path,
         name: &str,
         old: Option<&SetManifest>,

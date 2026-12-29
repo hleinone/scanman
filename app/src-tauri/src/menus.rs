@@ -34,7 +34,7 @@ impl EditMenu {
     }
 }
 
-/// File's items for the open document (Scan Page, Import Images or PDF, Export, Share), off while no
+/// File's items for the open document (Scan Page, Import Images or PDF, Export), off while no
 /// document is open. Kept, so a menu bar built again starts the same way.
 #[derive(Default)]
 pub struct DocumentMenu(Mutex<DocumentItems>);
@@ -67,11 +67,10 @@ const ENGLISH: &[(&str, &str)] = &[
     ("quit", "Quit {app}"),
     ("file", "File"),
     ("new-set", "New Document…"),
-    ("import-shared", "Import Document…"),
+    ("import-document", "Import Document…"),
     ("scan-page", "Scan Page"),
     ("import-files", "Import Images or PDF…"),
     ("export", "Export…"),
-    ("share", "Share Document…"),
     ("close-window", "Close Window"),
     ("edit", "Edit"),
     ("undo", "Undo"),
@@ -101,11 +100,10 @@ pub const UI_ITEMS: &[&str] = &[
     "check-updates",
     "settings",
     "new-set",
-    "import-shared",
+    "import-document",
     "scan-page",
     "import-files",
     "export",
-    "share",
     "undo",
     "redo",
     "find",
@@ -134,7 +132,6 @@ pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<
     let scan_page = doc_item("scan-page", Some("CmdOrCtrl+Shift+S"))?;
     let import_files = doc_item("import-files", Some("CmdOrCtrl+Shift+I"))?;
     let export = doc_item("export", None)?;
-    let share = doc_item("share", None)?;
 
     // Undo and Redo go to the UI, which undoes the typing in the text first, then the
     // application's own changes; Find opens the text's Find bar. Join Paragraphs Across Pages
@@ -186,13 +183,12 @@ pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<
             true,
             &[
                 &item("new-set", Some("CmdOrCtrl+N"))?,
-                &item("import-shared", None)?,
+                &item("import-document", None)?,
                 &sep()?,
                 &scan_page,
                 &import_files,
                 &sep()?,
                 &export,
-                &share,
                 &sep()?,
                 &PredefinedMenuItem::close_window(app, Some(&w("close-window")))?,
             ],
@@ -230,13 +226,12 @@ pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<
             true,
             &[
                 &item("new-set", Some("Ctrl+N"))?,
-                &item("import-shared", None)?,
+                &item("import-document", None)?,
                 &sep()?,
                 &scan_page,
                 &import_files,
                 &sep()?,
                 &export,
-                &share,
                 &sep()?,
                 &item("settings", Some("Ctrl+,"))?,
                 &sep()?,
@@ -259,6 +254,6 @@ pub fn build(app: &AppHandle, words: &HashMap<String, String>) -> tauri::Result<
     }
     edit.items = Some((undo, redo));
     app.state::<DocumentMenu>().inner().0.lock().unwrap_or_else(|e| e.into_inner()).items =
-        vec![scan_page, import_files, export, share];
+        vec![scan_page, import_files, export];
     Ok(menu)
 }

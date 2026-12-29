@@ -24,8 +24,8 @@ pub enum Error {
     NoFigure(String),
     #[error("an image area must be convex, on the page and not too small")]
     InvalidArea,
-    #[error("{}: not a shared document, or damaged: {message}", path.display())]
-    SharedDocument { path: PathBuf, message: String },
+    #[error("{}: not a document file, or damaged: {message}", path.display())]
+    DocumentFile { path: PathBuf, message: String },
     #[error("{}: couldn't move it to the trash: {message}", path.display())]
     Trash { path: PathBuf, message: String },
 }

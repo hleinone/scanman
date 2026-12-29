@@ -15,4 +15,4 @@ ai-key-saved = Clave guardada en el Administrador de credenciales de Windows
 gaps-return-help = Entrar pasa al siguiente hueco. Mayús+Entrar empieza una línea nueva.
 menu-settings = Configuración…
 menu-view = Ver
-shared-there-detail = El archivo contiene otra versión. Sustituir traslada la versión de tu biblioteca a la papelera de reciclaje y pone la del archivo en su lugar. Conservar ambos añade la del archivo como un documento aparte.
+document-there-detail = El archivo contiene otra versión. Sustituir traslada la versión de tu biblioteca a la papelera de reciclaje y pone la del archivo en su lugar. Conservar ambos añade la del archivo como un documento aparte.

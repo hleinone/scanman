@@ -56,7 +56,8 @@ You can correct the whole document's text in one place, next to the scans, and k
 pictures in it. Scanman then exports the document as a searchable PDF of the scans, a newly
 typeset PDF, Markdown or a web page.
 
-To let someone else go on editing a document, share it as one file (see Sharing a document).
+To let someone else go on editing a document, export it as a Scanman document (see Letting someone
+else edit a document).
 
 The user interface is in English, Finnish, German, French, Spanish and Swedish.
 
@@ -81,13 +82,13 @@ Language packs are kept in the `tessdata` folder of Scanman's application data, 
 in the application data itself: `~/Library/Application Support/me.hleinone.Scanman` on macOS,
 `%APPDATA%\me.hleinone.Scanman` on Windows.
 
-## Sharing a document
+## Letting someone else edit a document
 
-File > Share Document… saves a document as one `.scanman` file, with its scans, texts, page areas
-and details. The other person opens it by double-clicking it, dragging it onto Scanman's window
-or with File > Import Document…, on macOS or Windows alike, and it's added to their library.
+Export… with Scanman Document chosen writes the document as one `.scanman` file, with its scans,
+texts, page areas and details. The other person adds it to their library with File > Import
+Document…, by double-clicking it or by dragging it onto Scanman's window, on macOS or Windows alike.
 
-When they've edited it, they share it back the same way. Scanman knows the document and asks
+When they've edited it, they export it back the same way. Scanman knows the document and asks
 whether the version in the file replaces yours, which then goes to the Trash, or is kept as a
 document of its own. It doesn't merge two people's changes, so edit in turns.
 

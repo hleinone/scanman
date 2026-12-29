@@ -24,11 +24,11 @@ use crate::manifest::{MANIFEST_NAME, SetManifest};
 use crate::model::Page;
 use crate::set::{PAGES_FOLDER, write_durably};
 
-/// The file name extension of shared documents.
+/// The file name extension of document files.
 pub const EXTENSION: &str = "scanman";
 
 /// Next to the manifest in the file: what the manifest itself doesn't say.
-const ABOUT_NAME: &str = "shared.json";
+const ABOUT_NAME: &str = "about.json";
 
 /// Far more than any manifest needs (one of a few hundred pages takes a few megabytes).
 const MAX_MANIFEST: u64 = 256 * 1024 * 1024;
@@ -42,8 +42,8 @@ struct About {
     changed: Option<Timestamp>,
 }
 
-/// Whether `path` is named as a shared document.
-pub fn is_shared_document(path: &Path) -> bool {
+/// Whether `path` is named as a document file.
+pub fn is_document_file(path: &Path) -> bool {
     path.extension().is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION))
 }
 
@@ -86,9 +86,9 @@ fn write_to(manifest: &SetManifest, folder: &Path, changed: Option<Timestamp>, t
     file.sync_all().at(to)
 }
 
-/// A shared document opened for reading: its manifest is read and checked, its images aren't
+/// A document file opened for reading: its manifest is read and checked, its images aren't
 /// yet.
-pub struct SharedDocument {
+pub struct DocumentFile {
     path: PathBuf,
     archive: ZipArchive<BufReader<File>>,
     manifest: SetManifest,
@@ -97,7 +97,7 @@ pub struct SharedDocument {
     size: u64,
 }
 
-impl SharedDocument {
+impl DocumentFile {
     pub fn open(path: &Path) -> Result<Self> {
         let file = File::open(path).at(path)?;
         let size = file.metadata().at(path)?.len();
@@ -166,7 +166,7 @@ impl SharedDocument {
 }
 
 fn invalid(path: &Path, why: impl ToString) -> Error {
-    Error::SharedDocument { path: path.to_owned(), message: why.to_string() }
+    Error::DocumentFile { path: path.to_owned(), message: why.to_string() }
 }
 
 /// File `name` in the ZIP, if it's there; it has to be stored as it is, as `write` does.
@@ -283,8 +283,8 @@ mod tests {
     }
 
     fn refused(path: &Path) -> String {
-        match SharedDocument::open(path) {
-            Err(Error::SharedDocument { message, .. }) => message,
+        match DocumentFile::open(path) {
+            Err(Error::DocumentFile { message, .. }) => message,
             Err(e) => panic!("another error: {e}"),
             Ok(_) => panic!("opened"),
         }
@@ -300,11 +300,11 @@ mod tests {
         write(&manifest, &folder, Some(changed), &file).unwrap();
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2, "nothing left besides the folder and the file");
 
-        let mut shared = SharedDocument::open(&file).unwrap();
-        assert_eq!(shared.manifest(), &manifest);
-        assert_eq!(shared.changed(), Some(changed));
+        let mut document = DocumentFile::open(&file).unwrap();
+        assert_eq!(document.manifest(), &manifest);
+        assert_eq!(document.changed(), Some(changed));
         let out = dir.path().join("out");
-        shared.unpack(&out).unwrap();
+        document.unpack(&out).unwrap();
         assert_eq!(
             SetManifest::from_json(&fs::read_to_string(out.join(MANIFEST_NAME)).unwrap(), &out).unwrap(),
             manifest
@@ -325,10 +325,10 @@ mod tests {
         manifest.pages[1].file_name = "oma kuva.JPG".into();
         let file = dir.path().join("a.scanman");
         write(&manifest, &folder, None, &file).unwrap();
-        let mut shared = SharedDocument::open(&file).unwrap();
+        let mut document = DocumentFile::open(&file).unwrap();
         let out = dir.path().join("out");
-        shared.unpack(&out).unwrap();
-        let name = &shared.manifest().pages[1].file_name;
+        document.unpack(&out).unwrap();
+        let name = &document.manifest().pages[1].file_name;
         assert!(is_image_name(name) && name.ends_with(".jpg"), "{name}");
         let files: Vec<_> = fs::read_dir(out.join(PAGES_FOLDER)).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(files, [name.as_str()]);
@@ -340,9 +340,9 @@ mod tests {
         let (folder, manifest) = set(dir.path());
         let file = dir.path().join("a.scanman");
         write(&manifest, &folder, None, &file).unwrap();
-        let mut shared = SharedDocument::open(&file).unwrap();
-        shared.make_copy();
-        let copy = shared.manifest();
+        let mut document = DocumentFile::open(&file).unwrap();
+        document.make_copy();
+        let copy = document.manifest();
         assert_ne!(copy.id, manifest.id);
         assert!(copy.pages.iter().all(|p| manifest.pages.iter().all(|q| q.id != p.id)));
         assert_eq!(copy.pages[1].break_before.unwrap().after, copy.pages[0].id);
@@ -367,12 +367,12 @@ mod tests {
         let at = whole.windows(100).position(|w| w == [1; 100]).unwrap();
         changed[at + 50] = 7;
         fs::write(&file, changed).unwrap();
-        let unpacked = SharedDocument::open(&file).unwrap().unpack(&dir.path().join("out"));
-        assert!(matches!(unpacked, Err(Error::SharedDocument { .. })), "{unpacked:?}");
+        let unpacked = DocumentFile::open(&file).unwrap().unpack(&dir.path().join("out"));
+        assert!(matches!(unpacked, Err(Error::DocumentFile { .. })), "{unpacked:?}");
 
         let newer = manifest.to_json().replace("\"formatVersion\": 2", "\"formatVersion\": 99");
         zip(&file, &[(MANIFEST_NAME, newer.as_bytes())]);
-        assert!(matches!(SharedDocument::open(&file), Err(Error::NewerFormat { found: 99, .. })));
+        assert!(matches!(DocumentFile::open(&file), Err(Error::NewerFormat { found: 99, .. })));
     }
 
     #[test]
@@ -404,7 +404,7 @@ mod tests {
             &[(MANIFEST_NAME, manifest.to_json().as_bytes()), (&page, b"x"), ("../evil.txt", b"x"), ("more.txt", b"x")],
         );
         let out = dir.path().join("in/out");
-        SharedDocument::open(&file).unwrap().unpack(&out).unwrap();
+        DocumentFile::open(&file).unwrap().unpack(&out).unwrap();
         assert_eq!(fs::read_dir(dir.path().join("in")).unwrap().count(), 1);
         assert_eq!(fs::read_dir(&out).unwrap().count(), 2, "the manifest and pages/");
     }
@@ -436,10 +436,10 @@ mod tests {
         let file = dir.path().join("a.scanman");
         write(&manifest, &folder, None, &file).unwrap();
         // As if the images took more than the file has.
-        let mut shared = SharedDocument::open(&file).unwrap();
-        shared.size = 6000;
-        let grown = shared.unpack(&dir.path().join("out"));
-        assert!(matches!(grown, Err(Error::SharedDocument { .. })), "{grown:?}");
+        let mut document = DocumentFile::open(&file).unwrap();
+        document.size = 6000;
+        let grown = document.unpack(&dir.path().join("out"));
+        assert!(matches!(grown, Err(Error::DocumentFile { .. })), "{grown:?}");
         // The method field of the first entry's headers (local and central) set to Deflate.
         let mut bytes = fs::read(&file).unwrap();
         bytes[8] = 8;

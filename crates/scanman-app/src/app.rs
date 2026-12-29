@@ -29,7 +29,7 @@ use crate::settings::Settings;
 use crate::views::*;
 
 pub use export::{ExportFolder, ExportInfo, ExportWarning};
-pub use sharing::{IfThere, ImportedShared};
+pub use import_document::{IfThere, ImportedDocument};
 
 mod ai;
 mod areas;
@@ -39,7 +39,7 @@ mod export;
 mod gaps;
 mod history;
 mod import;
-mod sharing;
+mod import_document;
 mod spelling;
 
 /// Where events go (the UI adapter forwards them).

@@ -68,7 +68,7 @@
     | { kind: "readAgain"; pages: PageRow[]; typed: PageRow[] }
     | { kind: "improve"; pages: PageRow[]; typed: PageRow[] }
     | { kind: "areaUnsaved" }
-    | { kind: "sharedThere"; path: string; name: string; here: string | null; inFile: string | null };
+    | { kind: "documentThere"; path: string; name: string; here: string | null; inFile: string | null };
   let dialog = $state<DialogState | null>(null);
   let settingsOpen = $state(false);
   let aboutOpen = $state(false);
@@ -507,7 +507,7 @@
   /** The menu bar's items, by id; each one's words are `menu-<id>`. */
   const MENU_ITEMS = [
     "about", "check-updates", "settings", "services", "hide", "hide-others", "show-all", "quit",
-    "file", "new-set", "import-shared", "scan-page", "import-files", "export", "share", "close-window", "edit", "undo", "redo", "cut", "copy", "paste", "select-all", "find", "spelling", "next-unknown-word",
+    "file", "new-set", "import-document", "scan-page", "import-files", "export", "close-window", "edit", "undo", "redo", "cut", "copy", "paste", "select-all", "find", "spelling", "next-unknown-word",
     "view", "fullscreen", "full-screen", "exit", "window", "minimize", "zoom", "bring-all-to-front", "help", "website",
   ];
   // The menu bar follows the UI's language; `{app}` is filled in with the application's name.
@@ -734,8 +734,7 @@
     if (id === "scan-page" && current && !covered()) scan();
     if (id === "import-files" && current && !covered()) void chooseFiles();
     if (id === "export" && !covered()) exportChosen();
-    if (id === "share" && current && !manySets && !covered()) void shareSet(current.id, current.name);
-    if (id === "import-shared" && !covered()) void chooseShared();
+    if (id === "import-document" && !covered()) void chooseDocument();
     if (id === "undo" || id === "redo") menuUndo(id === "redo");
     if (id === "find") findHere();
     if (id === "next-unknown-word") nextUnknownWord();
@@ -779,7 +778,6 @@
         x, y,
         items: [
           { label: t("set-rename"), action: () => {}, disabled: true, hint: t("set-menu-one-document") },
-          { label: t("share"), action: () => {}, disabled: true, hint: t("set-menu-one-document") },
           { label: t("set-delete-many", { count: chosen.length }), action: () => (dialog = { kind: "deleteSets", sets: chosen }), danger: true, separator: true },
         ],
       };
@@ -789,7 +787,6 @@
       x, y,
       items: [
         { label: t("set-rename"), action: () => (dialog = { kind: "renameSet", set, name: set.name }) },
-        { label: t("share"), action: () => void shareSet(set.id, set.name), hint: t("share-help") },
         { label: t("set-delete"), action: () => (dialog = { kind: "deleteSet", set }), danger: true, separator: true },
       ],
     };
@@ -858,30 +855,20 @@
     };
   }
 
-  // MARK: Sharing
+  // MARK: Import Document
 
   /** What a file is being written or read for: nothing else is done meanwhile. */
   let working = $state<string | null>(null);
 
-  /** Share Document…: the set as one file, for someone who goes on editing it. */
-  async function shareSet(set: SetId, name: string) {
-    await run(async () => {
-      const path = await api.chooseShareFile(set, t("share-prompt"), t("shared-kind"));
-      if (!path) return;
-      working = t("share-working", { name });
-      try { await api.shareSet(set, path); } finally { working = null; }
-    });
-  }
-
-  /** Shared documents to import, one after another: chosen, dropped on the window or opened in
+  /** Document files to import, one after another: chosen, dropped on the window or opened in
    * the file manager. */
   let toImport = $state<string[]>([]);
   /** The library is shown: what was opened at the start can be imported. */
   let ready = $state(false);
 
-  async function chooseShared() {
+  async function chooseDocument() {
     await run(async () => {
-      const path = await api.chooseSharedFile(t("import-shared-prompt"), t("shared-kind"));
+      const path = await api.chooseDocumentFile(t("import-document-prompt"), t("document-file-kind"));
       if (path) toImport.push(path);
     });
   }
@@ -895,16 +882,16 @@
     if (!ready || !toImport.length || covered()) return;
     // (Keep Editing drops them, or it would ask again at once).
     if (pageAreaEditing) { untrack(leaveArea); return; }
-    untrack(() => void importShared(toImport.shift()!, null));
+    untrack(() => void importDocument(toImport.shift()!, null));
   });
 
-  async function importShared(path: string, ifThere: "replace" | "keepBoth" | null) {
-    working = t("import-shared-working");
+  async function importDocument(path: string, ifThere: "replace" | "keepBoth" | null) {
+    working = t("import-document-working");
     await run(async () => {
       try {
-        const done = await api.importShared(path, ifThere, t("set-untitled"));
+        const done = await api.importDocument(path, ifThere, t("set-untitled"));
         if (done.kind === "there") {
-          dialog = { kind: "sharedThere", path, name: done.name, here: done.changedHere, inFile: done.changedInFile };
+          dialog = { kind: "documentThere", path, name: done.name, here: done.changedHere, inFile: done.changedInFile };
           return;
         }
         await loadSets();
@@ -917,9 +904,9 @@
   }
 
   /** Replace or Keep Both. (`path` comes as an argument: the question's own is gone with it.) */
-  function answerShared(path: string, ifThere: "replace" | "keepBoth") {
+  function answerThere(path: string, ifThere: "replace" | "keepBoth") {
     dialog = null;
-    void importShared(path, ifThere);
+    void importDocument(path, ifThere);
   }
 
   const dateTime = (stored: string) => new Date(stored).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" });
@@ -946,11 +933,11 @@
     return i < 0 ? items.length : i;
   }
 
-  const isShared = (path: string) => path.toLowerCase().endsWith(".scanman");
+  const isDocumentFile = (path: string) => path.toLowerCase().endsWith(".scanman");
 
   function fileDrag(e: DragDropEvent) {
-    // Shared documents are documents of their own, not pages of this one.
-    if (e.type === "drop" && !covered()) toImport.push(...e.paths.filter(isShared));
+    // Document files are documents of their own, not pages of this one.
+    if (e.type === "drop" && !covered()) toImport.push(...e.paths.filter(isDocumentFile));
     if (!current || covered()) { fileDrop = null; return; }
     if (e.type === "leave") { fileDrop = null; return; }
     // The position is in the window's physical pixels.
@@ -959,7 +946,7 @@
     if (e.type === "drop") {
       fileDrop = null;
       const set = current.id;
-      const files = e.paths.filter((p) => !isShared(p));
+      const files = e.paths.filter((p) => !isDocumentFile(p));
       if (files.length) void run(() => api.importFiles(set, files, at));
     } else {
       fileDrop = { at };
@@ -1436,14 +1423,14 @@
     onconfirm={() => { dialog = null; pageScan?.finishEditing(); }}
     onother={() => { dialog = null; pageScan?.cancelEditing(); }}
     oncancel={() => { dialog = null; toImport = []; }} />
-{:else if dialog?.kind === "sharedThere"}
+{:else if dialog?.kind === "documentThere"}
   {@const { path, name, here, inFile } = dialog}
-  <Dialog title={t("shared-there-title", { name })} detail={t("shared-there-detail")} confirm={t("replace")} other={t("keep-both")}
-    onconfirm={() => answerShared(path, "replace")}
-    onother={() => answerShared(path, "keepBoth")}
+  <Dialog title={t("document-there-title", { name })} detail={t("document-there-detail")} confirm={t("replace")} other={t("keep-both")}
+    onconfirm={() => answerThere(path, "replace")}
+    onother={() => answerThere(path, "keepBoth")}
     oncancel={() => (dialog = null)}>
     {#if here && inFile}
-      <p class="changed">{t("shared-there-here", { date: dateTime(here) })}<br />{t("shared-there-file", { date: dateTime(inFile) })}</p>
+      <p class="changed">{t("document-there-here", { date: dateTime(here) })}<br />{t("document-there-file", { date: dateTime(inFile) })}</p>
     {/if}
   </Dialog>
 {:else if dialog?.kind === "removePages"}

@@ -104,12 +104,10 @@ pub enum ErrorCode {
     /// Files that can't be added as pages (not PNG, JPEG, TIFF, HEIC or PDF, damaged, or a PDF with
     /// a password); the detail names them.
     ImportUnsupported,
-    /// A document couldn't be written as a file to share; the detail says what failed.
-    ShareFailed,
-    /// The file isn't a shared document, or is damaged.
-    SharedDocument,
-    /// The shared document is from a newer version of Scanman.
-    SharedNewer,
+    /// The file isn't a document file, or is damaged.
+    DocumentFile,
+    /// The document file is from a newer version of Scanman.
+    DocumentNewer,
     /// Looking for a new version failed: no connection, or an answer that makes no sense.
     UpdateCheck,
     /// The new version couldn't be downloaded, its signature is wrong, or it couldn't be put in
@@ -169,10 +167,10 @@ impl From<scanman_core::Error> for AppError {
         let code = match &e {
             scanman_core::Error::SetExists(_) => ErrorCode::SetExists,
             scanman_core::Error::NoPage(_) => ErrorCode::NoPage,
-            scanman_core::Error::SharedDocument { .. }
+            scanman_core::Error::DocumentFile { .. }
             | scanman_core::Error::Manifest { .. }
-            | scanman_core::Error::NoFormatVersion { .. } => ErrorCode::SharedDocument,
-            scanman_core::Error::NewerFormat { .. } => ErrorCode::SharedNewer,
+            | scanman_core::Error::NoFormatVersion { .. } => ErrorCode::DocumentFile,
+            scanman_core::Error::NewerFormat { .. } => ErrorCode::DocumentNewer,
             scanman_core::Error::NoFigure(_) | scanman_core::Error::InvalidArea => ErrorCode::NoArea,
             _ => ErrorCode::Save,
         };

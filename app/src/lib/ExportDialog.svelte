@@ -14,8 +14,8 @@
   const many = $derived(sets.length > 1);
 
   /** The formats this version writes, in the order they're listed. */
-  const FORMATS: ExportFormat[] = ["scansPdf", "textPdf", "markdown", "website"];
-  const ids: Record<ExportFormat, string> = { scansPdf: "scans-pdf", textPdf: "text-pdf", markdown: "markdown", website: "website" };
+  const FORMATS: ExportFormat[] = ["scansPdf", "textPdf", "markdown", "website", "scanmanDocument"];
+  const ids: Record<ExportFormat, string> = { scansPdf: "scans-pdf", textPdf: "text-pdf", markdown: "markdown", website: "website", scanmanDocument: "scanman-document" };
 
   /** Each document's, in the order of `sets`. */
   let infos = $state<ExportInfo[]>([]);

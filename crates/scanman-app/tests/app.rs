@@ -11,7 +11,7 @@ use image::GrayImage;
 use scanman_ai::mock::{MockReply, MockServer};
 use scanman_ai::{Claude, KeyStore, MemoryKeys, Retry};
 use scanman_app::views::{PageFit, PageStatus, ScannerStatus, Undoable};
-use scanman_app::{App, AppConfig, ErrorCode, Event, IfThere, ImportedShared, Models};
+use scanman_app::{App, AppConfig, ErrorCode, Event, IfThere, ImportedDocument, Models};
 use scanman_core::TextLanguage;
 use scanman_core::bin::FolderBin;
 use scanman_core::geometry::{PageRect, Rect};
@@ -1594,16 +1594,18 @@ fn normalized(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Another person's Scanman, and the file of `set` shared from `h`.
-fn shared_from(h: &Harness, set: &str) -> (Harness, std::path::PathBuf) {
-    let file = h.dir.path().join("Kirjeet.scanman");
-    h.app.share_set(set, &file).unwrap();
-    (Harness::new(), file)
+/// `set` exported from `h` as a Scanman document: the file.
+fn exported(h: &Harness, set: &str) -> std::path::PathBuf {
+    use scanman_export::{Format, Words};
+    let folder = h.app.export(set, &[Format::ScanmanDocument], h.dir.path(), &Words::default()).unwrap();
+    let file = folder.join(folder.file_name().unwrap()).with_added_extension("scanman");
+    assert!(file.is_file(), "{file:?}");
+    file
 }
 
-fn imported(result: ImportedShared) -> String {
+fn imported(result: ImportedDocument) -> String {
     match result {
-        ImportedShared::Imported { set } => set,
+        ImportedDocument::Imported { set } => set,
         other => panic!("{other:?}"),
     }
 }
@@ -1614,10 +1616,10 @@ fn a_document_is_handed_to_someone_and_back() {
     let set = h.set("Kirjeet");
     let page = h.scan(&set);
     h.wait("the page to be read", || h.statuses(&set) == [PageStatus::Ok]);
-    // Typed just before sharing, not saved yet.
+    // Typed just before exporting, not saved yet.
     h.app.edit_page_text(&set, page, "Hyvä ystävä".into()).unwrap();
-    let (other, file) = shared_from(&h, &set);
-    let theirs = imported(other.app.import_shared(&file, None, "Nimetön").unwrap());
+    let (other, file) = (Harness::new(), exported(&h, &set));
+    let theirs = imported(other.app.import_document(&file, None, "Nimetön").unwrap());
     assert!(other.events().contains(&Event::Library));
     assert_eq!(theirs, set, "known as the same document");
     assert_eq!(other.app.sets()[0].name, "Kirjeet");
@@ -1628,18 +1630,17 @@ fn a_document_is_handed_to_someone_and_back() {
         std::fs::read(h.app.page_image(&set, page).unwrap()).unwrap()
     );
     // Opened again, it's just shown.
-    assert_eq!(imported(other.app.import_shared(&file, None, "Nimetön").unwrap()), set);
+    assert_eq!(imported(other.app.import_document(&file, None, "Nimetön").unwrap()), set);
     assert_eq!(other.app.sets().len(), 1);
 
     // They go on with it and hand it back: here it's asked about first.
     other.app.edit_page_text(&theirs, page, "Hyvä ystävä, kiitos".into()).unwrap();
     other.app.rename_set(&theirs, "Kirjeet 1950").unwrap();
-    let back = other.dir.path().join("back.scanman");
-    other.app.share_set(&theirs, &back).unwrap();
-    let asked = h.app.import_shared(&back, None, "Nimetön").unwrap();
+    let back = exported(&other, &theirs);
+    let asked = h.app.import_document(&back, None, "Nimetön").unwrap();
     let sent = serde_json::to_value(&asked).unwrap();
     assert!(sent["changedHere"].is_string() && sent["changedInFile"].is_string(), "the window's names: {sent}");
-    let ImportedShared::There { name, changed_here: Some(here), changed_in_file: Some(in_file) } = asked else {
+    let ImportedDocument::There { name, changed_here: Some(here), changed_in_file: Some(in_file) } = asked else {
         panic!("{asked:?}")
     };
     assert_eq!(name, "Kirjeet");
@@ -1647,7 +1648,7 @@ fn a_document_is_handed_to_someone_and_back() {
     assert_eq!(h.app.page(&set, page).unwrap().text, "Hyvä ystävä", "nothing done yet");
 
     // Kept besides the one here, as a document of its own.
-    let copy = imported(h.app.import_shared(&back, Some(IfThere::KeepBoth), "Nimetön").unwrap());
+    let copy = imported(h.app.import_document(&back, Some(IfThere::KeepBoth), "Nimetön").unwrap());
     assert_ne!(copy, set);
     assert_ne!(h.pages(&copy), h.pages(&set));
     assert_eq!(h.app.page(&copy, h.pages(&copy)[0]).unwrap().text, "Hyvä ystävä, kiitos");
@@ -1655,7 +1656,7 @@ fn a_document_is_handed_to_someone_and_back() {
 
     // In its place: what was typed here since and its undo don't come after it.
     h.app.edit_page_text(&set, page, "Vanha".into()).unwrap();
-    assert_eq!(imported(h.app.import_shared(&back, Some(IfThere::Replace), "Nimetön").unwrap()), set);
+    assert_eq!(imported(h.app.import_document(&back, Some(IfThere::Replace), "Nimetön").unwrap()), set);
     h.app.flush_drafts();
     assert_eq!(h.app.page(&set, page).unwrap().text, "Hyvä ystävä, kiitos");
     let names: Vec<_> = h.app.sets().into_iter().map(|s| s.name).collect();
@@ -1669,21 +1670,18 @@ fn a_file_that_isnt_a_shared_document_changes_nothing() {
     let set = h.set("Kirjeet");
     let page = h.scan(&set);
     h.wait("the page to be read", || h.statuses(&set) == [PageStatus::Ok]);
-    let (other, file) = shared_from(&h, &set);
-    let code = |h: &Harness| h.app.import_shared(&file, Some(IfThere::Replace), "Nimetön").unwrap_err().code;
+    let (other, file) = (Harness::new(), exported(&h, &set));
+    let code = |h: &Harness| h.app.import_document(&file, Some(IfThere::Replace), "Nimetön").unwrap_err().code;
     let library = |h: &Harness| std::fs::read_dir(h.dir.path().join("library")).unwrap().count();
     // A page that isn't an image.
     std::fs::write(h.app.page_image(&set, page).unwrap(), "not an image").unwrap();
-    h.app.share_set(&set, &file).unwrap();
-    assert_eq!(code(&other), ErrorCode::SharedDocument);
+    assert_eq!(exported(&h, &set), file, "in the place of the earlier one");
+    assert_eq!(code(&other), ErrorCode::DocumentFile);
     assert_eq!(library(&other), 0, "nothing is left in the library");
     std::fs::write(&file, "something else").unwrap();
-    assert_eq!(code(&h), ErrorCode::SharedDocument);
+    assert_eq!(code(&h), ErrorCode::DocumentFile);
     assert_eq!(library(&h), 1);
     assert_eq!(h.app.sets().len(), 1);
-    // Nowhere to write.
-    let nowhere = h.dir.path().join("no such folder/a.scanman");
-    assert_eq!(h.app.share_set(&set, &nowhere).unwrap_err().code, ErrorCode::ShareFailed);
 }
 
 #[test]

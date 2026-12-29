@@ -9,6 +9,6 @@ pub mod events;
 pub mod settings;
 pub mod views;
 
-pub use app::{App, AppConfig, ExportFolder, ExportInfo, ExportWarning, IfThere, ImportedShared, Models, Sink};
+pub use app::{App, AppConfig, ExportFolder, ExportInfo, ExportWarning, IfThere, ImportedDocument, Models, Sink};
 pub use events::{AppError, AppResult, ErrorCode, Event};
 pub use settings::{Appearance, Settings};

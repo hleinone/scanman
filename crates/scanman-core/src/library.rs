@@ -128,15 +128,15 @@ impl Library {
         self.set_mut(&folder).expect("just added")
     }
 
-    /// A new folder's path for unpacking a shared document: in the library, so it's then only
+    /// A new folder's path for unpacking a document file: in the library, so it's then only
     /// renamed, but not one of its sets.
     pub fn incoming_folder(&self) -> PathBuf {
         self.root.join(format!("{INCOMING}{}", Uuid::new_v4().simple()))
     }
 
-    /// Takes in the shared document unpacked in `incoming`, last changed at `changed`, as a set
+    /// Takes in the document file unpacked in `incoming`, last changed at `changed`, as a set
     /// named as `create_set` names them. A set with the same id goes to the bin first.
-    pub fn add_shared(
+    pub fn add_from_file(
         &mut self,
         incoming: &Path,
         changed: Option<Timestamp>,
@@ -149,7 +149,7 @@ impl Library {
             self.discard_set(folder)?;
         }
         let (_, shown) = self.free_folder(&new.name, untitled);
-        let set = DocumentSet::from_shared(incoming, &shown, old.as_ref().map(|(_, m)| m), changed, self.bin.clone())?;
+        let set = DocumentSet::from_file(incoming, &shown, old.as_ref().map(|(_, m)| m), changed, self.bin.clone())?;
         Ok(self.add(set))
     }
 
@@ -174,10 +174,10 @@ impl Library {
     }
 }
 
-/// How the folders of shared documents being unpacked start: hidden, so they aren't sets.
+/// How the folders of document files being unpacked start: hidden, so they aren't sets.
 const INCOMING: &str = ".incoming-";
 
-/// Removes what was left of shared documents when the application ended while unpacking them.
+/// Removes what was left of document files when the application ended while unpacking them.
 fn remove_incoming(root: &Path) {
     for entry in fs::read_dir(root).into_iter().flatten().flatten() {
         if entry.file_name().to_string_lossy().starts_with(INCOMING) && entry.file_type().is_ok_and(|t| t.is_dir()) {
@@ -331,11 +331,11 @@ mod tests {
     fn received(library: &Library, id: Uuid, change: impl FnOnce(&mut SetManifest, &Path)) -> PathBuf {
         let set = library.set_by_id(id).unwrap();
         let file = library.root().join("jaettu.scanman");
-        crate::shared::write(set.manifest(), set.folder(), set.changed(), &file).unwrap();
+        crate::document_file::write(set.manifest(), set.folder(), set.changed(), &file).unwrap();
         let incoming = library.incoming_folder();
-        let mut shared = crate::SharedDocument::open(&file).unwrap();
-        shared.unpack(&incoming).unwrap();
-        let mut manifest = shared.manifest().clone();
+        let mut document = crate::DocumentFile::open(&file).unwrap();
+        document.unpack(&incoming).unwrap();
+        let mut manifest = document.manifest().clone();
         change(&mut manifest, &incoming.join("pages"));
         fs::write(incoming.join(MANIFEST_NAME), manifest.to_json()).unwrap();
         incoming
@@ -362,7 +362,7 @@ mod tests {
             m.pages[0].file_name = new;
             m.pages[0].edited_text = Some("Korjattu".into());
         });
-        let set = library.add_shared(&incoming, Some(changed), "U").unwrap();
+        let set = library.add_from_file(&incoming, Some(changed), "U").unwrap();
         assert_eq!((set.id(), set.name()), (id, "Kirjeet"));
         assert_eq!(set.folder().file_name().unwrap(), "Kirjeet", "not numbered");
         assert_eq!(set.page(page).unwrap().text(), "Korjattu");
@@ -374,7 +374,7 @@ mod tests {
         assert!(dir.path().join("bin/Kirjeet/scanman.json").exists(), "the old one can be got back");
         // The same image: its version stays.
         let incoming = received(&library, id, |m, _| m.pages[0].image_version = 0);
-        assert_eq!(library.add_shared(&incoming, None, "U").unwrap().page(page).unwrap().image_version, 1);
+        assert_eq!(library.add_from_file(&incoming, None, "U").unwrap().page(page).unwrap().image_version, 1);
     }
 
     #[test]
@@ -382,9 +382,9 @@ mod tests {
         let (_dir, mut library) = library();
         let (id, _) = with_page(&mut library);
         let incoming = received(&library, id, |m, _| m.id = Uuid::new_v4());
-        assert_eq!(library.add_shared(&incoming, None, "U").unwrap().name(), "Kirjeet 2");
+        assert_eq!(library.add_from_file(&incoming, None, "U").unwrap().name(), "Kirjeet 2");
         let incoming = received(&library, id, |m, _| (m.id, m.name) = (Uuid::new_v4(), "../..".into()));
-        let set = library.add_shared(&incoming, None, "U").unwrap();
+        let set = library.add_from_file(&incoming, None, "U").unwrap();
         let folder = set.folder().to_owned();
         assert_eq!(folder.parent().unwrap(), library.root(), "a name is never a path");
     }

@@ -8,9 +8,11 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use image::DynamicImage;
+use jiff::Timestamp;
 use scanman_core::geometry::{PageRect, Quad, Rect};
 use scanman_core::metadata::DocumentMetadata;
 use scanman_core::model::Severity;
+use scanman_core::{SetManifest, document_file};
 use scanman_export::scan_pdf::{ScanPage, page_size, scan_pdf};
 use scanman_export::text_pdf::{Picture, text_pdf};
 use scanman_export::{Existing, Format, Plan, Resolved, Words};
@@ -82,6 +84,8 @@ pub(crate) struct ExportSource {
     pub text: String,
     pub metadata: DocumentMetadata,
     pub pages: Vec<ExportPage>,
+    /// The document itself, its folder and when it was last changed, for the Scanman document.
+    pub document: (SetManifest, PathBuf, Option<Timestamp>),
 }
 
 impl App {
@@ -186,6 +190,7 @@ impl App {
                         text: page_text,
                     })
                     .collect();
+                let document = (s.manifest().clone(), s.folder().to_owned(), s.changed());
                 let metadata = s.export_metadata();
                 let mut plan = Plan::new(formats, destination, &metadata.title, words);
                 if plan.formats.is_empty() {
@@ -193,7 +198,7 @@ impl App {
                 }
                 plan.settle_besides(&claimed);
                 claimed.push(plan.folder.clone());
-                jobs.push((join_parts, metadata, pages, plan, words));
+                jobs.push((join_parts, metadata, pages, document, plan, words));
             }
             if let Some((.., plan, _)) = jobs.first() {
                 state.settings.export_formats = plan.formats.clone();
@@ -205,9 +210,9 @@ impl App {
         }
         let several = jobs.len() > 1;
         let mut folders = Vec::new();
-        for (join_parts, metadata, pages, plan, words) in jobs {
+        for (join_parts, metadata, pages, document, plan, words) in jobs {
             let title = metadata.title.clone();
-            let source = ExportSource { text: join_parts.join(), metadata, pages };
+            let source = ExportSource { text: join_parts.join(), metadata, pages, document };
             write(&source, &plan, words).map_err(|e| {
                 AppError::new(ErrorCode::ExportFailed, if several { format!("{title}: {e}") } else { e })
             })?;
@@ -285,6 +290,12 @@ fn write(source: &ExportSource, plan: &Plan, words: &Words) -> Result<(), String
                 text_pdf(&source.text, &resolved, &pictures, &source.metadata, words)?
             }
             Format::ScansPdf => scan_pdf(&scan_pages(source)?, &source.metadata, words)?,
+            // Written as it's read: the scans may be hundreds of megabytes.
+            Format::ScanmanDocument => {
+                let (manifest, folder, changed) = &source.document;
+                document_file::write(manifest, folder, *changed, &file).map_err(|e| failed(&file, &e))?;
+                continue;
+            }
         };
         std::fs::write(&file, bytes).map_err(|e| failed(&file, &e))?;
     }

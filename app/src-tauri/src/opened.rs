@@ -1,11 +1,11 @@
-//! Shared documents (`.scanman` files) opened from the file manager: macOS tells of them with an
+//! Document files (`.scanman` files) opened from the file manager: macOS tells of them with an
 //! event, Windows and Linux in the arguments of the application, or of its second copy. They may
 //! come before the window is there, so they wait here until the UI takes them.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use scanman_core::shared::is_shared_document;
+use scanman_core::document_file::is_document_file;
 use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Default)]
@@ -17,9 +17,9 @@ impl OpenedFiles {
     }
 }
 
-/// Keeps the shared documents among `paths` for the UI and tells it there are some.
+/// Keeps the document files among `paths` for the UI and tells it there are some.
 pub fn opened(app: &AppHandle, paths: impl IntoIterator<Item = PathBuf>) {
-    let documents: Vec<PathBuf> = paths.into_iter().filter(|p| is_shared_document(p)).collect();
+    let documents: Vec<PathBuf> = paths.into_iter().filter(|p| is_document_file(p)).collect();
     if documents.is_empty() {
         return;
     }
