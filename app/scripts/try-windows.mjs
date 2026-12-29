@@ -185,6 +185,10 @@ async function click(words) {
   })()`), 15);
 }
 
+/** The items selected in Explorer's windows. */
+const shownInExplorer = () => powershell("[Console]::OutputEncoding = [Text.Encoding]::UTF8; (New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Document.SelectedItems() | ForEach-Object Path }").split(/\r?\n/);
+const closeExplorer = () => powershell("@((New-Object -ComObject Shell.Application).Windows()) | ForEach-Object { $_.Quit() }");
+
 async function quit() {
   socket?.close();
   execFileSync("taskkill", ["/F", "/T", "/IM", "scanman.exe"], { stdio: "ignore" });
@@ -272,15 +276,18 @@ async function main() {
   const title = letters.manifest.name;
   const exported = path.join(library, title, title, `${title}.scanman`);
   await until("the file is written", async () => fs.existsSync(exported) && !(await sheet()));
+  await until("Explorer shows its folder", () => shownInExplorer().includes(path.dirname(exported)));
   await click("Export");
   await click("Export");
   await until("and written again over the first", async () => fs.existsSync(exported) && !(await sheet()));
   check("nothing half done is left", !fs.readdirSync(path.dirname(exported)).some((n) => n.endsWith(".tmp")));
 
   console.log("\nThe Import Document button and its picker");
+  closeExplorer();
   const pick = async (file) => {
     await click("Import Document");
-    await wait(3000);
+    await until("the picker is in front", () => powershell("(New-Object -ComObject WScript.Shell).AppActivate('Choose a Scanman document to import')") === "True");
+    await wait(2000);
     screen("picker");
     powershell(`$s = New-Object -ComObject WScript.Shell; $s.SendKeys('${file}'); Start-Sleep -Milliseconds 700; $s.SendKeys('{ENTER}')`);
   };
