@@ -209,6 +209,8 @@ The icon's master is `design/icon-source-v7-1.jpg`. `scripts/make-icon.sh` makes
    [hleinone/homebrew-tap](https://github.com/hleinone/homebrew-tap) (`docs/homebrew-cask.rb`
    is the cask for this application, to copy there), then check with
    `brew audit --cask hleinone/tap/scanman` and `brew install --cask hleinone/tap/scanman`.
+5. Run the workflow "Try update on Windows" (`gh workflow run try-update.yml -f from=0.6.0`):
+   it installs an older version on Windows and updates it to the new one from inside Scanman.
 
 `scripts/package-release.sh` does the same on a Mac. Without `CODESIGN_IDENTITY` the
 application is signed ad hoc; with `NOTARY_PROFILE` (a notarytool keychain profile), or

@@ -3,6 +3,10 @@
 // tell: the installer's file association, the files opened reaching the window, the pickers.
 //
 //     node scripts/try-windows.mjs INSTALLER.exe SCREENSHOTS_FOLDER
+//     node scripts/try-windows.mjs OLDER_INSTALLER.exe SCREENSHOTS_FOLDER VERSION
+//
+// With VERSION, the newest one released, it installs the older one and updates it to that from
+// inside Scanman instead.
 //
 // For a machine of its own (GitHub's): it installs Scanman and works in Documents\Scanman,
 // which must not be there yet. The window is a web view, driven through its debugging port.
@@ -14,7 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 
-const [installer, shots] = process.argv.slice(2);
+const [installer, shots, version] = process.argv.slice(2);
 const PORT = 9222;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const powershell = (command) =>
@@ -332,7 +336,57 @@ async function main() {
   await quit();
 }
 
-main().then(() => console.log("\nAll of it works."), async (e) => {
+// MARK: Updating
+
+const installed = () => powershell("(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Scanman').DisplayVersion");
+
+async function updating() {
+  fs.mkdirSync(shots, { recursive: true });
+  check("the library isn't there yet", !fs.existsSync(library), library);
+  openPort();
+  execFileSync(installer, ["/S"], { stdio: "inherit" });
+  const before = installed();
+  check(`an older version is installed (${before})`, before && before !== version);
+
+  // A document from before the update.
+  const old = newDocument("From before");
+  const pages = path.join(library, old.manifest.name, "pages");
+  fs.mkdirSync(pages, { recursive: true });
+  old.images.forEach((image, i) => fs.writeFileSync(path.join(pages, old.manifest.pages[i].fileName), image));
+  fs.writeFileSync(path.join(library, old.manifest.name, "scanman.json"), JSON.stringify(old.manifest));
+
+  const program = path.join(process.env.LOCALAPPDATA, "Scanman", "scanman.exe");
+  spawn("explorer", [program], { stdio: "ignore" });
+  await connect();
+  await until("the document is shown", async () => (await selected()) === old.manifest.name, 60);
+  await until("the language packs are offered", async () => (await sheet()).includes("English"));
+  await click("Close");
+  await until("Scanman tells of the new version by itself", () => page(`document.querySelector("aside").innerText.includes(${JSON.stringify(version)})`), 60);
+  await screenshot("told");
+  await click("Update");
+  await until("the window says what happens", async () => (await sheet()).includes(`${version} is available`));
+  await screenshot("available");
+  await click("Update");
+  await until("the new version is installed", () => installed() === version, 180);
+  socket.close();
+  await until("and has started by itself", async () => {
+    const file = powershell("(Get-Process scanman).Path");
+    return powershell(`(Get-Item '${file}').VersionInfo.ProductVersion`).startsWith(version);
+  }, 120);
+  await connect();
+  await until("the document is still there", async () => (await names()).includes(old.manifest.name), 60);
+  check("one Scanman is running", running() === 1, `${running()}`);
+  await until("the language packs are offered", async () => (await sheet()).includes("English"));
+  await click("Close");
+  const maps = newDocument("Maps");
+  open(writeDocument(maps, path.join(work, "maps.scanman")));
+  await until("a Scanman document double-clicked is imported", () => inLibrary("Maps"));
+  await until("and is shown", async () => (await selected()) === "Maps");
+  await screenshot("updated");
+  await quit();
+}
+
+(version ? updating() : main()).then(() => console.log("\nAll of it works."), async (e) => {
   console.error(`\n✗ ${e.stack}`);
   if (socket) {
     await screenshot("failed");
