@@ -592,6 +592,8 @@ error-update-busy = Scanman is scanning, importing or having Claude read pages. 
 ## Importing documents
 
 document-file-kind = Scanman documents
+import-document = Import Document
+import-document-help = Add a Scanman document exported by someone else, or on another computer
 import-document-prompt = Choose a Scanman document to import
 import-document-working = Importing the document…
 document-there-title = “{ $name }” is already in your library

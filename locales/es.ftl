@@ -592,6 +592,8 @@ error-update-busy = Scanman está escaneando, importando o haciendo que Claude l
 ## Compartir documentos
 
 document-file-kind = Documentos de Scanman
+import-document = Importar documento
+import-document-help = Añadir un documento de Scanman exportado por otra persona o en otro ordenador
 import-document-prompt = Elige el documento de Scanman que quieres importar
 import-document-working = Importando el documento…
 document-there-title = «{ $name }» ya está en tu biblioteca

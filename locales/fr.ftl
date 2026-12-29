@@ -593,6 +593,8 @@ error-update-busy = Scanman numérise, importe ou fait lire des pages par Claude
 ## Partager des documents
 
 document-file-kind = Documents Scanman
+import-document = Importer un document
+import-document-help = Ajouter un document Scanman exporté par une autre personne ou sur un autre ordinateur
 import-document-prompt = Choisissez le document Scanman à importer
 import-document-working = Importation du document…
 document-there-title = « { $name } » est déjà dans votre bibliothèque

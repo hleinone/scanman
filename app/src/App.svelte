@@ -1160,7 +1160,7 @@
 <div class="window">
   <Sidebar {sets} selected={current?.id ?? null} bind:extra={extraSets} {reading} {importing}
     {update} onupdate={() => (updating = { found: update })} onupdateclose={() => (update = null)}
-    onselect={(id) => run(() => openSet(id))} onnew={newSet} onmenu={setMenu}
+    onselect={(id) => run(() => openSet(id))} onnew={newSet} onimport={chooseDocument} onmenu={setMenu}
     ondownload={download} />
 
   {#if manySets}

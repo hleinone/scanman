@@ -45,6 +45,8 @@ export const ICONS = {
   close: { stroke: "M3.5 3.5l9 9 M12.5 3.5l-9 9" },
   /** ↗ Export. */
   export: { stroke: "M5 3.5h7.5V11 M12.5 3.5l-9 9" },
+  /** ↙ Import Document: export's arrow the other way. */
+  import: { stroke: "M11 12.5H3.5V5 M3.5 12.5l9-9" },
   /** ⓘ Details: Lucide's info. */
   info: { grid: 24, stroke: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0z M12 16v-4 M12 8h.01" },
   /** ⇆ Compare. */

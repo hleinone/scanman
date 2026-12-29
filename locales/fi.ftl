@@ -592,6 +592,8 @@ error-update-busy = Scanman skannaa, tuo sivuja tai luettaa niitä Claudella. P�
 ## Asiakirjojen jakaminen
 
 document-file-kind = Scanman-asiakirjat
+import-document = Tuo asiakirja
+import-document-help = Lisää Scanman-asiakirja, jonka joku toinen on vienyt tai joka on viety toisella tietokoneella
 import-document-prompt = Valitse tuotava Scanman-asiakirja
 import-document-working = Tuodaan asiakirjaa…
 document-there-title = ”{ $name }” on jo kirjastossasi

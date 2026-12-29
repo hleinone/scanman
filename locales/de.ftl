@@ -592,6 +592,8 @@ error-update-busy = Scanman scannt, importiert oder lässt Claude Seiten lesen. 
 ## Dokumente teilen
 
 document-file-kind = Scanman-Dokumente
+import-document = Dokument importieren
+import-document-help = Ein Scanman-Dokument hinzufügen, das von jemand anderem oder auf einem anderen Computer exportiert wurde
 import-document-prompt = Wählen Sie ein Scanman-Dokument zum Importieren
 import-document-working = Das Dokument wird importiert …
 document-there-title = „{ $name }“ ist bereits in Ihrer Bibliothek

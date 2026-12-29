@@ -19,6 +19,7 @@
     onupdateclose,
     onselect,
     onnew,
+    onimport,
     onmenu,
     ondownload,
   }: {
@@ -36,6 +37,8 @@
     onupdateclose: () => void;
     onselect: (id: SetId) => void;
     onnew: () => void;
+    /** Import Document…. */
+    onimport: () => void;
     onmenu: (set: SetRow, x: number, y: number) => void;
     ondownload: (model: string) => void;
   } = $props();
@@ -84,6 +87,7 @@
 <aside>
   <header>
     <h1>{t("sets-title")}</h1>
+    <button class="icon-button" onclick={onimport} title={tip(t("import-document"), undefined, t("import-document-help"))} aria-label={t("import-document")}><Icon name="import" /></button>
     <button class="icon-button" onclick={onnew} title={tip(t("set-new"), shortcut("Mod+N"), t("set-new-help"))} aria-label={t("set-new")}><Icon name="plus" /></button>
   </header>
   <nav>
@@ -150,8 +154,8 @@
 
 <style>
   aside { display: flex; flex-direction: column; height: 100%; background: var(--sidebar); border-right: 1px solid var(--line); }
-  header { display: flex; align-items: center; justify-content: space-between; padding: 14px 10px 8px 16px; }
-  h1 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0; font-weight: 600; }
+  header { display: flex; align-items: center; gap: 4px; padding: 14px 10px 8px 16px; }
+  h1 { flex: 1; min-width: 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0; font-weight: 600; }
   nav { flex: 1; overflow-y: auto; padding: 0 8px; }
   .set { display: flex; width: 100%; align-items: center; gap: 6px; border: none; background: transparent; border-radius: 6px; padding: 6px 8px; text-align: left; }
   /* Hovering doesn't hide whether a set is selected. */
