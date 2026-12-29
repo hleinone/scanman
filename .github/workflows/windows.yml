@@ -10,6 +10,10 @@ name: Windows
 # archive uploaded to the release spell-helper-1) and tried out by the Windows tests. The
 # application downloads it with the first language that has a spelling dictionary.
 #
+# The installer is then tried out on a machine of its own (app/scripts/try-windows.mjs): Scanman
+# documents opened as File Explorer does, imported and exported in the real window. Its
+# screenshots are the artifact "scanman-windows-screenshots".
+#
 # It also checks that vendor/lingua is still upstream lingua with scanman.patch.
 
 on:
@@ -162,3 +166,36 @@ jobs:
           name: scanman-windows
           path: target/release/bundle/nsis/*.exe
           if-no-files-found: error
+
+  try-out:
+    name: Try out installed application
+    runs-on: windows-2025
+    needs: windows
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Get installer
+        uses: actions/download-artifact@v5
+        with:
+          name: scanman-windows
+          path: installer
+
+      - name: Install it and use it
+        shell: bash
+        run: node app/scripts/try-windows.mjs installer/*.exe screenshots
+
+      - name: Keep screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scanman-windows-screenshots
+          path: screenshots
+          if-no-files-found: ignore

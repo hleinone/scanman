@@ -22,7 +22,7 @@ use crate::error::{Error, IoContext, Result};
 use crate::geometry::{PageRect, Quad, Rect};
 use crate::manifest::{MANIFEST_NAME, SetManifest};
 use crate::model::Page;
-use crate::set::{PAGES_FOLDER, write_durably};
+use crate::set::{PAGES_FOLDER, rename_patiently, write_durably};
 
 /// The file name extension of document files.
 pub const EXTENSION: &str = "scanman";
@@ -53,7 +53,7 @@ pub fn write(manifest: &SetManifest, folder: &Path, changed: Option<Timestamp>, 
     // A short name of its own: the document's may already be as long as names can be.
     let temporary = to.with_file_name(format!(".{}.tmp", Uuid::new_v4().simple()));
     write_to(manifest, folder, changed, &temporary)
-        .and_then(|()| fs::rename(&temporary, to).at(to))
+        .and_then(|()| rename_patiently(&temporary, to).at(to))
         .inspect_err(|_| _ = fs::remove_file(&temporary))
 }
 

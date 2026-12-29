@@ -229,7 +229,7 @@ impl DocumentSet {
             if target.exists() && clean.to_lowercase() != current.to_lowercase() {
                 return Err(Error::SetExists(clean));
             }
-            rename_folder(&self.folder, &target).at(&self.folder)?;
+            rename_patiently(&self.folder, &target).at(&self.folder)?;
             self.folder = target;
         }
         self.manifest.name = new_name.to_owned();
@@ -654,10 +654,10 @@ pub fn write_durably(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     file.sync_all()
 }
 
-/// Renames a folder. Windows refuses while any file in it is open, which the virus scanner
+/// Renames a file or folder. Windows refuses while it, or any file in it, is open, which the virus scanner
 /// does for a moment with each new file (a page just scanned), so there it's tried again for
 /// up to about three seconds.
-fn rename_folder(from: &Path, to: &Path) -> std::io::Result<()> {
+pub(crate) fn rename_patiently(from: &Path, to: &Path) -> std::io::Result<()> {
     let mut wait = std::time::Duration::from_millis(25);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
     loop {
